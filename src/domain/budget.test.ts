@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest';
+import {
+  billsOf,
+  categorySpend,
+  computeBudget,
+  flexMonthOf,
+  flexSpentOf,
+  leftoverOf,
+  monthTotals,
+  planFromPrevious,
+  rangeForRemainingDays,
+} from './budget';
+import { plan, tx } from './testing';
+
+const rent = { id: 'rent', name: 'Tiền nhà', amount: 5_000_000, dueDay: 5, categoryId: 'hoa-don' };
+const power = { id: 'power', name: 'Tiền điện', amount: 600_000, dueDay: 10, categoryId: 'hoa-don' };
+const dec = plan({
+  month: '2026-12',
+  expectedIncome: 15_000_000,
+  fixedItems: [rent, power],
+  savingTarget: 2_000_000,
+});
+
+describe('F-21 tiền linh hoạt', () => {
+  it('linhHoatThang = thu dự kiến + tiền dư − cố định − tiết kiệm', () => {
+    expect(flexMonthOf(dec)).toBe(7_400_000);
+    expect(flexMonthOf({ ...dec, carryOver: 800_000 })).toBe(8_200_000);
+  });
+
+  it('chi linh hoạt trừ hoàn tiền; bỏ thu, vay nợ, góp quỹ trong mục tiêu', () => {
+    const txs = [
+      tx({ amount: 100_000, date: '2026-12-02' }),
+      tx({ kind: 'refund', amount: 30_000, date: '2026-12-03' }),
+      tx({ kind: 'income', amount: 15_000_000, date: '2026-12-01' }),
+      tx({ kind: 'lend', amount: 500_000, date: '2026-12-02' }),
+      tx({ kind: 'borrow', amount: 300_000, date: '2026-12-02' }),
+      tx({ kind: 'repay', amount: 100_000, date: '2026-12-02' }),
+      tx({ kind: 'collect', amount: 100_000, date: '2026-12-02' }),
+      tx({ kind: 'save', amount: 2_000_000, date: '2026-12-02', goalId: 'g1' }),
+      tx({ amount: 999_000, date: '2026-11-30' }), // tháng khác
+    ];
+    expect(flexSpentOf(dec, txs)).toBe(70_000);
+  });
+
+  it('khoản cố định trả đúng kế hoạch không đổi tiền linh hoạt; trả lệch thì tính phần chênh', () => {
+    const exact = [tx({ amount: 5_000_000, date: '2026-12-05', fixedItemId: 'rent', categoryId: 'hoa-don' })];
+    expect(flexSpentOf(dec, exact)).toBe(0);
+    const over = [tx({ amount: 720_000, date: '2026-12-10', fixedItemId: 'power', categoryId: 'hoa-don' })];
+    expect(flexSpentOf(dec, over)).toBe(120_000);
+    const under = [tx({ amount: 450_000, date: '2026-12-10', fixedItemId: 'power', categoryId: 'hoa-don' })];
+    expect(flexSpentOf(dec, under)).toBe(-150_000);
+  });
+
+  it('khoản cố định chưa trả không làm tiền linh hoạt trông nhiều hơn', () => {
+    expect(computeBudget(dec, [], '2026-12-01').flexLeft).toBe(7_400_000);
+  });
+
+  it('giao dịch gắn khoản cố định đã bị xóa khỏi kế hoạch tính là chi linh hoạt', () => {
+    const txs = [tx({ amount: 200_000, date: '2026-12-05', fixedItemId: 'gym' })];
+    expect(flexSpentOf(dec, txs)).toBe(200_000);
+  });
+
+  it('N-03: chi từ quỹ không trừ tiền linh hoạt', () => {
+    const txs = [tx({ amount: 3_000_000, date: '2026-12-20', goalId: 'tet' })];
+    expect(flexSpentOf(dec, txs)).toBe(0);
+  });
+
+  it('góp quỹ vượt mục tiêu tiết kiệm thì phần vượt trừ vào tiền linh hoạt', () => {
+    const txs = [
+      tx({ kind: 'save', amount: 1_500_000, date: '2026-12-02', goalId: 'g1' }),
+      tx({ kind: 'save', amount: 1_000_000, date: '2026-12-20', goalId: 'g2' }),
+    ];
+    expect(flexSpentOf(dec, txs)).toBe(500_000);
+  });
+});
+
+describe('F-22 hạn mức ngày', () => {
+  const p = plan({ month: '2026-11', expectedIncome: 6_000_000 });
+
+  it('ví dụ spec: 6 triệu cho 30 ngày → 180k–200k', () => {
+    const b = computeBudget(p, [], '2026-11-01');
+    expect(b.daysLeft).toBe(30);
+    expect(b.daily).toEqual({ upper: 200_000, lower: 180_000 });
+  });
+
+  it('hạn mức hôm nay cố định theo số dư đầu ngày', () => {
+    const txs = [tx({ amount: 150_000, date: '2026-11-01' })];
+    const b = computeBudget(p, txs, '2026-11-01');
+    expect(b.daily).toEqual({ upper: 200_000, lower: 180_000 });
+    expect(b.todayFlexSpent).toBe(150_000);
+    expect(b.flexLeft).toBe(5_850_000);
+  });
+
+  it('ngày hôm sau tính lại theo số còn lại', () => {
+    const txs = [tx({ amount: 1_000_000, date: '2026-11-01' })];
+    // 5.000.000 / 29 = 172.413 → 170k; 170k × 0,9 = 153k → 150k
+    expect(computeBudget(p, txs, '2026-11-02').daily).toEqual({ upper: 170_000, lower: 150_000 });
+  });
+
+  it('ngày cuối tháng 28 và 31 ngày', () => {
+    const feb = plan({ month: '2027-02', expectedIncome: 2_800_000 });
+    expect(computeBudget(feb, [], '2027-02-28').daily).toEqual({ upper: 2_800_000, lower: 2_520_000 });
+    const jan = plan({ month: '2027-01', expectedIncome: 3_100_000 });
+    expect(computeBudget(jan, [], '2027-01-01').daily).toEqual({ upper: 100_000, lower: 90_000 });
+  });
+
+  it('dưới 10k/ngày thì cận trên là 0 nhưng chưa vượt', () => {
+    const tight = plan({ month: '2026-11', expectedIncome: 50_000 });
+    const b = computeBudget(tight, [], '2026-11-21');
+    expect(b.overspent).toBe(false);
+    expect(b.daily).toEqual({ upper: 0, lower: 0 });
+  });
+
+  it('linhHoatConLai ≤ 0 → đã vượt kế hoạch, không có khoảng', () => {
+    const txs = [tx({ amount: 6_000_000, date: '2026-11-03' })];
+    const b = computeBudget(p, txs, '2026-11-03');
+    expect(b.overspent).toBe(true);
+    expect(b.daily).toBeNull();
+  });
+
+  it('tiền linh hoạt âm ngay từ kế hoạch', () => {
+    const neg = plan({ month: '2026-11', expectedIncome: 5_000_000, savingTarget: 6_000_000 });
+    const b = computeBudget(neg, [], '2026-11-10');
+    expect(b.flexMonth).toBe(-1_000_000);
+    expect(b.overspent).toBe(true);
+    expect(b.pctSpent).toBeNull();
+  });
+
+  it('tháng đã qua: không có hạn mức ngày, thời gian 100%', () => {
+    const b = computeBudget(p, [], '2026-12-05');
+    expect(b.daily).toBeNull();
+    expect(b.daysLeft).toBe(0);
+    expect(b.pctTime).toBe(1);
+  });
+
+  it('khoảng cho các ngày còn lại (W-05)', () => {
+    expect(rangeForRemainingDays(3_400_000, '2026-11-11')).toEqual({ upper: 170_000, lower: 150_000 });
+    expect(rangeForRemainingDays(500_000, '2026-11-30')).toBeNull();
+    expect(rangeForRemainingDays(0, '2026-11-10')).toBeNull();
+  });
+});
+
+describe('F-23 nhịp chi', () => {
+  it('%chi và %thời gian', () => {
+    const p = plan({ month: '2026-11', expectedIncome: 6_000_000 });
+    const b = computeBudget(p, [tx({ amount: 2_700_000, date: '2026-11-05' })], '2026-11-09');
+    expect(b.pctSpent).toBeCloseTo(0.45);
+    expect(b.pctTime).toBeCloseTo(0.3);
+  });
+});
+
+describe('F-24 tổng thu, tổng chi', () => {
+  it('không tính vay nợ, góp quỹ; hoàn tiền trừ vào chi của danh mục', () => {
+    const txs = [
+      tx({ kind: 'income', amount: 15_000_000, date: '2026-12-01', categoryId: 'luong' }),
+      tx({ amount: 400_000, date: '2026-12-02', categoryId: 'mua-sam' }),
+      tx({ kind: 'refund', amount: 100_000, date: '2026-12-04', categoryId: 'mua-sam' }),
+      tx({ amount: 50_000, date: '2026-12-02', categoryId: 'an-uong' }),
+      tx({ kind: 'lend', amount: 500_000, date: '2026-12-02' }),
+      tx({ kind: 'collect', amount: 500_000, date: '2026-12-09' }),
+      tx({ kind: 'borrow', amount: 1_000_000, date: '2026-12-02' }),
+      tx({ kind: 'repay', amount: 1_000_000, date: '2026-12-09' }),
+      tx({ kind: 'save', amount: 2_000_000, date: '2026-12-02', goalId: 'g' }),
+    ];
+    expect(monthTotals(txs, '2026-12')).toEqual({
+      income: 15_000_000,
+      expense: 350_000,
+      byCategory: { 'mua-sam': 300_000, 'an-uong': 50_000 },
+    });
+  });
+
+  it('chi của danh mục để so hạn mức bỏ khoản chi từ quỹ', () => {
+    const txs = [
+      tx({ amount: 300_000, date: '2026-12-02', categoryId: 'mua-sam' }),
+      tx({ amount: 900_000, date: '2026-12-03', categoryId: 'mua-sam', goalId: 'tet' }),
+    ];
+    expect(categorySpend(txs, '2026-12', 'mua-sam')).toBe(300_000);
+  });
+});
+
+describe('F-50 hóa đơn, F-20 copy kế hoạch, S-09 tiền dư', () => {
+  it('hóa đơn sắp theo ngày đến hạn, có trạng thái đã trả', () => {
+    const txs = [tx({ amount: 5_000_000, date: '2026-12-04', fixedItemId: 'rent' })];
+    const bills = billsOf(dec, txs, '2026-12-08');
+    expect(bills.map((b) => [b.item.id, b.paidAmount, b.daysUntilDue])).toEqual([
+      ['rent', 5_000_000, -3],
+      ['power', null, 2],
+    ]);
+  });
+
+  it('copy kế hoạch tháng trước, giữ id khoản cố định, nhận tiền dư', () => {
+    const jan = planFromPrevious(dec, '2027-01', 800_000);
+    expect(jan.month).toBe('2027-01');
+    expect(jan.fixedItems.map((f) => f.id)).toEqual(['rent', 'power']);
+    expect(jan.carryOver).toBe(800_000);
+    expect(jan.fixedItems[0]).not.toBe(dec.fixedItems[0]);
+  });
+
+  it('chỉ dời phần dư dương', () => {
+    expect(leftoverOf(dec, [tx({ amount: 7_000_000, date: '2026-12-02' })])).toBe(400_000);
+    expect(leftoverOf(dec, [tx({ amount: 8_000_000, date: '2026-12-02' })])).toBe(0);
+    expect(leftoverOf(undefined, [])).toBe(0);
+  });
+});

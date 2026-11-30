@@ -1,0 +1,172 @@
+@import 'tailwindcss';
+
+@theme inline {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-primary: var(--c-primary);
+  --color-on-primary: var(--c-on-primary);
+  --color-primary-soft: var(--c-primary-soft);
+  --color-good: var(--c-good);
+  --color-good-soft: var(--c-good-soft);
+  --color-bad: var(--c-bad);
+  --color-bad-soft: var(--c-bad-soft);
+  --color-warn: var(--c-warn);
+  --color-warn-soft: var(--c-warn-soft);
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
+    sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+  --c-bg: #f2f3f7;
+  --c-surface: #ffffff;
+  --c-surface-2: #e9ebf1;
+  --c-line: #e1e4eb;
+  --c-ink: #12141a;
+  --c-muted: #646b7d;
+  --c-primary: #4f46e5;
+  --c-on-primary: #ffffff;
+  --c-primary-soft: #e8e7fd;
+  --c-good: #0f8a4a;
+  --c-good-soft: #dcf5e7;
+  --c-bad: #d92d20;
+  --c-bad-soft: #fde7e5;
+  --c-warn: #a35407;
+  --c-warn-soft: #fdf0dc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-bg: #0b0d12;
+    --c-surface: #161922;
+    --c-surface-2: #222634;
+    --c-line: #2c3142;
+    --c-ink: #eef0f6;
+    --c-muted: #9aa2b5;
+    --c-primary: #8c86ff;
+    --c-on-primary: #0b0d12;
+    --c-primary-soft: #27255c;
+    --c-good: #4ade80;
+    --c-good-soft: #11301e;
+    --c-bad: #f87171;
+    --c-bad-soft: #3b1715;
+    --c-warn: #fbbf24;
+    --c-warn-soft: #3a2a0c;
+  }
+}
+
+/* --sat/--sab chỉ được đặt trong test để giả lập tai thỏ và thanh Home; trên máy thật dùng env(). */
+@utility pt-safe {
+  padding-top: var(--sat, env(safe-area-inset-top));
+}
+@utility pb-safe {
+  padding-bottom: var(--sab, env(safe-area-inset-bottom));
+}
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+@utility no-select {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--c-bg);
+  color: var(--c-ink);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+button {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  font-size: 16px; /* dưới 16px Safari iOS sẽ tự phóng to khi gõ */
+}
+
+@keyframes orbit-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+@keyframes orbit-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes orbit-page-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes orbit-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes orbit-toast-in {
+  from {
+    transform: translateY(-120%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.anim-shake {
+  animation: orbit-shake 0.3s ease-in-out;
+}
+.anim-sheet-in {
+  animation: orbit-sheet-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.anim-page-in {
+  animation: orbit-page-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.anim-fade-in {
+  animation: orbit-fade-in 0.18s ease-out;
+}
+.anim-toast-in {
+  animation: orbit-toast-in 0.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim-shake,
+  .anim-sheet-in,
+  .anim-page-in,
+  .anim-fade-in,
+  .anim-toast-in {
+    animation: none;
+  }
+}

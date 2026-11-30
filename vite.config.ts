@@ -1,0 +1,50 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
+import pkg from './package.json' with { type: 'json' };
+
+// Địa chỉ app cố định: https://<tài-khoản>.github.io/orbit/ — đổi base là đổi origin/path, dữ liệu trên iPhone gắn với nó.
+export default defineConfig({
+  base: '/orbit/',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'prompt',
+      includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
+      manifest: {
+        id: '/orbit/',
+        name: 'Orbit — Quản lý chi tiêu',
+        short_name: 'Orbit',
+        description: 'Ghi chi tiêu trong 3 chạm, kế hoạch tháng 1 phút, dữ liệu chỉ nằm trên máy.',
+        lang: 'vi',
+        start_url: '/orbit/',
+        scope: '/orbit/',
+        display: 'standalone',
+        orientation: 'portrait',
+        background_color: '#f4f5f8',
+        theme_color: '#4f46e5',
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // console gỡ lỗi chỉ tải khi bật (?debug=1), không cần chạy offline
+        globIgnores: ['**/eruda-*.js'],
+        cleanupOutdatedCaches: true,
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+      },
+    }),
+  ],
+  server: {
+    // cloudflared quick tunnel để thử trên iPhone qua HTTPS
+    allowedHosts: ['.trycloudflare.com'],
+  },
+});

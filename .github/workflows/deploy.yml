@@ -1,0 +1,61 @@
+# Mỗi lần push lên main: kiểm tra kiểu, unit test, build, test giao diện trên WebKit (iPhone 12 mini),
+# rồi mới phát hành lên GitHub Pages. Test hỏng thì bản đang chạy trên iPhone giữ nguyên.
+name: Kiểm tra và phát hành
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Unit test
+        run: pnpm test
+      - name: Build (kèm kiểm tra kiểu)
+        run: pnpm build
+      - name: Cài WebKit cho Playwright
+        run: pnpm exec playwright install --with-deps webkit
+      - name: Test giao diện
+        run: pnpm e2e
+      - name: Lưu báo cáo test khi hỏng
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

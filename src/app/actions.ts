@@ -1,0 +1,113 @@
+import { useCallback } from 'react';
+import { todayISO } from '../domain/dates';
+import { afterTxInsight } from '../domain/insights/engine';
+import type { InsightAction } from '../domain/insights/types';
+import { formatCompact, formatVND } from '../domain/money';
+import type { Transaction } from '../domain/types';
+import {
+  addQuickAdd,
+  addRecurring,
+  deleteTransaction,
+  loadInsightContext,
+  logInsight,
+  moveLimit,
+  saveToGoal,
+  updateTransaction,
+} from '../db/repo';
+import { useUI } from './ui';
+
+/**
+ * Ghi một giao dịch: hiện "Đã lưu · Hoàn tác" 5 giây (F-06), rồi chạy quy tắc sau giao dịch và
+ * đặt tối đa 1 thông điệp vào thẻ trên màn Nhập (E-01 quy tắc 1).
+ */
+export function useRecorder() {
+  const { showToast, setCard } = useUI();
+  return useCallback(
+    async (create: () => Promise<Transaction>, label: string, undo?: (t: Transaction) => Promise<void>) => {
+      const now = Date.now();
+      const t = await create();
+      showToast({
+        text: `Đã lưu ${formatVND(t.amount)} · ${label}`,
+        undo: async () => {
+          if (undo) await undo(t);
+          else await deleteTransaction(t.id);
+          setCard((c) => (c?.type === 'insight' && c.insight.txId === t.id ? null : c));
+        },
+      });
+      try {
+        const ctx = await loadInsightContext(now);
+        const insight = afterTxInsight(ctx, t);
+        if (insight) {
+          const logId = await logInsight(insight, now);
+          setCard({ type: 'insight', insight, logId });
+        }
+      } catch (e) {
+        console.error('Lỗi khi chạy quy tắc sau giao dịch', e);
+      }
+      return t;
+    },
+    [showToast, setCard],
+  );
+}
+
+/** Thực thi hành động gắn với thông điệp insight. */
+export function useInsightActions() {
+  const ui = useUI();
+  return useCallback(
+    async (a: InsightAction): Promise<void> => {
+      switch (a.type) {
+        case 'edit-tx':
+          ui.openSheet({ name: 'edit-tx', txId: a.txId });
+          return;
+        case 'create-quickadd':
+          await addQuickAdd(a.quickAdd);
+          ui.showToast({ text: `Đã thêm nút ghi nhanh "${a.quickAdd.label}"` });
+          return;
+        case 'move-limit':
+          await moveLimit(a.month, a.from, a.to, a.amount);
+          ui.showToast({ text: `Đã chuyển ${formatCompact(a.amount)} hạn mức` });
+          return;
+        case 'create-recurring': {
+          const r = await addRecurring({ ...a.recurring, active: true });
+          for (const id of a.txIds) await updateTransaction(id, { recurringId: r.id });
+          ui.showToast({ text: 'Đã tạo khoản định kỳ hằng tháng' });
+          return;
+        }
+        case 'save-to-goal': {
+          const t = await saveToGoal(a.goalId, a.amount, todayISO());
+          ui.showToast({ text: `Đã góp ${formatVND(a.amount)} vào quỹ`, undo: () => deleteTransaction(t.id) });
+          return;
+        }
+        case 'create-goal':
+          ui.openSheet({ name: 'new-goal', template: a.template, target: a.target, initialSave: a.initialSave });
+          return;
+        case 'pay-bill':
+          ui.openSheet({ name: 'pay-bill', month: a.month, fixedItemId: a.fixedItemId });
+          return;
+        case 'backfill':
+          ui.setEntryDate(a.date);
+          ui.setTab('entry');
+          return;
+        case 'backup':
+          ui.push({ name: 'backup' });
+          return;
+        case 'open-review':
+          ui.push({ name: 'review', weekStart: a.weekStart });
+          return;
+        case 'open-summary':
+          ui.push({ name: 'summary', month: a.month });
+          return;
+        case 'open-plan':
+          ui.push({ name: 'plan', month: a.month });
+          return;
+        case 'open-debt':
+          ui.push({ name: 'debt', debtId: a.debtId });
+          return;
+        case 'open-goal':
+          ui.push({ name: 'goal', goalId: a.goalId });
+          return;
+      }
+    },
+    [ui],
+  );
+}

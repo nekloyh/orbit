@@ -1,0 +1,149 @@
+/** Mô hình dữ liệu — SPEC-v0.1 §6. Số tiền luôn là số nguyên đồng, > 0. */
+
+export const TX_KINDS = ['expense', 'income', 'refund', 'save', 'lend', 'borrow', 'repay', 'collect'] as const;
+export type TxKind = (typeof TX_KINDS)[number];
+
+/** Loại có danh mục; các loại còn lại có categoryId = null. */
+export const CATEGORIZED_KINDS: readonly TxKind[] = ['expense', 'income', 'refund'];
+
+export interface Transaction {
+  id: string;
+  kind: TxKind;
+  amount: number;
+  categoryId: string | null;
+  walletId: string; // luôn "cash" trong v0.1
+  fixedItemId?: string; // trả cho một khoản cố định của kế hoạch tháng
+  goalId?: string; // save: góp vào quỹ; expense: chi từ quỹ (N-03)
+  debtId?: string;
+  recurringId?: string;
+  note: string;
+  date: string; // YYYY-MM-DD
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type CategoryType = 'expense' | 'income';
+
+export interface Category {
+  id: string;
+  name: string;
+  icon: string;
+  type: CategoryType;
+  order: number;
+  archived: boolean;
+}
+
+export interface FixedItem {
+  id: string; // giữ nguyên khi copy sang tháng sau
+  name: string;
+  amount: number;
+  dueDay: number; // 1..31, tháng ngắn hơn thì tính ngày cuối tháng
+  categoryId: string;
+}
+
+export interface MonthPlan {
+  month: string; // YYYY-MM
+  expectedIncome: number;
+  fixedItems: FixedItem[]; // đã trả hay chưa: suy ra từ giao dịch có fixedItemId trong tháng
+  savingTarget: number;
+  categoryLimits: Record<string, number>;
+  carryOver: number; // tiền dư dời từ tháng trước (S-09)
+}
+
+export interface DayMark {
+  date: string;
+  noSpend: true;
+}
+
+export interface QuickAdd {
+  id: string;
+  label: string;
+  amount: number;
+  categoryId: string;
+  note: string;
+  order: number;
+}
+
+export type RecurringRule = 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+export interface RecurringTemplate {
+  kind: TxKind;
+  amount: number;
+  categoryId: string | null;
+  note: string;
+}
+
+export interface Recurring {
+  id: string;
+  template: RecurringTemplate;
+  rule: RecurringRule;
+  dayOfMonth?: number; // mốc ngày cho monthly/yearly (giữ 31 dù tháng ngắn)
+  nextDate: string; // lần đến hạn kế tiếp chưa được hỏi
+  active: boolean;
+}
+
+export type DebtDirection = 'lent' | 'borrowed';
+
+/** Số gốc = tổng lend/borrow gắn debtId; đã trả = tổng repay/collect. */
+export interface Debt {
+  id: string;
+  person: string;
+  direction: DebtDirection;
+  dueDate?: string;
+  note: string;
+  createdAt: number;
+}
+
+export type GoalTemplate = 'tet' | 'emergency';
+
+/** Số dư quỹ = tổng save − tổng expense gắn goalId. */
+export interface Goal {
+  id: string;
+  name: string;
+  target: number;
+  deadline?: string;
+  archived: boolean;
+  template?: GoalTemplate;
+  createdAt: number;
+}
+
+export interface InsightLog {
+  id: string;
+  ruleId: string;
+  subject: string; // đối tượng của thông điệp (danh mục, tháng, ngày…) để chống lặp
+  txId?: string;
+  shownAt: number;
+  dismissed: boolean;
+}
+
+export interface Settings {
+  id: 'app';
+  installedAt: number;
+  lastBackupAt?: number;
+  mutedRules: string[];
+  onboardingDone: boolean;
+  lastKind: TxKind;
+  schemaVersion: number;
+  persisted?: boolean; // kết quả navigator.storage.persist()
+  diagMarker?: number; // dấu thời gian ghi thử ở trang Kiểm tra thiết bị
+}
+
+export interface BackupData {
+  transactions: Transaction[];
+  categories: Category[];
+  monthPlans: MonthPlan[];
+  dayMarks: DayMark[];
+  quickAdds: QuickAdd[];
+  recurrings: Recurring[];
+  debts: Debt[];
+  goals: Goal[];
+  insightLogs: InsightLog[];
+  settings: Settings[];
+}
+
+export interface BackupFile {
+  app: 'orbit';
+  version: number;
+  exportedAt: number;
+  data: BackupData;
+}

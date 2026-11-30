@@ -1,0 +1,382 @@
+/** Mọi thao tác đọc/ghi dữ liệu. Giao diện chỉ gọi qua đây. */
+import { leftoverOf, monthTotals, planFromPrevious } from '../domain/budget';
+import { addMonths, monthEnd, monthStart, todayISO } from '../domain/dates';
+import { DEFAULT_CATEGORIES } from '../domain/defaults';
+import type { Insight, InsightContext } from '../domain/insights/types';
+import { advanceRecurring } from '../domain/recurring';
+import { newId } from '../domain/text';
+import type {
+  Category,
+  CategoryType,
+  Debt,
+  DebtDirection,
+  Goal,
+  GoalTemplate,
+  MonthPlan,
+  QuickAdd,
+  Recurring,
+  Settings,
+  Transaction,
+  TxKind,
+} from '../domain/types';
+import { SCHEMA_VERSION, db } from './schema';
+
+export const WALLET_ID = 'cash';
+
+/** Bỏ các khóa có giá trị undefined để dữ liệu lưu và dữ liệu khôi phục từ JSON giống hệt nhau. */
+function clean<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+}
+
+// ---------- Cài đặt, khởi tạo ----------
+
+export function defaultSettings(now: number): Settings {
+  return {
+    id: 'app',
+    installedAt: now,
+    mutedRules: [],
+    onboardingDone: false,
+    lastKind: 'expense',
+    schemaVersion: SCHEMA_VERSION,
+  };
+}
+
+/** Lần đầu mở app: tạo danh mục mặc định và cài đặt. Gọi lại nhiều lần vẫn an toàn. */
+export async function ensureSeed(now = Date.now()): Promise<void> {
+  await db.transaction('rw', db.categories, db.settings, async () => {
+    if ((await db.categories.count()) === 0) await db.categories.bulkAdd(DEFAULT_CATEGORIES.map((c) => ({ ...c })));
+    if (!(await db.settings.get('app'))) await db.settings.put(defaultSettings(now));
+  });
+}
+
+export async function getSettings(): Promise<Settings> {
+  return (await db.settings.get('app')) ?? defaultSettings(Date.now());
+}
+
+export async function updateSettings(patch: Partial<Omit<Settings, 'id'>>): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const current = (await db.settings.get('app')) ?? defaultSettings(Date.now());
+    await db.settings.put(clean({ ...current, ...patch }));
+  });
+}
+
+export async function toggleMutedRule(ruleId: string, muted: boolean): Promise<void> {
+  const s = await getSettings();
+  const set = new Set(s.mutedRules);
+  if (muted) set.add(ruleId);
+  else set.delete(ruleId);
+  await updateSettings({ mutedRules: [...set] });
+}
+
+// ---------- Giao dịch ----------
+
+export interface NewTx {
+  kind: TxKind;
+  amount: number;
+  categoryId: string | null;
+  date: string;
+  note?: string;
+  fixedItemId?: string;
+  goalId?: string;
+  debtId?: string;
+  recurringId?: string;
+}
+
+export async function addTransaction(input: NewTx, now = Date.now()): Promise<Transaction> {
+  const t: Transaction = clean({
+    ...input,
+    id: newId(),
+    walletId: WALLET_ID,
+    note: input.note?.trim() ?? '',
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.transaction('rw', db.transactions, db.dayMarks, async () => {
+    await db.transactions.add(t);
+    // Đã có khoản chi thì ngày đó không còn là "không tiêu gì" (N-08).
+    if (t.kind === 'expense') await db.dayMarks.delete(t.date);
+  });
+  return t;
+}
+
+/** Sửa mọi trường (F-11). Truyền undefined để bỏ một trường tùy chọn. */
+export async function updateTransaction(id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>, now = Date.now()) {
+  await db.transaction('rw', db.transactions, async () => {
+    const current = await db.transactions.get(id);
+    if (!current) return;
+    await db.transactions.put(clean({ ...current, ...patch, id, updatedAt: now }));
+  });
+}
+
+/** Xóa và trả lại bản ghi để hoàn tác. */
+export async function deleteTransaction(id: string): Promise<Transaction | undefined> {
+  return db.transaction('rw', db.transactions, async () => {
+    const t = await db.transactions.get(id);
+    if (t) await db.transactions.delete(id);
+    return t;
+  });
+}
+
+export async function restoreTransaction(t: Transaction): Promise<void> {
+  await db.transactions.put(t);
+}
+
+/** F-42: bản sao với ngày hôm nay; không gắn khoản cố định/định kỳ để không trả trùng. */
+export async function duplicateTransaction(id: string, date: string, now = Date.now()): Promise<Transaction | undefined> {
+  const t = await db.transactions.get(id);
+  if (!t) return undefined;
+  return addTransaction(
+    { kind: t.kind, amount: t.amount, categoryId: t.categoryId, note: t.note, date, goalId: t.goalId, debtId: t.debtId },
+    now,
+  );
+}
+
+export function transactionsInMonth(month: string): Promise<Transaction[]> {
+  return db.transactions.where('date').between(monthStart(month), monthEnd(month), true, true).toArray();
+}
+
+// ---------- Kế hoạch tháng ----------
+
+/** Bản nháp kế hoạch cho tháng mới: copy kế hoạch gần nhất trước đó, nhận tiền dư của tháng liền trước (S-09). */
+export async function draftPlan(month: string): Promise<MonthPlan> {
+  const prev = await db.monthPlans.where('month').below(month).last();
+  let carry = 0;
+  if (prev && prev.month === addMonths(month, -1)) carry = leftoverOf(prev, await transactionsInMonth(prev.month));
+  return planFromPrevious(prev, month, carry);
+}
+
+export async function savePlan(plan: MonthPlan): Promise<void> {
+  await db.monthPlans.put(plan);
+}
+
+/** N-12: chuyển hạn mức giữa hai danh mục, tổng kế hoạch không đổi. */
+export async function moveLimit(month: string, from: string, to: string, amount: number): Promise<void> {
+  await db.transaction('rw', db.monthPlans, async () => {
+    const p = await db.monthPlans.get(month);
+    if (!p) return;
+    const moved = Math.min(amount, p.categoryLimits[from] ?? 0);
+    const limits = { ...p.categoryLimits, [from]: (p.categoryLimits[from] ?? 0) - moved, [to]: (p.categoryLimits[to] ?? 0) + moved };
+    await db.monthPlans.put({ ...p, categoryLimits: limits });
+  });
+}
+
+/** F-50: "Đã trả" tạo khoản chi gắn fixedItemId với số tiền thực trả. */
+export async function payBill(month: string, fixedItemId: string, amount: number, date: string, now = Date.now()) {
+  const p = await db.monthPlans.get(month);
+  const item = p?.fixedItems.find((f) => f.id === fixedItemId);
+  if (!item) throw new Error('Không tìm thấy khoản cố định');
+  return addTransaction({ kind: 'expense', amount, categoryId: item.categoryId, note: item.name, date, fixedItemId }, now);
+}
+
+// ---------- Ngày không tiêu (N-08) ----------
+
+export async function markNoSpend(date: string): Promise<void> {
+  await db.dayMarks.put({ date, noSpend: true });
+}
+
+export async function unmarkNoSpend(date: string): Promise<void> {
+  await db.dayMarks.delete(date);
+}
+
+// ---------- Ghi nhanh (F-41) ----------
+
+export async function addQuickAdd(q: Omit<QuickAdd, 'id' | 'order'>): Promise<QuickAdd> {
+  const all = await db.quickAdds.toArray();
+  const created: QuickAdd = { ...q, id: newId(), order: all.reduce((m, x) => Math.max(m, x.order + 1), 0) };
+  await db.quickAdds.add(created);
+  return created;
+}
+
+export async function updateQuickAdd(id: string, patch: Partial<Omit<QuickAdd, 'id'>>): Promise<void> {
+  await db.quickAdds.update(id, patch);
+}
+
+export async function deleteQuickAdd(id: string): Promise<void> {
+  await db.quickAdds.delete(id);
+}
+
+export async function reorder(table: 'quickAdds' | 'categories', ids: string[]): Promise<void> {
+  await db.transaction('rw', db[table], async () => {
+    await Promise.all(ids.map((id, order) => db[table].update(id, { order })));
+  });
+}
+
+// ---------- Danh mục (N-02) ----------
+
+export async function addCategory(input: { name: string; icon: string; type: CategoryType }): Promise<Category> {
+  const same = await db.categories.where('type').equals(input.type).toArray();
+  const c: Category = { ...input, id: newId(), order: same.reduce((m, x) => Math.max(m, x.order + 1), 0), archived: false };
+  await db.categories.add(c);
+  return c;
+}
+
+export async function updateCategory(id: string, patch: Partial<Omit<Category, 'id'>>): Promise<void> {
+  await db.categories.update(id, patch);
+}
+
+// ---------- Định kỳ (F-60) ----------
+
+export async function addRecurring(r: Omit<Recurring, 'id'>): Promise<Recurring> {
+  const created = clean({ ...r, id: newId() });
+  await db.recurrings.add(created);
+  return created;
+}
+
+export async function updateRecurring(id: string, patch: Partial<Omit<Recurring, 'id'>>): Promise<void> {
+  await db.transaction('rw', db.recurrings, async () => {
+    const r = await db.recurrings.get(id);
+    if (r) await db.recurrings.put(clean({ ...r, ...patch }));
+  });
+}
+
+export async function deleteRecurring(id: string): Promise<void> {
+  await db.recurrings.delete(id);
+}
+
+/**
+ * Trả lời một lần đến hạn: ghi hoặc bỏ qua, rồi dời nextDate. Chỉ nhận đúng lần đến hạn hiện tại,
+ * nên bấm hai lần hay mở lại app cũng không tạo trùng.
+ */
+export async function answerRecurring(id: string, date: string, record: boolean, now = Date.now()): Promise<boolean> {
+  return db.transaction('rw', db.recurrings, db.transactions, db.dayMarks, async () => {
+    const r = await db.recurrings.get(id);
+    if (!r || !r.active || r.nextDate !== date) return false;
+    if (record) await addTransaction({ ...r.template, date, recurringId: r.id }, now);
+    await db.recurrings.put(advanceRecurring(r, date));
+    return true;
+  });
+}
+
+// ---------- Vay nợ (F-64) ----------
+
+export async function createDebt(
+  input: { person: string; direction: DebtDirection; dueDate?: string; note?: string },
+  amount: number,
+  date: string,
+  now = Date.now(),
+): Promise<{ debt: Debt; tx: Transaction }> {
+  const debt: Debt = clean({
+    id: newId(),
+    person: input.person.trim(),
+    direction: input.direction,
+    dueDate: input.dueDate || undefined,
+    note: input.note?.trim() ?? '',
+    createdAt: now,
+  });
+  const tx = await db.transaction('rw', db.debts, db.transactions, db.dayMarks, async () => {
+    await db.debts.add(debt);
+    return addTransaction(
+      { kind: input.direction === 'lent' ? 'lend' : 'borrow', amount, categoryId: null, date, debtId: debt.id, note: debt.person },
+      now,
+    );
+  });
+  return { debt, tx };
+}
+
+/** Xóa khoản vay cùng mọi giao dịch gắn với nó (dùng cho hoàn tác ngay sau khi tạo). */
+export async function deleteDebt(id: string): Promise<void> {
+  await db.transaction('rw', db.debts, db.transactions, async () => {
+    await db.transactions.where('debtId').equals(id).delete();
+    await db.debts.delete(id);
+  });
+}
+
+export async function updateDebt(id: string, patch: Partial<Omit<Debt, 'id'>>): Promise<void> {
+  await db.transaction('rw', db.debts, async () => {
+    const d = await db.debts.get(id);
+    if (d) await db.debts.put(clean({ ...d, ...patch }));
+  });
+}
+
+/** Trả từng phần: cho vay → Thu nợ; đi vay → Trả nợ. */
+export async function recordDebtPayment(debtId: string, amount: number, date: string, now = Date.now()) {
+  const debt = await db.debts.get(debtId);
+  if (!debt) throw new Error('Không tìm thấy khoản vay');
+  return addTransaction(
+    { kind: debt.direction === 'lent' ? 'collect' : 'repay', amount, categoryId: null, date, debtId, note: debt.person },
+    now,
+  );
+}
+
+// ---------- Quỹ (F-65) ----------
+
+export async function createGoal(
+  input: { name: string; target: number; deadline?: string; template?: GoalTemplate },
+  now = Date.now(),
+): Promise<Goal> {
+  const goal: Goal = clean({ ...input, id: newId(), name: input.name.trim(), archived: false, createdAt: now });
+  await db.goals.add(goal);
+  return goal;
+}
+
+export async function updateGoal(id: string, patch: Partial<Omit<Goal, 'id'>>): Promise<void> {
+  await db.transaction('rw', db.goals, async () => {
+    const g = await db.goals.get(id);
+    if (g) await db.goals.put(clean({ ...g, ...patch }));
+  });
+}
+
+export async function saveToGoal(goalId: string, amount: number, date: string, now = Date.now()) {
+  const goal = await db.goals.get(goalId);
+  return addTransaction({ kind: 'save', amount, categoryId: null, goalId, date, note: goal?.name ?? '' }, now);
+}
+
+// ---------- Insight ----------
+
+export async function logInsight(insight: Insight, now = Date.now()): Promise<string> {
+  const id = newId();
+  await db.insightLogs.add(
+    clean({ id, ruleId: insight.ruleId, subject: insight.subject, txId: insight.txId, shownAt: now, dismissed: false }),
+  );
+  return id;
+}
+
+export async function dismissInsight(logId: string): Promise<void> {
+  await db.insightLogs.update(logId, { dismissed: true });
+}
+
+/** Bỏ nhật ký cũ hơn 120 ngày (không quy tắc nào còn nhìn tới). */
+export async function pruneInsightLogs(now = Date.now()): Promise<void> {
+  await db.insightLogs.where('shownAt').below(now - 120 * 86_400_000).delete();
+}
+
+export async function loadInsightContext(now = Date.now()): Promise<InsightContext> {
+  const [txs, plans, categories, goals, debts, quickAdds, recurrings, dayMarks, settings, logs] = await Promise.all([
+    db.transactions.toArray(),
+    db.monthPlans.toArray(),
+    db.categories.toArray(),
+    db.goals.toArray(),
+    db.debts.toArray(),
+    db.quickAdds.toArray(),
+    db.recurrings.toArray(),
+    db.dayMarks.toArray(),
+    db.settings.get('app'),
+    db.insightLogs.toArray(),
+  ]);
+  return {
+    now,
+    today: todayISO(new Date(now)),
+    txs,
+    plans,
+    categories,
+    goals,
+    debts,
+    quickAdds,
+    recurrings,
+    dayMarks,
+    settings: settings ?? defaultSettings(now),
+    logs,
+  };
+}
+
+// ---------- Tiện ích ----------
+
+export async function wipeAllData(): Promise<void> {
+  await db.transaction('rw', db.tables, async () => {
+    for (const table of db.tables) await table.clear();
+  });
+}
+
+export async function monthIncomeExpense(month: string) {
+  return monthTotals(await transactionsInMonth(month), month);
+}

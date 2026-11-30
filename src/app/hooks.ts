@@ -1,0 +1,74 @@
+/** Đọc dữ liệu phản ứng từ Dexie: giao diện tự cập nhật khi dữ liệu đổi. */
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo } from 'react';
+import { monthEnd, monthStart } from '../domain/dates';
+import type { Category, Debt, Goal, MonthPlan, QuickAdd, Recurring, Settings, Transaction } from '../domain/types';
+import { db } from '../db/schema';
+
+export function useSettings(): Settings | undefined {
+  return useLiveQuery(() => db.settings.get('app'));
+}
+
+export function useCategories(): Category[] {
+  return useLiveQuery(() => db.categories.toArray().then((cs) => cs.sort((a, b) => a.order - b.order)), [], []);
+}
+
+export function useCategoryMap(): Map<string, Category> {
+  const categories = useCategories();
+  return useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+}
+
+/** undefined = đang tải, null = tháng chưa có kế hoạch. */
+export function usePlan(month: string): MonthPlan | null | undefined {
+  return useLiveQuery(() => db.monthPlans.get(month).then((p) => p ?? null), [month]);
+}
+
+export function useMonthTxs(month: string): Transaction[] | undefined {
+  return useLiveQuery(
+    () => db.transactions.where('date').between(monthStart(month), monthEnd(month), true, true).toArray(),
+    [month],
+  );
+}
+
+export function useTxsSince(date: string): Transaction[] | undefined {
+  return useLiveQuery(() => db.transactions.where('date').aboveOrEqual(date).toArray(), [date]);
+}
+
+export function useAllTxs(): Transaction[] | undefined {
+  return useLiveQuery(() => db.transactions.toArray());
+}
+
+/** Giao dịch gắn khoản vay hoặc quỹ (để tính số dư). */
+export function useLinkedTxs(): Transaction[] {
+  return useLiveQuery(
+    async () => {
+      const [debtTxs, goalTxs] = await Promise.all([
+        db.transactions.where('debtId').above('').toArray(),
+        db.transactions.where('goalId').above('').toArray(),
+      ]);
+      return [...debtTxs, ...goalTxs];
+    },
+    [],
+    [],
+  );
+}
+
+export function useGoals(): Goal[] {
+  return useLiveQuery(() => db.goals.toArray().then((gs) => gs.sort((a, b) => a.createdAt - b.createdAt)), [], []);
+}
+
+export function useDebts(): Debt[] {
+  return useLiveQuery(() => db.debts.toArray().then((ds) => ds.sort((a, b) => b.createdAt - a.createdAt)), [], []);
+}
+
+export function useQuickAdds(): QuickAdd[] {
+  return useLiveQuery(() => db.quickAdds.toArray().then((qs) => qs.sort((a, b) => a.order - b.order)), [], []);
+}
+
+export function useRecurrings(): Recurring[] {
+  return useLiveQuery(() => db.recurrings.toArray(), [], []);
+}
+
+export function useDayMark(date: string): boolean | undefined {
+  return useLiveQuery(() => db.dayMarks.get(date).then((m) => !!m), [date]);
+}
