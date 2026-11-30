@@ -1,6 +1,7 @@
 /** Nhập và hiển thị số tiền — SPEC §5 "Nhập số (F-03)". Số tiền lưu là số nguyên đồng. */
 
-export type AmountUnit = '' | 'k' | 'tr';
+/** 'd': đã bấm phím 000 nên số gõ là số đồng chính xác (5 + 000 = 5.000đ, không nhân thêm). */
+export type AmountUnit = '' | 'k' | 'tr' | 'd';
 
 /** Trạng thái bàn phím số: phần số (có thể có một dấu phẩy thập phân) và đơn vị. */
 export interface AmountInput {
@@ -16,14 +17,14 @@ const MAX_INT_DIGITS = 12;
 const MAX_DECIMALS = 3;
 
 /**
- * Quy tắc: có đơn vị thì nhân theo đơn vị (k = ×1.000, tr = ×1.000.000).
+ * Quy tắc: có đơn vị thì nhân theo đơn vị (k = ×1.000, tr = ×1.000.000; 'd' sau phím 000 = đúng số đồng).
  * Không có đơn vị: giá trị < 10.000 nhân 1.000 (35 → 35.000đ, 1500 → 1.500.000đ), ≥ 10.000 là đồng.
  */
 export function amountFromInput(input: AmountInput): number {
   if (!input.digits) return 0;
   const x = Number(input.digits.replace(',', '.'));
   if (!Number.isFinite(x) || x <= 0) return 0;
-  const multiplier = input.unit === 'k' ? 1_000 : input.unit === 'tr' ? 1_000_000 : x < 10_000 ? 1_000 : 1;
+  const multiplier = input.unit === 'k' ? 1_000 : input.unit === 'tr' ? 1_000_000 : input.unit === 'd' || x >= 10_000 ? 1 : 1_000;
   return Math.round(x * multiplier);
 }
 
@@ -33,6 +34,7 @@ export function pressKey(input: AmountInput, key: KeypadKey): AmountInput {
     case 'clear':
       return EMPTY_AMOUNT;
     case 'back':
+      if (unit === 'd') return digits.length > 1 ? { digits: digits.slice(0, -1), unit } : EMPTY_AMOUNT;
       return unit ? { digits, unit: '' } : { digits: digits.slice(0, -1), unit };
     case 'k':
     case 'tr': {
@@ -49,7 +51,9 @@ export function pressKey(input: AmountInput, key: KeypadKey): AmountInput {
       const [intPart = '', decPart] = nextDigits.split(',');
       if (intPart.length > MAX_INT_DIGITS) return input;
       if (decPart !== undefined && decPart.length > MAX_DECIMALS) return input;
-      const next: AmountInput = { digits: nextDigits, unit };
+      // Phím 000 chuyển sang gõ đúng số đồng (trừ khi đã chọn k/tr hoặc đang có phần thập phân).
+      const nextUnit: AmountUnit = key === '000' && unit === '' && decPart === undefined ? 'd' : unit;
+      const next: AmountInput = { digits: nextDigits, unit: nextUnit };
       return amountFromInput(next) > MAX_AMOUNT ? input : next;
     }
   }
@@ -68,7 +72,7 @@ export function formatInput(input: AmountInput): string {
   const [intPart = '', decPart] = input.digits.split(',');
   const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const body = decPart !== undefined ? `${grouped},${decPart}` : grouped;
-  return input.unit ? `${body} ${input.unit}` : body;
+  return input.unit && input.unit !== 'd' ? `${body} ${input.unit}` : body;
 }
 
 export function formatNumber(n: number): string {
@@ -76,9 +80,9 @@ export function formatNumber(n: number): string {
   return sign + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-/** 1500000 → "1.500.000đ" */
+/** 1500000 → "1.500.000 ₫" (thiết kế: ký hiệu ₫ cách số một khoảng). */
 export function formatVND(n: number): string {
-  return `${formatNumber(n)}đ`;
+  return `${formatNumber(n)} ₫`;
 }
 
 function oneDecimal(x: number): string {
@@ -90,7 +94,7 @@ function oneDecimal(x: number): string {
 export function formatCompact(n: number, opts: { long?: boolean } = {}): string {
   const sign = n < 0 ? '−' : '';
   const a = Math.abs(n);
-  if (a < 1_000) return `${sign}${formatNumber(a)}đ`;
+  if (a < 1_000) return `${sign}${formatNumber(a)} ₫`;
   if (a < 1_000_000) {
     const k = oneDecimal(a / 1_000);
     if (k !== '1000') return `${sign}${k}${opts.long ? ' nghìn' : 'k'}`;
@@ -100,6 +104,22 @@ export function formatCompact(n: number, opts: { long?: boolean } = {}): string 
     if (m !== '1000') return `${sign}${m}${opts.long ? ' triệu' : 'tr'}`;
   }
   return `${sign}${oneDecimal(a / 1_000_000_000)} tỷ`;
+}
+
+/**
+ * Viết gọn trong ô lịch (thiết kế): dưới 1 triệu ghi theo nghìn, làm tròn (520k); từ 1 triệu ghi một chữ số thập phân (1,9tr).
+ */
+export function formatCell(n: number): string {
+  const a = Math.abs(n);
+  const k = Math.max(1, Math.round(a / 1_000));
+  if (k < 1_000) return `${k}k`;
+  if (a < 999_950_000) return `${(Math.round(a / 100_000) / 10).toString().replace('.', ',')}tr`;
+  return `${(Math.round(a / 100_000_000) / 10).toString().replace('.', ',')} tỷ`;
+}
+
+/** Số trong cột (thiết kế): chi "−55.000" màu Mực, thu "+3.500.000" màu xanh; không lặp ₫. */
+export function formatSigned(n: number): string {
+  return n > 0 ? `+${formatNumber(n)}` : formatNumber(n);
 }
 
 export function floorTo(n: number, step: number): number {

@@ -1,4 +1,7 @@
-/** Trạng thái giao diện dùng chung: tab, ngày đang ghi (N-09), trang/bảng đang mở, thông báo, thẻ trên màn Nhập. */
+/**
+ * Trạng thái giao diện dùng chung: tab, tháng đang xem (chung cho Tổng quan, Thống kê, Ngân sách),
+ * màn Thêm giao dịch, trang/bảng đang mở, thanh thông báo, mục "Lưu ý" của Ngân sách.
+ */
 import {
   type Dispatch,
   type ReactNode,
@@ -10,11 +13,17 @@ import {
   useRef,
   useState,
 } from 'react';
-import { todayISO } from '../domain/dates';
+import { monthOf, todayISO } from '../domain/dates';
 import type { Insight } from '../domain/insights/types';
 import type { CategoryType, DebtDirection, GoalTemplate } from '../domain/types';
 
-export type Tab = 'entry' | 'overview' | 'ledger';
+export type Tab = 'overview' | 'transactions' | 'stats' | 'budget';
+
+/** Mở màn Thêm giao dịch, có thể chọn sẵn loại và ngày (ghi bù từ lịch). */
+export interface AddRoute {
+  kind?: 'expense' | 'income';
+  date?: string;
+}
 
 export type PageRoute =
   | { name: 'settings' }
@@ -38,24 +47,39 @@ export type SheetRoute =
   | { name: 'new-debt'; direction: DebtDirection; amount: number; date: string; person?: string }
   | { name: 'recurring-edit'; id?: string }
   | { name: 'category-edit'; id?: string; type: CategoryType }
-  | { name: 'quickadd-edit'; id?: string };
+  | { name: 'quickadd-edit'; id?: string }
+  | { name: 'month'; current: string }
+  | { name: 'tracker' }
+  | { name: 'profile' };
+
+/** Thông điệp insight đang hiện; logId để ghi nhận đã đóng. */
+export interface InsightCard {
+  type: 'insight';
+  insight: Insight;
+  logId: string;
+}
 
 export interface Toast {
   id: number;
   text: string;
   undo?: () => Promise<unknown> | void;
+  /** Thông điệp sau giao dịch (E-01 quy tắc 1) hiện ngay trong thanh thông báo. */
+  insight?: InsightCard;
 }
 
-/** Thẻ duy nhất trên màn Nhập: thông điệp insight hoặc danh sách khoản định kỳ đến hạn. */
-export type Card = { type: 'insight'; insight: Insight; logId: string } | { type: 'recurring' };
+/** Mục "Lưu ý" ở Ngân sách: thông điệp insight hoặc danh sách khoản định kỳ đến hạn. */
+export type Card = InsightCard | { type: 'recurring' };
 
 interface UIValue {
   today: string;
   setToday: (d: string) => void;
   tab: Tab;
   setTab: (t: Tab) => void;
-  entryDate: string;
-  setEntryDate: (d: string) => void;
+  month: string;
+  setMonth: (m: string) => void;
+  add: AddRoute | null;
+  openAdd: (r?: AddRoute) => void;
+  closeAdd: () => void;
   pages: PageRoute[];
   push: (p: PageRoute) => void;
   pop: () => void;
@@ -73,14 +97,17 @@ const UIContext = createContext<UIValue | null>(null);
 
 export function UIProvider({ children }: { children: ReactNode }) {
   const [today, setToday] = useState(() => todayISO());
-  const [tab, setTab] = useState<Tab>('entry');
-  const [entryDate, setEntryDate] = useState(() => todayISO());
+  const [tab, setTab] = useState<Tab>('overview');
+  const [month, setMonth] = useState(() => monthOf(todayISO()));
+  const [add, setAdd] = useState<AddRoute | null>(null);
   const [pages, setPages] = useState<PageRoute[]>([]);
   const [sheet, setSheet] = useState<SheetRoute | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [card, setCard] = useState<Card | null>(null);
   const toastSeq = useRef(0);
 
+  const openAdd = useCallback((r: AddRoute = {}) => setAdd(r), []);
+  const closeAdd = useCallback(() => setAdd(null), []);
   const push = useCallback((p: PageRoute) => setPages((s) => [...s, p]), []);
   const pop = useCallback(() => setPages((s) => s.slice(0, -1)), []);
   const openSheet = useCallback((s: SheetRoute) => setSheet(s), []);
@@ -97,8 +124,11 @@ export function UIProvider({ children }: { children: ReactNode }) {
       setToday,
       tab,
       setTab,
-      entryDate,
-      setEntryDate,
+      month,
+      setMonth,
+      add,
+      openAdd,
+      closeAdd,
       pages,
       push,
       pop,
@@ -111,7 +141,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       card,
       setCard,
     }),
-    [today, tab, entryDate, pages, push, pop, sheet, openSheet, closeSheet, toast, showToast, hideToast, card],
+    [today, tab, month, add, openAdd, closeAdd, pages, push, pop, sheet, openSheet, closeSheet, toast, showToast, hideToast, card],
   );
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }

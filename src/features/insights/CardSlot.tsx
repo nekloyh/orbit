@@ -1,31 +1,36 @@
+/**
+ * Mục "Lưu ý" ở Ngân sách (E-01 quy tắc 1, 2): tối đa một thông điệp, hoặc danh sách khoản định kỳ đến hạn.
+ * Có nội dung thì tab Ngân sách hiện chấm báo.
+ */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { useInsightActions } from '../../app/actions';
 import { useCategoryMap } from '../../app/hooks';
-import { type Card, useUI } from '../../app/ui';
-import { formatDM } from '../../domain/dates';
+import { type InsightCard, useUI } from '../../app/ui';
+import { formatDMShort } from '../../domain/dates';
 import { RULES } from '../../domain/insights/engine';
-import { formatCompact } from '../../domain/money';
+import { formatNumber } from '../../domain/money';
 import { dueOccurrences } from '../../domain/recurring';
 import { answerRecurring, dismissInsight, toggleMutedRule } from '../../db/repo';
 import { db } from '../../db/schema';
-import { Button } from '../../ui/controls';
-import { Icon } from '../../ui/Icon';
+import { Button, SectionTitle, TextAction } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
 
-/** Khe thẻ duy nhất trên màn Nhập (E-01 quy tắc 1, 2). */
-export function CardSlot() {
+export function NoticeSection() {
   const { card } = useUI();
   if (!card) return null;
-  return card.type === 'recurring' ? <RecurringDueCard /> : <InsightCard card={card} />;
+  return (
+    <section className="mt-6 flex flex-col">
+      {card.type === 'recurring' ? <RecurringDue /> : <InsightNotice card={card} />}
+    </section>
+  );
 }
 
-function InsightCard({ card }: { card: Extract<Card, { type: 'insight' }> }) {
+function InsightNotice({ card }: { card: InsightCard }) {
   const { setCard, showToast } = useUI();
   const run = useInsightActions();
   const [why, setWhy] = useState(false);
   const { insight } = card;
-  const warning = insight.ruleId.startsWith('W');
 
   const close = () => {
     setCard(null);
@@ -38,16 +43,25 @@ function InsightCard({ card }: { card: Extract<Card, { type: 'insight' }> }) {
   };
 
   return (
-    <div
-      role="status"
-      data-testid="insight-card"
-      data-rule={insight.ruleId}
-      className={`anim-fade-in rounded-2xl border-l-4 bg-surface px-3 py-2 ${warning ? 'border-warn' : 'border-primary'}`}
-    >
-      <div className="flex items-start gap-2">
-        <p className="flex-1 text-[14px] leading-snug">{insight.text}</p>
-        <button type="button" onClick={close} aria-label="Đóng thông điệp" className="-mt-0.5 -mr-1 rounded-full p-1 text-muted">
-          <Icon name="close" size={16} />
+    <div role="status" data-testid="insight-card" data-rule={insight.ruleId}>
+      <SectionTitle action={<TextAction onClick={close}>Đóng</TextAction>}>Lưu ý</SectionTitle>
+      <p className="m-0 pt-2.5 text-[15px] leading-[22px]">{insight.text}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {insight.actions.map((a) => (
+          <Button
+            key={a.type + a.label}
+            variant="secondary"
+            size="md"
+            onClick={async () => {
+              close();
+              await run(a);
+            }}
+          >
+            {a.label}
+          </Button>
+        ))}
+        <button type="button" onClick={() => setWhy(true)} className="press h-11 text-[14px] font-semibold underline underline-offset-4" aria-haspopup="dialog">
+          Vì sao?
         </button>
       </div>
       {why && (
@@ -60,37 +74,19 @@ function InsightCard({ card }: { card: Extract<Card, { type: 'insight' }> }) {
             </Button>
           }
         >
-          <p className="text-[15px] leading-snug font-medium">{insight.text}</p>
-          <p className="mt-2 text-[15px] leading-relaxed text-muted">{insight.why}</p>
-          <p className="mt-3 text-[13px] text-muted">
-            Loại: {RULES[insight.ruleId].name}. Có thể bật lại trong Cài đặt → Cảnh báo và gợi ý.
+          <p className="m-0 text-[15px] leading-[22px] font-semibold">{insight.text}</p>
+          <p className="m-0 mt-2 text-[15px] leading-[22px] text-chu-phu">{insight.why}</p>
+          <p className="m-0 mt-3 text-[13px] leading-[19px] text-chu-phu">
+            Loại: {RULES[insight.ruleId].name}. Có thể bật lại trong Cài đặt, mục Cảnh báo và gợi ý.
           </p>
         </Sheet>
       )}
-      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-        {insight.actions.map((a) => (
-          <button
-            key={a.type + a.label}
-            type="button"
-            className="text-[14px] font-semibold text-primary"
-            onClick={async () => {
-              close();
-              await run(a);
-            }}
-          >
-            {a.label}
-          </button>
-        ))}
-        <button type="button" onClick={() => setWhy(true)} className="text-[14px] text-muted" aria-haspopup="dialog">
-          Vì sao?
-        </button>
-      </div>
     </div>
   );
 }
 
 /** F-60: hỏi xác nhận từng khoản định kỳ đến hạn; mỗi lần đến hạn chỉ hỏi một lần. */
-function RecurringDueCard() {
+function RecurringDue() {
   const { today, setCard, showToast } = useUI();
   const recurrings = useLiveQuery(() => db.recurrings.toArray());
   const cats = useCategoryMap();
@@ -116,36 +112,27 @@ function RecurringDueCard() {
   };
 
   return (
-    <div className="anim-fade-in rounded-2xl bg-surface px-3 py-2.5" data-testid="recurring-card">
-      <div className="text-[13px] font-semibold text-muted">Khoản định kỳ đến hạn</div>
+    <div data-testid="recurring-card">
+      <SectionTitle action={total > 1 ? <TextAction onClick={recordAll}>Ghi tất cả ({total})</TextAction> : undefined}>Định kỳ đến hạn</SectionTitle>
       {items.map(({ r, date, more }) => (
-        <div key={r.id} className="flex items-center gap-2 py-1.5">
+        <div key={r.id} className="flex min-h-[52px] items-center gap-2 border-b border-ke-nhat py-1.5 last:border-b-0">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[14px] font-medium">
+            <div className="truncate text-[15px] leading-[22px] font-semibold">
               {r.template.note || (r.template.categoryId ? cats.get(r.template.categoryId)?.name : '') || 'Khoản định kỳ'}
             </div>
-            <div className="tabular text-[12px] text-muted">
-              {formatCompact(r.template.amount)} · {formatDM(date)}
-              {more > 0 ? ` · còn ${more} lần nữa` : ''}
+            <div className="text-[12px] leading-4 text-chu-phu tabular">
+              {formatNumber(r.template.amount)} ₫, ngày {formatDMShort(date)}
+              {more > 0 ? `, còn ${more} lần nữa` : ''}
             </div>
           </div>
-          <button type="button" onClick={() => answer(r.id, date, false)} className="rounded-lg px-2.5 py-1.5 text-[14px] text-muted">
+          <button type="button" onClick={() => answer(r.id, date, false)} className="press h-11 px-2 text-[14px] font-semibold text-chu-phu">
             Bỏ qua
           </button>
-          <button
-            type="button"
-            onClick={() => answer(r.id, date, true)}
-            className="rounded-lg bg-primary px-3 py-1.5 text-[14px] font-semibold text-on-primary"
-          >
+          <Button size="md" onClick={() => answer(r.id, date, true)}>
             Ghi
-          </button>
+          </Button>
         </div>
       ))}
-      {total > 1 && (
-        <button type="button" onClick={recordAll} className="mt-0.5 text-[14px] font-semibold text-primary">
-          Ghi tất cả ({total})
-        </button>
-      )}
     </div>
   );
 }

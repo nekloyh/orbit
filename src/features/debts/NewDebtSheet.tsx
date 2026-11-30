@@ -58,7 +58,7 @@ export function NewDebtSheet({
         {people.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {people.slice(0, 8).map((p) => (
-              <button key={p} type="button" onClick={() => setPerson(p)} className="rounded-full bg-surface-2 px-3 py-1 text-[14px]">
+              <button key={p} type="button" onClick={() => setPerson(p)} className="press h-11 rounded-full border-[1.5px] border-muc px-[14px] text-[13px] font-semibold">
                 {p}
               </button>
             ))}

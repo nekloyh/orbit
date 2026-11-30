@@ -6,10 +6,10 @@ import { useUI } from '../../app/ui';
 import { KIND_LABELS } from '../../domain/exportFormats';
 import { formatVND } from '../../domain/money';
 import type { Transaction, TxKind } from '../../domain/types';
-import { deleteTransaction, duplicateTransaction, restoreTransaction, updateTransaction } from '../../db/repo';
+import { WALLETS, deleteTransaction, duplicateTransaction, restoreTransaction, updateTransaction } from '../../db/repo';
 import { db } from '../../db/schema';
 import { AmountField } from '../../ui/AmountField';
-import { Button, Segmented, SelectField, TextField } from '../../ui/controls';
+import { Button, Chip, Segmented, SelectField, TextField } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
 
 const EDITABLE_KINDS: TxKind[] = ['expense', 'income', 'refund'];
@@ -30,7 +30,7 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
   if (tx === null || !draft) {
     return (
       <Sheet title="Giao dịch" onClose={onClose}>
-        <p className="py-6 text-center text-muted">Giao dịch không còn tồn tại.</p>
+        <p className="m-0 py-4 text-[15px] text-chu-phu">Giao dịch không còn tồn tại.</p>
       </Sheet>
     );
   }
@@ -57,6 +57,7 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
       date: draft.date,
       note: draft.note.trim(),
       goalId: draft.goalId,
+      walletId: draft.walletId,
     });
     showToast({ text: 'Đã lưu thay đổi' });
     onClose();
@@ -78,10 +79,10 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
       onClose={onClose}
       footer={
         <div className="flex gap-2">
-          <Button variant="danger" onClick={remove}>
+          <Button variant="danger" className="px-5" onClick={remove}>
             Xóa
           </Button>
-          <Button variant="secondary" onClick={duplicate}>
+          <Button variant="secondary" className="px-5" onClick={duplicate}>
             Nhân bản
           </Button>
           <Button className="flex-1" disabled={draft.amount <= 0 || !draft.date} onClick={save}>
@@ -90,36 +91,30 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
         </div>
       }
     >
-      <div className="space-y-3">
+      <div className="flex flex-col gap-4">
         {EDITABLE_KINDS.includes(draft.kind) && !fixed ? (
           <Segmented
             label="Loại giao dịch"
             value={draft.kind}
-            options={EDITABLE_KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] }))}
+            options={EDITABLE_KINDS.map((k) => ({ value: k, label: k === 'expense' ? 'Chi tiêu' : k === 'income' ? 'Thu nhập' : KIND_LABELS[k] }))}
             onChange={changeKind}
           />
         ) : (
-          <p className="text-[15px]">
+          <p className="m-0 text-[15px] leading-[22px]">
             <b>{KIND_LABELS[draft.kind]}</b>
-            {debt ? ` · ${debt.person}` : ''}
-            {fixed ? ' · khoản cố định của kế hoạch' : ''}
+            {debt ? `, ${debt.person}` : ''}
+            {fixed ? ', khoản cố định của ngân sách' : ''}
           </p>
         )}
         <AmountField label="Số tiền" value={draft.amount} onChange={(amount) => set({ amount })} allowZero={false} testId="edit-amount" />
         {EDITABLE_KINDS.includes(draft.kind) && (
-          <div>
-            <span className="mb-1 block text-[13px] font-medium text-muted">Danh mục</span>
-            <div className="grid grid-cols-3 gap-1.5">
+          <div role="group" aria-label="Danh mục">
+            <span className="mb-1.5 block text-[13px] leading-[18px] font-semibold">Danh mục</span>
+            <div className="flex flex-wrap gap-2">
               {catOptions.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => set({ categoryId: c.id })}
-                  className={`flex h-11 items-center gap-1.5 rounded-xl px-2 text-left text-[13px] ${draft.categoryId === c.id ? 'bg-primary text-on-primary' : 'bg-surface'}`}
-                >
-                  <span className="text-[17px]">{c.icon}</span>
-                  <span className="line-clamp-2 leading-tight">{c.name}</span>
-                </button>
+                <Chip key={c.id} selected={draft.categoryId === c.id} onClick={() => set({ categoryId: c.id })}>
+                  {c.name}
+                </Chip>
               ))}
             </div>
           </div>
@@ -129,7 +124,7 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
             label="Nguồn tiền"
             value={draft.goalId ?? ''}
             options={[
-              { value: '', label: 'Tiền linh hoạt' },
+              { value: '', label: 'Tiền để tiêu của tháng' },
               ...goals.filter((g) => !g.archived || g.id === draft.goalId).map((g) => ({ value: g.id, label: `Chi từ ${g.name}` })),
             ]}
             onChange={(v) => set({ goalId: v || undefined })}
@@ -143,6 +138,7 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
             onChange={(v) => set({ goalId: v })}
           />
         )}
+        <SelectField label="Ví" value={draft.walletId} options={WALLETS.map((w) => ({ value: w.id as string, label: w.name }))} onChange={(walletId) => set({ walletId })} />
         <TextField label="Ngày" type="date" value={draft.date} max={today} onChange={(date) => date && set({ date })} />
         <TextField label="Ghi chú" value={draft.note} onChange={(note) => set({ note })} />
       </div>

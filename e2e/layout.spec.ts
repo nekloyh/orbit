@@ -1,5 +1,8 @@
 import type { Page } from '@playwright/test';
-import { back, expect, onboardWithPlan, openTab, record, test, typeKeys } from './fixtures';
+import { addScreen, back, expect, onboardWithPlan, openAdd, openSettings, openTab, record, test, typeKeys } from './fixtures';
+
+const VH = 812;
+const HOME = 34; // thanh Home của iPhone 12 mini
 
 async function box(page: Page, selector: string) {
   return (await page.locator(selector).first().boundingBox())!;
@@ -10,29 +13,35 @@ async function noHorizontalOverflow(page: Page) {
   expect(scroll).toBeLessThanOrEqual(width);
 }
 
-/** Màn Nhập: vùng thẻ không chồng lên phần nhập; bàn phím, lưới danh mục, thanh tab nằm trọn trong màn hình. */
-async function entryFits(page: Page) {
-  const vh = page.viewportSize()!.height;
-  const top = await box(page, '[data-testid=entry-top]');
-  const kinds = await box(page, '[role=radiogroup]');
-  const grid = await box(page, '[data-testid=tile-grid]');
-  const pad = await box(page, '[aria-label="Bàn phím số"]');
+/** Thanh điều hướng theo thiết kế: cao 92 gồm 34 của thanh Home, nút + Vàng 52px. */
+async function navFits(page: Page) {
   const nav = await box(page, 'nav');
-  expect(top.y).toBeGreaterThanOrEqual(50); // dưới tai thỏ
-  expect(top.y + top.height).toBeLessThanOrEqual(kinds.y + 1);
-  expect(grid.y + grid.height).toBeLessThanOrEqual(pad.y);
-  expect(pad.y + pad.height).toBeLessThanOrEqual(nav.y + 1);
-  expect(nav.y + nav.height).toBeLessThanOrEqual(vh + 1);
-  expect(pad.height).toBeGreaterThanOrEqual(4 * 44); // phím ≥ 44pt theo HIG
-  const card = page.getByTestId('insight-card');
-  if (await card.count()) {
-    const c = (await card.boundingBox())!;
-    expect(c.y + c.height).toBeLessThanOrEqual(top.y + top.height + 1); // thẻ hiện trọn, không bị cắt
-  }
+  expect(Math.round(nav.height)).toBe(92);
+  expect(Math.round(nav.y + nav.height)).toBe(VH);
+  const plus = (await page.getByTestId('fab-add').boundingBox())!;
+  expect(Math.round(plus.width)).toBe(52);
+  expect(plus.y + plus.height).toBeLessThanOrEqual(VH - HOME);
+}
+
+/** Màn Thêm giao dịch: chip, ghi chú, bàn phím và nút Lưu nằm trọn trên thanh Home, không chồng nhau. */
+async function addFits(page: Page) {
+  const add = addScreen(page);
+  const chips = (await add.getByTestId('add-chips').boundingBox())!;
+  const note = (await add.getByLabel('Ghi chú').boundingBox())!;
+  const pad = (await add.getByRole('group', { name: 'Bàn phím số' }).boundingBox())!;
+  const save = (await add.getByRole('button', { name: /^Lưu / }).boundingBox())!;
+  expect(chips.y).toBeGreaterThanOrEqual(50 + 44); // dưới tai thỏ và khối Vàng
+  expect(chips.height).toBeGreaterThanOrEqual(52); // ít nhất một hàng chip
+  expect(chips.y + chips.height).toBeLessThanOrEqual(note.y + 1);
+  expect(note.y + note.height).toBeLessThanOrEqual(pad.y);
+  expect(pad.height).toBeGreaterThanOrEqual(4 * 48);
+  expect(pad.y + pad.height).toBeLessThanOrEqual(save.y);
+  expect(Math.round(save.height)).toBe(52);
+  expect(save.y + save.height).toBeLessThanOrEqual(VH - HOME);
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`Bố cục iPhone 12 mini (${scheme})`, async ({ app: page }, info) => {
+  test(`Bố cục iPhone 12 mini (hệ thống ${scheme})`, async ({ app: page }, info) => {
     await page.emulateMedia({ colorScheme: scheme });
     const shot = async (name: string) => {
       await page.waitForTimeout(350); // chờ hiệu ứng mở trang/sheet
@@ -40,43 +49,47 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.screenshot({ path: `test-results/screens/${info.project.name}-${scheme}-${name}.png` });
     };
 
-    await onboardWithPlan(page, { income: '6,2tr', fixed: { name: 'Tiền nhà', amount: '2tr' } });
+    await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
+    // Thiết kế chỉ có giao diện sáng: chế độ tối của hệ thống không đổi nền.
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
+    await navFits(page);
+    await shot('tong-quan-trong');
+
+    const add = await openAdd(page);
+    await typeKeys(add, '65K');
+    await addFits(page);
+    await shot('them');
+    await add.getByLabel('Ghi chú').fill('cà');
+    await add.getByRole('radio', { name: 'Thu nhập' }).click();
+    await shot('them-thu');
+    await add.getByRole('button', { name: 'Đóng' }).click();
+
     await record(page, '45', 'Ăn uống');
     await record(page, '30', 'Cà phê/Đồ uống');
-    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 8000 });
-    await entryFits(page);
-    await shot('nhap');
-
-    // Vượt hạn mức ngày → thẻ cảnh báo; mở "Vì sao?" (thẻ cao nhất) vẫn không đè phần nhập.
-    await record(page, '1,2tr', 'Mua sắm');
-    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 8000 });
-    await expect(page.getByTestId('insight-card')).toBeVisible();
-    await entryFits(page);
-    await shot('nhap-the');
-    await page.getByRole('button', { name: 'Vì sao?' }).click();
-    await shot('nhap-the-vi-sao');
-    await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
-    await page.getByRole('button', { name: 'Đóng thông điệp' }).click();
-
-    await typeKeys(page, '35');
-    await page.getByLabel('Ghi chú').fill('cà phê sữa');
-    await shot('nhap-goi-y');
-    await page.getByLabel('Ghi chú').fill('');
-    await page.getByLabel('Ghi chú').blur();
-    await typeKeys(page, 'C');
-
-    await openTab(page, 'Tổng quan');
+    await record(page, '1200', 'Mua sắm');
+    const cell = (await page.locator('[data-date="2026-12-01"]').boundingBox())!;
+    expect(Math.round(cell.height)).toBe(40);
     await shot('tong-quan');
-    await page.getByTestId('overview-scroll').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    await shot('tong-quan-cuoi');
-    await openTab(page, 'Sổ');
-    await shot('so');
+    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });
+
+    await openTab(page, 'Giao dịch');
+    await shot('giao-dich');
     await page.getByTestId('tx-row').first().click();
     await shot('sua-giao-dich');
     await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
 
-    await openTab(page, 'Tổng quan');
-    await page.getByRole('button', { name: 'Cài đặt' }).click();
+    await openTab(page, 'Thống kê');
+    await shot('thong-ke');
+    await openTab(page, 'Ngân sách');
+    await expect(page.getByTestId('budget-dot')).toBeVisible();
+    await shot('ngan-sach');
+    await page.getByTestId('budget-scroll').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await shot('ngan-sach-cuoi');
+    await page.getByRole('button', { name: 'Sửa ngân sách' }).click();
+    await shot('lap-ngan-sach');
+    await back(page);
+
+    await openSettings(page);
     await shot('cai-dat');
     await page.getByRole('button', { name: /Sao lưu và khôi phục/ }).click();
     await shot('sao-luu');
@@ -86,12 +99,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await shot('xoa-du-lieu');
     await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
     await back(page);
-    await page.getByRole('button', { name: 'Sửa', exact: true }).click();
-    const plan = page.getByRole('region', { name: /Kế hoạch/ });
-    const title = (await plan.getByRole('heading', { level: 1 }).boundingBox())!;
-    const backBtn = (await plan.getByRole('button', { name: 'Quay lại' }).boundingBox())!;
-    expect(backBtn.height).toBeLessThan(40); // "Quay lại" không xuống dòng
-    expect(title.x).toBeGreaterThanOrEqual(backBtn.x + backBtn.width);
-    await shot('ke-hoach');
+    await page.getByRole('button', { name: /Đổi tracker/ }).click();
+    await shot('chon-tracker');
   });
 }

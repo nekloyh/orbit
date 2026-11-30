@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useDragDismiss } from './gestures';
 import { Icon } from './Icon';
 
-/** Trang toàn màn hình trượt từ phải sang, có nút quay lại. */
+/** Trang toàn màn hình trượt từ phải sang (thiết kế "Cài đặt"): mũi tên quay lại và tên 40px canh trái. */
 export function Page({
   title,
   onBack,
@@ -17,19 +17,20 @@ export function Page({
 }) {
   const drag = useDragDismiss('x', onBack, () => window.innerWidth, true);
   return createPortal(
-    <div className="anim-page-in fixed inset-0 z-30 flex flex-col bg-bg shadow-2xl" role="region" aria-label={title} style={drag.style}>
-      <header className="pt-safe border-b border-line bg-bg">
-        <div className="grid h-12 grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-1 px-2">
-          <button type="button" onClick={onBack} className="flex items-center gap-0.5 justify-self-start rounded-lg py-1 pr-2 text-[16px] whitespace-nowrap text-primary">
-            <Icon name="back" size={22} />
-            Quay lại
-          </button>
-          <h1 className="min-w-0 truncate text-center text-[17px] font-semibold">{title}</h1>
-          <div className="justify-self-end">{right}</div>
+    <div className="anim-page-in fixed inset-0 z-30 flex flex-col bg-giay" role="region" aria-label={title} style={drag.style}>
+      <header className="pt-safe shrink-0 bg-giay px-4">
+        <div className="flex h-11 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center">
+            <button type="button" onClick={onBack} aria-label="Quay lại" className="press -ml-3 flex h-11 w-10 shrink-0 items-center justify-center text-muc">
+              <Icon name="back" size={24} />
+            </button>
+            <h1 className="ten-man m-0 truncate">{title}</h1>
+          </div>
+          {right && <div className="flex shrink-0 items-center">{right}</div>}
         </div>
       </header>
       <div className="relative min-h-0 flex-1">
-        <main className="pb-safe h-full overflow-y-auto overscroll-contain px-4 pt-4">
+        <main className="pb-safe h-full overflow-y-auto overscroll-contain px-4 pt-3">
           <div className="mx-auto max-w-lg pb-8">{children}</div>
         </main>
         {/* Vùng mép trái: vuốt sang phải để quay lại, như iOS. */}

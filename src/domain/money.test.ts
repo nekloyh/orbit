@@ -32,7 +32,7 @@ describe('F-03 nhập số kiểu Việt', () => {
   });
 
   it('nút 000 nối thêm ba số 0', () => {
-    expect(type('3', '5', '000')).toEqual({ digits: '35000', unit: '' });
+    expect(type('3', '5', '000')).toEqual({ digits: '35000', unit: 'd' });
     expect(type('000')).toEqual(EMPTY_AMOUNT);
   });
 
@@ -65,9 +65,9 @@ describe('F-03 nhập số kiểu Việt', () => {
 
 describe('F-04 hiển thị', () => {
   it('dấu chấm ngăn cách nghìn', () => {
-    expect(formatVND(1_500_000)).toBe('1.500.000đ');
-    expect(formatVND(0)).toBe('0đ');
-    expect(formatVND(-120_000)).toBe('−120.000đ');
+    expect(formatVND(1_500_000)).toBe('1.500.000 ₫');
+    expect(formatVND(0)).toBe('0 ₫');
+    expect(formatVND(-120_000)).toBe('−120.000 ₫');
     expect(formatInput(typed('1,5tr'))).toBe('1,5 tr');
     expect(formatInput(typed('35000'))).toBe('35.000');
   });
@@ -76,9 +76,30 @@ describe('F-04 hiển thị', () => {
     expect(formatCompact(180_000)).toBe('180k');
     expect(formatCompact(1_500_000)).toBe('1,5tr');
     expect(formatCompact(15_000_000)).toBe('15tr');
-    expect(formatCompact(500)).toBe('500đ');
+    expect(formatCompact(500)).toBe('500 ₫');
     expect(formatCompact(999_999)).toBe('1tr');
     expect(formatCompact(7_920_000, { long: true })).toBe('7,9 triệu');
     expect(formatCompact(2_500_000_000)).toBe('2,5 tỷ');
+  });
+});
+
+describe('Phím 000 (bàn phím của thiết kế): đã bấm 000 là gõ đúng số đồng', () => {
+  const type = (keys: KeypadKey[]) => keys.reduce(pressKey, EMPTY_AMOUNT);
+  it('5 + 000 = 5.000đ, không thành 5 triệu', () => {
+    expect(amountFromInput(type(['5', '000']))).toBe(5_000);
+    expect(amountFromInput(type(['6', '5', '000']))).toBe(65_000);
+    expect(amountFromInput(type(['1', '5', '0', '0', '000']))).toBe(1_500_000);
+    expect(amountFromInput(type(['2', '000', '5']))).toBe(20_005);
+  });
+  it('không bấm 000 thì giữ quy tắc cũ', () => {
+    expect(amountFromInput(type(['3', '5']))).toBe(35_000);
+    expect(amountFromInput(type(['1', '5', '0', '0']))).toBe(1_500_000);
+  });
+  it('xóa lùi vẫn ở chế độ số đồng; xóa hết thì về trạng thái trống', () => {
+    expect(amountFromInput(type(['5', '000', 'back']))).toBe(500);
+    expect(type(['5', '000', 'back', 'back', 'back', 'back'])).toEqual(EMPTY_AMOUNT);
+  });
+  it('hiển thị chuỗi đã gõ không kèm đơn vị d', () => {
+    expect(formatInput(type(['5', '000']))).toBe('5.000');
   });
 });

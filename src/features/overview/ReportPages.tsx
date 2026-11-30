@@ -13,7 +13,7 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: 'go
   return (
     <div>
       <div className="text-[13px] text-muted">{label}</div>
-      <div className={`tabular text-[20px] font-bold ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</div>
+      <div className={`font-so text-[28px] leading-8 font-extrabold tabular ${tone === 'good' ? 'text-thu' : tone === 'bad' ? 'text-vuot' : ''}`}>{value}</div>
     </div>
   );
 }
@@ -79,7 +79,7 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
                 return (
                   <li key={t.categoryId} className="flex items-center justify-between text-[15px]">
                     <span>
-                      {i + 1}. {c?.icon} {c?.name ?? 'Khác'}
+                      {i + 1}. {c?.name ?? 'Khác'}
                     </span>
                     <span className="tabular">
                       {formatVND(t.amount)} <span className="text-[13px] text-muted">{s.expense > 0 ? formatPercent(t.amount / s.expense) : ''}</span>
@@ -146,7 +146,7 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
           <SectionTitle>Tăng mạnh nhất</SectionTitle>
           <p className="text-[15px]">
             {r.topIncrease
-              ? `${cats.get(r.topIncrease.categoryId)?.icon ?? ''} ${cats.get(r.topIncrease.categoryId)?.name ?? 'Khác'}: +${formatVND(r.topIncrease.delta)} so với tuần trước`
+              ? `${cats.get(r.topIncrease.categoryId)?.name ?? 'Khác'}: +${formatVND(r.topIncrease.delta)} so với tuần trước`
               : 'Không danh mục nào tăng.'}
           </p>
         </Card>
@@ -155,7 +155,7 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
           <div className="flex justify-between">
             {days.map((d, i) => (
               <div key={d} className="flex flex-col items-center gap-1">
-                <span className={`flex h-9 w-9 items-center justify-center rounded-full text-[13px] font-semibold ${logged.has(d) ? 'bg-good text-white' : 'bg-surface-2 text-muted'}`}>
+                <span className={`flex h-9 w-9 items-center justify-center rounded-full text-[13px] font-semibold ${logged.has(d) ? 'bg-muc text-vang' : 'border border-dashed border-vien-dut text-chu-phu'}`}>
                   {logged.has(d) ? '✓' : ''}
                 </span>
                 <span className="text-[12px] text-muted">{labels[i]}</span>

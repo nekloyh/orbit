@@ -40,9 +40,7 @@ test('N-04 + F-31: sao lưu 1 chạm ra JSON + CSV, ghi nhận lần sao lưu', 
 test('F-32: sao lưu → xóa sạch → khôi phục lại đủ dữ liệu', async ({ app: page }, info) => {
   await noShareSheet(page);
   await finishOnboarding(page);
-  await page.getByLabel('Ghi chú').fill('bún chả');
-  await page.getByLabel('Ghi chú').blur();
-  await record(page, '45', 'Ăn uống');
+  await record(page, '45', 'Ăn uống', { note: 'bún chả' });
   await openBackupPage(page);
   const [json] = await backupNow(page);
   const file = info.outputPath('backup.json');
@@ -62,9 +60,9 @@ test('F-32: sao lưu → xóa sạch → khôi phục lại đủ dữ liệu', 
   await expect(page.getByTestId('toast')).toContainText('Đã khôi phục');
   await back(page);
   await back(page);
-  await openTab(page, 'Sổ');
+  await openTab(page, 'Giao dịch');
   await expect(page.getByTestId('tx-row')).toContainText('bún chả');
-  await expect(page.getByTestId('tx-row')).toContainText('45.000đ');
+  await expect(page.getByTestId('tx-row')).toContainText('−45.000');
 });
 
 test('F-32: file không phải bản sao lưu Orbit bị từ chối, dữ liệu giữ nguyên', async ({ app: page }) => {

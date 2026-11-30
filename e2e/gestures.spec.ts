@@ -11,9 +11,11 @@ async function drag(page: Page, from: Locator, dx: number, dy: number, at: 'cent
   await page.mouse.up();
 }
 
-test('Bảng trượt: kéo xuống để đóng; chạm ✕ vẫn đóng như thường', async ({ app: page }) => {
+const openMonthSheet = (page: Page) => page.getByRole('button', { name: /Chọn tháng/ }).click();
+
+test('Bảng trượt: kéo xuống để đóng; nút Đóng vẫn đóng như thường', async ({ app: page }) => {
   await finishOnboarding(page);
-  await page.getByRole('radio', { name: /Khác/ }).click();
+  await openMonthSheet(page);
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.waitForTimeout(300); // chờ hiệu ứng mở bảng xong (chuột giả lập không được bắt ngầm như ngón tay)
   await drag(page, page.getByTestId('sheet-grab'), 0, 40); // kéo ít thì bật lại
@@ -22,7 +24,7 @@ test('Bảng trượt: kéo xuống để đóng; chạm ✕ vẫn đóng như t
   await drag(page, page.getByTestId('sheet-grab'), 0, 220);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await page.getByRole('radio', { name: /Khác/ }).click();
+  await openMonthSheet(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -30,7 +32,7 @@ test('Bảng trượt: kéo xuống để đóng; chạm ✕ vẫn đóng như t
 test('Trang con: vuốt từ mép trái sang phải để quay lại', async ({ app: page }) => {
   await finishOnboarding(page);
   await openTab(page, 'Tổng quan');
-  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
   const settings = page.getByRole('region', { name: 'Cài đặt' });
   await expect(settings).toBeVisible();
   await page.waitForTimeout(300); // chờ hiệu ứng trang trượt vào xong

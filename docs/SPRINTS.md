@@ -1,6 +1,6 @@
 # Orbit v0.1 — Nhật ký sprint
 
-Cập nhật 30/11/2026. Phạm vi theo [SPEC-v0.1](SPEC-v0.1.md), cách làm theo [PLAN](PLAN.md).
+Cập nhật 01/12/2026. Phạm vi theo [SPEC-v0.1](SPEC-v0.1.md), cách làm theo [PLAN](PLAN.md).
 
 ## Kết quả
 
@@ -16,22 +16,24 @@ Cập nhật 30/11/2026. Phạm vi theo [SPEC-v0.1](SPEC-v0.1.md), cách làm th
 | 8 | Quỹ, vay nợ, định kỳ, cài đặt, kiểm tra thiết bị | F-60, F-64, F-65, N-02, N-10 | Xong |
 | QA | Test giao diện trên iPhone 12 mini, sửa lỗi, tài liệu | — | Xong |
 | 9 | Sửa trải nghiệm sau lần dùng thử đầu tiên trên iPhone (01/12) | F-40, F-43, F-44, cử chỉ iOS | Xong |
+| 10 | Thiết kế lại toàn bộ theo Master Design (Tracker App) | Mọi màn | Xong |
 
 ## QA
 
 | Bộ test | Số ca | Kết quả |
 |---|---|---|
-| Unit (Vitest) | 124 | Đạt |
+| Unit (Vitest) | 138 | Đạt |
 | Giao diện (Playwright WebKit, iPhone 12 mini 375×812, có giả lập tai thỏ và thanh Home) | 26 | Đạt |
 
 Test giao diện bao phủ:
 
-- **Nhập:** nhập 3 chạm và hoàn tác; quy tắc gõ số; ghi bù; "hôm nay không tiêu gì"; tổng thu chi.
-- **Sổ:** sửa, xóa, nhân bản bằng vuốt; tìm và lọc; 1.000 giao dịch cuộn mượt.
+- **Thêm giao dịch:** nút + → gõ số → Lưu, hoàn tác; quy tắc gõ số và phím 000; ghi bù từ lịch; "không tiêu gì"; hoàn tiền; cho vay; đoán danh mục từ ghi chú; thứ tự chip.
+- **Giao dịch:** sửa (số tiền, danh mục, ví), xóa, nhân bản bằng vuốt; tìm, chip lọc, lọc tháng; 1.000 giao dịch cuộn mượt.
+- **Tổng quan, Thống kê, Ngân sách:** số còn lại, ô lịch, tổng chi/thu, hạn mức ngày, chấm báo.
 - **Sao lưu:** xuất JSON/CSV; xuất → xóa → khôi phục; từ chối file lạ.
 - **Offline:** chạy offline sau lần mở đầu.
-- **Cảnh báo:** W-05 có "Vì sao?", tắt được, không lặp lại.
-- **Bố cục:** sáng và tối.
+- **Cảnh báo:** W-05 hiện trong thanh báo và mục Lưu ý, có "Vì sao?", tắt được, không lặp lại.
+- **Bố cục:** kích thước theo thiết kế (thanh điều hướng 92, nút + 52, ô lịch 40, phím 48, nút Lưu 52), không tràn ngang, hệ thống để chế độ tối vẫn giữ nền trắng.
 - **N-05:** cổng cài đặt.
 
 Lỗi QA phát hiện và đã sửa:
@@ -54,6 +56,20 @@ Phản hồi sau lần dùng thử đầu tiên trên iPhone (01/12/2026) và c�
 | Ô danh mục đổi chỗ ngay sau khi lưu, dễ chạm nhầm | Chỉ xếp lại khi mở lại app hoặc sang ngày |
 | Không vuốt để đóng bảng hay quay lại trang như app iOS | Kéo xuống để đóng bảng; vuốt mép trái để quay lại |
 
+Sprint 10, thiết kế lại theo Master Design (file `Tracker App – Master Design.html`):
+
+| Hạng mục | Cách làm |
+|---|---|
+| ADN | Vàng #FFD23F chỉ cho khối trên Tổng quan, khối số tiền và nút +; Mực #17172B cho chữ, nút, mục đang chọn; nền trắng; không thẻ nổi, không bóng; số dùng Big Shoulders, chữ dùng Be Vietnam Pro (font kèm trong app, chạy offline) |
+| Điều hướng | 4 tab (Tổng quan, Giao dịch, Thống kê, Ngân sách) và nút + Vàng ở giữa; màn Nhập cũ thay bằng màn Thêm giao dịch toàn màn hình |
+| Tổng quan | Số còn lại = thu − chi của tháng; lịch nhiệt 4 mức theo mức chi trung bình 30 ngày; chấm xanh ngày có thu; chạm ô để xem khoản trong ngày, ghi bù cho ngày đó |
+| Thêm giao dịch | Chi tiêu/Thu nhập, chip danh mục (chọn sẵn danh mục dùng nhiều nhất), ghi chú, ngày, ví, bàn phím 3 cột có phím 000, nút Lưu; góp quỹ, cho vay, trả nợ, hoàn tiền, đi vay, thu nợ là chip có mũi tên |
+| Ngân sách | Gom kế hoạch tháng, hạn mức hôm nay, mục Lưu ý (thông điệp, định kỳ đến hạn), từng danh mục, hóa đơn, quỹ, vay nợ; chấm đỏ trên tab khi có điều cần xem |
+| Thống kê | Tổng chi/thu, câu so sánh tháng trước, cột 6 tháng (triệu ₫), tỷ trọng danh mục |
+| Ví | 3 ví cố định: Tiền mặt, Ngân hàng, Ví điện tử; nhớ ví dùng lần trước. Chưa tách số dư theo ví |
+| Khác thiết kế có chủ đích | Ô nhập chữ 16px thay vì 15px (iOS tự phóng to trang khi ô dưới 16px); chỉ giao diện sáng; emoji danh mục không hiện trên giao diện |
+| Quy tắc gõ số | Giữ ×1.000 cho số dưới 10.000 (35 → 35.000 ₫); phím 000 chuyển sang gõ đúng số đồng (65 + 000 = 65.000 ₫); bỏ phím k, tr, dấu phẩy |
+
 Các điểm chốt khi làm: xem [SPEC mục 9](SPEC-v0.1.md#9-làm-rõ-khi-triển-khai-cập-nhật-30112026).
 
 ## Việc còn lại trên iPhone thật
@@ -75,5 +91,6 @@ Sau đó chạy checklist nghiệm thu ở PLAN mục 8.
 | Ý tưởng | Ghi chú |
 |---|---|
 | Dùng OpenAI để tách câu tự do và viết nhận xét tuần/tháng | Có ngân sách 2M và 200k token/ngày theo chính sách chia sẻ dữ liệu: dữ liệu gửi đi có thể được OpenAI dùng để huấn luyện, nên chỉ gửi phần tối thiểu (ghi chú, số tiền), không gửi toàn bộ sổ. Key không được nằm trong bản build công khai: cần nhập key trên máy hoặc qua một proxy nhỏ. |
-| Nhãn danh mục bị cắt trên lưới 5 cột ("Cà phê/…") | Cho phép tên ngắn riêng cho ô, hoặc 2 dòng chữ nhỏ |
+| Số dư theo từng ví | Thiết kế có ví nhưng v0.1 chỉ ghi ví cho từng khoản, chưa tính số dư hay chuyển tiền giữa ví |
+| Tracker Thói quen, Sức khỏe, Thời gian | Thiết kế đã có chỗ, hiện là "Sắp có" |
 | Tách gói Zod/sao lưu khỏi gói chính | Gói chính hiện khoảng 600KB, mở lần đầu chậm hơn cần thiết |

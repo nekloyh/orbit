@@ -14,11 +14,11 @@ import {
   saveToGoal,
   updateTransaction,
 } from '../db/repo';
-import { useUI } from './ui';
+import { type InsightCard, useUI } from './ui';
 
 /**
- * Ghi một giao dịch: hiện "Đã lưu · Hoàn tác" 5 giây (F-06), rồi chạy quy tắc sau giao dịch và
- * đặt tối đa 1 thông điệp vào thẻ trên màn Nhập (E-01 quy tắc 1).
+ * Ghi một giao dịch rồi chạy quy tắc sau giao dịch. Thanh thông báo hiện "Đã lưu · Hoàn tác" (F-06)
+ * kèm tối đa 1 thông điệp (E-01 quy tắc 1); thông điệp cũng nằm lại ở mục "Lưu ý" của Ngân sách.
  */
 export function useRecorder() {
   const { showToast, setCard } = useUI();
@@ -26,24 +26,24 @@ export function useRecorder() {
     async (create: () => Promise<Transaction>, label: string, undo?: (t: Transaction) => Promise<void>) => {
       const now = Date.now();
       const t = await create();
+      let card: InsightCard | undefined;
+      try {
+        const ctx = await loadInsightContext(now);
+        const insight = afterTxInsight(ctx, t);
+        if (insight) card = { type: 'insight', insight, logId: await logInsight(insight, now) };
+      } catch (e) {
+        console.error('Lỗi khi chạy quy tắc sau giao dịch', e);
+      }
+      if (card) setCard(card);
       showToast({
         text: `Đã lưu ${formatVND(t.amount)} · ${label}`,
+        insight: card,
         undo: async () => {
           if (undo) await undo(t);
           else await deleteTransaction(t.id);
           setCard((c) => (c?.type === 'insight' && c.insight.txId === t.id ? null : c));
         },
       });
-      try {
-        const ctx = await loadInsightContext(now);
-        const insight = afterTxInsight(ctx, t);
-        if (insight) {
-          const logId = await logInsight(insight, now);
-          setCard({ type: 'insight', insight, logId });
-        }
-      } catch (e) {
-        console.error('Lỗi khi chạy quy tắc sau giao dịch', e);
-      }
       return t;
     },
     [showToast, setCard],
@@ -85,8 +85,7 @@ export function useInsightActions() {
           ui.openSheet({ name: 'pay-bill', month: a.month, fixedItemId: a.fixedItemId });
           return;
         case 'backfill':
-          ui.setEntryDate(a.date);
-          ui.setTab('entry');
+          ui.openAdd({ date: a.date });
           return;
         case 'backup':
           ui.push({ name: 'backup' });

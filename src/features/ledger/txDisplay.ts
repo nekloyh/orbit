@@ -26,21 +26,24 @@ export function txTitle(t: Transaction, l: TxLookup): string {
   }
 }
 
-export function txIcon(t: Transaction, l: TxLookup): string {
-  if (t.kind === 'save') return '🎯';
-  if (t.debtId) return '👤';
-  return (t.categoryId && l.categories.get(t.categoryId)?.icon) || '📦';
+
+
+/** Tên dòng giao dịch: ghi chú nếu có, không thì tên danh mục/loại. */
+export function txName(t: Transaction, l: TxLookup): string {
+  return t.note.trim() || txTitle(t, l);
 }
 
-/** Dòng phụ: ghi chú và các nhãn liên kết. */
-export function txSubtitle(t: Transaction, l: TxLookup): string {
+/** Nhãn phụ: tên danh mục/loại khi dòng chính đang là ghi chú, kèm các nhãn liên kết. */
+export function txDetail(t: Transaction, l: TxLookup): string {
   const parts: string[] = [];
-  if (t.note && !(t.kind === 'save' || t.debtId)) parts.push(t.note);
+  if (t.note.trim()) parts.push(txTitle(t, l));
   if (t.kind === 'expense' && t.goalId) parts.push(`từ ${l.goals.get(t.goalId)?.name ?? 'quỹ'}`);
   if (t.fixedItemId) parts.push('khoản cố định');
   if (t.recurringId) parts.push('định kỳ');
-  if ((t.kind === 'save' || t.debtId) && t.note && t.note !== l.debts.get(t.debtId ?? '')?.person && t.note !== l.goals.get(t.goalId ?? '')?.name) {
-    parts.push(t.note);
-  }
-  return parts.join(' · ');
+  return parts.join(', ');
+}
+
+export function txTime(t: Transaction): string {
+  const d = new Date(t.createdAt);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }

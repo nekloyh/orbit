@@ -23,13 +23,21 @@ export const test = base.extend<{ app: Page }>({
 
 export { expect };
 
-const KEY_NAMES: Record<string, string> = { ',': 'Dấu phẩy', k: 'Nghìn', tr: 'Triệu', C: 'Xóa hết' };
-
-/** Gõ trên bàn phím số trong app, ví dụ "1,5tr", "35", "C". */
+/**
+ * Gõ trên bàn phím số trong app: chữ số, "K" = phím 000, "C" = giữ ⌫ để xóa hết, "<" = ⌫ một lần.
+ * Ví dụ "35" → 35.000 ₫ (quy tắc ×1.000), "15KK" → 15.000.000 ₫, "65K" → 65.000 ₫.
+ */
 export async function typeKeys(scope: Page | Locator, keys: string) {
   const pad = scope.getByRole('group', { name: 'Bàn phím số' });
-  for (const k of keys.match(/000|tr|C|[0-9,k]/g) ?? []) {
-    await pad.getByRole('button', { name: KEY_NAMES[k] ?? k, exact: true }).click();
+  for (const k of keys.match(/K|C|<|[0-9]/g) ?? []) {
+    if (k === 'C') {
+      const del = pad.getByRole('button', { name: 'Xóa một số' });
+      await del.dispatchEvent('pointerdown');
+      await del.page().waitForTimeout(600);
+      await del.dispatchEvent('pointerup');
+      continue;
+    }
+    await pad.getByRole('button', { name: k === '<' ? 'Xóa một số' : k === 'K' ? '000' : k, exact: true }).click();
   }
 }
 
@@ -43,13 +51,17 @@ export async function fillAmount(page: Page, opener: Locator, keys: string) {
   await expect(page.getByRole('dialog')).toHaveCount(before);
 }
 
+export function fab(page: Page) {
+  return page.getByTestId('fab-add');
+}
+
 export async function finishOnboarding(page: Page) {
   await page.goto('./');
   await page.getByTestId('onboarding-start').click();
-  await expect(page.getByRole('group', { name: 'Bàn phím số' })).toBeVisible();
+  await expect(fab(page)).toBeVisible();
 }
 
-/** Onboarding có lập kế hoạch: thu nhập, (tùy chọn) một khoản cố định, tiết kiệm. */
+/** Onboarding có lập ngân sách: thu nhập, (tùy chọn) một khoản cố định, tiết kiệm. Số gõ theo quy tắc ×1.000. */
 export async function onboardWithPlan(page: Page, plan: { income: string; fixed?: { name: string; amount: string }; saving?: string }) {
   await page.goto('./');
   await page.getByTestId('onboarding-plan').click();
@@ -62,17 +74,38 @@ export async function onboardWithPlan(page: Page, plan: { income: string; fixed?
   if (plan.saving) await fillAmount(page, page.getByTestId('plan-saving'), plan.saving);
   await page.getByTestId('plan-save').click();
   await page.getByTestId('onboarding-start').click();
-  await expect(page.getByRole('group', { name: 'Bàn phím số' })).toBeVisible();
+  await expect(fab(page)).toBeVisible();
 }
 
-export async function record(page: Page, keys: string, category: string) {
-  await typeKeys(page, keys);
-  await page.getByRole('button', { name: category, exact: true }).click();
+export function addScreen(page: Page) {
+  return page.getByRole('dialog', { name: 'Thêm giao dịch' });
+}
+
+export async function openAdd(page: Page) {
+  await fab(page).click();
+  await expect(addScreen(page)).toBeVisible();
+  return addScreen(page);
+}
+
+/** Ghi một khoản qua nút +: gõ số, chọn chip, (tùy chọn) ghi chú, rồi Lưu. */
+export async function record(page: Page, keys: string, category: string, opts: { side?: 'Thu nhập'; note?: string } = {}) {
+  const add = await openAdd(page);
+  if (opts.side) await add.getByRole('radio', { name: opts.side }).click();
+  await typeKeys(add, keys);
+  if (opts.note) {
+    await add.getByLabel('Ghi chú').fill(opts.note);
+    await add.getByLabel('Ghi chú').blur();
+  }
+  await add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: category, exact: true }).click();
+  await add.getByRole('button', { name: /^Lưu / }).click();
+  await expect(addScreen(page)).toHaveCount(0);
   await expect(page.getByTestId('toast')).toContainText('Đã lưu');
 }
 
-export async function openTab(page: Page, name: 'Nhập' | 'Tổng quan' | 'Sổ') {
-  await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name, exact: true }).click();
+export type TabName = 'Tổng quan' | 'Giao dịch' | 'Thống kê' | 'Ngân sách';
+
+export async function openTab(page: Page, name: TabName) {
+  await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 }
 
 /** Nút Quay lại của trang trên cùng (các trang xếp chồng đều còn trong DOM). */
@@ -80,8 +113,12 @@ export async function back(page: Page) {
   await page.getByRole('button', { name: 'Quay lại' }).last().click();
 }
 
-export async function openBackupPage(page: Page) {
+export async function openSettings(page: Page) {
   await openTab(page, 'Tổng quan');
-  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
+}
+
+export async function openBackupPage(page: Page) {
+  await openSettings(page);
   await page.getByRole('button', { name: /Sao lưu và khôi phục/ }).click();
 }

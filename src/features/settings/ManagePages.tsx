@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { useCategories, useCategoryMap, useQuickAdds, useRecurrings, useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { formatDM } from '../../domain/dates';
-import { ICON_CHOICES } from '../../domain/defaults';
 import { KIND_LABELS } from '../../domain/exportFormats';
 import { RULES } from '../../domain/insights/engine';
 import type { RuleId } from '../../domain/insights/types';
@@ -26,7 +25,7 @@ import {
 } from '../../db/repo';
 import { db } from '../../db/schema';
 import { AmountField } from '../../ui/AmountField';
-import { Button, Card, Empty, Row, Segmented, SectionTitle, SelectField, TextField, Toggle } from '../../ui/controls';
+import { Button, Card, Empty, Row, Segmented, SectionTitle, SelectField, TextAction, TextField, Toggle } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
@@ -62,9 +61,7 @@ export function CategoriesPage({ onBack }: { onBack: () => void }) {
       <div>
         <SectionTitle
           action={
-            <button type="button" className="text-[14px] font-semibold text-primary" onClick={() => ui.openSheet({ name: 'category-edit', type })}>
-              + Thêm
-            </button>
+            <TextAction onClick={() => ui.openSheet({ name: 'category-edit', type })}>+ Thêm</TextAction>
           }
         >
           {title}
@@ -72,8 +69,7 @@ export function CategoriesPage({ onBack }: { onBack: () => void }) {
         <Card className="!py-1">
           {list.map((c, i) => (
             <Row key={c.id} onClick={() => ui.openSheet({ name: 'category-edit', id: c.id, type })} className={c.archived ? 'opacity-50' : ''}>
-              <span className="text-[20px]">{c.icon}</span>
-              <span className="flex-1 text-[15px]">
+              <span className="flex-1 text-[15px] font-medium">
                 {c.name}
                 {c.archived && <span className="ml-1 text-[12px] text-muted">(đã ẩn)</span>}
               </span>
@@ -87,9 +83,9 @@ export function CategoriesPage({ onBack }: { onBack: () => void }) {
   return (
     <Page title="Danh mục" onBack={onBack}>
       <div className="space-y-4">
-        <p className="text-[13px] text-muted">Màn Nhập tự xếp danh mục theo số lần dùng 30 ngày gần nhất; thứ tự ở đây dùng khi bằng nhau. Danh mục chỉ ẩn, không xóa, để giao dịch cũ giữ nguyên.</p>
-        {section('expense', 'Chi')}
-        {section('income', 'Thu')}
+        <p className="text-[13px] text-muted">Màn Thêm giao dịch tự xếp danh mục theo số lần dùng 30 ngày gần nhất; thứ tự ở đây dùng khi bằng nhau. Danh mục chỉ ẩn, không xóa, để giao dịch cũ giữ nguyên.</p>
+        {section('expense', 'Chi tiêu')}
+        {section('income', 'Thu nhập')}
       </div>
     </Page>
   );
@@ -99,10 +95,9 @@ export function CategoryEditSheet({ id, type, onClose }: { id?: string; type: Ca
   const { showToast } = useUI();
   const existing = useLiveQuery(() => (id ? db.categories.get(id) : undefined), [id]);
   const [name, setName] = useState<string | null>(null);
-  const [icon, setIcon] = useState<string | null>(null);
   if (id && !existing) return null;
   const currentName = name ?? existing?.name ?? '';
-  const currentIcon = icon ?? existing?.icon ?? '📦';
+  const currentIcon = existing?.icon ?? '📦';
 
   const save = async () => {
     if (existing) await updateCategory(existing.id, { name: currentName.trim(), icon: currentIcon });
@@ -136,22 +131,6 @@ export function CategoryEditSheet({ id, type, onClose }: { id?: string; type: Ca
     >
       <div className="space-y-3">
         <TextField label="Tên" value={currentName} onChange={setName} placeholder="Ví dụ: Thú cưng" />
-        <div>
-          <span className="mb-1 block text-[13px] font-medium text-muted">Biểu tượng</span>
-          <div className="grid grid-cols-8 gap-1">
-            {ICON_CHOICES.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => setIcon(e)}
-                aria-label={`Biểu tượng ${e}`}
-                className={`flex h-10 items-center justify-center rounded-lg text-[20px] ${currentIcon === e ? 'bg-primary-soft ring-2 ring-primary' : 'bg-surface'}`}
-              >
-                {e}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
     </Sheet>
   );
@@ -169,19 +148,18 @@ export function QuickAddsPage({ onBack }: { onBack: () => void }) {
       title="Nút ghi nhanh"
       onBack={onBack}
       right={
-        <button type="button" className="px-2 text-[16px] font-semibold text-primary" onClick={() => ui.openSheet({ name: 'quickadd-edit' })}>
+        <button type="button" className="press -mr-1 h-11 px-1 text-[15px] font-semibold text-muc" onClick={() => ui.openSheet({ name: 'quickadd-edit' })}>
           Thêm
         </button>
       }
     >
-      <p className="mb-3 text-[13px] text-muted">Nút hiện trên màn Nhập khi chọn loại Chi. Chạm 1 lần là lưu khoản đó với ngày đang chọn.</p>
+      <p className="mb-3 text-[13px] text-muted">Nút hiện ở đầu màn Thêm giao dịch (Chi tiêu). Chạm 1 lần là lưu khoản đó với ngày và ví đang chọn.</p>
       {items.length === 0 ? (
         <Empty>Chưa có nút. Ví dụ: "Cà phê 30k", "Gửi xe 5k".</Empty>
       ) : (
         <Card className="!py-1">
           {items.map((q, i) => (
             <Row key={q.id} onClick={() => ui.openSheet({ name: 'quickadd-edit', id: q.id })}>
-              <span className="text-[20px]">{cats.get(q.categoryId)?.icon}</span>
               <span className="flex-1">
                 <span className="block text-[15px]">{q.label}</span>
                 <span className="block text-[12px] text-muted">
@@ -241,7 +219,7 @@ export function QuickAddEditSheet({ id, onClose }: { id?: string; onClose: () =>
       <div className="space-y-3">
         <TextField label="Ghi chú" value={d.note} onChange={(note) => set({ note })} placeholder="Cà phê" />
         <AmountField label="Số tiền" value={d.amount} onChange={(amount) => set({ amount })} allowZero={false} />
-        <SelectField label="Danh mục" value={d.categoryId} options={categories.map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` }))} onChange={(categoryId) => set({ categoryId })} />
+        <SelectField label="Danh mục" value={d.categoryId} options={categories.map((c) => ({ value: c.id, label: c.name }))} onChange={(categoryId) => set({ categoryId })} />
         <TextField label="Chữ trên nút" value={d.label} onChange={(label) => set({ label })} placeholder={autoLabel || 'Cà phê 30k'} />
       </div>
     </Sheet>
@@ -294,19 +272,18 @@ export function RecurringsPage({ onBack }: { onBack: () => void }) {
       title="Định kỳ"
       onBack={onBack}
       right={
-        <button type="button" className="px-2 text-[16px] font-semibold text-primary" onClick={() => ui.openSheet({ name: 'recurring-edit' })}>
+        <button type="button" className="press -mr-1 h-11 px-1 text-[15px] font-semibold text-muc" onClick={() => ui.openSheet({ name: 'recurring-edit' })}>
           Thêm
         </button>
       }
     >
-      <p className="mb-3 text-[13px] text-muted">Khi đến hạn, màn Nhập hỏi "Ghi" hoặc "Bỏ qua" từng lần — kể cả khi nhiều ngày không mở app, mỗi lần chỉ hỏi một lần.</p>
+      <p className="mb-3 text-[13px] text-muted">Khi đến hạn, mục Lưu ý ở Ngân sách hỏi "Ghi" hoặc "Bỏ qua" từng lần, kể cả khi nhiều ngày không mở app; mỗi lần chỉ hỏi một lần.</p>
       {items.length === 0 ? (
         <Empty>Chưa có khoản định kỳ. Ví dụ: Netflix hằng tháng, lương hằng tháng.</Empty>
       ) : (
         <Card className="!py-1">
           {items.map((r) => (
             <Row key={r.id} onClick={() => ui.openSheet({ name: 'recurring-edit', id: r.id })} className={r.active ? '' : 'opacity-50'}>
-              <span className="text-[20px]">{r.template.categoryId ? cats.get(r.template.categoryId)?.icon : '🔁'}</span>
               <span className="flex-1">
                 <span className="block text-[15px]">{r.template.note || cats.get(r.template.categoryId ?? '')?.name || KIND_LABELS[r.template.kind]}</span>
                 <span className="block text-[12px] text-muted">
@@ -404,7 +381,7 @@ export function RecurringEditSheet({ id, onClose }: { id?: string; onClose: () =
         />
         <TextField label="Ghi chú" value={d.note} onChange={(note) => set({ note })} placeholder="Netflix" />
         <AmountField label="Số tiền" value={d.amount} onChange={(amount) => set({ amount })} allowZero={false} />
-        <SelectField label="Danh mục" value={d.categoryId} options={options.map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` }))} onChange={(categoryId) => set({ categoryId })} />
+        <SelectField label="Danh mục" value={d.categoryId} options={options.map((c) => ({ value: c.id, label: c.name }))} onChange={(categoryId) => set({ categoryId })} />
         <SelectField
           label="Lặp lại"
           value={d.rule}

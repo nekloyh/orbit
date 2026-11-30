@@ -5,12 +5,12 @@ import { useUI } from '../../app/ui';
 import { fixedTotal, flexMonthOf } from '../../domain/budget';
 import { addMonths, daysInMonth, formatMonthShort } from '../../domain/dates';
 import { BILL_CATEGORY_ID } from '../../domain/defaults';
-import { floorTo, formatCompact, formatVND } from '../../domain/money';
+import { floorTo, formatNumber } from '../../domain/money';
 import { newId } from '../../domain/text';
 import type { MonthPlan } from '../../domain/types';
 import { draftPlan, savePlan } from '../../db/repo';
 import { AmountField } from '../../ui/AmountField';
-import { Button, Card, SectionTitle, SelectField } from '../../ui/controls';
+import { Button, SectionTitle, SelectField, TextAction } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 
@@ -37,7 +37,8 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
     }
   }, [existing, draft, month]);
 
-  if (!draft) return <Page title="Kế hoạch" onBack={onBack}>{null}</Page>;
+  const title = `Ngân sách tháng ${Number(month.slice(5, 7))}`;
+  if (!draft) return <Page title={title} onBack={onBack}>{null}</Page>;
 
   const set = (patch: Partial<MonthPlan>) => setDraft({ ...draft, ...patch });
   const setItem = (id: string, patch: Partial<MonthPlan['fixedItems'][number]>) =>
@@ -51,118 +52,114 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
     const limits = Object.fromEntries(Object.entries(draft.categoryLimits).filter(([, v]) => v > 0));
     const fixedItems = draft.fixedItems.filter((f) => f.name.trim() || f.amount > 0).map((f) => ({ ...f, name: f.name.trim() || 'Khoản cố định' }));
     await savePlan({ ...draft, fixedItems, categoryLimits: limits });
-    showToast({ text: `Đã lưu kế hoạch ${formatMonthShort(month)}` });
+    showToast({ text: `Đã lưu ngân sách ${formatMonthShort(month)}` });
     onBack();
   };
 
   return (
-    <Page title={`Kế hoạch ${month.slice(5)}/${month.slice(0, 4)}`} onBack={onBack}>
+    <Page title={title} onBack={onBack}>
       {copied && (
-        <p className="mb-3 rounded-xl bg-primary-soft px-3 py-2 text-[14px] text-primary">
-          Đã điền sẵn từ kế hoạch {formatMonthShort(addMonths(month, -1))}. Sửa nếu có thay đổi rồi bấm Lưu.
+        <p className="m-0 mb-4 bg-vang px-3 py-2.5 text-[14px] leading-5 font-semibold">
+          Đã điền sẵn từ ngân sách {formatMonthShort(addMonths(month, -1))}. Sửa nếu có thay đổi rồi bấm Lưu.
         </p>
       )}
-      <div className="space-y-4">
+      <div className="flex flex-col gap-4">
         <AmountField label="Thu nhập dự kiến" value={draft.expectedIncome} onChange={(v) => set({ expectedIncome: v })} testId="plan-income" />
 
-        <Card className="!p-3">
-          <SectionTitle>Khoản cố định · {formatVND(fixedTotal(draft))}</SectionTitle>
-          <div className="space-y-3">
-            {draft.fixedItems.map((f) => (
-              <div key={f.id} className="space-y-2 rounded-xl bg-bg p-2.5">
-                <div className="flex items-center gap-2">
+        <section className="mt-2 flex flex-col">
+          <SectionTitle action={<span className="text-[13px] leading-9 font-semibold tabular">{formatNumber(fixedTotal(draft))} ₫</span>}>Khoản cố định</SectionTitle>
+          {draft.fixedItems.map((f) => (
+            <div key={f.id} className="flex flex-col gap-3 border-b border-ke-nhat py-3">
+              <div className="flex items-end gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-[13px] leading-[18px] font-semibold">Tên khoản</span>
                   <input
                     value={f.name}
                     onChange={(e) => setItem(f.id, { name: e.target.value })}
-                    placeholder="Tên khoản (Tiền nhà, Điện…)"
+                    placeholder="Tiền nhà, Điện, Internet…"
                     aria-label="Tên khoản cố định"
-                    className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 outline-none focus:border-primary"
+                    className="h-11 w-full rounded-none border-0 border-b border-muc bg-transparent px-0 text-[16px] outline-none placeholder:text-chu-phu focus:border-b-2"
                   />
-                  <button
-                    type="button"
-                    aria-label={`Xóa ${f.name || 'khoản'}`}
-                    onClick={() => set({ fixedItems: draft.fixedItems.filter((x) => x.id !== f.id) })}
-                    className="rounded-lg p-2 text-bad"
-                  >
-                    <Icon name="trash" size={18} />
-                  </button>
-                </div>
-                <div className="grid grid-cols-[1fr_auto] gap-2">
-                  <AmountField label="Số tiền" value={f.amount} onChange={(v) => setItem(f.id, { amount: v })} />
-                  <select
-                    value={f.dueDay}
-                    onChange={(e) => setItem(f.id, { dueDay: Number(e.target.value) })}
-                    aria-label="Ngày đến hạn"
-                    className="h-11 rounded-xl border border-line bg-surface px-2"
-                  >
-                    {DAYS.map((d) => (
-                      <option key={d.value} value={d.value}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <SelectField
-                  label="Danh mục"
-                  value={f.categoryId}
-                  options={categories.filter((c) => c.type === 'expense' && (!c.archived || c.id === f.categoryId)).map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` }))}
-                  onChange={(v) => setItem(f.id, { categoryId: v })}
-                />
+                </label>
+                <button
+                  type="button"
+                  aria-label={`Xóa ${f.name || 'khoản'}`}
+                  onClick={() => set({ fixedItems: draft.fixedItems.filter((x) => x.id !== f.id) })}
+                  className="press flex h-11 w-11 items-center justify-center text-vuot"
+                >
+                  <Icon name="trash" size={20} />
+                </button>
               </div>
-            ))}
-            <Button
-              variant="secondary"
-              block
-              onClick={() =>
-                set({ fixedItems: [...draft.fixedItems, { id: newId(), name: '', amount: 0, dueDay: 5, categoryId: BILL_CATEGORY_ID }] })
-              }
-            >
-              <Icon name="plus" size={18} /> Thêm khoản cố định
-            </Button>
-          </div>
-        </Card>
+              <div className="grid grid-cols-[1fr_120px] gap-3">
+                <AmountField label="Số tiền" value={f.amount} onChange={(v) => setItem(f.id, { amount: v })} />
+                <SelectField label="Đến hạn" value={f.dueDay} options={DAYS} onChange={(v) => setItem(f.id, { dueDay: v })} />
+              </div>
+              <SelectField
+                label="Danh mục"
+                value={f.categoryId}
+                options={categories.filter((c) => c.type === 'expense' && (!c.archived || c.id === f.categoryId)).map((c) => ({ value: c.id, label: c.name }))}
+                onChange={(v) => setItem(f.id, { categoryId: v })}
+              />
+            </div>
+          ))}
+          <Button
+            variant="secondary"
+            size="md"
+            className="mt-3 self-start"
+            onClick={() => set({ fixedItems: [...draft.fixedItems, { id: newId(), name: '', amount: 0, dueDay: 5, categoryId: BILL_CATEGORY_ID }] })}
+          >
+            <Icon name="plus" size={18} /> Thêm khoản cố định
+          </Button>
+        </section>
 
         <AmountField label="Mục tiêu tiết kiệm" value={draft.savingTarget} onChange={(v) => set({ savingTarget: v })} testId="plan-saving" />
         <AmountField label="Tiền dư tháng trước" value={draft.carryOver} onChange={(v) => set({ carryOver: v })} />
 
-        <Card className={flex > 0 ? '' : 'bg-bad-soft'}>
-          <div className="flex items-baseline justify-between">
-            <span className="text-[15px] font-semibold">Tiền linh hoạt</span>
-            <span className={`tabular text-[22px] font-bold ${flex > 0 ? '' : 'text-bad'}`} data-testid="plan-flex">
-              {formatVND(flex)}
+        <section className="mt-2 border-t-2 border-muc pt-3">
+          <div className="text-[15px] leading-5 font-medium">Tiền để tiêu</div>
+          <div className={`flex items-baseline gap-1.5 ${flex > 0 ? '' : 'text-vuot'}`}>
+            <span className="font-so text-[56px] leading-[56px] font-extrabold tracking-[-1px] tabular" data-testid="plan-flex">
+              {formatNumber(flex)}
             </span>
+            <span className="text-[20px] font-bold">₫</span>
           </div>
-          <p className="mt-1 text-[13px] text-muted">
+          <p className="m-0 mt-1 text-[13px] leading-[19px] text-chu-phu">
             {flex > 0
-              ? `Khoảng ${formatCompact(perDay)}/ngày. Thu nhập + tiền dư − khoản cố định − tiết kiệm.`
+              ? `Khoảng ${formatNumber(perDay)} ₫ mỗi ngày. Bằng thu nhập + tiền dư − khoản cố định − tiết kiệm.`
               : 'Khoản cố định và tiết kiệm đang vượt thu nhập dự kiến.'}
           </p>
-        </Card>
+        </section>
 
-        <Card className="!p-3">
-          <button type="button" onClick={() => setShowLimits((v) => !v)} className="flex w-full items-center justify-between" aria-expanded={showLimits}>
-            <span className="text-[15px] font-semibold">Hạn mức theo danh mục</span>
-            <span className="text-[13px] text-muted">{showLimits ? 'Ẩn' : 'Không bắt buộc'}</span>
-          </button>
+        <section className="mt-2 flex flex-col">
+          <SectionTitle
+            action={
+              <TextAction onClick={() => setShowLimits((v) => !v)} aria-expanded={showLimits}>
+                {showLimits ? 'Ẩn' : 'Đặt'}
+              </TextAction>
+            }
+          >
+            Hạn mức danh mục
+          </SectionTitle>
+          {!showLimits && <p className="m-0 py-3 text-[14px] leading-5 text-chu-phu">Không bắt buộc. Đặt để biết danh mục nào sắp hết.</p>}
           {showLimits && (
-            <div className="mt-3 space-y-2">
-              <p className={`text-[13px] ${limitSum > flex ? 'text-warn' : 'text-muted'}`}>
-                Tổng hạn mức {formatVND(limitSum)} / tiền linh hoạt {formatVND(flex)}
+            <div className="flex flex-col gap-3 pt-3">
+              <p className={`m-0 text-[13px] leading-[19px] tabular ${limitSum > flex ? 'font-bold text-vuot' : 'text-chu-phu'}`}>
+                Tổng hạn mức {formatNumber(limitSum)} trên {formatNumber(flex)} ₫ tiền để tiêu
               </p>
               {expenseCats.map((c) => (
                 <AmountField
                   key={c.id}
-                  label={`${c.icon} ${c.name}`}
+                  label={c.name}
                   value={draft.categoryLimits[c.id] ?? 0}
                   onChange={(v) => set({ categoryLimits: { ...draft.categoryLimits, [c.id]: v } })}
                 />
               ))}
             </div>
           )}
-        </Card>
+        </section>
 
-        <Button block onClick={save} data-testid="plan-save">
-          Lưu kế hoạch
+        <Button block onClick={save} data-testid="plan-save" className="mt-2">
+          Lưu ngân sách
         </Button>
       </div>
     </Page>

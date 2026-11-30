@@ -11,8 +11,8 @@ test('Chạy offline sau lần mở đầu (service worker precache)', async ({ 
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('group', { name: 'Bàn phím số' })).toBeVisible();
+  await expect(page.getByTestId('fab-add')).toBeVisible();
   await record(page, '25', 'Cà phê/Đồ uống');
-  await openTab(page, 'Sổ');
-  await expect(page.getByTestId('tx-row')).toContainText('25.000đ');
+  await openTab(page, 'Giao dịch');
+  await expect(page.getByTestId('tx-row')).toContainText('−25.000');
 });

@@ -40,7 +40,7 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
       <div className="space-y-3">
         <Card>
           <div className="text-[13px] text-muted">Số dư</div>
-          <div className="tabular text-[30px] font-bold">{formatVND(balance)}</div>
+          <div className="font-so text-[48px] leading-[48px] font-extrabold tracking-[-1px] tabular" data-testid="goal-balance">{formatVND(balance)}</div>
           <div className="mt-2">
             <ProgressBar value={ratio} tone={ratio >= 1 ? 'good' : 'primary'} label="Tiến độ quỹ" />
           </div>
@@ -62,7 +62,7 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
               Chi từ quỹ
             </Button>
           </div>
-          <p className="mt-2 text-[12px] text-muted">Chi từ quỹ không trừ tiền linh hoạt của tháng.</p>
+          <p className="mt-2 text-[12px] text-muted">Chi từ quỹ không trừ vào tiền để tiêu của tháng.</p>
         </Card>
 
         <Card>
@@ -137,7 +137,7 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
           }}
         >
           <div className="mb-3">
-            <SelectField label="Danh mục" value={spendCat} options={expenseCats.map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` }))} onChange={setSpendCat} />
+            <SelectField label="Danh mục" value={spendCat} options={expenseCats.map((c) => ({ value: c.id, label: c.name }))} onChange={setSpendCat} />
           </div>
         </AmountSheet>
       )}

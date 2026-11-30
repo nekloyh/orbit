@@ -102,7 +102,7 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
         </Check>
 
         <Check n={5} title="Chọn file từ Tệp để nhập" ok={picked ? true : null}>
-          <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-surface-2 px-4 font-semibold text-ink">
+          <label className="press inline-flex h-11 cursor-pointer items-center rounded-full border-[1.5px] border-muc px-[18px] text-[14px] font-semibold text-muc">
             Chọn một file bất kỳ
             <input
               type="file"
@@ -133,7 +133,7 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
           <p>
             Vùng an toàn: trên {insets.top}, dưới {insets.bottom}, trái {insets.left}, phải {insets.right}.
           </p>
-          <p>Đạt khi thanh tab không bị thanh Home che, đầu màn hình không bị tai thỏ che, bàn phím số trên màn Nhập bấm thoải mái.</p>
+          <p>Đạt khi thanh tab không bị thanh Home che, đầu màn hình không bị tai thỏ che, bàn phím số ở màn Thêm giao dịch bấm thoải mái.</p>
         </Check>
       </div>
     </Page>

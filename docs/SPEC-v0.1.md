@@ -36,7 +36,7 @@ Nguyên tắc:
 | F-02 | Ghi giao dịch | Lưu được khi chỉ có số tiền và danh mục; ngày mặc định hôm nay; ghi chú tùy chọn | 0.1.0 |
 | F-07 | Loại giao dịch | 0.1.0: Chi (mặc định), Thu, Hoàn tiền. 0.1.2: thêm Cho vay, Đi vay, Trả nợ, Thu nợ, Góp quỹ | 0.1.0 |
 | F-08 | Chọn ngày nhanh | Hôm nay / Hôm qua / Chọn ngày; ghi bù hôm qua bằng 1 chạm | 0.1.0 |
-| F-10 | Sổ giao dịch | Nhóm theo ngày, có tổng mỗi ngày; cuộn mượt với ≥ 1.000 giao dịch | 0.1.0 |
+| F-10 | Danh sách giao dịch | Nhóm theo ngày, có tổng mỗi ngày; cuộn mượt với ≥ 1.000 giao dịch | 0.1.0 |
 | F-11 | Sửa / xóa | Sửa mọi trường; xóa có hoàn tác | 0.1.0 |
 | F-12 | Lọc theo tháng | Chuyển tháng bằng vuốt hoặc nút | 0.1.0 |
 | N-01 | Tìm kiếm | Tìm theo ghi chú; lọc theo danh mục | 0.1.1 |
@@ -66,19 +66,19 @@ Nguyên tắc:
 
 | ID | Tính năng | Tiêu chí chấp nhận | Đợt |
 |---|---|---|---|
-| F-01 | Mở app là màn nhập | Bàn phím số trong app hiện sẵn; không cần thao tác nào trước khi gõ | 0.1.0 |
-| F-03 | Nhập số kiểu Việt | Theo quy tắc mục 5; nút `k`, `000`, `tr`, dấu phẩy thập phân | 0.1.0 |
+| F-01 | Ghi nhanh từ mọi tab | Nút + Vàng ở giữa thanh điều hướng mở màn Thêm giao dịch, bàn phím số hiện sẵn (sửa 01/12/2026 theo Master Design; trước đó mở app là màn nhập) | 0.1.2 |
+| F-03 | Nhập số kiểu Việt | Theo quy tắc mục 5; bàn phím 1–9, 000, 0, ⌫ (sửa 01/12/2026 theo Master Design, bỏ `k`, `tr`, dấu phẩy) | 0.1.0 |
 | F-04 | Xem trước số tiền | Luôn thấy số đầy đủ có dấu chấm trước khi lưu | 0.1.0 |
 | F-05 | Lưới danh mục | 8–10 icon, phần còn lại trong "Khác"; chạm là lưu | 0.1.0 |
 | F-06 | Hoàn tác 5 giây | Thanh "Đã lưu · Hoàn tác" hiện 5 giây | 0.1.0 |
-| N-06 | Điều hướng 3 tab | Nhập (mặc định), Tổng quan, Sổ; dải nhịp chi và tối đa 1 thẻ gợi ý nằm trên màn Nhập | 0.1.0 |
+| N-06 | Điều hướng 4 tab | Tổng quan (mặc định), Giao dịch, Thống kê, Ngân sách và nút + ở giữa; hạn mức hôm nay và tối đa 1 thông điệp nằm ở Ngân sách (sửa 01/12/2026 theo Master Design) | 0.1.0 |
 | N-07 | Onboarding 3 bước | Cài vào màn hình chính → kế hoạch 1 phút → ghi khoản đầu tiên | 0.1.0 |
 | N-11 | Giao diện | Dùng tốt ở rộng 375px; sáng và tối theo hệ thống; tôn trọng vùng an toàn (tai thỏ, thanh home) | 0.1.0 |
-| F-40 | Danh mục theo tần suất | Sắp theo số lần dùng trong 30 ngày gần nhất; chỉ xếp lại khi mở lại app hoặc sang ngày | 0.1.1 |
+| F-40 | Danh mục theo tần suất | Chip sắp theo số lần dùng trong 30 ngày gần nhất, tính một lần khi mở màn Thêm giao dịch; danh mục đầu được chọn sẵn | 0.1.2 |
 | F-41 | Quick Add | Nút cho khoản lặp ("Cà phê 30k"); chạm 1 lần là lưu; sửa, xóa, sắp xếp được | 0.1.1 |
-| F-42 | Nhân bản giao dịch | Vuốt trong Sổ để tạo bản sao với ngày hôm nay | 0.1.1 |
+| F-42 | Nhân bản giao dịch | Vuốt trong tab Giao dịch để tạo bản sao với ngày hôm nay | 0.1.1 |
 | F-43 | Gợi ý khi gõ ghi chú | "phở" → Ăn uống, 40k; lấy từ lịch sử; chọn bằng 1 chạm. Đã gõ số tiền thì hiện hàng "Lưu … vào" với danh mục đoán sẵn, lưu được khi bàn phím iOS còn mở | 0.1.1 |
-| F-44 | Luôn về Chi | Mở app ở Chi; lưu xong khoản Thu, Hoàn tiền, vay nợ, góp quỹ thì tự quay về Chi | 0.1.1 |
+| F-44 | Luôn về Chi | Màn Thêm giao dịch luôn mở ở Chi tiêu | 0.1.2 |
 | N-08 | "Hôm nay không tiêu gì" | 1 chạm; đánh dấu ngày là đã ghi | 0.1.1 |
 | N-09 | Chế độ ghi bù | Ngày đã chọn được giữ cho các khoản tiếp theo đến khi đổi lại | 0.1.1 |
 | N-10 | Nhắc ghi bằng Lịch | Tải file `.ics` lặp 21:00 hằng ngày để thêm vào Lịch của iPhone | 0.1.1 |
@@ -89,7 +89,7 @@ Nguyên tắc:
 
 **E-01 Bộ máy insight (0.1.1).** Quy tắc chung:
 1. Tối đa 1 thông điệp sau mỗi giao dịch, hiện dưới thanh "Đã lưu · Hoàn tác".
-2. Tối đa 1 thẻ trên màn Nhập mỗi lần mở app.
+2. Tối đa 1 thông điệp ở mục Lưu ý (Ngân sách) mỗi lần mở app.
 3. Không lặp cùng một quy tắc trong 24 giờ.
 4. Mỗi thông điệp có "Vì sao?" ghi rõ con số so sánh.
 5. Tắt được từng loại.
@@ -126,7 +126,7 @@ Nguyên tắc:
 
 ## 5. Công thức và quy tắc tính
 
-**Nhập số (F-03).** Giá trị gõ < 10.000 thì nhân 1.000 (`35` → 35.000đ, `1500` → 1.500.000đ). Giá trị ≥ 10.000 hiểu là đồng (`35000` → 35.000đ). `1,5` + `tr` → 1.500.000đ. `k` = ×1.000, `tr` = ×1.000.000. Số tiền lưu là số nguyên đồng.
+**Nhập số (F-03).** Giá trị gõ < 10.000 thì nhân 1.000 (`35` → 35.000 ₫, `1500` → 1.500.000 ₫). Giá trị ≥ 10.000 hiểu là đồng (`35000` → 35.000 ₫). Bấm phím `000` thì gõ đúng số đồng (`65` + `000` → 65.000 ₫, `15` + `000` + `000` → 15.000.000 ₫). Số tiền lưu là số nguyên đồng.
 
 **Tiền linh hoạt (F-21).**
 
@@ -216,10 +216,10 @@ Nhiều ví và chuyển ví; nhãn Cần/Muốn; nhãn sự kiện; chuỗi ng�
 | Toàn vẹn dữ liệu | Xuất → xóa → nhập lại → khớp 100% |
 | Tính đúng | Tổng thu/chi không tính vay nợ và góp quỹ |
 | Cảnh báo | ≤ 1 thông điệp sau mỗi giao dịch; không lặp trong 24 giờ |
-| Hiệu năng | Sổ mượt với ≥ 1.000 giao dịch |
+| Hiệu năng | Tab Giao dịch mượt với ≥ 1.000 giao dịch |
 | Hiển thị | iPhone 12 mini, iOS 27, app đã cài (375×812, có tai thỏ và thanh Home), sáng và tối |
 
-## 9. Làm rõ khi triển khai (cập nhật 30/11/2026)
+## 9. Làm rõ khi triển khai (cập nhật 01/12/2026)
 
 Các điểm dưới đây được chốt trong lúc làm, đã phản ánh vào mục 5, 6 ở trên và vào test.
 
@@ -228,12 +228,14 @@ Các điểm dưới đây được chốt trong lúc làm, đã phản ánh và
 | 1 | Tiền dư tháng trước (S-09) | Cộng vào `linhHoatThang`. Lập kế hoạch tháng mới thì tự điền tiền dư của tháng trước, sửa được. |
 | 2 | Trạng thái đã trả của khoản cố định, số gốc khoản vay | Tính từ giao dịch, không lưu trường riêng, nên hoàn tác hay xóa giao dịch không làm lệch số. |
 | 3 | E-01 quy tắc 3 "không lặp" | Chặn lặp theo cặp (quy tắc, đối tượng) với thời gian chờ riêng từng quy tắc. Ví dụ W-05 một lần mỗi ngày, W-03 một lần mỗi giao dịch, S-01 30 ngày. Bảng đầy đủ ở `src/domain/insights/engine.ts`. |
-| 4 | "Vì sao?" | Mở bảng trượt từ dưới lên, có nút tắt loại thông báo. Thẻ trên màn Nhập luôn gọn để vừa màn 12 mini. |
+| 4 | "Vì sao?" và chỗ hiện thông điệp | Thông điệp sau giao dịch hiện trong thanh báo "Đã lưu" và nằm lại ở mục Lưu ý của Ngân sách (tab có chấm đỏ). "Vì sao?" mở bảng trượt có nút tắt loại thông báo. |
 | 5 | Khi đã vượt hạn mức hôm nay | Dải nhịp chi và thẻ "Hôm nay có thể chi" ghi "vượt X" (màu cảnh báo) cạnh hạn mức. |
-| 6 | F-44 thanh loại giao dịch | Hiện Chi, Thu, Hoàn tiền; các loại còn lại nằm trong "Khác ▾". Sửa 01/12/2026 sau khi dùng thử: bỏ "nhớ loại lần trước" vì 95% khoản là Chi, mở app còn đứng ở Thu hay Cho vay là phải bấm thêm. |
+| 6 | F-44 loại giao dịch | Thanh Chi tiêu/Thu nhập; góp quỹ, cho vay, trả nợ (bên Chi) và hoàn tiền, đi vay, thu nợ (bên Thu) là chip có mũi tên. Không nhớ loại lần trước vì 95% khoản là Chi. |
 | 7 | S-04 số tiền đề xuất | Tiền linh hoạt còn lại + phần mục tiêu tiết kiệm tháng chưa góp. |
 | 8 | Khôi phục sao lưu | Thay toàn bộ dữ liệu trong một giao dịch IndexedDB; file lỗi hoặc không phải của Orbit bị từ chối, dữ liệu hiện tại giữ nguyên. |
 | 10 | Cử chỉ iOS | Kéo tay nắm/tiêu đề bảng trượt xuống để đóng; vuốt từ mép trái trang con để quay lại. |
 | 11 | Xác nhận xóa toàn bộ dữ liệu | Gõ DELETE (không phân biệt hoa thường). Không dùng "XÓA" vì bàn phím tiếng Việt iOS bỏ dấu kiểu "XOÁ" nên không khớp. |
-| 9 | Ngoài phạm vi v0.1 | Dời phần chi vượt sang tháng sau; xem trước ảnh hưởng tới hạn mức ngay khi đang gõ số. |
+| 9 | Ngoài phạm vi v0.1 | Dời phần chi vượt sang tháng sau; xem trước ảnh hưởng tới hạn mức ngay khi đang gõ số; số dư theo từng ví. |
+| 12 | F-03 phím 000 | Bàn phím theo thiết kế (1–9, 000, 0, ⌫). Số dưới 10.000 vẫn nhân 1.000 (35 → 35.000 ₫); bấm 000 thì gõ đúng số đồng (65 + 000 = 65.000 ₫). Giữ ⌫ để xóa hết. |
+| 13 | Giao diện | Theo Master Design: chỉ giao diện sáng; ô nhập chữ 16px (iOS phóng to trang khi ô dưới 16px); emoji danh mục không hiện; ký hiệu tiền "₫". |
 

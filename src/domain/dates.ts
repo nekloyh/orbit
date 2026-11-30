@@ -122,3 +122,38 @@ export function formatDue(date: string, today: string): string {
   }
   return `ngày ${formatDM(date)}`;
 }
+
+/** "1/12": ngày/tháng không có số 0 đầu, như thiết kế. Khác năm thì thêm năm. */
+export function formatDMShort(date: string, today?: string): string {
+  const dm = `${Number(date.slice(8, 10))}/${Number(date.slice(5, 7))}`;
+  return today && date.slice(0, 4) !== today.slice(0, 4) ? `${dm}/${date.slice(0, 4)}` : dm;
+}
+
+function weekdayLower(date: string): string {
+  const name = WEEKDAYS_VI[weekday(date)];
+  return name.startsWith('Thứ') ? name.replace('Thứ', 'thứ') : name;
+}
+
+/** Tiêu đề ngày: "Hôm nay, thứ Hai 30/11", "Hôm qua, Chủ nhật 29/11", "Thứ Bảy 28/11". */
+export function formatDayHeading(date: string, today: string): string {
+  const dm = formatDMShort(date, today);
+  const diff = diffDays(today, date);
+  if (diff === 0) return `Hôm nay, ${weekdayLower(date)} ${dm}`;
+  if (diff === 1) return `Hôm qua, ${weekdayLower(date)} ${dm}`;
+  return `${WEEKDAYS_VI[weekday(date)]} ${dm}`;
+}
+
+/** Nhãn ngày ngắn ở màn Thêm giao dịch: "Hôm nay, 30/11", "Thứ Bảy 28/11". */
+export function formatDayShort(date: string, today: string): string {
+  const dm = formatDMShort(date, today);
+  const diff = diffDays(today, date);
+  if (diff === 0) return `Hôm nay, ${dm}`;
+  if (diff === 1) return `Hôm qua, ${dm}`;
+  return `${WEEKDAYS_VI[weekday(date)]} ${dm}`;
+}
+
+/** "Tháng 11", thêm năm nếu khác năm hiện tại. */
+export function formatMonthName(month: string, today: string): string {
+  const m = `Tháng ${Number(month.slice(5, 7))}`;
+  return month.slice(0, 4) === today.slice(0, 4) ? m : `${m}/${month.slice(0, 4)}`;
+}

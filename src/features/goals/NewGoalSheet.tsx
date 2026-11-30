@@ -87,7 +87,7 @@ export function NewGoalSheet({
             key={c}
             type="button"
             onClick={() => pick(c)}
-            className={`rounded-full px-3 py-1.5 text-[14px] font-medium ${choice === c ? 'bg-primary text-on-primary' : 'bg-surface-2'}`}
+            className={`press h-11 rounded-full border-[1.5px] border-muc px-[14px] text-[13px] font-semibold ${choice === c ? 'bg-muc text-giay' : 'bg-giay text-muc'}`}
           >
             {label}
           </button>

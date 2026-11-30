@@ -115,6 +115,8 @@ const dataV1 = z.object({
       schemaVersion: z.number(),
       persisted: z.boolean().optional(),
       diagMarker: z.number().optional(),
+      name: z.string().optional(),
+      lastWalletId: z.string().optional(),
     }),
   ),
 });

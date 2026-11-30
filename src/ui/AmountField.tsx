@@ -1,8 +1,16 @@
 import { type ReactNode, useState } from 'react';
-import { amountFromInput, formatInput, formatVND, inputFromAmount, pressKey } from '../domain/money';
+import { amountFromInput, formatNumber, inputFromAmount, pressKey } from '../domain/money';
 import { Button } from './controls';
 import { Keypad } from './Keypad';
 import { Sheet } from './Sheet';
+
+/** Cỡ chữ số lớn co theo độ dài để không tràn màn 375px. */
+export function amountSize(text: string, base: number): number {
+  const len = text.length;
+  if (len <= 9) return base;
+  if (len <= 11) return Math.round(base * 0.82);
+  return Math.round(base * 0.68);
+}
 
 /** Nhập số tiền bằng bàn phím trong app, luôn xem trước số đầy đủ (F-03, F-04). */
 export function AmountSheet({
@@ -24,23 +32,30 @@ export function AmountSheet({
 }) {
   const [input, setInput] = useState(() => inputFromAmount(initial));
   const amount = amountFromInput(input);
+  const text = formatNumber(amount);
   return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="mb-3 text-center">
-        <div className="h-5 text-[13px] text-muted">{formatInput(input) || ' '}</div>
-        <div className={`tabular text-[34px] leading-tight font-bold ${amount ? '' : 'text-muted'}`} data-testid="amount-sheet-preview">
-          {formatVND(amount)}
-        </div>
+    <Sheet
+      title={title}
+      onClose={onClose}
+      footer={
+        <Button block disabled={!allowZero && amount <= 0} onClick={() => onDone(amount)}>
+          {confirmLabel}
+        </Button>
+      }
+    >
+      <div className="mb-3 flex items-baseline justify-center gap-1.5 bg-vang py-2" aria-live="polite">
+        <span className="font-so leading-none font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text, 64) }} data-testid="amount-sheet-preview">
+          {text}
+        </span>
+        <span className="text-[22px] font-bold">₫</span>
       </div>
       {children}
-      <Keypad dense onKey={(k) => setInput((i) => pressKey(i, k))} />
-      <Button block className="mt-3" disabled={!allowZero && amount <= 0} onClick={() => onDone(amount)}>
-        {confirmLabel}
-      </Button>
+      <Keypad onKey={(k) => setInput((i) => pressKey(i, k))} />
     </Sheet>
   );
 }
 
+/** Ô số tiền trong biểu mẫu: nhãn 13/600, dòng kẻ dưới; chạm để mở bàn phím. */
 export function AmountField({
   label,
   value,
@@ -57,14 +72,11 @@ export function AmountField({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        data-testid={testId}
-        className="flex h-11 w-full items-center justify-between rounded-xl border border-line bg-surface px-3 text-left"
-      >
-        <span className="text-[15px] text-muted">{label}</span>
-        <span className={`tabular text-[16px] font-semibold ${value ? '' : 'text-muted'}`}>{formatVND(value)}</span>
+      <button type="button" onClick={() => setOpen(true)} data-testid={testId} className="flex w-full flex-col gap-0.5 text-left">
+        <span className="text-[13px] leading-[18px] font-semibold">{label}</span>
+        <span className={`flex h-11 w-full items-center justify-between border-b border-muc text-[16px] font-semibold tabular ${value ? '' : 'text-chu-phu'}`}>
+          {formatNumber(value)} ₫
+        </span>
       </button>
       {open && (
         <AmountSheet

@@ -7,9 +7,11 @@ from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "public" / "icons"
-TOP = (79, 70, 229)  # indigo-600
-BOTTOM = (124, 58, 237)  # violet-600
-MOON = (253, 230, 138, 255)  # amber-200
+# Màu theo Master Design: nền Vàng, hình Mực, vệ tinh trắng viền Mực.
+TOP = (255, 210, 63)  # Vàng #FFD23F
+BOTTOM = (255, 210, 63)
+INK = (23, 23, 43, 255)  # Mực #17172B
+MOON = (255, 255, 255, 255)
 TILT = 28  # độ, ngược chiều kim đồng hồ
 
 
@@ -29,7 +31,7 @@ def render(size: int, scale: float = 1.0) -> Image.Image:
 
     def ring(front_only: bool) -> Image.Image:
         layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        ImageDraw.Draw(layer).ellipse([c - a, c - b, c + a, c + b], outline=(255, 255, 255, 255), width=stroke)
+        ImageDraw.Draw(layer).ellipse([c - a, c - b, c + a, c + b], outline=INK, width=stroke)
         if front_only:
             keep = Image.new("L", (s, s), 0)
             ImageDraw.Draw(keep).rectangle([0, c, s, s], fill=255)
@@ -38,14 +40,14 @@ def render(size: int, scale: float = 1.0) -> Image.Image:
 
     img.alpha_composite(ring(front_only=False))
     r = 0.19 * s * scale
-    ImageDraw.Draw(img).ellipse([c - r, c - r, c + r, c + r], fill=(255, 255, 255, 255))
+    ImageDraw.Draw(img).ellipse([c - r, c - r, c + r, c + r], fill=INK)
     img.alpha_composite(ring(front_only=True))
 
     t, th = math.radians(35), math.radians(TILT)
     dx, dy = a * math.cos(t), b * math.sin(t)
     mx, my = c + dx * math.cos(th) + dy * math.sin(th), c - dx * math.sin(th) + dy * math.cos(th)
-    mr = 0.05 * s * scale
-    ImageDraw.Draw(img).ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=MOON)
+    mr = 0.06 * s * scale
+    ImageDraw.Draw(img).ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=MOON, outline=INK, width=max(2, stroke // 2))
     return img.resize((size, size), Image.Resampling.LANCZOS).convert("RGB")
 
 

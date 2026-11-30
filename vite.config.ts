@@ -26,8 +26,8 @@ export default defineConfig({
         scope: '/orbit/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#f4f5f8',
-        theme_color: '#4f46e5',
+        background_color: '#ffffff',
+        theme_color: '#ffd23f',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -35,7 +35,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
         // console gỡ lỗi chỉ tải khi bật (?debug=1), không cần chạy offline
         globIgnores: ['**/eruda-*.js'],
         cleanupOutdatedCaches: true,

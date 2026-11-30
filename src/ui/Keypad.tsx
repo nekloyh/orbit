@@ -2,20 +2,13 @@ import { useRef } from 'react';
 import type { KeypadKey } from '../domain/money';
 import { Icon } from './Icon';
 
-const KEYS: KeypadKey[] = ['1', '2', '3', 'back', '4', '5', '6', 'k', '7', '8', '9', 'tr', ',', '0', '000', 'clear'];
+const KEYS: KeypadKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'back'];
 
-const LABELS: Partial<Record<KeypadKey, string>> = {
-  ',': 'Dấu phẩy',
-  k: 'Nghìn',
-  tr: 'Triệu',
-  back: 'Xóa lùi',
-  clear: 'Xóa hết',
-};
-
-const FUNCTION_KEYS = new Set<KeypadKey>(['back', 'k', 'tr', 'clear']);
-
-/** Bàn phím số vẽ trong app (iOS không tự bật bàn phím hệ thống khi mở app). Giữ ⌫ để xóa hết. */
-export function Keypad({ onKey, dense }: { onKey: (k: KeypadKey) => void; dense?: boolean }) {
+/**
+ * Bàn phím số của thiết kế: 3 cột, phím cao 48, bo 12, chữ Big Shoulders 28.
+ * Giữ ⌫ nửa giây để xóa hết. iOS không tự bật bàn phím hệ thống khi mở app nên luôn vẽ trong app.
+ */
+export function Keypad({ onKey }: { onKey: (k: KeypadKey) => void }) {
   const holdTimer = useRef<number | null>(null);
   const held = useRef(false);
 
@@ -32,30 +25,39 @@ export function Keypad({ onKey, dense }: { onKey: (k: KeypadKey) => void; dense?
   };
 
   return (
-    <div className="no-select grid grid-cols-4 gap-1.5" role="group" aria-label="Bàn phím số">
-      {KEYS.map((k) => {
-        const fn = FUNCTION_KEYS.has(k);
-        return (
+    <div className="no-select grid grid-cols-3 gap-1.5" role="group" aria-label="Bàn phím số">
+      {KEYS.map((k) =>
+        k === 'back' ? (
           <button
             key={k}
             type="button"
-            aria-label={LABELS[k] ?? k}
-            onPointerDown={k === 'back' ? startHold : undefined}
-            onPointerUp={k === 'back' ? endHold : undefined}
-            onPointerLeave={k === 'back' ? endHold : undefined}
+            aria-label="Xóa một số"
+            onPointerDown={startHold}
+            onPointerUp={endHold}
+            onPointerLeave={endHold}
             onClick={() => {
-              if (k === 'back' && held.current) {
+              if (held.current) {
                 held.current = false;
                 return;
               }
-              onKey(k);
+              onKey('back');
             }}
-            className={`flex items-center justify-center rounded-xl font-medium active:scale-[0.97] active:bg-primary-soft ${dense ? 'h-12' : 'h-[clamp(44px,6dvh,52px)]'} ${fn ? 'bg-surface-2 text-[17px] text-ink' : 'bg-surface text-[23px] text-ink'}`}
+            className="press flex h-12 items-center justify-center rounded-xl bg-ke-nhat text-muc"
           >
-            {k === 'back' ? <Icon name="backspace" size={24} /> : k === 'clear' ? 'C' : k}
+            <Icon name="backspace" size={24} />
           </button>
-        );
-      })}
+        ) : (
+          <button
+            key={k}
+            type="button"
+            aria-label={k}
+            onClick={() => onKey(k)}
+            className="press h-12 rounded-xl bg-nen-phim font-so text-[28px] font-bold text-muc"
+          >
+            {k}
+          </button>
+        ),
+      )}
     </div>
   );
 }

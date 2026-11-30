@@ -12,7 +12,6 @@ import { type Card, useUI } from './ui';
 
 type Reason = 'start' | 'resume' | 'day';
 
-const RESET_ENTRY_DATE_AFTER_MS = 5 * 60_000;
 let running = false;
 
 async function ensurePersisted(): Promise<void> {
@@ -43,7 +42,6 @@ export function useAppLifecycle(): void {
   latest.current = { ui, pwa };
 
   useEffect(() => {
-    let hiddenAt = Date.now();
     let day = todayISO();
 
     const run = async (reason: Reason) => {
@@ -54,8 +52,8 @@ export function useAppLifecycle(): void {
         const today = todayISO(new Date(now));
         const { ui: u, pwa: p } = latest.current;
         u.setToday(today);
-        // N-09: ngày ghi bù được giữ trong phiên; mở lại sau một lúc hoặc sang ngày mới thì về hôm nay.
-        if (reason !== 'resume' || now - hiddenAt > RESET_ENTRY_DATE_AFTER_MS) u.setEntryDate(today);
+        // Sang ngày mới (hoặc tháng mới) thì các màn nhảy về tháng hiện tại.
+        if (reason === 'day') u.setMonth(today.slice(0, 7));
         if (reason === 'start') {
           await pruneInsightLogs(now);
           void ensurePersisted();
@@ -72,10 +70,7 @@ export function useAppLifecycle(): void {
 
     void run('start');
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        hiddenAt = Date.now();
-        return;
-      }
+      if (document.visibilityState === 'hidden') return;
       const d = todayISO();
       const reason: Reason = d !== day ? 'day' : 'resume';
       day = d;

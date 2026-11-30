@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
 import { monthEnd, monthStart } from '../domain/dates';
 import type { Category, Debt, Goal, MonthPlan, QuickAdd, Recurring, Settings, Transaction } from '../domain/types';
+import type { TxLookup } from '../features/ledger/txDisplay';
 import { db } from '../db/schema';
 
 export function useSettings(): Settings | undefined {
@@ -71,4 +72,19 @@ export function useRecurrings(): Recurring[] {
 
 export function useDayMark(date: string): boolean | undefined {
   return useLiveQuery(() => db.dayMarks.get(date).then((m) => !!m), [date]);
+}
+
+/** Tra cứu danh mục, quỹ, khoản vay để hiện tên giao dịch. */
+export function useTxLookup(): TxLookup {
+  const categories = useCategories();
+  const goals = useGoals();
+  const debts = useDebts();
+  return useMemo(
+    () => ({
+      categories: new Map(categories.map((c) => [c.id, c])),
+      goals: new Map(goals.map((g) => [g.id, g])),
+      debts: new Map(debts.map((d) => [d.id, d])),
+    }),
+    [categories, goals, debts],
+  );
 }

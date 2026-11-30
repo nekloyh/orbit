@@ -2,15 +2,16 @@ import { useState } from 'react';
 import { debugEnabled, setDebug } from '../../app/debug';
 import { APP_VERSION } from '../../app/env';
 import { shareOrDownload } from '../../app/files';
-import { useSettings } from '../../app/hooks';
+import { useCategories, useSettings } from '../../app/hooks';
 import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
 import { ensureSeed, wipeAllData } from '../../db/repo';
-import { Button, Card, Row, SectionTitle, Toggle } from '../../ui/controls';
+import { Avatar, Button, LinkRow, Row, SectionTitle, StatusLabel, Toggle } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
+import { TRACKERS } from './ProfileSheets';
 
 function appUrl(): string {
   return new URL(import.meta.env.BASE_URL, location.origin).href;
@@ -19,99 +20,93 @@ function appUrl(): string {
 export function SettingsPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();
   const settings = useSettings();
+  const categories = useCategories();
   const pwa = usePwa();
   const [debug, setDebugState] = useState(debugEnabled());
   const [wipe, setWipe] = useState(false);
   const [confirmText, setConfirmText] = useState('');
-
-  const link = (label: string, onClick: () => void, sub?: string) => (
-    <Row onClick={onClick}>
-      <span className="flex-1 text-[15px]">{label}</span>
-      {sub && <span className="text-[13px] text-muted">{sub}</span>}
-      <Icon name="forward" size={18} className="text-muted" />
-    </Row>
-  );
 
   const calendarReminder = async () => {
     const ics = dailyReminderICS({ startDate: ui.today, url: appUrl(), now: new Date() });
     const file = new File([ics], 'orbit-nhac-ghi-chi-tieu.ics', { type: 'text/calendar' });
     await shareOrDownload([file], 'Nhắc ghi chi tiêu');
   };
+  const catCount = categories.filter((c) => !c.archived).length;
 
   return (
     <Page title="Cài đặt" onBack={onBack}>
-      <div className="space-y-4">
-        {pwa.needRefresh && (
-          <Card className="flex items-center justify-between gap-3">
-            <span className="text-[14px]">Có bản mới. Nên sao lưu trước khi cập nhật.</span>
-            <Button onClick={pwa.applyUpdate}>Cập nhật</Button>
-          </Card>
-        )}
-
-        <Card className="!py-1">
-          {link('Sao lưu và khôi phục', () => ui.push({ name: 'backup' }), settings?.lastBackupAt ? undefined : 'chưa sao lưu')}
-        </Card>
-
-        <div>
-          <SectionTitle>Dữ liệu</SectionTitle>
-          <Card className="!py-1">
-            {link('Danh mục', () => ui.push({ name: 'categories' }))}
-            {link('Nút ghi nhanh', () => ui.push({ name: 'quickadds' }))}
-            {link('Giao dịch định kỳ', () => ui.push({ name: 'recurrings' }))}
-            {link('Vay nợ', () => ui.push({ name: 'debts' }))}
-          </Card>
+      {pwa.needRefresh && (
+        <div className="mb-4 flex items-center justify-between gap-3 bg-vang px-4 py-3">
+          <span className="text-[14px] leading-5 font-semibold">Có bản Orbit mới. Nên sao lưu trước khi cập nhật.</span>
+          <Button size="md" onClick={pwa.applyUpdate}>
+            Cập nhật
+          </Button>
         </div>
+      )}
 
-        <div>
-          <SectionTitle>Nhắc và cảnh báo</SectionTitle>
-          <Card className="!py-1">
-            {link('Cảnh báo và gợi ý', () => ui.push({ name: 'rules' }), `${settings?.mutedRules.length ?? 0} đã tắt`)}
-            <Row onClick={calendarReminder}>
-              <span className="flex-1">
-                <span className="block text-[15px]">Nhắc ghi lúc 21:00 bằng Lịch</span>
-                <span className="block text-[13px] text-muted">Tải file .ics rồi chọn "Thêm vào Lịch"</span>
-              </span>
-              <Icon name="calendar" size={20} className="text-primary" />
-            </Row>
-          </Card>
-        </div>
+      <button
+        type="button"
+        onClick={() => ui.openSheet({ name: 'profile' })}
+        className="flex h-[68px] w-full items-center gap-3 border-y-2 border-muc text-left"
+        data-testid="profile-row"
+      >
+        <Avatar name={settings?.name} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[16px] leading-[22px] font-bold">{settings?.name || 'Chưa đặt tên'}</span>
+          <span className="block text-[13px] leading-[18px] text-chu-phu">Sửa hồ sơ</span>
+        </span>
+        <Icon name="forward" size={20} />
+      </button>
 
-        <div>
-          <SectionTitle>Thiết bị</SectionTitle>
-          <Card className="!py-1">
-            {link('Kiểm tra thiết bị', () => ui.push({ name: 'diagnostics' }))}
-            <Row>
-              <span className="flex-1 text-[15px]">Lưu trữ bền (persist)</span>
-              <span className={`text-[14px] ${settings?.persisted ? 'text-good' : 'text-warn'}`}>{settings?.persisted ? 'Đã bật' : 'Chưa được cấp'}</span>
-            </Row>
-            <Row>
-              <span className="flex-1 text-[15px]">Console gỡ lỗi (eruda)</span>
-              <Toggle
-                label="Console gỡ lỗi"
-                checked={debug}
-                onChange={(v) => {
-                  setDebug(v);
-                  setDebugState(v);
-                  if (v) location.reload();
-                }}
-              />
-            </Row>
-          </Card>
-        </div>
+      <section className="mt-6">
+        <SectionTitle>Tracker</SectionTitle>
+        {TRACKERS.map((t) => (
+          <div key={t.id} className="flex min-h-[52px] items-center justify-between gap-3 border-b border-ke-nhat py-1.5 last:border-b-0">
+            <div className={t.ready ? '' : 'text-chu-phu'}>
+              <div className={`text-[15px] leading-[22px] ${t.ready ? 'font-bold' : 'font-semibold'}`}>{t.name}</div>
+              <div className="text-[12px] leading-4">{t.sub}</div>
+            </div>
+            <StatusLabel tone={t.ready ? 'active' : 'soon'}>{t.ready ? 'Đang dùng' : 'Sắp có'}</StatusLabel>
+          </div>
+        ))}
+      </section>
 
-        <div>
-          <SectionTitle>Ứng dụng</SectionTitle>
-          <Card className="!py-1">
-            <Row>
-              <span className="flex-1 text-[15px]">Phiên bản</span>
-              <span className="text-[14px] text-muted">{APP_VERSION}</span>
-            </Row>
-            <Row onClick={() => setWipe(true)}>
-              <span className="flex-1 text-[15px] text-bad">Xóa toàn bộ dữ liệu</span>
-            </Row>
-          </Card>
-        </div>
-      </div>
+      <section className="mt-6">
+        <SectionTitle>Chung</SectionTitle>
+        <LinkRow label="Đơn vị tiền tệ" value="VND (₫)" />
+        <LinkRow label="Nhắc ghi chép" value="21:00 mỗi ngày" onClick={calendarReminder} />
+        <LinkRow label="Danh mục" value={`${catCount} danh mục`} onClick={() => ui.push({ name: 'categories' })} />
+        <LinkRow label="Sao lưu và khôi phục" value={settings?.lastBackupAt ? undefined : 'chưa sao lưu'} onClick={() => ui.push({ name: 'backup' })} />
+        <LinkRow label="Xuất dữ liệu" value="CSV" onClick={() => ui.push({ name: 'backup' })} />
+      </section>
+
+      <section className="mt-6">
+        <SectionTitle>Ghi chép</SectionTitle>
+        <LinkRow label="Nút ghi nhanh" onClick={() => ui.push({ name: 'quickadds' })} />
+        <LinkRow label="Giao dịch định kỳ" onClick={() => ui.push({ name: 'recurrings' })} />
+        <LinkRow label="Vay nợ" onClick={() => ui.push({ name: 'debts' })} />
+        <LinkRow label="Cảnh báo và gợi ý" value={`${settings?.mutedRules.length ?? 0} đã tắt`} onClick={() => ui.push({ name: 'rules' })} />
+      </section>
+
+      <section className="mt-6">
+        <SectionTitle>Thiết bị</SectionTitle>
+        <LinkRow label="Kiểm tra thiết bị" onClick={() => ui.push({ name: 'diagnostics' })} />
+        <LinkRow label="Lưu trữ bền (persist)" value={settings?.persisted ? 'Đã bật' : 'Chưa được cấp'} />
+        <Row>
+          <span className="flex-1 text-[15px] font-medium">Console gỡ lỗi (eruda)</span>
+          <Toggle
+            label="Console gỡ lỗi"
+            checked={debug}
+            onChange={(v) => {
+              setDebug(v);
+              setDebugState(v);
+              if (v) location.reload();
+            }}
+          />
+        </Row>
+        <LinkRow label="Phiên bản" value={APP_VERSION} />
+        <LinkRow label="Xóa toàn bộ dữ liệu" danger onClick={() => setWipe(true)} />
+      </section>
 
       {wipe && (
         <Sheet
@@ -139,9 +134,9 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             </Button>
           }
         >
-          <p className="text-[15px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
-          <label className="mt-3 block">
-            <span className="mb-1 block text-[13px] text-muted">Gõ DELETE để xác nhận</span>
+          <p className="m-0 text-[15px] leading-[22px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
+          <label className="mt-4 flex flex-col gap-0.5">
+            <span className="text-[13px] leading-[18px] font-semibold">Gõ DELETE để xác nhận</span>
             <input
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
@@ -151,7 +146,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
               spellCheck={false}
               placeholder="DELETE"
               aria-label="Gõ DELETE để xác nhận"
-              className="h-11 w-full rounded-xl border border-line bg-surface px-3 outline-none focus:border-primary"
+              className="h-11 w-full rounded-none border-0 border-b border-muc bg-transparent px-0 text-[16px] outline-none focus:border-b-2"
             />
           </label>
         </Sheet>

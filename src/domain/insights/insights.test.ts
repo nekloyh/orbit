@@ -59,7 +59,7 @@ describe('quy tắc sau giao dịch', () => {
     const history = ['2026-10-20', '2026-10-25', '2026-11-01', '2026-11-03', '2026-11-05'].map((d) => coffee(d));
     const big = coffee('2026-11-10', 350_000);
     const c = ctx({ today: '2026-11-10', txs: [...history, big] });
-    expect(w03(c, big)?.text).toBe('350.000đ cao gấp 8 lần mức thường cho Cà phê/Đồ uống. Đúng chưa?');
+    expect(w03(c, big)?.text).toBe('350.000 ₫ cao gấp 8 lần mức thường cho Cà phê/Đồ uống. Đúng chưa?');
     expect(w03({ ...c, txs: [...history.slice(1), big] }, big)).toBeNull();
   });
 

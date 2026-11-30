@@ -4,6 +4,7 @@ App ghi chép thu chi cá nhân cho iPhone, chạy dưới dạng web app cài v
 
 - Địa chỉ app: https://nekloyh.github.io/orbit/
 - Thiết bị mục tiêu: iPhone 12 mini, iOS 27
+- Giao diện: theo Master Design "Tracker App" (token màu, cỡ chữ, khoảng cách ở `src/index.css`; font Big Shoulders và Be Vietnam Pro kèm trong `public/fonts`, giấy phép OFL)
 - Tài liệu: [Spec v0.1](docs/SPEC-v0.1.md) · [Kế hoạch](docs/PLAN.md) · [Nhật ký sprint](docs/SPRINTS.md)
 
 ## Cài lên iPhone
@@ -11,7 +12,7 @@ App ghi chép thu chi cá nhân cho iPhone, chạy dưới dạng web app cài v
 1. Mở địa chỉ app bằng **Safari**.
 2. Bấm nút Chia sẻ → **Thêm vào Màn hình chính** → Thêm.
 3. Mở Orbit từ biểu tượng trên màn hình chính. Chỉ dùng biểu tượng này: dữ liệu trong tab Safari và trong app đã cài là hai kho riêng.
-4. Lần đầu mở: Cài đặt → **Kiểm tra thiết bị**, chạy đủ 7 mục.
+4. Lần đầu mở: chạm avatar góc phải Tổng quan để vào Cài đặt → **Kiểm tra thiết bị**, chạy đủ 7 mục.
 
 Sao lưu: Cài đặt → Sao lưu và khôi phục → **Sao lưu ngay** → Lưu vào Tệp (iCloud Drive). App nhắc khi quá 7 ngày chưa sao lưu.
 
@@ -43,7 +44,7 @@ Push lên `main` → GitHub Actions chạy unit test, build, test giao diện, r
 src/domain/    logic thuần: tiền, ngày, ngân sách, định kỳ, quy tắc cảnh báo (có unit test)
 src/db/        IndexedDB (Dexie): schema, thao tác dữ liệu, sao lưu/khôi phục
 src/app/       khung app: điều hướng, vòng đời mở app, PWA
-src/features/  các màn hình: Nhập, Tổng quan, Sổ, Cài đặt…
+src/features/  các màn hình: Tổng quan, Giao dịch, Thêm giao dịch, Thống kê, Ngân sách, Cài đặt…
 e2e/           test giao diện Playwright
 ```
 

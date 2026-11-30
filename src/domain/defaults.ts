@@ -32,9 +32,3 @@ export const DEFAULT_CATEGORIES: Category[] = [
 /** Danh mục mặc định cho khoản cố định trong kế hoạch tháng. */
 export const BILL_CATEGORY_ID = 'hoa-don';
 
-/** Bộ icon để chọn khi thêm/sửa danh mục (N-02). */
-export const ICON_CHOICES = [
-  '🍜', '🍚', '🥖', '🍱', '☕', '🧋', '🍺', '🛵', '🚗', '⛽', '🚌', '✈️', '🛍️', '👕', '👟', '💄', '🏠', '💡',
-  '💧', '📶', '📱', '💊', '🏥', '🏋️', '🎮', '🎬', '🎵', '🏖️', '📚', '🎓', '🎁', '💐', '🧧', '👶', '🐶', '🧾',
-  '💼', '🏆', '💰', '🤝', '✨', '📦', '🔧', '💳', '🏦', '❤️',
-];

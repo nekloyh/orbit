@@ -11,7 +11,7 @@ export interface Transaction {
   kind: TxKind;
   amount: number;
   categoryId: string | null;
-  walletId: string; // luôn "cash" trong v0.1
+  walletId: string; // 'cash' | 'bank' | 'ewallet' (WALLETS)
   fixedItemId?: string; // trả cho một khoản cố định của kế hoạch tháng
   goalId?: string; // save: góp vào quỹ; expense: chi từ quỹ (N-03)
   debtId?: string;
@@ -126,6 +126,8 @@ export interface Settings {
   schemaVersion: number;
   persisted?: boolean; // kết quả navigator.storage.persist()
   diagMarker?: number; // dấu thời gian ghi thử ở trang Kiểm tra thiết bị
+  name?: string; // tên hiện ở hồ sơ, chữ đầu làm avatar
+  lastWalletId?: string; // ví dùng lần trước, chọn sẵn khi thêm giao dịch
 }
 
 export interface BackupData {

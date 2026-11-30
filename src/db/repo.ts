@@ -23,6 +23,17 @@ import { SCHEMA_VERSION, db } from './schema';
 
 export const WALLET_ID = 'cash';
 
+/** Ví cố định (thiết kế: Tiền mặt, Ngân hàng, Ví điện tử). Chưa tách số dư theo ví. */
+export const WALLETS = [
+  { id: 'cash', name: 'Tiền mặt' },
+  { id: 'bank', name: 'Ngân hàng' },
+  { id: 'ewallet', name: 'Ví điện tử' },
+] as const;
+
+export function walletName(id: string | undefined): string {
+  return WALLETS.find((w) => w.id === id)?.name ?? 'Tiền mặt';
+}
+
 /** Bỏ các khóa có giá trị undefined để dữ liệu lưu và dữ liệu khôi phục từ JSON giống hệt nhau. */
 function clean<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
@@ -80,13 +91,14 @@ export interface NewTx {
   goalId?: string;
   debtId?: string;
   recurringId?: string;
+  walletId?: string;
 }
 
 export async function addTransaction(input: NewTx, now = Date.now()): Promise<Transaction> {
   const t: Transaction = clean({
     ...input,
     id: newId(),
-    walletId: WALLET_ID,
+    walletId: input.walletId ?? WALLET_ID,
     note: input.note?.trim() ?? '',
     createdAt: now,
     updatedAt: now,

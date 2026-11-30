@@ -1,13 +1,12 @@
 /** N-05 hướng dẫn cài khi mở bằng tab Safari; N-07 onboarding 3 bước. */
 import type { ReactNode } from 'react';
-import { formatMonthShort, monthOf } from '../domain/dates';
+import { monthOf } from '../domain/dates';
 import { updateSettings } from '../db/repo';
 import { Button } from '../ui/controls';
+import { Icon } from '../ui/Icon';
 import { isStandalone } from './env';
 import { usePlan } from './hooks';
 import { useUI } from './ui';
-
-const logo = `${import.meta.env.BASE_URL}icons/icon-192.png`;
 
 function ShareGlyph() {
   return (
@@ -17,37 +16,51 @@ function ShareGlyph() {
   );
 }
 
-function Step({ n, children }: { n: number; children: ReactNode }) {
+function Hero({ title, text }: { title: string; text: string }) {
   return (
-    <li className="flex gap-3 rounded-2xl bg-surface p-4">
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-[14px] font-bold text-on-primary">{n}</span>
-      <span className="text-[15px] leading-snug">{children}</span>
+    <section className="pt-safe bg-vang px-4 pb-5">
+      <div className="flex h-11 items-center text-[15px] font-bold">Orbit</div>
+      <h1 className="m-0 mt-2 font-so text-[52px] leading-[52px] font-extrabold tracking-[-0.5px]">{title}</h1>
+      <p className="m-0 mt-3 text-[14px] leading-5 font-medium">{text}</p>
+    </section>
+  );
+}
+
+function StepRow({ n, done, title, children, action }: { n: number; done?: boolean; title: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <li className="flex gap-3 border-b border-ke-nhat py-3.5 last:border-b-0">
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[14px] font-bold ${done ? 'bg-thu text-giay' : 'bg-muc text-vang'}`}>
+        {done ? <Icon name="check" size={16} stroke={2.5} /> : n}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 className="m-0 text-[15px] leading-[22px] font-bold">{title}</h2>
+        <div className="mt-0.5 text-[14px] leading-5 text-chu-phu">{children}</div>
+        {action && <div className="mt-3">{action}</div>}
+      </div>
     </li>
   );
 }
 
 export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => void }) {
   return (
-    <div className="pt-safe pb-safe h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-md flex-col items-center px-6 py-10 text-center">
-        <img src={logo} alt="" className="h-20 w-20 rounded-[22px] shadow-lg" />
-        <h1 className="mt-5 text-[26px] leading-tight font-bold">Cài Orbit vào màn hình chính</h1>
-        <p className="mt-2 text-[15px] text-muted">Orbit chạy như một app, kể cả khi không có mạng. Dữ liệu chỉ nằm trên máy này, không có tài khoản, không gửi đi đâu.</p>
+    <div className="pb-safe h-full overflow-y-auto">
+      <Hero title="Cài Orbit vào màn hình chính" text="Orbit chạy như một app, kể cả khi không có mạng. Dữ liệu chỉ nằm trên máy này, không có tài khoản, không gửi đi đâu." />
+      <div className="px-4 pt-4 pb-8">
         {ios ? (
-          <ol className="mt-6 w-full space-y-2.5 text-left">
-            <Step n={1}>
-              Bấm nút <b>Chia sẻ</b> <ShareGlyph /> của Safari (iOS 26: nằm trong menu <b>⋯</b>).
-            </Step>
-            <Step n={2}>
-              Chọn <b>Thêm vào Màn hình chính</b>, giữ bật "Mở dưới dạng ứng dụng web" rồi bấm <b>Thêm</b>.
-            </Step>
-            <Step n={3}>
-              Mở <b>Orbit</b> từ màn hình chính và bắt đầu ghi.
-            </Step>
+          <ol className="m-0 list-none border-t-2 border-muc p-0">
+            <StepRow n={1} title="Mở nút Chia sẻ">
+              Bấm <b className="text-muc">Chia sẻ</b> <ShareGlyph /> của Safari (iOS 26 trở lên: nằm trong menu <b className="text-muc">⋯</b>).
+            </StepRow>
+            <StepRow n={2} title="Thêm vào Màn hình chính">
+              Giữ bật "Mở dưới dạng ứng dụng web" rồi bấm <b className="text-muc">Thêm</b>.
+            </StepRow>
+            <StepRow n={3} title="Mở Orbit từ màn hình chính">
+              Từ đây mọi thứ chạy như một app.
+            </StepRow>
           </ol>
         ) : (
-          <div className="mt-6 w-full space-y-3">
-            <p className="rounded-2xl bg-surface p-4 text-left text-[15px]">
+          <div className="flex flex-col gap-3 border-t-2 border-muc pt-3">
+            <p className="m-0 text-[15px] leading-[22px]">
               Orbit được làm cho iPhone. Mở địa chỉ này bằng <b>Safari trên iPhone</b> để cài. Trên máy tính có thể dùng thử; dữ liệu dùng thử nằm riêng trong trình duyệt này.
             </p>
             <Button block onClick={onTrial}>
@@ -55,7 +68,7 @@ export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => vo
             </Button>
           </div>
         )}
-        <p className="mt-6 text-[13px] text-muted">
+        <p className="m-0 mt-5 text-[13px] leading-[19px] text-chu-phu">
           Vì sao phải cài? Trên iPhone, tab Safari và app đã cài dùng hai kho dữ liệu riêng: ghi trong tab Safari thì app đã cài không thấy.
         </p>
       </div>
@@ -63,70 +76,46 @@ export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => vo
   );
 }
 
-function StepCard({ n, done, title, children, action }: { n: number; done: boolean; title: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <li className="rounded-2xl bg-surface p-4">
-      <div className="flex items-center gap-3">
-        <span
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[14px] font-bold ${done ? 'bg-good text-white' : 'bg-primary-soft text-primary'}`}
-        >
-          {done ? '✓' : n}
-        </span>
-        <h2 className="text-[16px] font-semibold">{title}</h2>
-      </div>
-      <p className="mt-1.5 pl-10 text-[14px] text-muted">{children}</p>
-      {action && <div className="mt-3 pl-10">{action}</div>}
-    </li>
-  );
-}
-
 export function Onboarding() {
   const ui = useUI();
   const month = monthOf(ui.today);
+  const monthNo = Number(month.slice(5, 7));
   const plan = usePlan(month);
   const finish = async () => {
-    ui.setTab('entry');
+    ui.setTab('overview');
     await updateSettings({ onboardingDone: true });
   };
   return (
-    <div className="pt-safe pb-safe h-full overflow-y-auto">
-      <div className="mx-auto max-w-md px-5 py-8">
-        <img src={logo} alt="" className="h-14 w-14 rounded-2xl" />
-        <h1 className="mt-4 text-[28px] leading-tight font-bold">Chào mừng đến Orbit</h1>
-        <p className="mt-1 text-[15px] text-muted">3 bước, khoảng 1 phút.</p>
-        <ol className="mt-6 space-y-3">
-          <StepCard n={1} done title="Cài vào màn hình chính">
-            {isStandalone() ? 'Đã xong — Orbit đang chạy như một app.' : 'Đang dùng thử trên trình duyệt.'}
-          </StepCard>
-          <StepCard
-            n={2}
-            done={!!plan}
-            title={`Kế hoạch ${formatMonthShort(month)} trong 1 phút`}
-            action={
-              <Button variant={plan ? 'secondary' : 'primary'} onClick={() => ui.push({ name: 'plan', month })} data-testid="onboarding-plan">
-                {plan ? 'Xem lại kế hoạch' : 'Lập kế hoạch'}
-              </Button>
-            }
-          >
-            Thu nhập dự kiến, khoản cố định, mục tiêu tiết kiệm. Orbit tính ra tiền linh hoạt và hạn mức mỗi ngày.
-          </StepCard>
-          <StepCard
-            n={3}
-            done={false}
-            title="Ghi khoản đầu tiên"
-            action={
-              <Button onClick={finish} data-testid="onboarding-start">
-                Bắt đầu ghi
-              </Button>
-            }
-          >
-            Gõ số trên bàn phím của app rồi chạm danh mục là lưu. Gõ 35 nghĩa là 35.000đ.
-          </StepCard>
-        </ol>
-        {!plan && (
-          <p className="mt-4 text-center text-[13px] text-muted">Có thể lập kế hoạch sau ở tab Tổng quan.</p>
-        )}
-      </div>
+    <div className="pb-safe h-full overflow-y-auto">
+      <Hero title="Chào mừng đến Orbit" text="3 bước, khoảng 1 phút." />
+      <ol className="m-0 mx-4 mt-4 list-none border-t-2 border-muc p-0 pb-8">
+        <StepRow n={1} done title="Cài vào màn hình chính">
+          {isStandalone() ? 'Đã xong, Orbit đang chạy như một app.' : 'Đang dùng thử trên trình duyệt.'}
+        </StepRow>
+        <StepRow
+          n={2}
+          done={!!plan}
+          title={`Ngân sách tháng ${monthNo}`}
+          action={
+            <Button variant={plan ? 'secondary' : 'primary'} size="md" onClick={() => ui.push({ name: 'plan', month })} data-testid="onboarding-plan">
+              {plan ? 'Xem lại ngân sách' : 'Lập ngân sách'}
+            </Button>
+          }
+        >
+          Thu nhập dự kiến, khoản cố định, mục tiêu tiết kiệm. Orbit tính ra tiền để tiêu và hạn mức mỗi ngày. Có thể làm sau ở tab Ngân sách.
+        </StepRow>
+        <StepRow
+          n={3}
+          title="Ghi khoản đầu tiên"
+          action={
+            <Button size="md" onClick={finish} data-testid="onboarding-start">
+              Bắt đầu
+            </Button>
+          }
+        >
+          Chạm nút + màu vàng, gõ số tiền, chọn danh mục rồi Lưu. Gõ 35 nghĩa là 35.000 ₫; bấm 000 để gõ đúng số đồng.
+        </StepRow>
+      </ol>
     </div>
   );
 }
