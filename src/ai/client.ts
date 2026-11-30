@@ -1,0 +1,185 @@
+/**
+ * Cổng gọi AI duy nhất (A-02). Mọi màn gọi `askAI`; đổi sang proxy (ví dụ Cloudflare Worker) chỉ sửa ENDPOINT và
+ * authHeaders ở file này. Trước khi gọi: công tắc, key, mạng, hạn mức ngày. Sau khi gọi: cộng token vào bộ đếm.
+ * Mọi lỗi trả về { ok: false } để màn hình dùng cách làm không cần AI (A-06); không bao giờ ném lỗi ra ngoài.
+ */
+import { todayISO } from '../domain/dates';
+import { db } from '../db/schema';
+import {
+  type AiFailReason,
+  type AiFeature,
+  type AiSettings,
+  type AiTier,
+  DEFAULT_AI,
+  FEATURE_TIER,
+  chatBody,
+  estimateTokens,
+  failFromStatus,
+  readChat,
+  withinLimit,
+} from './openai';
+
+const ENDPOINT = 'https://api.openai.com/v1';
+const TIMEOUT_MS = 20_000;
+const KEY_ID = 'openai';
+
+function authHeaders(key: string): Record<string, string> {
+  return { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+}
+
+/** Chỉ coi là mất mạng khi trình duyệt nói rõ như vậy. */
+function offline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+export type AiResult<T> =
+  | { ok: true; data: T; model: string; tokens: number; cached: boolean }
+  | { ok: false; reason: AiFailReason };
+
+export interface AiRequest<T> {
+  feature: AiFeature;
+  system: string;
+  user: string;
+  schemaName: string;
+  schema: object;
+  /** Kiểm tra và chuẩn hóa dữ liệu AI trả về; null = không dùng được. */
+  accept: (data: unknown) => T | null;
+  maxTokens?: number;
+  /** Có thì lưu đệm theo khóa này; lần sau cùng khóa không gọi lại. */
+  cacheKey?: string;
+  /** Bỏ qua lưu đệm và gọi lại (nút "Viết lại"). */
+  refresh?: boolean;
+}
+
+// ---------- Key ----------
+
+export async function getKey(): Promise<string | null> {
+  return (await db.secrets.get(KEY_ID))?.value ?? null;
+}
+
+export async function saveKey(key: string, now = Date.now()): Promise<void> {
+  await db.secrets.put({ id: KEY_ID, value: key.trim(), savedAt: now });
+}
+
+export async function deleteKey(): Promise<void> {
+  await db.secrets.delete(KEY_ID);
+}
+
+/** "Kiểm tra key": GET /v1/models, không tốn token. Trả danh sách id model để lọc lựa chọn. */
+export async function checkKey(key?: string): Promise<{ ok: true; models: string[] } | { ok: false; reason: AiFailReason }> {
+  const k = key ?? (await getKey());
+  if (!k) return { ok: false, reason: 'no-key' };
+  if (offline()) return { ok: false, reason: 'offline' };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(`${ENDPOINT}/models`, { headers: authHeaders(k), signal: ctrl.signal });
+    if (!res.ok) return { ok: false, reason: failFromStatus(res.status) };
+    const j = (await res.json()) as { data?: { id?: unknown }[] };
+    return { ok: true, models: (j.data ?? []).map((m) => String(m.id)).sort() };
+  } catch {
+    return { ok: false, reason: ctrl.signal.aborted ? 'timeout' : 'offline' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------- Cài đặt, bộ đếm ----------
+
+export async function getAiSettings(): Promise<AiSettings> {
+  const s = await db.settings.get('app');
+  return { ...DEFAULT_AI, ...s?.ai, features: { ...DEFAULT_AI.features, ...s?.ai?.features } };
+}
+
+export function usageId(date: string, tier: AiTier): string {
+  return `${date}:${tier}`;
+}
+
+export async function usageToday(tier: AiTier, today = todayISO()): Promise<number> {
+  return (await db.aiUsage.get(usageId(today, tier)))?.tokens ?? 0;
+}
+
+async function addUsage(tier: AiTier, tokens: number, today: string): Promise<void> {
+  await db.transaction('rw', db.aiUsage, async () => {
+    const id = usageId(today, tier);
+    const row = (await db.aiUsage.get(id)) ?? { id, date: today, tier, tokens: 0, calls: 0 };
+    await db.aiUsage.put({ ...row, tokens: row.tokens + tokens, calls: row.calls + 1 });
+  });
+}
+
+/** Tính năng có dùng được không (để màn hình ẩn/hiện nút AI), không gọi mạng. */
+export async function aiAvailable(feature: AiFeature): Promise<boolean> {
+  const [key, s] = await Promise.all([getKey(), getAiSettings()]);
+  return !!key && s.features[feature];
+}
+
+// ---------- Gọi ----------
+
+export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
+  try {
+    const [key, s] = await Promise.all([getKey(), getAiSettings()]);
+    if (!key) return { ok: false, reason: 'no-key' };
+    if (!s.features[req.feature]) return { ok: false, reason: 'off' };
+    const tier = FEATURE_TIER[req.feature];
+    const model = tier === 'small' ? s.smallModel : s.largeModel;
+
+    if (req.cacheKey && !req.refresh) {
+      const hit = await db.aiCache.get(req.cacheKey);
+      if (hit && hit.model === model) {
+        const data = req.accept(hit.value);
+        if (data !== null) return { ok: true, data, model: hit.model, tokens: hit.tokens, cached: true };
+      }
+    }
+
+    if (offline()) return { ok: false, reason: 'offline' };
+    const today = todayISO();
+    const maxTokens = req.maxTokens ?? (tier === 'small' ? 1_200 : 2_500);
+    const limit = tier === 'small' ? s.smallLimit : s.largeLimit;
+    const estimate = estimateTokens(req.system + req.user, maxTokens);
+    if (!withinLimit(await usageToday(tier, today), estimate, limit)) return { ok: false, reason: 'limit' };
+
+    // Hạn 20 giây tính cho cả lúc chờ phản hồi lẫn lúc đọc phần thân.
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    let status = 0;
+    let json: unknown = null;
+    try {
+      const res = await fetch(`${ENDPOINT}/chat/completions`, {
+        method: 'POST',
+        headers: authHeaders(key),
+        body: JSON.stringify(chatBody({ model, tier, system: req.system, user: req.user, schemaName: req.schemaName, schema: req.schema, maxTokens })),
+        signal: ctrl.signal,
+      });
+      status = res.status;
+      if (res.ok) json = await res.json();
+    } catch (e) {
+      if (status === 0 && !ctrl.signal.aborted) return { ok: false, reason: 'offline' };
+      // Yêu cầu đã tới OpenAI (đã có phản hồi hoặc bị hủy vì quá giờ): OpenAI vẫn tính token, nên cộng phần ước lượng.
+      await addUsage(tier, estimate, today);
+      if (ctrl.signal.aborted) return { ok: false, reason: 'timeout' };
+      return { ok: false, reason: e instanceof SyntaxError ? 'invalid' : 'offline' };
+    } finally {
+      clearTimeout(timer);
+    }
+    if (status < 200 || status >= 300) return { ok: false, reason: failFromStatus(status) };
+    const parsed = readChat(json);
+    if (parsed.tokens > 0) await addUsage(tier, parsed.tokens, today);
+    if (!parsed.ok) return { ok: false, reason: 'invalid' };
+    const data = req.accept(parsed.data);
+    if (data === null) return { ok: false, reason: 'invalid' };
+    if (req.cacheKey) {
+      await db.aiCache.put({ key: req.cacheKey, feature: req.feature, value: parsed.data, model, tokens: parsed.tokens, createdAt: Date.now() });
+    }
+    return { ok: true, data, model, tokens: parsed.tokens, cached: false };
+  } catch (e) {
+    // Chỉ in tên lỗi: thông điệp lỗi mạng không chứa key, nhưng không in gì thêm cho chắc.
+    console.error('Lỗi cổng AI', e instanceof Error ? e.name : 'không rõ');
+    return { ok: false, reason: 'http' };
+  }
+}
+
+/** Bỏ lưu đệm AI cũ hơn 120 ngày và bộ đếm cũ hơn 60 ngày. */
+export async function pruneAi(now = Date.now()): Promise<void> {
+  await db.aiCache.where('createdAt').below(now - 120 * 86_400_000).delete();
+  await db.aiUsage.where('date').below(todayISO(new Date(now - 60 * 86_400_000))).delete();
+}

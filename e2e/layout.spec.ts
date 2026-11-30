@@ -123,6 +123,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await openSettings(page);
     await topClear(page.getByRole('region', { name: 'Cài đặt' }).locator('h1'));
     await shot('cai-dat');
+    await page.getByTestId('ai-row').click();
+    await topClear(page.getByRole('region', { name: 'AI' }).locator('h1'));
+    await shot('ai');
+    await back(page);
     await page.getByRole('button', { name: /Sao lưu và khôi phục/ }).click();
     await shot('sao-luu');
     await back(page);

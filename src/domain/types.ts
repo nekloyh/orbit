@@ -117,6 +117,45 @@ export interface InsightLog {
   dismissed: boolean;
 }
 
+// ---------- AI (v0.2, SPEC-v0.2 §2.3) ----------
+
+export type AiFeature = 'parse' | 'categorize' | 'review' | 'ask' | 'habits';
+
+/** Cài đặt AI: nằm trong file sao lưu (không có key). */
+export interface AiSettings {
+  smallModel: string;
+  largeModel: string;
+  smallLimit: number; // token/ngày
+  largeLimit: number;
+  features: Record<AiFeature, boolean>;
+}
+
+/** Bí mật chỉ nằm trên máy (key OpenAI). Không vào file sao lưu, khôi phục không xóa, "Xóa toàn bộ dữ liệu" có xóa. */
+export interface Secret {
+  id: string;
+  value: string;
+  savedAt: number;
+}
+
+/** Bộ đếm token theo ngày và loại model; id = "YYYY-MM-DD:small". */
+export interface AiUsage {
+  id: string;
+  date: string;
+  tier: 'small' | 'large';
+  tokens: number;
+  calls: number;
+}
+
+/** Kết quả AI đã lưu đệm (đoán danh mục theo ghi chú, nhận xét theo kỳ). */
+export interface AiCacheEntry {
+  key: string;
+  feature: AiFeature;
+  value: unknown;
+  model: string;
+  tokens: number;
+  createdAt: number;
+}
+
 export interface Settings {
   id: 'app';
   installedAt: number;
@@ -130,6 +169,7 @@ export interface Settings {
   name?: string; // tên hiện ở hồ sơ, chữ đầu làm avatar
   lastWalletId?: string; // ví dùng lần trước, chọn sẵn khi thêm giao dịch
   walletOpening?: Record<string, number>; // số dư đầu từng ví (B-02)
+  ai?: AiSettings;
 }
 
 export interface BackupData {

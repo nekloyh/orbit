@@ -120,6 +120,21 @@ const dataV1 = z.object({
       name: z.string().optional(),
       lastWalletId: z.string().optional(),
       walletOpening: z.record(z.string(), money).optional(),
+      ai: z
+        .object({
+          smallModel: z.string(),
+          largeModel: z.string(),
+          smallLimit: z.number().int().nonnegative(),
+          largeLimit: z.number().int().nonnegative(),
+          features: z.object({
+            parse: z.boolean(),
+            categorize: z.boolean(),
+            review: z.boolean(),
+            ask: z.boolean(),
+            habits: z.boolean(),
+          }),
+        })
+        .optional(),
     }),
   ),
 });
@@ -172,7 +187,7 @@ export function parseBackupText(text: string): BackupFile {
 }
 
 export async function exportBackup(now = Date.now()): Promise<BackupFile> {
-  const data: BackupData = await db.transaction('r', db.tables, async () => ({
+  const data: BackupData = await db.transaction('r', backupTables(), async () => ({
     transactions: await db.transactions.toArray(),
     categories: await db.categories.toArray(),
     monthPlans: await db.monthPlans.toArray(),
@@ -187,11 +202,18 @@ export async function exportBackup(now = Date.now()): Promise<BackupFile> {
   return { app: 'orbit', version: BACKUP_VERSION, exportedAt: now, data };
 }
 
-/** Thay toàn bộ dữ liệu hiện tại bằng dữ liệu trong file, trong một giao dịch (lỗi thì không đổi gì). */
+/** Bảng nằm trong file sao lưu. Bảng chỉ có trên máy (key AI, bộ đếm, lưu đệm) không bị khôi phục ghi đè. */
+function backupTables() {
+  return [db.transactions, db.categories, db.monthPlans, db.dayMarks, db.quickAdds, db.recurrings, db.debts, db.goals, db.insightLogs, db.settings];
+}
+
+/** Thay toàn bộ dữ liệu sổ bằng dữ liệu trong file, trong một giao dịch (lỗi thì không đổi gì). Key AI giữ nguyên. */
 export async function importBackup(file: BackupFile): Promise<void> {
   const d = file.data;
-  await db.transaction('rw', db.tables, async () => {
-    for (const table of db.tables) await table.clear();
+  await db.transaction('rw', backupTables(), async () => {
+    // File không có cài đặt AI (file v0.1, hoặc sao lưu trước khi đụng tới AI): giữ cài đặt AI đang có trên máy.
+    const keepAi = (await db.settings.get('app'))?.ai;
+    for (const table of backupTables()) await table.clear();
     await db.transactions.bulkAdd(d.transactions);
     await db.categories.bulkAdd(d.categories);
     await db.monthPlans.bulkAdd(d.monthPlans);
@@ -201,7 +223,7 @@ export async function importBackup(file: BackupFile): Promise<void> {
     await db.debts.bulkAdd(d.debts);
     await db.goals.bulkAdd(d.goals);
     await db.insightLogs.bulkAdd(d.insightLogs);
-    await db.settings.bulkAdd(d.settings);
+    await db.settings.bulkAdd(d.settings.map((s) => (s.ai || !keepAi ? s : { ...s, ai: keepAi })));
   });
 }
 

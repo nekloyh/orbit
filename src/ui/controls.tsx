@@ -99,15 +99,16 @@ export function Segmented<T extends string>({
   );
 }
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`press relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors ${checked ? 'bg-muc' : 'bg-ke-nhat'}`}
+      className={`press relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors disabled:opacity-40 ${checked ? 'bg-muc' : 'bg-ke-nhat'}`}
     >
       <span className={`absolute top-[3px] left-[3px] h-6 w-6 rounded-full bg-giay transition-transform ${checked ? 'translate-x-5' : ''}`} />
     </button>
@@ -247,7 +248,8 @@ export function TextField({
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
-  type?: 'text' | 'date';
+  /** password: ô dán key, không tự sửa chữ, không gợi ý. */
+  type?: 'text' | 'date' | 'password';
   max?: string;
   min?: string;
   error?: string;
@@ -264,6 +266,10 @@ export function TextField({
         autoFocus={autoFocus}
         placeholder={placeholder}
         aria-invalid={error ? true : undefined}
+        autoComplete={type === 'password' ? 'off' : undefined}
+        autoCapitalize={type === 'password' ? 'none' : undefined}
+        autoCorrect={type === 'password' ? 'off' : undefined}
+        spellCheck={type === 'password' ? false : undefined}
         onChange={(e) => onChange(e.target.value)}
         className={`h-11 w-full appearance-none rounded-none border-0 bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu ${error ? 'border-b-2 border-vuot' : 'border-b border-muc focus:border-b-2'}`}
       />

@@ -1,3 +1,4 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { debugEnabled, setDebug } from '../../app/debug';
 import { APP_VERSION } from '../../app/env';
@@ -7,6 +8,7 @@ import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
 import { ensureSeed, wipeAllData } from '../../db/repo';
+import { db } from '../../db/schema';
 import { Avatar, Button, LinkRow, Row, SectionTitle, StatusLabel, Toggle } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
@@ -21,6 +23,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();
   const settings = useSettings();
   const categories = useCategories();
+  const aiKey = useLiveQuery(() => db.secrets.get('openai').then((s) => !!s), []);
   const pwa = usePwa();
   const [debug, setDebugState] = useState(debugEnabled());
   const [wipe, setWipe] = useState(false);
@@ -78,6 +81,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <LinkRow label="Danh mục" value={`${catCount} danh mục`} onClick={() => ui.push({ name: 'categories' })} />
         <LinkRow label="Sao lưu và khôi phục" value={settings?.lastBackupAt ? undefined : 'chưa sao lưu'} onClick={() => ui.push({ name: 'backup' })} />
         <LinkRow label="Xuất dữ liệu" value="CSV" onClick={() => ui.push({ name: 'backup' })} />
+      </section>
+
+      <section className="mt-6">
+        <SectionTitle>AI</SectionTitle>
+        <LinkRow label="AI (OpenAI)" value={aiKey ? 'Đã có key' : 'Chưa có key'} onClick={() => ui.push({ name: 'ai' })} testId="ai-row" />
       </section>
 
       <section className="mt-6">

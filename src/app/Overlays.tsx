@@ -28,6 +28,7 @@ const LOADERS = {
   debts: () => import('../features/debts/DebtPages'),
   goal: () => import('../features/goals/GoalPage'),
   wallets: () => import('../features/budget/WalletsPage'),
+  ai: () => import('../features/settings/AiPage'),
 };
 
 /** React.lazy cho một export có tên trong module. */
@@ -53,6 +54,7 @@ const DebtsPage = named(LOADERS.debts, 'DebtsPage');
 const DebtPage = named(LOADERS.debts, 'DebtPage');
 const GoalPage = named(LOADERS.goal, 'GoalPage');
 const WalletsPage = named(LOADERS.wallets, 'WalletsPage');
+const AiPage = named(LOADERS.ai, 'AiPage');
 
 /**
  * Tải sẵn các gói trang nhỏ khi app rảnh (sau lần vẽ đầu) để lần mở đầu không chờ; lỗi thì bỏ qua, mở trang sẽ tải lại.
@@ -117,6 +119,8 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
       return <DebtsPage onBack={onBack} />;
     case 'wallets':
       return <WalletsPage onBack={onBack} />;
+    case 'ai':
+      return <AiPage onBack={onBack} />;
     case 'debt':
       return <DebtPage debtId={route.debtId} onBack={onBack} />;
     case 'summary':

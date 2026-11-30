@@ -1,9 +1,12 @@
 /**
- * IndexedDB qua Dexie. Schema v1 tạo sẵn mọi bảng của SPEC §6 để các đợt sau ít phải nâng cấp dữ liệu.
- * Mỗi lần đổi schema: tăng version, thêm bước nâng cấp file sao lưu (backup.ts), thêm file sao lưu mẫu của bản cũ vào test.
+ * IndexedDB qua Dexie. Version 1 (v0.1) có mọi bảng của SPEC-v0.1 §6.
+ * Version 2 (v0.2) thêm ba bảng chỉ có trên máy, không vào file sao lưu: secrets (key AI), aiUsage, aiCache.
+ * Mỗi lần đổi bảng nằm trong file sao lưu: tăng BACKUP_VERSION, thêm bước nâng cấp (backup.ts) và file mẫu bản cũ vào test.
  */
 import Dexie, { type EntityTable } from 'dexie';
 import type {
+  AiCacheEntry,
+  AiUsage,
   Category,
   DayMark,
   Debt,
@@ -12,11 +15,12 @@ import type {
   MonthPlan,
   QuickAdd,
   Recurring,
+  Secret,
   Settings,
   Transaction,
 } from '../domain/types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export class OrbitDB extends Dexie {
   transactions!: EntityTable<Transaction, 'id'>;
@@ -29,10 +33,13 @@ export class OrbitDB extends Dexie {
   goals!: EntityTable<Goal, 'id'>;
   insightLogs!: EntityTable<InsightLog, 'id'>;
   settings!: EntityTable<Settings, 'id'>;
+  secrets!: EntityTable<Secret, 'id'>;
+  aiUsage!: EntityTable<AiUsage, 'id'>;
+  aiCache!: EntityTable<AiCacheEntry, 'key'>;
 
   constructor(name = 'orbit') {
     super(name);
-    this.version(SCHEMA_VERSION).stores({
+    this.version(1).stores({
       transactions: 'id, date, kind, categoryId, fixedItemId, goalId, debtId, recurringId',
       categories: 'id, type',
       monthPlans: 'month',
@@ -43,6 +50,11 @@ export class OrbitDB extends Dexie {
       goals: 'id',
       insightLogs: 'id, ruleId, shownAt',
       settings: 'id',
+    });
+    this.version(2).stores({
+      secrets: 'id',
+      aiUsage: 'id, date',
+      aiCache: 'key, feature, createdAt',
     });
   }
 }

@@ -102,7 +102,10 @@ Phạm vi theo [SPEC-v0.2](SPEC-v0.2.md), kế hoạch ở [PLAN mục 10](PLAN.
 | Sprint | Nội dung | Tính năng | Trạng thái |
 |---|---|---|---|
 | 11 | Vùng mờ trên cùng, thanh điều hướng 78pt; số lẻ dưới 10.000; số dư ví, chuyển ví; Thống kê mở Giao dịch đã lọc; tách gói trang ít dùng | UI-01, UI-02, B-01–B-05 | Xong |
+| 12 | Nền tảng AI: IndexedDB version 2 (`secrets`, `aiUsage`, `aiCache`), cổng gọi AI duy nhất `src/ai/client.ts`, bộ đếm và hạn mức token, Cài đặt → AI | A-01, A-02 (A-06 phần cổng) | Xong |
 
 Số đo B-05 (`pnpm build`): gói JS chính 155,36 kB gzip, v0.1 là 191,55 kB, giảm 18,9% (mục tiêu ≥ 15%). Gói Sao lưu (có Zod) 28,6 kB gzip chỉ tải khi mở trang Sao lưu.
 
 Rà soát đối kháng Sprint 11 (4 hướng, mỗi phát hiện 2 người phản biện): 9 phát hiện, 8 đứng vững, gộp thành 4 lỗi đã sửa trước khi commit: vay người mới bỏ qua ví đang chọn; các đường ghi không có ô chọn ví luôn ghi Tiền mặt (D-17); bộ lọc từ Thống kê quay lại sau khi xóa dữ liệu; gói trang tải lỗi làm trắng app (D-18).
+
+Rà soát đối kháng Sprint 12 (bảo mật key, cổng AI, trang AI): 7 phát hiện, 6 đứng vững, đã sửa: khôi phục sao lưu làm tắt tính năng AI, đổi hạn mức trước khi có key làm lần lưu key đầu không bật tính năng, quá giờ không cộng token (D-21), đọc phần thân không có hạn giờ, kết quả kiểm tra key cũ hiện dưới key mới, xóa key không hoàn tác được (D-22).
