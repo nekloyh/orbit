@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { back, expect, onboardWithPlan, openTab, record, test } from './fixtures';
+import { back, expect, onboardWithPlan, openTab, record, test, typeKeys } from './fixtures';
 
 async function box(page: Page, selector: string) {
   return (await page.locator(selector).first().boundingBox())!;
@@ -58,10 +58,12 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
     await page.getByRole('button', { name: 'Đóng thông điệp' }).click();
 
-    await page.getByLabel('Ghi chú').fill('ca');
+    await typeKeys(page, '35');
+    await page.getByLabel('Ghi chú').fill('cà phê sữa');
     await shot('nhap-goi-y');
     await page.getByLabel('Ghi chú').fill('');
     await page.getByLabel('Ghi chú').blur();
+    await typeKeys(page, 'C');
 
     await openTab(page, 'Tổng quan');
     await shot('tong-quan');
@@ -79,6 +81,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: /Sao lưu và khôi phục/ }).click();
     await shot('sao-luu');
     await back(page);
+    await page.getByRole('button', { name: /Xóa toàn bộ dữ liệu/ }).click();
+    await page.getByLabel('Gõ DELETE để xác nhận').fill('delete');
+    await shot('xoa-du-lieu');
+    await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
     await back(page);
     await page.getByRole('button', { name: 'Sửa', exact: true }).click();
     const plan = page.getByRole('region', { name: /Kế hoạch/ });

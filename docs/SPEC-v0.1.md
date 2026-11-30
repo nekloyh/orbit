@@ -74,11 +74,11 @@ Nguyên tắc:
 | N-06 | Điều hướng 3 tab | Nhập (mặc định), Tổng quan, Sổ; dải nhịp chi và tối đa 1 thẻ gợi ý nằm trên màn Nhập | 0.1.0 |
 | N-07 | Onboarding 3 bước | Cài vào màn hình chính → kế hoạch 1 phút → ghi khoản đầu tiên | 0.1.0 |
 | N-11 | Giao diện | Dùng tốt ở rộng 375px; sáng và tối theo hệ thống; tôn trọng vùng an toàn (tai thỏ, thanh home) | 0.1.0 |
-| F-40 | Danh mục theo tần suất | Sắp theo số lần dùng trong 30 ngày gần nhất | 0.1.1 |
+| F-40 | Danh mục theo tần suất | Sắp theo số lần dùng trong 30 ngày gần nhất; chỉ xếp lại khi mở lại app hoặc sang ngày | 0.1.1 |
 | F-41 | Quick Add | Nút cho khoản lặp ("Cà phê 30k"); chạm 1 lần là lưu; sửa, xóa, sắp xếp được | 0.1.1 |
 | F-42 | Nhân bản giao dịch | Vuốt trong Sổ để tạo bản sao với ngày hôm nay | 0.1.1 |
-| F-43 | Gợi ý khi gõ ghi chú | "phở" → Ăn uống, 40k; lấy từ lịch sử; chọn bằng 1 chạm | 0.1.1 |
-| F-44 | Nhớ lựa chọn gần nhất | Giữ loại giao dịch lần trước | 0.1.1 |
+| F-43 | Gợi ý khi gõ ghi chú | "phở" → Ăn uống, 40k; lấy từ lịch sử; chọn bằng 1 chạm. Đã gõ số tiền thì hiện hàng "Lưu … vào" với danh mục đoán sẵn, lưu được khi bàn phím iOS còn mở | 0.1.1 |
+| F-44 | Luôn về Chi | Mở app ở Chi; lưu xong khoản Thu, Hoàn tiền, vay nợ, góp quỹ thì tự quay về Chi | 0.1.1 |
 | N-08 | "Hôm nay không tiêu gì" | 1 chạm; đánh dấu ngày là đã ghi | 0.1.1 |
 | N-09 | Chế độ ghi bù | Ngày đã chọn được giữ cho các khoản tiếp theo đến khi đổi lại | 0.1.1 |
 | N-10 | Nhắc ghi bằng Lịch | Tải file `.ics` lặp 21:00 hằng ngày để thêm vào Lịch của iPhone | 0.1.1 |
@@ -230,8 +230,10 @@ Các điểm dưới đây được chốt trong lúc làm, đã phản ánh và
 | 3 | E-01 quy tắc 3 "không lặp" | Chặn lặp theo cặp (quy tắc, đối tượng) với thời gian chờ riêng từng quy tắc. Ví dụ W-05 một lần mỗi ngày, W-03 một lần mỗi giao dịch, S-01 30 ngày. Bảng đầy đủ ở `src/domain/insights/engine.ts`. |
 | 4 | "Vì sao?" | Mở bảng trượt từ dưới lên, có nút tắt loại thông báo. Thẻ trên màn Nhập luôn gọn để vừa màn 12 mini. |
 | 5 | Khi đã vượt hạn mức hôm nay | Dải nhịp chi và thẻ "Hôm nay có thể chi" ghi "vượt X" (màu cảnh báo) cạnh hạn mức. |
-| 6 | F-44 thanh loại giao dịch | Hiện Chi, Thu, Hoàn tiền; các loại còn lại nằm trong "Khác ▾". Nhớ loại dùng lần trước. |
+| 6 | F-44 thanh loại giao dịch | Hiện Chi, Thu, Hoàn tiền; các loại còn lại nằm trong "Khác ▾". Sửa 01/12/2026 sau khi dùng thử: bỏ "nhớ loại lần trước" vì 95% khoản là Chi, mở app còn đứng ở Thu hay Cho vay là phải bấm thêm. |
 | 7 | S-04 số tiền đề xuất | Tiền linh hoạt còn lại + phần mục tiêu tiết kiệm tháng chưa góp. |
 | 8 | Khôi phục sao lưu | Thay toàn bộ dữ liệu trong một giao dịch IndexedDB; file lỗi hoặc không phải của Orbit bị từ chối, dữ liệu hiện tại giữ nguyên. |
+| 10 | Cử chỉ iOS | Kéo tay nắm/tiêu đề bảng trượt xuống để đóng; vuốt từ mép trái trang con để quay lại. |
+| 11 | Xác nhận xóa toàn bộ dữ liệu | Gõ DELETE (không phân biệt hoa thường). Không dùng "XÓA" vì bàn phím tiếng Việt iOS bỏ dấu kiểu "XOÁ" nên không khớp. |
 | 9 | Ngoài phạm vi v0.1 | Dời phần chi vượt sang tháng sau; xem trước ảnh hưởng tới hạn mức ngay khi đang gõ số. |
 

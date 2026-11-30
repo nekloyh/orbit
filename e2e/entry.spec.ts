@@ -87,10 +87,49 @@ test('F-07/F-24: khoản thu, hoàn tiền; tổng chi trừ hoàn tiền', asyn
   await expect(page.getByTestId('total-expense')).toHaveText('300.000đ');
 });
 
-test('F-44: nhớ loại giao dịch lần trước khi mở lại app', async ({ app: page }) => {
+test('F-44: lưu khoản Thu xong tự quay về Chi; mở lại app luôn ở Chi', async ({ app: page }) => {
   await finishOnboarding(page);
   await page.getByRole('radio', { name: 'Thu' }).click();
   await record(page, '2tr', 'Thưởng');
+  await expect(page.getByRole('radio', { name: 'Chi', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'Ăn uống', exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: 'Thu' }).click();
   await page.reload();
-  await expect(page.getByRole('radio', { name: 'Thu' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('radio', { name: 'Chi', exact: true })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('Cho vay xong tự quay về Chi', async ({ app: page }) => {
+  await finishOnboarding(page);
+  await page.getByRole('radio', { name: /Khác/ }).click();
+  await page.getByRole('button', { name: /^Cho vay/ }).click();
+  await typeKeys(page, '500');
+  await page.getByRole('button', { name: 'Người mới' }).click();
+  await page.getByLabel('Người vay').fill('Minh');
+  await page.getByRole('dialog').getByRole('button', { name: 'Lưu', exact: true }).click();
+  await expect(page.getByTestId('toast')).toContainText('Cho vay Minh');
+  await expect(page.getByRole('radio', { name: 'Chi', exact: true })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('Gõ số rồi gõ ghi chú: lưu thẳng từ bảng gợi ý, danh mục đoán sẵn đứng đầu', async ({ app: page }) => {
+  await finishOnboarding(page);
+  await typeKeys(page, '45');
+  await page.getByLabel('Ghi chú').fill('phở bò');
+  const targets = page.getByTestId('note-save-targets');
+  await expect(targets.getByRole('button').first()).toHaveText('🍜 Ăn uống');
+  await targets.getByRole('button').first().click();
+  await expect(page.getByTestId('toast')).toContainText('Đã lưu 45.000đ · Ăn uống');
+  await expect(page.getByLabel('Ghi chú')).toHaveValue('');
+  await openTab(page, 'Sổ');
+  await expect(page.getByTestId('tx-row')).toContainText('phở bò');
+});
+
+test('F-40: ô danh mục không đổi chỗ ngay sau khi lưu; mở lại app mới xếp lại', async ({ app: page }) => {
+  await finishOnboarding(page);
+  const first = page.getByTestId('tile-grid').getByRole('button').first();
+  await expect(first).toHaveAccessibleName('Ăn uống');
+  await record(page, '30', 'Cà phê/Đồ uống');
+  await record(page, '25', 'Cà phê/Đồ uống');
+  await expect(first).toHaveAccessibleName('Ăn uống');
+  await page.reload();
+  await expect(first).toHaveAccessibleName('Cà phê/Đồ uống');
 });

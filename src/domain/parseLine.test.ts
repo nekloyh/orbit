@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from './defaults';
-import { parseLine } from './parseLine';
+import { guessCategory, parseLine } from './parseLine';
 import { tx } from './testing';
 
 const cats = DEFAULT_CATEGORIES;
@@ -43,5 +43,22 @@ describe('F-63 nhập 1 dòng', () => {
   it('không gợi ý danh mục đã ẩn', () => {
     const archived = cats.map((c) => (c.id === 'ca-phe' ? { ...c, archived: true } : c));
     expect(parseLine('trà sữa 45', archived, [])?.categoryId).toBeNull();
+  });
+});
+
+describe('Đoán danh mục từ ghi chú (lưu thẳng khi đang gõ ghi chú)', () => {
+  it('theo từ khóa, không cần số tiền; bỏ dấu kiểu cũ/mới đều nhận', () => {
+    expect(guessCategory('phở bò', cats, [])).toBe('an-uong');
+    expect(guessCategory('hoá đơn điện', cats, [])).toBe('hoa-don');
+    expect(guessCategory('hóa đơn điện', cats, [])).toBe('hoa-don');
+    expect(guessCategory('   ', cats, [])).toBeNull();
+    expect(guessCategory('linh tinh', cats, [])).toBeNull();
+  });
+  it('lịch sử của đúng ghi chú đó thắng từ khóa', () => {
+    const history = [
+      tx({ note: 'Phở bò', categoryId: 'giai-tri', amount: 50_000, date: '2026-11-20' }),
+      tx({ note: 'phở bò', categoryId: 'giai-tri', amount: 50_000, date: '2026-11-21' }),
+    ];
+    expect(guessCategory('phở bò', cats, history)).toBe('giai-tri');
   });
 });

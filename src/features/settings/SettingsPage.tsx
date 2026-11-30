@@ -124,7 +124,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             <Button
               block
               variant="danger"
-              disabled={confirmText.trim().toUpperCase() !== 'XÓA'}
+              disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
               data-testid="wipe-confirm"
               onClick={async () => {
                 await wipeAllData();
@@ -141,11 +141,16 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         >
           <p className="text-[15px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
           <label className="mt-3 block">
-            <span className="mb-1 block text-[13px] text-muted">Gõ XÓA để xác nhận</span>
+            <span className="mb-1 block text-[13px] text-muted">Gõ DELETE để xác nhận</span>
             <input
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
-              aria-label="Gõ XÓA để xác nhận"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="DELETE"
+              aria-label="Gõ DELETE để xác nhận"
               className="h-11 w-full rounded-xl border border-line bg-surface px-3 outline-none focus:border-primary"
             />
           </label>

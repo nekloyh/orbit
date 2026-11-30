@@ -15,13 +15,14 @@ Cập nhật 30/11/2026. Phạm vi theo [SPEC-v0.1](SPEC-v0.1.md), cách làm th
 | 7 | Bộ máy cảnh báo và gợi ý: 19 quy tắc | E-01, W-01–W-09, S-01–S-09, N-12, N-13 | Xong, có unit test |
 | 8 | Quỹ, vay nợ, định kỳ, cài đặt, kiểm tra thiết bị | F-60, F-64, F-65, N-02, N-10 | Xong |
 | QA | Test giao diện trên iPhone 12 mini, sửa lỗi, tài liệu | — | Xong |
+| 9 | Sửa trải nghiệm sau lần dùng thử đầu tiên trên iPhone (01/12) | F-40, F-43, F-44, cử chỉ iOS | Xong |
 
 ## QA
 
 | Bộ test | Số ca | Kết quả |
 |---|---|---|
-| Unit (Vitest) | 122 | Đạt |
-| Giao diện (Playwright WebKit, iPhone 12 mini 375×812, có giả lập tai thỏ và thanh Home) | 21 | Đạt |
+| Unit (Vitest) | 124 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812, có giả lập tai thỏ và thanh Home) | 26 | Đạt |
 
 Test giao diện bao phủ:
 
@@ -42,6 +43,16 @@ Lỗi QA phát hiện và đã sửa:
 | Đã vượt hạn mức hôm nay nhưng vẫn hiện khoảng 110k–130k | Hiện "vượt X" màu cảnh báo |
 | Thẻ kế hoạch hiện "−0đ" | Hiện "0đ" |
 | Khôi phục file sao lưu thiếu bảng cài đặt làm app trống | Tạo lại cài đặt và danh mục mặc định sau khi khôi phục |
+
+Phản hồi sau lần dùng thử đầu tiên trên iPhone (01/12/2026) và cách xử lý:
+
+| Vấn đề | Sửa |
+|---|---|
+| Ô xác nhận gõ "XÓA" không gõ được (bàn phím iOS ra "XOÁ") | Đổi sang gõ DELETE, tắt tự sửa chữ |
+| Ghi xong khoản Thu/Cho vay/Góp quỹ, app vẫn đứng ở loại đó, mở lại cũng vậy | Luôn mở ở Chi, lưu xong loại khác tự quay về Chi |
+| Gõ số + ghi chú xong thì bàn phím iOS che lưới danh mục, phải tắt bàn phím mới lưu được | Hàng "Lưu … vào" ngay dưới ô ghi chú, danh mục đoán sẵn đứng đầu, 1 chạm là lưu |
+| Ô danh mục đổi chỗ ngay sau khi lưu, dễ chạm nhầm | Chỉ xếp lại khi mở lại app hoặc sang ngày |
+| Không vuốt để đóng bảng hay quay lại trang như app iOS | Kéo xuống để đóng bảng; vuốt mép trái để quay lại |
 
 Các điểm chốt khi làm: xem [SPEC mục 9](SPEC-v0.1.md#9-làm-rõ-khi-triển-khai-cập-nhật-30112026).
 

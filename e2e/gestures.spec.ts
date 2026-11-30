@@ -1,0 +1,40 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, finishOnboarding, openTab, test } from './fixtures';
+
+async function drag(page: Page, from: Locator, dx: number, dy: number, at: 'center' | 'left' = 'center') {
+  const b = (await from.boundingBox())!;
+  const x = at === 'left' ? b.x + 4 : b.x + b.width / 2;
+  const y = b.y + Math.min(b.height / 2, 30);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 10 });
+  await page.mouse.up();
+}
+
+test('Bảng trượt: kéo xuống để đóng; chạm ✕ vẫn đóng như thường', async ({ app: page }) => {
+  await finishOnboarding(page);
+  await page.getByRole('radio', { name: /Khác/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.waitForTimeout(300); // chờ hiệu ứng mở bảng xong (chuột giả lập không được bắt ngầm như ngón tay)
+  await drag(page, page.getByTestId('sheet-grab'), 0, 40); // kéo ít thì bật lại
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.waitForTimeout(300); // chờ bảng bật về chỗ cũ
+  await drag(page, page.getByTestId('sheet-grab'), 0, 220);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('radio', { name: /Khác/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Trang con: vuốt từ mép trái sang phải để quay lại', async ({ app: page }) => {
+  await finishOnboarding(page);
+  await openTab(page, 'Tổng quan');
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  const settings = page.getByRole('region', { name: 'Cài đặt' });
+  await expect(settings).toBeVisible();
+  await page.waitForTimeout(300); // chờ hiệu ứng trang trượt vào xong
+  await drag(page, page.getByTestId('page-edge'), 220, 0, 'left');
+  await expect(settings).toHaveCount(0);
+  await expect(page.getByTestId('overview-scroll')).toBeVisible();
+});

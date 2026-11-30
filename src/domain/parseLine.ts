@@ -113,6 +113,14 @@ export function historyCategory(noteKey: string, txs: Transaction[], active: Set
   return best;
 }
 
+/** Đoán danh mục cho một ghi chú (không cần số tiền): lịch sử của đúng ghi chú đó trước, từ khóa sau. */
+export function guessCategory(note: string, categories: Category[], history: Transaction[]): string | null {
+  const noteKey = normalizeText(note);
+  if (!noteKey) return null;
+  const active = new Set(categories.filter((c) => !c.archived).map((c) => c.id));
+  return historyCategory(noteKey, history, active) ?? keywordCategory(noteKey, active);
+}
+
 export function parseLine(line: string, categories: Category[], history: Transaction[]): ParsedLine | null {
   const tokens = line.trim().split(/\s+/).filter(Boolean);
   // Ưu tiên số có đơn vị ("45k", "1tr5"); nếu không có thì lấy số cuối cùng ("2 ly trà sữa 60" → 60).

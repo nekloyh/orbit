@@ -5,7 +5,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
-import { useCategories, useDayMark, useDebts, useGoals, useLinkedTxs, useQuickAdds, useSettings, useTxsSince } from '../../app/hooks';
+import { useCategories, useDayMark, useDebts, useGoals, useLinkedTxs, useQuickAdds, useTxsSince } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { addDays, formatDM, formatDayLabel } from '../../domain/dates';
 import { KIND_LABELS } from '../../domain/exportFormats';
@@ -20,7 +20,7 @@ import {
   inputFromAmount,
   pressKey,
 } from '../../domain/money';
-import { type ParsedLine, parseLine } from '../../domain/parseLine';
+import { type ParsedLine, guessCategory, parseLine } from '../../domain/parseLine';
 import { type NoteSuggestion, categoriesByUsage, noteSuggestions } from '../../domain/suggest';
 import type { Category, DebtDirection, QuickAdd, TxKind } from '../../domain/types';
 import {
@@ -31,7 +31,6 @@ import {
   recordDebtPayment,
   saveToGoal,
   unmarkNoSpend,
-  updateSettings,
 } from '../../db/repo';
 import { db } from '../../db/schema';
 import { Icon } from '../../ui/Icon';
@@ -80,7 +79,6 @@ const chip = (active: boolean) =>
 export function EntryScreen() {
   const ui = useUI();
   const { today, entryDate, setEntryDate } = ui;
-  const settings = useSettings();
   const categories = useCategories();
   const recent = useTxsSince(addDays(today, -30));
   const quickAdds = useQuickAdds();
@@ -91,15 +89,8 @@ export function EntryScreen() {
   const dayTxs = useLiveQuery(() => db.transactions.where('date').equals(entryDate).toArray(), [entryDate]);
   const record = useRecorder();
 
+  // F-44 (sửa 01/12/2026): luôn bắt đầu ở Chi; lưu xong khoản Thu, Hoàn tiền, vay nợ hay góp quỹ thì tự quay về Chi.
   const [kind, setKind] = useState<TxKind>('expense');
-  const kindLoaded = useRef(false);
-  useEffect(() => {
-    // F-44: giữ loại giao dịch lần trước (chỉ Chi/Thu/Hoàn tiền; các loại vay nợ, góp quỹ không giữ).
-    if (settings && !kindLoaded.current) {
-      kindLoaded.current = true;
-      if (BASIC_KINDS.includes(settings.lastKind)) setKind(settings.lastKind);
-    }
-  }, [settings]);
 
   const [input, setInput] = useState(EMPTY_AMOUNT);
   const [note, setNote] = useState('');
@@ -113,6 +104,24 @@ export function EntryScreen() {
   const activeGoals = goals.filter((g) => !g.archived);
   const statuses = useMemo(() => debtStatuses(debts, linked, today), [debts, linked, today]);
   const allTxs = useLiveQuery(async () => (noteFocus ? db.transactions.toArray() : undefined), [noteFocus]);
+
+  // F-40: xếp danh mục theo số lần dùng, nhưng chỉ xếp lại khi mở lại app, sang ngày mới hoặc sửa danh mục —
+  // không xếp lại ngay sau mỗi lần lưu, để ô không đổi chỗ dưới ngón tay.
+  const [session, setSession] = useState(0);
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && setSession((s) => s + 1);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+  const catType = kind === 'income' ? 'income' : 'expense';
+  const catSignature = categories.map((c) => `${c.id}:${c.order}:${c.archived ? 1 : 0}`).join(',');
+  const recentLoaded = recent !== undefined;
+  const orderedIds = useMemo(
+    () => categoriesByUsage(categories, recent ?? [], catType, today).map((c) => c.id),
+    // cố ý không phụ thuộc `recent`
+    [catType, today, session, catSignature, recentLoaded],
+  );
+  const orderedCats = orderedIds.flatMap((id) => categories.find((c) => c.id === id) ?? []);
 
   // Bàn phím vật lý khi dùng thử trên máy tính.
   const { tab, pages, sheet: globalSheet } = ui;
@@ -135,6 +144,7 @@ export function EntryScreen() {
     setInput(EMPTY_AMOUNT);
     setNote('');
     setFromGoal(null);
+    setKind('expense');
     noteRef.current?.blur();
   };
   const missingAmount = () => {
@@ -150,7 +160,6 @@ export function EntryScreen() {
     const tx = { kind: k, amount, categoryId: c.id, date: entryDate, note, goalId };
     reset();
     await record(() => addTransaction(tx), k === 'refund' ? `Hoàn tiền ${c.name}` : goalId ? `${c.name} (chi từ quỹ)` : c.name);
-    if (settings && settings.lastKind !== k) void updateSettings({ lastKind: k });
   };
   const saveGoal = async (goalId: string, name: string) => {
     if (missingAmount()) return;
@@ -200,7 +209,7 @@ export function EntryScreen() {
   let tiles: Tile[] = [];
   let emptyText = '';
   if (kind === 'expense' || kind === 'refund' || kind === 'income') {
-    tiles = categoriesByUsage(categories, recent ?? [], kind === 'income' ? 'income' : 'expense', today).map((c) => ({
+    tiles = orderedCats.map((c) => ({
       key: c.id,
       icon: c.icon,
       label: c.name,
@@ -244,7 +253,12 @@ export function EntryScreen() {
 
   const history = allTxs ?? recent ?? [];
   const canSuggest = noteFocus && (kind === 'expense' || kind === 'income');
-  const suggestions = canSuggest ? noteSuggestions(note, history, categories) : [];
+  const guessed = canSuggest && amount > 0 && note.trim() ? guessCategory(note, categories, history) : null;
+  const saveTargets =
+    canSuggest && amount > 0 && note.trim()
+      ? [...orderedCats.filter((c) => c.id === guessed), ...orderedCats.filter((c) => c.id !== guessed)].slice(0, 6)
+      : [];
+  const suggestions = canSuggest ? noteSuggestions(note, history, categories, saveTargets.length ? 2 : 4) : [];
   const parsed = canSuggest && amount === 0 && note.trim() ? parseLine(note, categories, history) : null;
   const hasExpenseOnDay = dayTxs?.some((t) => t.kind === 'expense') ?? true;
   const dayWord = entryDate === today ? 'Hôm nay' : formatDayLabel(entryDate, today);
@@ -372,8 +386,28 @@ export function EntryScreen() {
             aria-label="Ghi chú"
             className="h-9 min-w-0 flex-1 rounded-full bg-surface px-3 text-[16px] outline-none placeholder:text-muted focus:ring-2 focus:ring-primary"
           />
-          {noteFocus && (parsed || suggestions.length > 0) && (
+          {noteFocus && (parsed || suggestions.length > 0 || saveTargets.length > 0) && (
             <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-2xl border border-line bg-surface shadow-xl" data-testid="note-suggestions">
+              {saveTargets.length > 0 && (
+                <div className="border-b border-line px-3 py-2">
+                  <div className="mb-1.5 text-[12px] text-muted">
+                    Lưu <b className="tabular text-ink">{formatVND(amount)}</b> vào
+                  </div>
+                  <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]" data-testid="note-save-targets">
+                    {saveTargets.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onPointerDown={(e) => e.preventDefault()}
+                        onClick={() => void saveCategory(c)}
+                        className={`no-select h-9 shrink-0 rounded-full px-3 text-[14px] font-medium ${c.id === guessed ? 'bg-primary text-on-primary' : 'bg-surface-2 text-ink'}`}
+                      >
+                        {c.icon} {c.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {parsed && (
                 <button
                   type="button"
