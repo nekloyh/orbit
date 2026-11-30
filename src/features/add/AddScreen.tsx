@@ -1,7 +1,7 @@
 /**
  * Thêm giao dịch (thiết kế "AddTransaction", "AddIncome"): khối Vàng với Chi tiêu/Thu nhập và số tiền,
  * chip danh mục, ghi chú, ngày và ví, bàn phím số, nút lưu. Thay màn Nhập cũ (F-01…F-08, F-40…F-44, N-03).
- * Loại khác (góp quỹ, vay nợ, hoàn tiền) là chip có mũi tên: chạm để chọn quỹ / người / khoản nợ.
+ * Loại khác (góp quỹ, vay nợ, hoàn tiền, chuyển ví) là chip có mũi tên: chạm để chọn quỹ / người / khoản nợ / ví đến.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -11,20 +11,17 @@ import { type AddRoute, useUI } from '../../app/ui';
 import { addDays, formatDayShort } from '../../domain/dates';
 import { debtStatuses, goalBalance, openDebts } from '../../domain/ledgers';
 import {
-  EMPTY_AMOUNT,
   type KeypadKey,
-  amountFromInput,
   formatCompact,
   formatNumber,
   inputFromAmount,
-  pressKey,
 } from '../../domain/money';
 import { guessCategory, parseLine } from '../../domain/parseLine';
 import { categoriesByUsage, noteSuggestions } from '../../domain/suggest';
 import type { Category, DebtDirection, TxKind } from '../../domain/types';
-import { WALLETS, addTransaction, createDebt, deleteDebt, recordDebtPayment, saveToGoal, updateSettings, walletName } from '../../db/repo';
+import { WALLETS, addTransaction, addTransfer, createDebt, deleteDebt, recordDebtPayment, saveToGoal, updateSettings, walletName } from '../../db/repo';
 import { db } from '../../db/schema';
-import { amountSize } from '../../ui/AmountField';
+import { AltAmountButton, amountSize, useAmountInput } from '../../ui/AmountField';
 import { Button, Chip, Segmented } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Keypad } from '../../ui/Keypad';
@@ -33,13 +30,14 @@ import { NewDebtSheet } from '../debts/NewDebtSheet';
 import { NewGoalSheet } from '../goals/NewGoalSheet';
 
 type Side = 'expense' | 'income';
-type Extra = 'save' | 'lend' | 'repay' | 'refund' | 'borrow' | 'collect';
+type Extra = 'save' | 'lend' | 'repay' | 'transfer' | 'refund' | 'borrow' | 'collect';
 
 const EXTRAS: Record<Side, { kind: Extra; label: string }[]> = {
   expense: [
     { kind: 'save', label: 'Góp quỹ' },
     { kind: 'lend', label: 'Cho vay' },
     { kind: 'repay', label: 'Trả nợ' },
+    { kind: 'transfer', label: 'Chuyển ví' },
   ],
   income: [
     { kind: 'refund', label: 'Hoàn tiền' },
@@ -57,6 +55,7 @@ const SAVE_LABEL: Record<TxKind, string> = {
   borrow: 'Lưu khoản đi vay',
   repay: 'Lưu khoản trả nợ',
   collect: 'Lưu khoản thu nợ',
+  transfer: 'Lưu chuyển tiền',
 };
 
 type LocalSheet = null | 'wallet' | 'new-debt' | 'new-goal';
@@ -73,9 +72,9 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const linked = useLinkedTxs();
   const record = useRecorder();
 
-  const [side, setSide] = useState<Side>(route.kind ?? 'expense');
+  const [side, setSide] = useState<Side>(route.kind === 'income' ? 'income' : 'expense');
   const [kind, setKind] = useState<TxKind>(route.kind ?? 'expense');
-  const [input, setInput] = useState(EMPTY_AMOUNT);
+  const { amount, setInput, press, alt } = useAmountInput();
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [picked, setPicked] = useState(false); // người dùng đã tự chọn danh mục
   const [target, setTarget] = useState<string | null>(null); // quỹ, người hoặc khoản nợ
@@ -86,8 +85,13 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const [fromGoal, setFromGoal] = useState<string | null>(null);
   const [sheet, setSheet] = useState<LocalSheet>(null);
   const noteRef = useRef<HTMLInputElement>(null);
-  const amount = amountFromInput(input);
   const wallet = walletId ?? settings?.lastWalletId ?? 'cash';
+  const otherWallet = (from: string) => WALLETS.find((w) => w.id !== from)!.id;
+  // Mở thẳng màn Chuyển ví (từ trang Ví): chọn sẵn ví đến khi đã biết ví đi.
+  useEffect(() => {
+    if (kind === 'transfer' && target === null && settings) setTarget(otherWallet(wallet));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, settings === undefined]);
   const activeGoals = goals.filter((g) => !g.archived);
   const statuses = useMemo(() => debtStatuses(debts, linked, today), [debts, linked, today]);
   const allTxs = useLiveQuery(async () => (noteFocus ? db.transactions.toArray() : undefined), [noteFocus]);
@@ -118,7 +122,8 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const openExtra = (k: Extra) => {
     setKind(k);
     setPicked(false);
-    setTarget(k === 'save' ? (activeGoals[0]?.id ?? null) : null);
+    setTarget(k === 'save' ? (activeGoals[0]?.id ?? null) : k === 'transfer' ? otherWallet(wallet) : null);
+    if (k === 'transfer') setFromGoal(null);
   };
   const backToBase = () => {
     setKind(side);
@@ -132,13 +137,18 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
 
   const canSave =
     amount > 0 &&
-    (kind === 'expense' || kind === 'income' || kind === 'refund' ? !!categoryId : !!target);
+    (kind === 'expense' || kind === 'income' || kind === 'refund'
+      ? !!categoryId
+      : kind === 'transfer'
+        ? !!target && target !== wallet
+        : !!target);
 
   const save = async () => {
     if (!canSave) return;
     const [a, d, n, w] = [amount, date, note.trim(), wallet];
     const catName = categories.find((c) => c.id === categoryId)?.name ?? '';
-    if (walletId && walletId !== settings?.lastWalletId) void updateSettings({ lastWalletId: walletId });
+    // Ví đi của lần chuyển ví không thành ví mặc định cho các khoản chi sau.
+    if (kind !== 'transfer' && walletId && walletId !== settings?.lastWalletId) void updateSettings({ lastWalletId: walletId });
     onClose();
     if (kind === 'expense' || kind === 'income' || kind === 'refund') {
       const goalId = kind === 'expense' && fromGoal ? fromGoal : undefined;
@@ -146,17 +156,20 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       await record(() => addTransaction({ kind, amount: a, categoryId, date: d, note: n, goalId, walletId: w }), label);
     } else if (kind === 'save') {
       const g = activeGoals.find((x) => x.id === target);
-      await record(() => saveToGoal(target!, a, d), `Góp ${g?.name ?? 'quỹ'}`);
+      await record(() => saveToGoal(target!, a, d, Date.now(), w), `Góp ${g?.name ?? 'quỹ'}`);
+    } else if (kind === 'transfer') {
+      const to = target!;
+      await record(() => addTransfer(w, to, a, d, n), `${walletName(w)} → ${walletName(to)}`);
     } else if (kind === 'lend' || kind === 'borrow') {
       const direction: DebtDirection = kind === 'lend' ? 'lent' : 'borrowed';
       await record(
-        async () => (await createDebt({ person: target!, direction, note: n }, a, d)).tx,
+        async () => (await createDebt({ person: target!, direction, note: n }, a, d, Date.now(), w)).tx,
         `${kind === 'lend' ? 'Cho vay' : 'Vay'} ${target}`,
         async (t) => deleteDebt(t.debtId!),
       );
     } else {
       const s = statuses.find((x) => x.debt.id === target);
-      await record(() => recordDebtPayment(target!, a, d), `${kind === 'repay' ? 'Trả nợ' : 'Thu nợ'} ${s?.debt.person ?? ''}`);
+      await record(() => recordDebtPayment(target!, a, d, Date.now(), w), `${kind === 'repay' ? 'Trả nợ' : 'Thu nợ'} ${s?.debt.person ?? ''}`);
     }
   };
 
@@ -173,7 +186,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       const key: KeypadKey | null = /^[0-9]$/.test(e.key) ? (e.key as KeypadKey) : e.key === 'Backspace' ? 'back' : null;
       if (!key) return;
       e.preventDefault();
-      setInput((i) => pressKey(i, key));
+      press(key);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -194,7 +207,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const isBase = kind === side;
 
   return (
-    <div className="anim-sheet-in fixed inset-0 z-30 flex flex-col bg-giay" role="dialog" aria-modal="true" aria-label="Thêm giao dịch">
+    <div className="anim-sheet-in fixed inset-0 z-[35] flex flex-col bg-giay" role="dialog" aria-modal="true" aria-label="Thêm giao dịch">
       <section className="pt-safe shrink-0 bg-vang px-4 pb-3.5">
         <header className="flex h-11 items-center justify-between">
           <button type="button" aria-label="Đóng" onClick={onClose} className="press -ml-2.5 flex h-11 w-11 items-center justify-center text-muc">
@@ -221,9 +234,12 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           </span>
           <span className="text-[26px] font-bold">₫</span>
         </div>
+        <div className="flex justify-center">
+          <AltAmountButton alt={alt} />
+        </div>
       </section>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3" style={{ paddingBottom: 'calc(var(--sab, env(safe-area-inset-bottom)) + 12px)' }}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3" style={{ paddingBottom: 'max(12px, var(--home))' }}>
         <div className="min-h-[52px] flex-1 overflow-y-auto overscroll-contain" data-testid="add-chips">
           {isBase && kind === 'expense' && quickAdds.length > 0 && (
             <div className="-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]" aria-label="Ghi nhanh">
@@ -276,6 +292,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                   if (remaining && amount === 0) setInput(inputFromAmount(remaining));
                 }}
                 goals={activeGoals.map((g) => ({ id: g.id, name: g.name, sub: formatCompact(goalBalance(g.id, linked)) }))}
+                wallets={WALLETS.filter((w) => w.id !== wallet).map((w) => ({ id: w.id, name: w.name }))}
                 people={[...new Set(debts.filter((d) => d.direction === (kind === 'lend' ? 'lent' : 'borrowed')).map((d) => d.person))]}
                 open={openDebts(statuses)
                   .filter((s) => s.debt.direction === (kind === 'collect' ? 'lent' : 'borrowed'))
@@ -375,17 +392,20 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
             <button
               type="button"
               onClick={() => setSheet('wallet')}
-              aria-label={`Nguồn tiền: ${fromGoal ? activeGoals.find((g) => g.id === fromGoal)?.name : walletName(wallet)}`}
+              aria-label={`${kind === 'transfer' ? 'Từ ví' : 'Nguồn tiền'}: ${fromGoal ? activeGoals.find((g) => g.id === fromGoal)?.name : walletName(wallet)}`}
               className="flex h-11 min-w-0 items-center gap-2 border-l border-muc pl-3 text-[15px] font-medium whitespace-nowrap"
             >
               <Icon name="wallet" size={18} stroke={1.8} className="shrink-0" />
-              <span className="truncate">{kind === 'expense' && fromGoal ? activeGoals.find((g) => g.id === fromGoal)?.name : walletName(wallet)}</span>
+              <span className="truncate">
+                {kind === 'transfer' && 'Từ '}
+                {kind === 'expense' && fromGoal ? activeGoals.find((g) => g.id === fromGoal)?.name : walletName(wallet)}
+              </span>
             </button>
           </div>
         </div>
 
         <div className="shrink-0">
-          <Keypad onKey={(k) => setInput((i) => pressKey(i, k))} />
+          <Keypad onKey={press} />
         </div>
         <Button block disabled={!canSave} onClick={() => void save()} className="shrink-0">
           {SAVE_LABEL[kind]}
@@ -393,7 +413,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       </div>
 
       {sheet === 'wallet' && (
-        <Sheet title="Nguồn tiền" onClose={() => setSheet(null)}>
+        <Sheet title={kind === 'transfer' ? 'Từ ví' : 'Nguồn tiền'} onClose={() => setSheet(null)}>
           <ul className="m-0 list-none border-t-2 border-muc p-0">
             {WALLETS.map((w) => (
               <OptionRow
@@ -401,6 +421,8 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                 label={w.name}
                 selected={!fromGoal && w.id === wallet}
                 onClick={() => {
+                  // Chuyển ví: chọn ví đi trùng ví đến thì đổi chỗ hai ví.
+                  if (kind === 'transfer' && w.id === target) setTarget(wallet);
                   setWalletId(w.id);
                   setFromGoal(null);
                   setSheet(null);
@@ -430,7 +452,17 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
         </Sheet>
       )}
       {sheet === 'new-debt' && (
-        <NewDebtSheet direction={kind === 'lend' ? 'lent' : 'borrowed'} amount={amount} date={date} onClose={() => setSheet(null)} onCreated={onClose} />
+        <NewDebtSheet
+          direction={kind === 'lend' ? 'lent' : 'borrowed'}
+          amount={amount}
+          date={date}
+          walletId={wallet}
+          onClose={() => setSheet(null)}
+          onCreated={() => {
+            if (walletId && walletId !== settings?.lastWalletId) void updateSettings({ lastWalletId: walletId });
+            onClose();
+          }}
+        />
       )}
       {sheet === 'new-goal' && <NewGoalSheet initialSave={amount > 0 ? amount : undefined} onClose={() => setSheet(null)} onCreated={onClose} />}
     </div>
@@ -459,6 +491,7 @@ const EXTRA_LABEL: Record<Extra, string> = {
   save: 'Góp quỹ',
   lend: 'Cho vay',
   repay: 'Trả nợ',
+  transfer: 'Chuyển ví',
   refund: 'Hoàn tiền',
   borrow: 'Đi vay',
   collect: 'Thu nợ',
@@ -474,6 +507,7 @@ function ExtraChips({
   target,
   onTarget,
   goals,
+  wallets,
   people,
   open,
   onNew,
@@ -486,6 +520,7 @@ function ExtraChips({
   target: string | null;
   onTarget: (id: string, remaining?: number) => void;
   goals: { id: string; name: string; sub: string }[];
+  wallets: { id: string; name: string }[];
   people: string[];
   open: { id: string; name: string; remaining: number }[];
   onNew: () => void;
@@ -523,6 +558,20 @@ function ExtraChips({
         <Chip dashed onClick={onNew}>
           Quỹ mới
         </Chip>
+      </>
+    );
+  }
+  if (kind === 'transfer') {
+    return (
+      <>
+        {back}
+        {rule}
+        <span className="flex h-11 items-center pr-1 text-[13px] font-semibold">Đến ví</span>
+        {wallets.map((w) => (
+          <Chip key={w.id} selected={w.id === target} onClick={() => onTarget(w.id)}>
+            {w.name}
+          </Chip>
+        ))}
       </>
     );
   }

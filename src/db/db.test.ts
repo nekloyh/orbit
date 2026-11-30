@@ -159,3 +159,42 @@ describe('sao lưu', () => {
     expect(await db.transactions.count()).toBe(count);
   });
 });
+
+describe('B-02, B-03 ví trong kho dữ liệu', () => {
+  it('không chỉ định ví thì dùng ví lần trước, kể cả khi ghi trong giao dịch Dexie lồng nhau (vay nợ, định kỳ)', async () => {
+    await repo.ensureSeed(NOW);
+    await repo.updateSettings({ lastWalletId: 'bank' });
+    const t = await repo.addTransaction({ kind: 'expense', amount: 10_000, categoryId: 'an-uong', date: '2026-12-01' }, NOW);
+    expect(t.walletId).toBe('bank');
+    const { tx } = await repo.createDebt({ person: 'Minh', direction: 'lent' }, 500_000, '2026-12-02', NOW);
+    expect(tx.walletId).toBe('bank');
+    const { tx: cashLoan } = await repo.createDebt({ person: 'Lan', direction: 'lent' }, 100_000, '2026-12-02', NOW, 'cash');
+    expect(cashLoan.walletId).toBe('cash');
+    const r = await repo.addRecurring({
+      template: { kind: 'expense', amount: 260_000, categoryId: 'giai-tri', note: 'Netflix' },
+      rule: 'monthly',
+      dayOfMonth: 15,
+      nextDate: '2026-12-15',
+      active: true,
+    });
+    expect(await repo.answerRecurring(r.id, '2026-12-15', true, NOW)).toBe(true);
+    const netflix = await db.transactions.where('recurringId').equals(r.id).first();
+    expect(netflix?.walletId).toBe('bank');
+  });
+
+  it('chuyển ví, đặt số dư thực có, nhân bản giữ ví; sao lưu rồi khôi phục giữ nguyên', async () => {
+    await repo.ensureSeed(NOW);
+    const move = await repo.addTransfer('bank', 'cash', 2_000_000, '2026-12-05', '', NOW);
+    expect(move).toMatchObject({ kind: 'transfer', walletId: 'bank', toWalletId: 'cash', categoryId: null });
+    await expect(repo.addTransfer('cash', 'cash', 1, '2026-12-05')).rejects.toThrow();
+    await repo.setWalletActual('bank', 3_000_000);
+    expect((await repo.getSettings()).walletOpening).toEqual({ bank: 5_000_000 });
+    const copy = await repo.duplicateTransaction(move.id, '2026-12-06', NOW);
+    expect(copy).toMatchObject({ kind: 'transfer', walletId: 'bank', toWalletId: 'cash' });
+    const file = await exportBackup(NOW);
+    await repo.wipeAllData();
+    await importBackup(parseBackupText(JSON.stringify(file)));
+    expect((await repo.getSettings()).walletOpening).toEqual({ bank: 5_000_000 });
+    expect((await db.transactions.get(move.id))?.toWalletId).toBe('cash');
+  });
+});

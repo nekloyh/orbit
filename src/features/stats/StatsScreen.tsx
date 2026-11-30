@@ -147,14 +147,21 @@ export function StatsScreen() {
             <p className="m-0 py-4 text-[14px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
           ) : (
             shares.map((s) => (
-              <div key={s.categoryId} className="flex h-9 items-center gap-2.5 border-b border-ke-nhat text-[14px] last:border-b-0" data-testid="share-row">
+              <button
+                key={s.categoryId}
+                type="button"
+                onClick={() => ui.openLedger(s.categoryId, month)}
+                aria-label={`${cats.get(s.categoryId)?.name ?? 'Khác'} ${formatNumber(s.amount)} ₫, xem giao dịch`}
+                className="flex h-9 w-full items-center gap-2.5 border-b border-ke-nhat text-left text-[14px] last:border-b-0 active:bg-nen-phim"
+                data-testid="share-row"
+              >
                 <span className="w-[78px] flex-none truncate font-semibold">{cats.get(s.categoryId)?.name ?? 'Khác'}</span>
                 <span className="h-2.5 flex-1 bg-nen-phim">
                   <span className="block h-2.5 bg-muc" style={{ width: `${(s.amount / topShare) * 100}%` }} />
                 </span>
                 <span className="w-[34px] flex-none text-right text-[12px] text-chu-phu tabular">{formatPercent(s.share)}</span>
                 <span className="w-[76px] flex-none text-right font-semibold tabular">{formatNumber(s.amount)}</span>
-              </div>
+              </button>
             ))
           )}
         </section>

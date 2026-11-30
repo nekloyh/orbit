@@ -1,32 +1,97 @@
-/** Màn Thêm giao dịch, trang chồng lên tab, bảng trượt và thanh thông báo. */
-import { useEffect } from 'react';
+/**
+ * Màn Thêm giao dịch, trang chồng lên tab, bảng trượt và thanh thông báo.
+ * B-05: trang ít dùng (cài đặt, sao lưu kèm Zod, kế hoạch, tổng kết, vay nợ, quỹ, ví) tách thành gói riêng.
+ * Mọi gói đều nằm trong bộ nhớ offline của service worker.
+ */
+import { Component, type ComponentType, type ReactNode, Suspense, lazy, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AddScreen } from '../features/add/AddScreen';
 import { MonthSheet } from '../features/common/MonthSheet';
-import { DebtPage, DebtsPage } from '../features/debts/DebtPages';
 import { NewDebtSheet } from '../features/debts/NewDebtSheet';
-import { GoalPage } from '../features/goals/GoalPage';
 import { NewGoalSheet } from '../features/goals/NewGoalSheet';
 import { EditTxSheet } from '../features/ledger/EditTxSheet';
 import { PayBillSheet } from '../features/overview/PayBillSheet';
-import { PlanPage } from '../features/overview/PlanPage';
-import { ReviewPage, SummaryPage } from '../features/overview/ReportPages';
-import { BackupPage } from '../features/settings/BackupPage';
-import { DiagnosticsPage } from '../features/settings/DiagnosticsPage';
-import {
-  CategoriesPage,
-  CategoryEditSheet,
-  QuickAddEditSheet,
-  QuickAddsPage,
-  RecurringEditSheet,
-  RecurringsPage,
-  RulesPage,
-} from '../features/settings/ManagePages';
 import { ProfileSheet, TrackerSheet } from '../features/settings/ProfileSheets';
-import { SettingsPage } from '../features/settings/SettingsPage';
 import { dismissInsight } from '../db/repo';
+import { Button } from '../ui/controls';
+import { Sheet } from '../ui/Sheet';
 import { useInsightActions } from './actions';
 import { type PageRoute, type SheetRoute, useUI } from './ui';
+
+const LOADERS = {
+  settings: () => import('../features/settings/SettingsPage'),
+  backup: () => import('../features/settings/BackupPage'),
+  diagnostics: () => import('../features/settings/DiagnosticsPage'),
+  manage: () => import('../features/settings/ManagePages'),
+  plan: () => import('../features/overview/PlanPage'),
+  reports: () => import('../features/overview/ReportPages'),
+  debts: () => import('../features/debts/DebtPages'),
+  goal: () => import('../features/goals/GoalPage'),
+  wallets: () => import('../features/budget/WalletsPage'),
+};
+
+/** React.lazy cho một export có tên trong module. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function named<M extends Record<string, any>, K extends keyof M>(load: () => Promise<M>, key: K): M[K] {
+  return lazy(() => load().then((m) => ({ default: m[key] as ComponentType<unknown> }))) as unknown as M[K];
+}
+
+const SettingsPage = named(LOADERS.settings, 'SettingsPage');
+const BackupPage = named(LOADERS.backup, 'BackupPage');
+const DiagnosticsPage = named(LOADERS.diagnostics, 'DiagnosticsPage');
+const CategoriesPage = named(LOADERS.manage, 'CategoriesPage');
+const CategoryEditSheet = named(LOADERS.manage, 'CategoryEditSheet');
+const QuickAddEditSheet = named(LOADERS.manage, 'QuickAddEditSheet');
+const QuickAddsPage = named(LOADERS.manage, 'QuickAddsPage');
+const RecurringEditSheet = named(LOADERS.manage, 'RecurringEditSheet');
+const RecurringsPage = named(LOADERS.manage, 'RecurringsPage');
+const RulesPage = named(LOADERS.manage, 'RulesPage');
+const PlanPage = named(LOADERS.plan, 'PlanPage');
+const SummaryPage = named(LOADERS.reports, 'SummaryPage');
+const ReviewPage = named(LOADERS.reports, 'ReviewPage');
+const DebtsPage = named(LOADERS.debts, 'DebtsPage');
+const DebtPage = named(LOADERS.debts, 'DebtPage');
+const GoalPage = named(LOADERS.goal, 'GoalPage');
+const WalletsPage = named(LOADERS.wallets, 'WalletsPage');
+
+/**
+ * Tải sẵn các gói trang nhỏ khi app rảnh (sau lần vẽ đầu) để lần mở đầu không chờ; lỗi thì bỏ qua, mở trang sẽ tải lại.
+ * Gói Sao lưu (có Zod, lớn nhất) chỉ tải khi mở trang Sao lưu (B-05).
+ */
+function usePrefetchPages() {
+  useEffect(() => {
+    const run = () =>
+      Object.entries(LOADERS).forEach(([name, load]) => {
+        if (name !== 'backup') void load().catch(() => undefined);
+      });
+    const id = window.setTimeout(run, 1500);
+    return () => window.clearTimeout(id);
+  }, []);
+}
+
+/** Gói trang tải lỗi (mất mạng khi app chưa có bộ nhớ offline): báo trong một bảng, không làm trắng app. */
+class ChunkBoundary extends Component<{ onClose: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <Sheet
+        title="Chưa mở được trang"
+        onClose={this.props.onClose}
+        footer={
+          <Button block onClick={() => location.reload()}>
+            Tải lại app
+          </Button>
+        }
+      >
+        <p className="chu m-0">Phần này chưa có trong bộ nhớ của máy và không tải được. Kiểm tra mạng rồi tải lại app; dữ liệu không mất.</p>
+      </Sheet>
+    );
+  }
+}
 
 function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
   switch (route.name) {
@@ -50,6 +115,8 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
       return <GoalPage goalId={route.goalId} onBack={onBack} />;
     case 'debts':
       return <DebtsPage onBack={onBack} />;
+    case 'wallets':
+      return <WalletsPage onBack={onBack} />;
     case 'debt':
       return <DebtPage debtId={route.debtId} onBack={onBack} />;
     case 'summary':
@@ -96,7 +163,7 @@ function ToastView() {
   if (!toast) return null;
   const card = toast.insight;
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 z-50 px-3" style={{ bottom: 'calc(var(--sab, env(safe-area-inset-bottom)) + 66px)' }}>
+    <div className="pointer-events-none fixed inset-x-0 z-50 px-3" style={{ bottom: 'calc(var(--home) + 66px)' }}>
       <div
         key={toast.id}
         role="status"
@@ -150,13 +217,25 @@ function ToastView() {
 
 export function Overlays() {
   const { add, closeAdd, pages, pop, sheet, closeSheet } = useUI();
+  usePrefetchPages();
   return (
     <>
+      {/* Màn Thêm (z 35) nằm trên các trang (z 30): trang Ví mở được màn Chuyển ví. */}
       {add && <AddScreen route={add} onClose={closeAdd} />}
       {pages.map((p, i) => (
-        <PageView key={`${i}-${p.name}`} route={p} onBack={pop} />
+        <ChunkBoundary key={`${i}-${p.name}`} onClose={pop}>
+          <Suspense fallback={null}>
+            <PageView route={p} onBack={pop} />
+          </Suspense>
+        </ChunkBoundary>
       ))}
-      {sheet && <SheetView route={sheet} onClose={closeSheet} />}
+      {sheet && (
+        <ChunkBoundary key={sheet.name} onClose={closeSheet}>
+          <Suspense fallback={null}>
+            <SheetView route={sheet} onClose={closeSheet} />
+          </Suspense>
+        </ChunkBoundary>
+      )}
       <ToastView />
     </>
   );

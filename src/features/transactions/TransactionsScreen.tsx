@@ -18,7 +18,7 @@ import { db } from '../../db/schema';
 import { Button, Chip, IconButton } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
-import { INFLOW_KINDS, type TxLookup, txDetail, txName, txTime } from '../ledger/txDisplay';
+import { INFLOW_KINDS, type TxLookup, txDetail, txName, txSign, txTime } from '../ledger/txDisplay';
 
 type Row = { type: 'day'; date: string; net: number; noSpend: boolean; first: boolean } | { type: 'tx'; tx: Transaction; last: boolean };
 type Filter = 'all' | 'expense' | 'income' | string;
@@ -57,6 +57,21 @@ export function TransactionsScreen() {
   const [month, setMonth] = useState<string | null>(null);
   const [filterSheet, setFilterSheet] = useState(false);
   const [openRow, setOpenRow] = useState<string | null>(null);
+  const chipsRef = useRef<HTMLDivElement>(null);
+
+  // B-04: Thống kê yêu cầu mở danh sách đã lọc danh mục và tháng. Màn này luôn được gắn trong Main, nên mọi yêu cầu
+  // thật đến sau khi gắn; yêu cầu có sẵn lúc gắn (Main gắn lại sau khi xóa dữ liệu) là cũ, bỏ qua.
+  const handledLedger = useRef(ui.ledger?.seq ?? 0);
+  useEffect(() => {
+    if (!ui.ledger || ui.ledger.seq <= handledLedger.current) return;
+    handledLedger.current = ui.ledger.seq;
+    setFilter(ui.ledger.categoryId);
+    setMonth(ui.ledger.month);
+    setSearching(false);
+    setQuery('');
+    setOpenRow(null);
+    requestAnimationFrame(() => chipsRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
+  }, [ui.ledger]);
 
   const data = useLiveQuery(async () => {
     const [txs, marks] = await Promise.all([db.transactions.toArray(), db.dayMarks.toArray()]);
@@ -150,12 +165,16 @@ export function TransactionsScreen() {
           )}
         </header>
       </div>
-      <div className="mt-3 flex shrink-0 gap-2 overflow-x-auto pr-4 pl-4 [scrollbar-width:none]" role="group" aria-label="Lọc giao dịch">
+      <div ref={chipsRef} className="mt-3 flex shrink-0 gap-2 overflow-x-auto pr-4 pl-4 [scrollbar-width:none]" role="group" aria-label="Lọc giao dịch">
         {[
           { id: 'all', name: 'Tất cả' },
           { id: 'expense', name: 'Chi tiêu' },
           { id: 'income', name: 'Thu nhập' },
           ...chipCats.map((c) => ({ id: c.id, name: c.name })),
+          // Danh mục đã ẩn nhưng được mở từ Thống kê vẫn có chip để thấy đang lọc gì.
+          ...(filter !== 'all' && filter !== 'expense' && filter !== 'income' && !chipCats.some((c) => c.id === filter)
+            ? [{ id: filter, name: categories.find((c) => c.id === filter)?.name ?? 'Danh mục đã xóa' }]
+            : []),
         ].map((c) => (
           <Chip key={c.id} selected={filter === c.id} onClick={() => setFilter(filter === c.id && c.id !== 'all' ? 'all' : c.id)} className="!px-4">
             {c.name}
@@ -265,7 +284,7 @@ function TxRow({ tx, lookup, last }: { tx: Transaction; lookup: TxLookup; last: 
         <div className="truncate text-[12px] leading-4 text-chu-phu">{[detail, txTime(tx)].filter(Boolean).join(', ')}</div>
       </div>
       <span className={`shrink-0 text-[15px] font-semibold tabular ${inflow ? 'text-thu' : ''}`}>
-        {inflow ? '+' : '−'}
+        {txSign(tx)}
         {formatNumber(tx.amount)}
       </span>
     </div>

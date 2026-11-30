@@ -246,12 +246,19 @@
   line-height: 14px;
 }
 
-/* --sat/--sab chỉ được đặt trong test để giả lập tai thỏ và thanh Home; trên máy thật dùng env(). */
+/*
+ * Vùng an toàn. --sat/--sab chỉ được đặt trong test để giả lập tai thỏ và thanh Home; trên máy thật dùng env().
+ * --top (UI-01, D-01): iOS phủ lớp mờ khoảng 45pt dưới thanh trạng thái, nên khi có vùng an toàn trên thì cộng thêm 44pt.
+ * --home (UI-02, D-02): đệm dưới cho thanh điều hướng, nút Lưu, bảng trượt = vùng an toàn dưới − 14pt (20pt trên 12 mini).
+ */
 @utility pt-safe {
-  padding-top: var(--sat, env(safe-area-inset-top));
+  padding-top: var(--top);
 }
 @utility pb-safe {
-  padding-bottom: var(--sab, env(safe-area-inset-bottom));
+  padding-bottom: var(--safe-bottom);
+}
+@utility pb-home {
+  padding-bottom: var(--home);
 }
 @utility tabular {
   font-variant-numeric: tabular-nums;
@@ -276,6 +283,10 @@
 }
 
 :root {
+  --safe-top: var(--sat, env(safe-area-inset-top));
+  --safe-bottom: var(--sab, env(safe-area-inset-bottom));
+  --top: calc(var(--safe-top) + min(var(--safe-top), 44px));
+  --home: max(0px, calc(var(--safe-bottom) - 14px));
   color-scheme: light;
 }
 
@@ -345,9 +356,10 @@ textarea {
     opacity: 1;
   }
 }
+/* Chỉ dịch 8px: thanh báo nằm cách thanh điều hướng 9px, trượt xa hơn sẽ che nút + đúng lúc người dùng chạm tiếp. */
 @keyframes orbit-toast-in {
   from {
-    transform: translateY(120%);
+    transform: translateY(8px);
     opacity: 0;
   }
   to {

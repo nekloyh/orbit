@@ -21,7 +21,7 @@ export type Tab = 'overview' | 'transactions' | 'stats' | 'budget';
 
 /** Mở màn Thêm giao dịch, có thể chọn sẵn loại và ngày (ghi bù từ lịch). */
 export interface AddRoute {
-  kind?: 'expense' | 'income';
+  kind?: 'expense' | 'income' | 'transfer';
   date?: string;
 }
 
@@ -36,6 +36,7 @@ export type PageRoute =
   | { name: 'diagnostics' }
   | { name: 'goal'; goalId: string }
   | { name: 'debts' }
+  | { name: 'wallets' }
   | { name: 'debt'; debtId: string }
   | { name: 'summary'; month: string }
   | { name: 'review'; weekStart: string };
@@ -67,6 +68,13 @@ export interface Toast {
   insight?: InsightCard;
 }
 
+/** B-04: yêu cầu mở tab Giao dịch đã lọc sẵn danh mục và tháng; `seq` tăng mỗi lần để chạm lại cùng dòng vẫn lọc lại. */
+export interface LedgerRequest {
+  seq: number;
+  categoryId: string;
+  month: string;
+}
+
 /** Mục "Lưu ý" ở Ngân sách: thông điệp insight hoặc danh sách khoản định kỳ đến hạn. */
 export type Card = InsightCard | { type: 'recurring' };
 
@@ -91,6 +99,8 @@ interface UIValue {
   hideToast: () => void;
   card: Card | null;
   setCard: Dispatch<SetStateAction<Card | null>>;
+  ledger: LedgerRequest | null;
+  openLedger: (categoryId: string, month: string) => void;
 }
 
 const UIContext = createContext<UIValue | null>(null);
@@ -105,6 +115,13 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [card, setCard] = useState<Card | null>(null);
   const toastSeq = useRef(0);
+  const [ledger, setLedger] = useState<LedgerRequest | null>(null);
+  const ledgerSeq = useRef(0);
+  const openLedger = useCallback((categoryId: string, m: string) => {
+    ledgerSeq.current += 1;
+    setLedger({ seq: ledgerSeq.current, categoryId, month: m });
+    setTab('transactions');
+  }, []);
 
   const openAdd = useCallback((r: AddRoute = {}) => setAdd(r), []);
   const closeAdd = useCallback(() => setAdd(null), []);
@@ -140,8 +157,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
       hideToast,
       card,
       setCard,
+      ledger,
+      openLedger,
     }),
-    [today, tab, month, add, openAdd, closeAdd, pages, push, pop, sheet, openSheet, closeSheet, toast, showToast, hideToast, card],
+    [today, tab, month, add, openAdd, closeAdd, pages, push, pop, sheet, openSheet, closeSheet, toast, showToast, hideToast, card, ledger, openLedger],
   );
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }

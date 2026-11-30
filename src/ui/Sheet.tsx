@@ -37,7 +37,7 @@ export function Sheet({
         aria-label={title}
         ref={panel}
         style={drag.style}
-        className="anim-sheet-in pb-safe relative mx-auto flex max-h-[92dvh] w-full max-w-lg flex-col border-t-2 border-muc bg-giay"
+        className="anim-sheet-in pb-home relative mx-auto flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col border-t-2 border-muc bg-giay"
       >
         <div className="touch-none px-4" {...drag.handlers} data-testid="sheet-grab">
           <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-vien-dut" aria-hidden="true" />

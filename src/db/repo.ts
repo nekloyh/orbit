@@ -5,6 +5,7 @@ import { DEFAULT_CATEGORIES } from '../domain/defaults';
 import type { Insight, InsightContext } from '../domain/insights/types';
 import { advanceRecurring } from '../domain/recurring';
 import { newId } from '../domain/text';
+import { DEFAULT_WALLET_ID, openingFromActual } from '../domain/wallets';
 import type {
   Category,
   CategoryType,
@@ -21,18 +22,8 @@ import type {
 } from '../domain/types';
 import { SCHEMA_VERSION, db } from './schema';
 
-export const WALLET_ID = 'cash';
-
-/** Ví cố định (thiết kế: Tiền mặt, Ngân hàng, Ví điện tử). Chưa tách số dư theo ví. */
-export const WALLETS = [
-  { id: 'cash', name: 'Tiền mặt' },
-  { id: 'bank', name: 'Ngân hàng' },
-  { id: 'ewallet', name: 'Ví điện tử' },
-] as const;
-
-export function walletName(id: string | undefined): string {
-  return WALLETS.find((w) => w.id === id)?.name ?? 'Tiền mặt';
-}
+export { WALLETS, walletName } from '../domain/wallets';
+export const WALLET_ID = DEFAULT_WALLET_ID;
 
 /** Bỏ các khóa có giá trị undefined để dữ liệu lưu và dữ liệu khôi phục từ JSON giống hệt nhau. */
 function clean<T extends object>(o: T): T {
@@ -92,23 +83,29 @@ export interface NewTx {
   debtId?: string;
   recurringId?: string;
   walletId?: string;
+  toWalletId?: string;
 }
 
+/**
+ * Ghi một giao dịch. Không chỉ định ví thì dùng ví dùng lần trước (như màn Thêm), không có thì Tiền mặt (D-17).
+ * Gọi bên trong một giao dịch Dexie khác thì giao dịch đó phải gồm transactions, dayMarks, settings.
+ */
 export async function addTransaction(input: NewTx, now = Date.now()): Promise<Transaction> {
-  const t: Transaction = clean({
-    ...input,
-    id: newId(),
-    walletId: input.walletId ?? WALLET_ID,
-    note: input.note?.trim() ?? '',
-    createdAt: now,
-    updatedAt: now,
-  });
-  await db.transaction('rw', db.transactions, db.dayMarks, async () => {
+  return db.transaction('rw', db.transactions, db.dayMarks, db.settings, async () => {
+    const walletId = input.walletId ?? (await db.settings.get('app'))?.lastWalletId ?? WALLET_ID;
+    const t: Transaction = clean({
+      ...input,
+      id: newId(),
+      walletId,
+      note: input.note?.trim() ?? '',
+      createdAt: now,
+      updatedAt: now,
+    });
     await db.transactions.add(t);
     // Đã có khoản chi thì ngày đó không còn là "không tiêu gì" (N-08).
     if (t.kind === 'expense') await db.dayMarks.delete(t.date);
+    return t;
   });
-  return t;
 }
 
 /** Sửa mọi trường (F-11). Truyền undefined để bỏ một trường tùy chọn. */
@@ -138,7 +135,17 @@ export async function duplicateTransaction(id: string, date: string, now = Date.
   const t = await db.transactions.get(id);
   if (!t) return undefined;
   return addTransaction(
-    { kind: t.kind, amount: t.amount, categoryId: t.categoryId, note: t.note, date, goalId: t.goalId, debtId: t.debtId },
+    {
+      kind: t.kind,
+      amount: t.amount,
+      categoryId: t.categoryId,
+      note: t.note,
+      date,
+      goalId: t.goalId,
+      debtId: t.debtId,
+      walletId: t.walletId,
+      toWalletId: t.toWalletId,
+    },
     now,
   );
 }
@@ -250,7 +257,7 @@ export async function deleteRecurring(id: string): Promise<void> {
  * nên bấm hai lần hay mở lại app cũng không tạo trùng.
  */
 export async function answerRecurring(id: string, date: string, record: boolean, now = Date.now()): Promise<boolean> {
-  return db.transaction('rw', db.recurrings, db.transactions, db.dayMarks, async () => {
+  return db.transaction('rw', db.recurrings, db.transactions, db.dayMarks, db.settings, async () => {
     const r = await db.recurrings.get(id);
     if (!r || !r.active || r.nextDate !== date) return false;
     if (record) await addTransaction({ ...r.template, date, recurringId: r.id }, now);
@@ -266,6 +273,7 @@ export async function createDebt(
   amount: number,
   date: string,
   now = Date.now(),
+  walletId?: string,
 ): Promise<{ debt: Debt; tx: Transaction }> {
   const debt: Debt = clean({
     id: newId(),
@@ -275,10 +283,10 @@ export async function createDebt(
     note: input.note?.trim() ?? '',
     createdAt: now,
   });
-  const tx = await db.transaction('rw', db.debts, db.transactions, db.dayMarks, async () => {
+  const tx = await db.transaction('rw', db.debts, db.transactions, db.dayMarks, db.settings, async () => {
     await db.debts.add(debt);
     return addTransaction(
-      { kind: input.direction === 'lent' ? 'lend' : 'borrow', amount, categoryId: null, date, debtId: debt.id, note: debt.person },
+      { kind: input.direction === 'lent' ? 'lend' : 'borrow', amount, categoryId: null, date, debtId: debt.id, note: debt.person, walletId },
       now,
     );
   });
@@ -301,11 +309,11 @@ export async function updateDebt(id: string, patch: Partial<Omit<Debt, 'id'>>): 
 }
 
 /** Trả từng phần: cho vay → Thu nợ; đi vay → Trả nợ. */
-export async function recordDebtPayment(debtId: string, amount: number, date: string, now = Date.now()) {
+export async function recordDebtPayment(debtId: string, amount: number, date: string, now = Date.now(), walletId?: string) {
   const debt = await db.debts.get(debtId);
   if (!debt) throw new Error('Không tìm thấy khoản vay');
   return addTransaction(
-    { kind: debt.direction === 'lent' ? 'collect' : 'repay', amount, categoryId: null, date, debtId, note: debt.person },
+    { kind: debt.direction === 'lent' ? 'collect' : 'repay', amount, categoryId: null, date, debtId, note: debt.person, walletId },
     now,
   );
 }
@@ -328,9 +336,27 @@ export async function updateGoal(id: string, patch: Partial<Omit<Goal, 'id'>>): 
   });
 }
 
-export async function saveToGoal(goalId: string, amount: number, date: string, now = Date.now()) {
+export async function saveToGoal(goalId: string, amount: number, date: string, now = Date.now(), walletId?: string) {
   const goal = await db.goals.get(goalId);
-  return addTransaction({ kind: 'save', amount, categoryId: null, goalId, date, note: goal?.name ?? '' }, now);
+  return addTransaction({ kind: 'save', amount, categoryId: null, goalId, date, note: goal?.name ?? '', walletId }, now);
+}
+
+// ---------- Ví (B-02, B-03) ----------
+
+/** Chuyển tiền giữa hai ví: một giao dịch, không tính vào thu chi. */
+export async function addTransfer(from: string, to: string, amount: number, date: string, note = '', now = Date.now()) {
+  if (from === to) throw new Error('Ví đi và ví đến phải khác nhau');
+  return addTransaction({ kind: 'transfer', amount, categoryId: null, date, note, walletId: from, toWalletId: to }, now);
+}
+
+/** Đặt số dư hiện tại của ví bằng số thực có: lưu lại số dư đầu tương ứng. */
+export async function setWalletActual(walletId: string, actual: number): Promise<void> {
+  await db.transaction('rw', db.settings, db.transactions, async () => {
+    const txs = await db.transactions.toArray();
+    const current = (await db.settings.get('app')) ?? defaultSettings(Date.now());
+    const walletOpening = { ...current.walletOpening, [walletId]: openingFromActual(txs, walletId, actual) };
+    await db.settings.put(clean({ ...current, walletOpening }));
+  });
 }
 
 // ---------- Insight ----------

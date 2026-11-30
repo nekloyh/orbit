@@ -3,6 +3,7 @@
  * cần khối mới thì thêm vào đây trước. Hình khối: vuông là nội dung, tròn là thứ chạm được.
  */
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { formatNumber } from '../domain/money';
 import { Icon } from './Icon';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -147,6 +148,16 @@ export function TotalBar({ value, label }: { value: number; label: string }) {
 /** Thiết kế không dùng thẻ nổi: nhóm nội dung chỉ bằng khoảng trắng và đường kẻ. */
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <section className={`flex flex-col ${className}`}>{children}</section>;
+}
+
+/** Số dư có thể âm (ví): âm hiện "−" và màu Vượt, kèm ₫. */
+export function Balance({ value, className = '' }: { value: number; className?: string }) {
+  return (
+    <span className={`tabular ${value < 0 ? 'text-vuot' : ''} ${className}`}>
+      {value < 0 ? '−' : ''}
+      {formatNumber(Math.abs(value))} ₫
+    </span>
+  );
 }
 
 /** Tên mục trong màn hình: Big Shoulders 26/30, kẻ Mực 2px bên dưới. */

@@ -59,6 +59,17 @@ export function pressKey(input: AmountInput, key: KeypadKey): AmountInput {
   }
 }
 
+/**
+ * B-01: số 1.000–9.999 gõ không đơn vị có hai cách hiểu (2500 → 2.500.000 ₫ theo quy tắc ×1.000, hoặc 2.500 ₫).
+ * Trả về cách hiểu còn lại để màn hình hiện nút "Hay là …?"; các số khác chỉ có một cách hiểu nên trả null.
+ */
+export function altInput(input: AmountInput): AmountInput | null {
+  if (!/^\d{4}$/.test(input.digits) || input.digits.startsWith('0')) return null;
+  if (input.unit === '') return { digits: input.digits, unit: 'd' };
+  if (input.unit === 'd') return { digits: input.digits, unit: '' };
+  return null;
+}
+
 /** Đưa số tiền đã lưu về trạng thái bàn phím sao cho amountFromInput trả lại đúng số đó. */
 export function inputFromAmount(amount: number): AmountInput {
   if (!Number.isFinite(amount) || amount <= 0) return EMPTY_AMOUNT;

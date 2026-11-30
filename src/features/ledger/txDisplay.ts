@@ -1,8 +1,15 @@
 import { KIND_LABELS } from '../../domain/exportFormats';
 import type { Category, Debt, Goal, Transaction, TxKind } from '../../domain/types';
+import { walletName } from '../../domain/wallets';
 
 /** Loại làm tăng tiền trong tay (hiện dấu +). */
 export const INFLOW_KINDS = new Set<TxKind>(['income', 'refund', 'borrow', 'collect']);
+
+/** Dấu trước số tiền ở danh sách: chuyển ví không có dấu vì tổng tiền không đổi (B-03). */
+export function txSign(t: Transaction): '+' | '−' | '' {
+  if (t.kind === 'transfer') return '';
+  return INFLOW_KINDS.has(t.kind) ? '+' : '−';
+}
 
 export interface TxLookup {
   categories: Map<string, Category>;
@@ -21,6 +28,8 @@ export function txTitle(t: Transaction, l: TxLookup): string {
       return `Hoàn tiền · ${cat}`;
     case 'save':
       return `Góp quỹ · ${t.goalId ? (l.goals.get(t.goalId)?.name ?? 'Quỹ') : 'Quỹ'}`;
+    case 'transfer':
+      return `${walletName(t.walletId)} → ${walletName(t.toWalletId)}`;
     default:
       return `${KIND_LABELS[t.kind]} · ${t.debtId ? (l.debts.get(t.debtId)?.person ?? '') : ''}`;
   }

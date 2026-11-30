@@ -62,7 +62,17 @@ describe('xuất file', () => {
       [],
     );
     expect(csv.startsWith('﻿Ngày,Loại,Số tiền (đ)')).toBe(true);
-    expect(csv).toContain('2026-12-01,Chi,45000,Ăn uống,"phở, ""đặc biệt""",,,x');
+    expect(csv).toContain('2026-12-01,Chi,45000,Ăn uống,"phở, ""đặc biệt""",,,Tiền mặt,x');
+  });
+
+  it('CSV ghi ví; khoản chuyển ví ghi cả hai đầu', () => {
+    const csv = transactionsToCSV(
+      [tx({ id: 'y', kind: 'transfer', amount: 2_000_000, date: '2026-12-02', walletId: 'bank', toWalletId: 'cash', categoryId: null })],
+      [],
+      [],
+      [],
+    );
+    expect(csv).toContain('2026-12-02,Chuyển ví,2000000,,,,,Ngân hàng → Tiền mặt,y');
   });
 
   it('.ics lặp hằng ngày lúc 21:00 giờ máy', () => {

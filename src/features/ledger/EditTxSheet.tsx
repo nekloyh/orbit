@@ -40,6 +40,8 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
   const catOptions = categories.filter((c) => c.type === type && (!c.archived || c.id === draft.categoryId));
   const debt = draft.debtId ? debts.find((d) => d.id === draft.debtId) : undefined;
   const fixed = Boolean(draft.fixedItemId);
+  const transfer = draft.kind === 'transfer';
+  const walletOptions = WALLETS.map((w) => ({ value: w.id as string, label: w.name }));
 
   const changeKind = (k: TxKind) => {
     const needIncome = k === 'income';
@@ -58,6 +60,7 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
       note: draft.note.trim(),
       goalId: draft.goalId,
       walletId: draft.walletId,
+      toWalletId: draft.kind === 'transfer' ? draft.toWalletId : undefined,
     });
     showToast({ text: 'Đã lưu thay đổi' });
     onClose();
@@ -85,7 +88,7 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
           <Button variant="secondary" className="px-5" onClick={duplicate}>
             Nhân bản
           </Button>
-          <Button className="flex-1" disabled={draft.amount <= 0 || !draft.date} onClick={save}>
+          <Button className="flex-1" disabled={draft.amount <= 0 || !draft.date || (transfer && (!draft.toWalletId || draft.toWalletId === draft.walletId))} onClick={save}>
             Lưu
           </Button>
         </div>
@@ -138,7 +141,10 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
             onChange={(v) => set({ goalId: v })}
           />
         )}
-        <SelectField label="Ví" value={draft.walletId} options={WALLETS.map((w) => ({ value: w.id as string, label: w.name }))} onChange={(walletId) => set({ walletId })} />
+        <SelectField label={transfer ? 'Từ ví' : 'Ví'} value={draft.walletId} options={walletOptions} onChange={(walletId) => set({ walletId })} />
+        {transfer && (
+          <SelectField label="Đến ví" value={draft.toWalletId ?? ''} options={walletOptions} onChange={(toWalletId) => set({ toWalletId })} />
+        )}
         <TextField label="Ngày" type="date" value={draft.date} max={today} onChange={(date) => date && set({ date })} />
         <TextField label="Ghi chú" value={draft.note} onChange={(note) => set({ note })} />
       </div>

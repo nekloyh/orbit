@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  altInput,
   type AmountInput,
   EMPTY_AMOUNT,
   type KeypadKey,
@@ -101,5 +102,25 @@ describe('Phím 000 (bàn phím của thiết kế): đã bấm 000 là gõ đú
   });
   it('hiển thị chuỗi đã gõ không kèm đơn vị d', () => {
     expect(formatInput(type(['5', '000']))).toBe('5.000');
+  });
+});
+
+describe('B-01 cách hiểu còn lại của số 4 chữ số', () => {
+  it('2500 không đơn vị (2.500.000 ₫) có cách hiểu khác là 2.500 ₫', () => {
+    const input = { digits: '2500', unit: '' as const };
+    expect(amountFromInput(input)).toBe(2_500_000);
+    const alt = altInput(input);
+    expect(alt).toEqual({ digits: '2500', unit: 'd' });
+    expect(amountFromInput(alt!)).toBe(2_500);
+  });
+  it('đổi ngược lại từ 2.500 ₫ về 2.500.000 ₫', () => {
+    expect(altInput({ digits: '2500', unit: 'd' })).toEqual({ digits: '2500', unit: '' });
+  });
+  it('chỉ số từ 1.000 đến 9.999 mới có hai cách hiểu', () => {
+    expect(altInput({ digits: '999', unit: '' })).toBeNull();
+    expect(altInput({ digits: '10000', unit: '' })).toBeNull();
+    expect(altInput({ digits: '', unit: '' })).toBeNull();
+    expect(altInput({ digits: '1,5', unit: '' })).toBeNull();
+    expect(altInput({ digits: '1500', unit: 'k' })).toBeNull();
   });
 });

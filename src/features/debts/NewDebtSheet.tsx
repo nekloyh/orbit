@@ -15,6 +15,7 @@ export function NewDebtSheet({
   person: initialPerson = '',
   onClose,
   onCreated,
+  walletId,
 }: {
   direction: DebtDirection;
   amount: number;
@@ -22,6 +23,8 @@ export function NewDebtSheet({
   person?: string;
   onClose: () => void;
   onCreated?: () => void;
+  /** Ví của khoản vay (màn Thêm truyền ví đang chọn); không có thì dùng ví lần trước. */
+  walletId?: string;
 }) {
   const debts = useDebts();
   const record = useRecorder();
@@ -35,7 +38,7 @@ export function NewDebtSheet({
   const save = async () => {
     const name = person.trim();
     await record(
-      async () => (await createDebt({ person: name, direction, dueDate: due || undefined, note }, amount, date)).tx,
+      async () => (await createDebt({ person: name, direction, dueDate: due || undefined, note }, amount, date, Date.now(), walletId)).tx,
       `${verb} ${name}`,
       async (t) => deleteDebt(t.debtId!),
     );

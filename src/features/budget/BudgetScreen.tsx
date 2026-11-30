@@ -1,8 +1,8 @@
 /**
  * Ngân sách (thiết kế "Budget"): còn lại để tiêu của tháng, thanh tổng, hạn mức hôm nay (N-06), mục "Lưu ý"
- * (thông điệp và khoản định kỳ đến hạn), từng danh mục, hóa đơn (F-50), quỹ mục tiêu, vay nợ, kế hoạch tháng.
+ * (thông điệp và khoản định kỳ đến hạn), từng danh mục, hóa đơn (F-50), số dư ví (B-02), quỹ mục tiêu, vay nợ, kế hoạch tháng.
  */
-import { useCategoryMap, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePlan } from '../../app/hooks';
+import { useCategoryMap, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePlan, useWalletBalances } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { type Budget, billsOf, computeBudget, fixedTotal, limitStatuses } from '../../domain/budget';
 import { addMonths, formatDMShort, formatDue, formatMonthName, monthOf } from '../../domain/dates';
@@ -10,8 +10,9 @@ import { debtStatuses, debtTotals, goalStatuses, openDebts } from '../../domain/
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import type { MonthPlan, Transaction } from '../../domain/types';
 import { amountSize } from '../../ui/AmountField';
-import { Button, DropButton, EmptyState, IconButton, ProgressBar, SectionTitle, TextAction, TotalBar } from '../../ui/controls';
+import { Balance, Button, DropButton, EmptyState, IconButton, ProgressBar, SectionTitle, TextAction, TotalBar } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
+import { WALLETS } from '../../domain/wallets';
 import { NoticeSection } from '../insights/CardSlot';
 
 export function dailyRangeLabel(b: Budget): string {
@@ -62,6 +63,7 @@ export function BudgetScreen() {
 
         {plan && txs && <Limits plan={plan} txs={txs} />}
         {plan && txs && plan.fixedItems.length > 0 && <Bills plan={plan} txs={txs} today={today} />}
+        <Wallets />
         <Goals />
         <Debts today={today} />
         {plan && <PlanLines plan={plan} />}
@@ -193,6 +195,29 @@ function Bills({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; toda
           </div>
         ),
       )}
+    </section>
+  );
+}
+
+function Wallets() {
+  const ui = useUI();
+  const balances = useWalletBalances();
+  if (!balances) return null;
+  return (
+    <section className="mt-6 flex flex-col" data-testid="wallets-section">
+      <SectionTitle action={<TextAction onClick={() => ui.push({ name: 'wallets' })}>Sửa</TextAction>}>Ví</SectionTitle>
+      {WALLETS.map((w) => (
+        <button
+          key={w.id}
+          type="button"
+          onClick={() => ui.push({ name: 'wallets' })}
+          className="flex h-11 w-full items-center justify-between gap-3 border-b border-ke-nhat text-left text-[15px] last:border-b-0 active:bg-nen-phim"
+          data-testid="wallet-balance"
+        >
+          <span className="font-semibold">{w.name}</span>
+          <Balance value={balances[w.id] ?? 0} className="font-semibold" />
+        </button>
+      ))}
     </section>
   );
 }

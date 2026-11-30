@@ -121,7 +121,7 @@ function Main() {
           <BudgetScreen />
         </div>
       </div>
-      <nav className="pb-safe shrink-0 bg-muc px-3 pt-[5px]" aria-label="Điều hướng chính">
+      <nav className="pb-home shrink-0 bg-muc px-3 pt-[5px]" aria-label="Điều hướng chính">
         <div className="mx-auto flex h-[53px] max-w-lg items-center">
           {TABS.slice(0, 2).map((t) => (
             <TabButton key={t.id} t={t} active={tab === t.id} onClick={() => setTab(t.id)} />

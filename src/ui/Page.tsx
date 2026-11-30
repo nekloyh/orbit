@@ -30,7 +30,7 @@ export function Page({
         </div>
       </header>
       <div className="relative min-h-0 flex-1">
-        <main className="pb-safe h-full overflow-y-auto overscroll-contain px-4 pt-3">
+        <main className="pb-home h-full overflow-y-auto overscroll-contain px-4 pt-3">
           <div className="mx-auto max-w-lg pb-8">{children}</div>
         </main>
         {/* Vùng mép trái: vuốt sang phải để quay lại, như iOS. */}

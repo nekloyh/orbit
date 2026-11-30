@@ -162,3 +162,18 @@ Schema v1 tạo sẵn mọi bảng (kể cả vay nợ, quỹ, định kỳ) đ�
 | Lỗi chỉ xảy ra trên Safari iOS, không thấy trên Linux | Playwright WebKit, `eruda`, checklist trên máy thật mỗi đợt |
 | Nâng cấp schema làm hỏng dữ liệu | Schema v1 tạo đủ bảng; test nâng cấp bằng file sao lưu mẫu; xuất sao lưu trước khi cập nhật |
 | Không có nhắc chủ động (không push) | N-10 nhắc qua Lịch; W-07 gợi ý ghi bù khi mở app |
+
+## 10. Kế hoạch v0.2 và v0.3 (cập nhật 01/12/2026)
+
+Phạm vi: [SPEC v0.2](SPEC-v0.2.md), [SPEC v0.3](SPEC-v0.3.md). Quyết định khi làm: [DECISIONS](DECISIONS.md). Việc bị chặn: [BLOCKERS](BLOCKERS.md).
+
+| Sprint | Phiên bản | Nội dung |
+|---|---|---|
+| 11 | v0.2 | Vùng mờ trên cùng, thanh điều hướng gọn (UI-01, UI-02); số lẻ dưới 10.000 (B-01); số dư ví và chuyển ví (B-02, B-03); Thống kê mở Giao dịch đã lọc (B-04); tách gói sao lưu (B-05) |
+| 12 | v0.2 | Nền tảng AI: bảng `secrets`/`aiUsage`/`aiCache`, cổng gọi AI duy nhất, bộ đếm và giới hạn token, Cài đặt → AI (A-01, A-02, A-06) |
+| 13 | v0.2 | Nhập bằng câu, AI đoán danh mục, nhận xét tổng kết (A-03, A-04, A-05); smoke test API thật; phát hành v0.2.0 |
+| 14 | v0.3 | Dữ liệu thói quen: IndexedDB version 3, file sao lưu version 2 (nhập được version 1); logic chuỗi ngày, lịch, tỷ lệ hoàn thành |
+| 15 | v0.3 | Giao diện tracker Thói quen, chuyển tracker qua bảng Chọn tracker |
+| 16 | v0.3 | Hỏi đáp chi tiêu (hàm truy vấn chạy trên máy, AI chọn hàm và diễn đạt), gợi ý thói quen hằng tuần; phát hành v0.3.0 |
+
+Mỗi sprint theo thứ tự: logic thuần có unit test trước → dữ liệu và migration → giao diện → e2e trên `iphone-12-mini` → chụp từng màn mới và rà theo ADN. Cổng trước commit: `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e`, rồi `pnpm e2e --repeat-each 2`. Sau đó commit, push, `gh run watch`, kiểm tra bản trên mạng.

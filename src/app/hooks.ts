@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
 import { monthEnd, monthStart } from '../domain/dates';
 import type { Category, Debt, Goal, MonthPlan, QuickAdd, Recurring, Settings, Transaction } from '../domain/types';
+import { walletBalances } from '../domain/wallets';
 import type { TxLookup } from '../features/ledger/txDisplay';
 import { db } from '../db/schema';
 
@@ -33,6 +34,14 @@ export function useMonthTxs(month: string): Transaction[] | undefined {
 
 export function useTxsSince(date: string): Transaction[] | undefined {
   return useLiveQuery(() => db.transactions.where('date').aboveOrEqual(date).toArray(), [date]);
+}
+
+/** Số dư hiện tại của từng ví (B-02). */
+export function useWalletBalances(): Record<string, number> | undefined {
+  return useLiveQuery(async () => {
+    const [txs, s] = await Promise.all([db.transactions.toArray(), db.settings.get('app')]);
+    return walletBalances(txs, s?.walletOpening);
+  });
 }
 
 export function useAllTxs(): Transaction[] | undefined {

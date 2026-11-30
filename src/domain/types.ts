@@ -1,6 +1,6 @@
 /** Mô hình dữ liệu — SPEC-v0.1 §6. Số tiền luôn là số nguyên đồng, > 0. */
 
-export const TX_KINDS = ['expense', 'income', 'refund', 'save', 'lend', 'borrow', 'repay', 'collect'] as const;
+export const TX_KINDS = ['expense', 'income', 'refund', 'save', 'lend', 'borrow', 'repay', 'collect', 'transfer'] as const;
 export type TxKind = (typeof TX_KINDS)[number];
 
 /** Loại có danh mục; các loại còn lại có categoryId = null. */
@@ -11,7 +11,8 @@ export interface Transaction {
   kind: TxKind;
   amount: number;
   categoryId: string | null;
-  walletId: string; // 'cash' | 'bank' | 'ewallet' (WALLETS)
+  walletId: string; // 'cash' | 'bank' | 'ewallet' (WALLETS); với transfer là ví đi
+  toWalletId?: string; // transfer: ví đến (B-03)
   fixedItemId?: string; // trả cho một khoản cố định của kế hoạch tháng
   goalId?: string; // save: góp vào quỹ; expense: chi từ quỹ (N-03)
   debtId?: string;
@@ -128,6 +129,7 @@ export interface Settings {
   diagMarker?: number; // dấu thời gian ghi thử ở trang Kiểm tra thiết bị
   name?: string; // tên hiện ở hồ sơ, chữ đầu làm avatar
   lastWalletId?: string; // ví dùng lần trước, chọn sẵn khi thêm giao dịch
+  walletOpening?: Record<string, number>; // số dư đầu từng ví (B-02)
 }
 
 export interface BackupData {

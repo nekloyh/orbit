@@ -1,9 +1,10 @@
 /** Sao lưu (F-31) và khôi phục (F-32). File có `version`; file của bản cũ được nâng cấp trước khi kiểm tra. */
 import { z } from 'zod';
 import { TX_KINDS, type BackupData, type BackupFile } from '../domain/types';
-import { SCHEMA_VERSION, db } from './schema';
+import { db } from './schema';
 
-export const BACKUP_VERSION = SCHEMA_VERSION;
+/** Phiên bản file sao lưu, tách khỏi phiên bản IndexedDB (SCHEMA_VERSION): bảng chỉ có trên máy (key AI, bộ đếm) không nằm trong file. */
+export const BACKUP_VERSION = 1;
 
 export class BackupError extends Error {}
 
@@ -18,6 +19,7 @@ const transaction = z.object({
   amount,
   categoryId: z.string().nullable(),
   walletId: z.string(),
+  toWalletId: z.string().optional(),
   fixedItemId: z.string().optional(),
   goalId: z.string().optional(),
   debtId: z.string().optional(),
@@ -117,6 +119,7 @@ const dataV1 = z.object({
       diagMarker: z.number().optional(),
       name: z.string().optional(),
       lastWalletId: z.string().optional(),
+      walletOpening: z.record(z.string(), money).optional(),
     }),
   ),
 });
