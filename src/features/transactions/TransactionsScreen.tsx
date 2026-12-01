@@ -23,10 +23,10 @@ import { INFLOW_KINDS, type TxLookup, txDetail, txName, txSign, txTime } from '.
 type Row = { type: 'day'; date: string; net: number; noSpend: boolean; first: boolean } | { type: 'tx'; tx: Transaction; last: boolean };
 type Filter = 'all' | 'expense' | 'income' | string;
 
-const DAY_H = 44;
-const GAP_FIRST = 12;
-const GAP = 16;
-const TX_H = 52;
+const DAY_H = 36;
+const GAP_FIRST = 8;
+const GAP = 12;
+const TX_H = 48;
 const ACTION_W = 168;
 
 function buildRows(txs: Transaction[], noSpendDays: string[]): Row[] {
@@ -138,7 +138,7 @@ export function TransactionsScreen() {
                 placeholder="Tìm theo ghi chú"
                 aria-label="Tìm theo ghi chú"
                 enterKeyHint="search"
-                className="h-11 min-w-0 flex-1 border-0 border-b-2 border-muc bg-transparent p-0 text-[16px] outline-none placeholder:text-chu-phu"
+                className="h-11 min-w-0 flex-1 border-0 border-b border-muc bg-transparent p-0 text-[16px] outline-none placeholder:text-chu-phu"
               />
               <button
                 type="button"
@@ -165,7 +165,7 @@ export function TransactionsScreen() {
           )}
         </header>
       </div>
-      <div ref={chipsRef} className="mt-3 flex shrink-0 gap-2 overflow-x-auto pr-4 pl-4 [scrollbar-width:none]" role="group" aria-label="Lọc giao dịch">
+      <div ref={chipsRef} className="mt-2 -mb-1 flex shrink-0 gap-2 overflow-x-auto py-1 pr-4 pl-4 [scrollbar-width:none]" role="group" aria-label="Lọc giao dịch">
         {[
           { id: 'all', name: 'Tất cả' },
           { id: 'expense', name: 'Chi tiêu' },
@@ -192,8 +192,8 @@ export function TransactionsScreen() {
 
       <div ref={parentRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-testid="ledger-list">
         {data && rows.length === 0 && (
-          <section className="mt-4 flex flex-col items-start gap-2.5 border-t-2 border-muc pt-4">
-            <h2 className="m-0 font-so text-[28px] leading-8 font-extrabold">{narrowed ? 'Không có giao dịch khớp' : 'Chưa có giao dịch nào'}</h2>
+          <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-muc pt-4">
+            <h2 className="ten-bang m-0">{narrowed ? 'Không có giao dịch khớp' : 'Chưa có giao dịch nào'}</h2>
             <p className="m-0 text-[14px] leading-5 text-chu-phu">{narrowed ? 'Thử bỏ bớt bộ lọc hoặc từ tìm kiếm.' : 'Khoản đầu tiên bạn ghi sẽ hiện ở đây, nhóm theo ngày.'}</p>
             {!narrowed && (
               <Button variant="secondary" size="md" onClick={() => ui.openAdd()}>
@@ -213,7 +213,7 @@ export function TransactionsScreen() {
               >
                 {row.type === 'day' ? (
                   <div className="flex h-full items-end">
-                    <div className="flex h-11 w-full items-center justify-between border-b-2 border-muc" data-testid="day-header">
+                    <div className="flex h-9 w-full items-center justify-between border-b border-muc" data-testid="day-header">
                       <h2 className="chu m-0 font-bold">{formatDayHeading(row.date, today)}</h2>
                       {row.noSpend ? (
                         <span className="text-[13px] font-semibold text-chu-phu">Không tiêu gì</span>
@@ -245,7 +245,7 @@ export function TransactionsScreen() {
 
       {filterSheet && (
         <Sheet title="Bộ lọc" onClose={() => setFilterSheet(false)}>
-          <h3 className="ten-muc m-0 border-b-2 border-muc pb-1.5">Tháng</h3>
+          <h3 className="ten-muc m-0 border-b border-muc pb-1.5">Tháng</h3>
           <ul className="m-0 list-none p-0">
             {[null, ...months].map((m) => (
               <li key={m ?? 'all'} className="border-b border-ke-nhat last:border-b-0">

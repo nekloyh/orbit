@@ -144,13 +144,13 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
         <AmountField label="Mục tiêu tiết kiệm" value={draft.savingTarget} onChange={(v) => set({ savingTarget: v })} testId="plan-saving" />
         <AmountField label="Tiền dư tháng trước" value={draft.carryOver} onChange={(v) => set({ carryOver: v })} />
 
-        <section className="mt-2 border-t-2 border-muc pt-3">
+        <section className="mt-2 border-t border-muc pt-3">
           <div className="text-[15px] leading-5 font-medium">Tiền để tiêu</div>
           <div className={`flex items-baseline gap-1.5 ${flex > 0 ? '' : 'text-vuot'}`}>
-            <span className="font-so text-[56px] leading-[56px] font-extrabold tracking-[-1px] tabular" data-testid="plan-flex">
+            <span className="font-so text-[48px] leading-[48px] font-extrabold tracking-[-1px] tabular" data-testid="plan-flex">
               {formatNumber(flex)}
             </span>
-            <span className="text-[20px] font-bold">₫</span>
+            <span className="text-[16px] font-bold">₫</span>
           </div>
           <p className="m-0 mt-1 text-[13px] leading-[19px] text-chu-phu">
             {flex > 0

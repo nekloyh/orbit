@@ -9,6 +9,7 @@ import {
   formatInput,
   formatVND,
   inputFromAmount,
+  pressFresh,
   pressKey,
 } from './money';
 
@@ -122,5 +123,45 @@ describe('B-01 cách hiểu còn lại của số 4 chữ số', () => {
     expect(altInput({ digits: '', unit: '' })).toBeNull();
     expect(altInput({ digits: '1,5', unit: '' })).toBeNull();
     expect(altInput({ digits: '1500', unit: 'k' })).toBeNull();
+  });
+});
+
+describe('D-54 gõ là thay: số điền sẵn đang được chọn', () => {
+  /** Bấm lần lượt các phím từ số điền sẵn; phím đầu tiên gặp trạng thái "đang chọn". */
+  const fromPrefill = (amount: number, ...keys: KeypadKey[]) => {
+    let input = inputFromAmount(amount);
+    let fresh = amount > 0;
+    for (const k of keys) {
+      input = pressFresh(input, k, fresh);
+      fresh = false;
+    }
+    return amountFromInput(input);
+  };
+
+  it('gõ số thì thay số cũ, không nối vào sau', () => {
+    expect(fromPrefill(30_000, '3', '5')).toBe(35_000);
+    expect(fromPrefill(15_000_000, '1', '4', '8', '0', '0', '000')).toBe(14_800_000);
+    expect(fromPrefill(30_000, '5')).toBe(5_000); // trước đây thành 300.005 ₫
+  });
+
+  it('⌫ hay xóa hết khi đang chọn thì về 0; phím sau gõ như thường', () => {
+    expect(fromPrefill(30_000, 'back')).toBe(0); // trước đây thành 3.000.000 ₫
+    expect(fromPrefill(30_000, 'clear')).toBe(0);
+    expect(fromPrefill(30_000, 'back', '4', '5')).toBe(45_000);
+  });
+
+  it('000 khi đang chọn không để lại số rác', () => {
+    expect(fromPrefill(30_000, '000')).toBe(0);
+    expect(fromPrefill(30_000, '000', '7')).toBe(7_000);
+  });
+
+  it('k, tr áp lên số đang có; sau phím đầu thì gõ tiếp như thường', () => {
+    expect(fromPrefill(5_000, 'tr')).toBe(5_000_000);
+    expect(fromPrefill(30_000, '3', 'back', '4')).toBe(4_000);
+  });
+
+  it('không có số điền sẵn thì giống pressKey', () => {
+    expect(amountFromInput(pressFresh(EMPTY_AMOUNT, '7', false))).toBe(7_000);
+    expect(pressFresh(typed('35'), '5', false)).toEqual(pressKey(typed('35'), '5'));
   });
 });

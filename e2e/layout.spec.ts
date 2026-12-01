@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { addScreen, back, expect, onboardWithPlan, openAdd, openSettings, openTab, record, test, typeKeys } from './fixtures';
+import { addTab, addScreen, back, expect, onboardWithPlan, openAdd, openSettings, openTab, record, test, typeKeys } from './fixtures';
 
 const VH = 812;
 const BOTTOM = 20; // UI-02: nút và nhãn cách mép dưới 20pt (thanh Home 34pt, phần dưới 14pt là vùng vuốt)
@@ -43,9 +43,9 @@ async function addFits(page: Page) {
   expect(chips.height).toBeGreaterThanOrEqual(52); // ít nhất một hàng chip
   expect(chips.y + chips.height).toBeLessThanOrEqual(note.y + 1);
   expect(note.y + note.height).toBeLessThanOrEqual(pad.y);
-  expect(pad.height).toBeGreaterThanOrEqual(4 * 48);
+  expect(pad.height).toBeGreaterThanOrEqual(4 * 44);
   expect(pad.y + pad.height).toBeLessThanOrEqual(save.y);
-  expect(Math.round(save.height)).toBe(52);
+  expect(Math.round(save.height)).toBe(48);
   expect(save.y + save.height).toBeLessThanOrEqual(VH - BOTTOM);
 }
 
@@ -62,7 +62,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
     // Thiết kế chỉ có giao diện sáng: chế độ tối của hệ thống không đổi nền. Khung app trắng; nền trang Vàng theo dải trên ở Tổng quan (D-52).
     await expect(page.locator('#root > div').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 210, 63)');
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 240, 191)');
     await navFits(page);
     await topClear(page.getByRole('button', { name: /^Đổi tracker/ }));
     await shot('tong-quan-trong');
@@ -72,7 +72,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await addFits(page);
     await shot('them');
     await add.getByLabel('Ghi chú').fill('cà');
-    await add.getByRole('radio', { name: 'Thu nhập' }).click();
+    await addTab(add, 'Thu').click();
     await shot('them-thu');
     await add.getByRole('button', { name: 'Đóng' }).click();
 
@@ -80,7 +80,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await record(page, '30', 'Cà phê/Đồ uống');
     await record(page, '1200', 'Mua sắm');
     const cell = (await page.locator('[data-date="2026-12-01"]').boundingBox())!;
-    expect(Math.round(cell.height)).toBe(40);
+    expect(Math.round(cell.height)).toBe(36);
     await shot('tong-quan');
     await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });
 

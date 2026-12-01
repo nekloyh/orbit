@@ -16,7 +16,7 @@ function Big({ label, value, tone, testId }: { label: string; value: number; ton
   return (
     <div className="min-w-0">
       <div className="text-[13px] leading-[18px] text-chu-phu">{label}</div>
-      <div className={`truncate font-so text-[34px] leading-[40px] font-extrabold tabular ${tone === "thu" ? "text-thu" : ""}`} data-testid={testId}>
+      <div className={`truncate font-so text-[28px] leading-[32px] font-extrabold tabular ${tone === "thu" ? "text-thu" : ""}`} data-testid={testId}>
         {formatNumber(value)}
         <span className="ml-1 text-[16px] font-bold">₫</span>
       </div>
@@ -65,13 +65,13 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
   return (
     <Page title={title} onBack={onBack}>
       {ongoing && <p className="chu-thich m-0 mb-2 text-chu-phu">Tháng chưa kết thúc, số liệu tính đến hôm nay.</p>}
-      <div className="grid grid-cols-2 gap-3 border-y-2 border-muc py-3">
+      <div className="grid grid-cols-2 gap-3 border-y border-muc py-3">
         <Big label="Tổng thu" value={s.income} tone="thu" testId="summary-income" />
         <Big label="Tổng chi" value={s.expense} testId="summary-expense" />
       </div>
 
       {s.plan && s.flexMonth !== null && s.flexSpent !== null && (
-        <section className="mt-6 flex flex-col">
+        <section className="mt-5 flex flex-col">
           <SectionTitle>So với kế hoạch</SectionTitle>
           <Line
             label="Chi linh hoạt"
@@ -89,7 +89,7 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
         </section>
       )}
 
-      <section className="mt-6 flex flex-col">
+      <section className="mt-5 flex flex-col">
         <SectionTitle>Chi nhiều nhất</SectionTitle>
         {s.top.length === 0 ? (
           <p className="m-0 py-3 text-[14px] text-chu-phu">Chưa có khoản chi.</p>
@@ -100,7 +100,7 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
         )}
       </section>
 
-      <section className="mt-6 flex flex-col">
+      <section className="mt-5 flex flex-col">
         <SectionTitle>So với {formatMonthShort(prevMonth)}</SectionTitle>
         <p className="m-0 py-2 text-[15px] leading-[22px]">
           {s.expenseChange === null
@@ -150,7 +150,7 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
 
   return (
     <Page title={title} onBack={onBack}>
-      <div className="border-y-2 border-muc py-3">
+      <div className="border-y border-muc py-3">
         <Big label="Tổng chi trong tuần" value={r.expense} testId="week-expense" />
         <p className="m-0 mt-1 text-[15px] leading-[22px]">
           {usePlanCompare && r.planWeekly
@@ -162,18 +162,18 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
         {usePlanCompare && <p className="chu-thich m-0 mt-1 text-chu-phu">Chưa đủ 3 tuần lịch sử nên so với kế hoạch tháng.</p>}
       </div>
 
-      <section className="mt-6 flex flex-col">
+      <section className="mt-5 flex flex-col">
         <SectionTitle>Tăng mạnh nhất</SectionTitle>
         <p className="m-0 py-2 text-[15px] leading-[22px]">{increase ? `${increase.name}: +${formatNumber(increase.delta)} ₫ so với tuần trước` : 'Không danh mục nào tăng.'}</p>
       </section>
 
-      <section className="mt-6 flex flex-col">
+      <section className="mt-5 flex flex-col">
         <SectionTitle>Đã ghi {r.daysLogged}/7 ngày</SectionTitle>
         <div className="mt-3 flex justify-between">
           {days.map((d, i) => (
             <div key={d} className="flex flex-col items-center gap-1">
               <span
-                className={`flex h-9 w-9 items-center justify-center rounded-full text-[13px] font-semibold ${logged.has(d) ? 'bg-muc text-vang' : 'border border-dashed border-vien-dut text-chu-phu'}`}
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-[13px] font-semibold ${logged.has(d) ? 'bg-muc text-vang-dam' : 'border border-dashed border-vien-dut text-chu-phu'}`}
               >
                 {logged.has(d) ? '✓' : ''}
               </span>

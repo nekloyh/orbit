@@ -259,3 +259,47 @@ Quyết định chính (đủ ở [DECISIONS](DECISIONS.md) D-43–D-52): mỗi 
 5. Ngân sách → "Chia tiền": mỗi người một số ròng. Bấm "Nhắc" → Chia sẻ qua Zalo/Messenger xem tin nhắn. Bấm "Trả hết" hoặc "Đã nhận đủ", chọn ví, rồi thử Hoàn tác.
 6. Ngân sách → Kế hoạch tháng: đặt Ngày nhận và Vào ví cho thu nhập dự kiến (từ v0.3.1). Ngân sách → Ví: nhập số tiền đang có thật ở từng ví.
 7. Cài đặt → Sao lưu: tải một file sao lưu mới (version 3, có chia tiền) cất đi.
+
+
+# Orbit v0.5 — Nhật ký sprint
+
+Phạm vi theo [SPEC-v0.5](SPEC-v0.5.md): đánh giá trải nghiệm phần chi tiêu, gỡ 10 điểm nghẽn, giao diện gọn và màu dịu. Quyết định từ D-53.
+
+| Sprint | Nội dung | Gỡ | Trạng thái |
+|---|---|---|---|
+| 20 | Gõ là thay (`pressFresh` trong `src/domain/money.ts`, `useAmountInput` có `fresh`/`prefill`, nền mờ sau số đang chọn); bảng màu kem/mật ong (`src/ui/theme.ts`), thanh điều hướng sáng; thang chữ, chip 36, nút 48/40, phím 44, hàng 48/36, kẻ 1px | N1, phần nhìn | Xong |
+| 21 | Màn Thêm 5 loại luôn thấy (Chi · Thu · Chuyển ví · Quỹ · Vay nợ) với chip riêng từng loại; chip "Hôm qua", nhớ ngày ghi bù trong phiên; ví chạm để đổi, mặc định theo danh mục; người mới, quỹ mới gõ tên ngay tại chỗ (khối mới `InlineNameChip`, `DateChip`, `Segmented fit` trong `src/ui/controls.tsx`; `deleteGoal`); thông báo cũ đóng khi mở màn Thêm; 4 bảng ít dùng tải sau để gói chính còn chỗ | N2, N6, N8 | Xong |
+
+Sprint 20 và 21 phát hành chung thành v0.5.0. Lượt kiểm tra đầy đủ của Sprint 20 đạt 62/62 e2e, nhưng lượt chạy lặp 2 lần bị hỏng: tôi build mã Sprint 21 trong lúc nó đang chạy, mà e2e đọc thư mục build trong suốt lượt chạy. Mã hai sprint đã lẫn trong cùng file, nên tôi kiểm tra lại cả hai cùng lúc thay vì tách riêng.
+
+Rà soát đối kháng Sprint 21 (màn Thêm mới, ví, ngày, Vay nợ, thông báo): 15 phát hiện, 14 đứng vững (11 khác nhau), đã sửa cả 11 (D-57). Nặng nhất: chip ghi nhanh lấy ví theo danh mục đang sáng nên trừ nhầm ví; sang Chuyển ví sau khi chọn Lương thì ví đi và ví đến trùng nhau, nút lưu khóa mà không nói vì sao; đang thu nợ khoản đang mở mà "Cho vay" vẫn sáng và "Hẹn trả" bấm được nhưng không lưu gì. Các lỗi khác: Nhập bằng câu dùng ví theo danh mục; bảng Chia đổi ví mặc định dù không ai đổi ví; thu nhập bỏ qua ví nhận của Kế hoạch tháng; mở cho hôm nay từ Tổng quan vẫn giữ ngày ghi bù cũ cho lần sau; hạn trả trước ngày cho vay; ghi chú của khoản góp quỹ và trả nợ bị bỏ; thông báo hiện lại che bàn phím khi màn Thêm đang mở; đổi Chi từ quỹ làm mất danh mục đã chọn. Một phát hiện bị bác: thu nợ nhiều hơn số còn nợ (đã có quy tắc trả dư D-46). Hàng "Khoản mới" gộp nhãn và Cho vay/Đi vay làm một để Vay nợ vừa một màn.
+
+Lỗi người dùng báo "không thể thêm mục tiêu tiết kiệm" sửa trong cùng bản (D-56).
+
+Kiểm tra Sprint 20 + 21: typecheck, 371 unit test, build (gói chính 161,43 kB gzip; 4 bảng ít dùng tải sau), 66 e2e, e2e lặp 2 lần 132/132 đạt. Lượt đầu có một test hỏng thật: chia một dòng trong Nhập bằng câu thì thông báo "Hoàn tác" bị ẩn vì màn Thêm còn mở; đã sửa (D-57). Không đổi lời gọi OpenAI nào nên không chạy lại smoke test API thật.
+
+## Phát hành v0.5.0 (01/12/2026)
+
+Kết quả: xong Sprint 20 (gõ là thay, màu dịu, giao diện gọn) và Sprint 21 (màn Thêm 5 loại luôn thấy), cùng lỗi người dùng báo "không thể thêm mục tiêu tiết kiệm". Gỡ N1, N2, N6 (một phần), N8 của [SPEC-v0.5](SPEC-v0.5.md). Vì hai sprint phát hành chung, các bản sau dời lên một số: Sprint 22 là v0.5.1, Sprint 23 là v0.5.2. App: https://nekloyh.github.io/orbit/
+
+| Bộ test | Số ca | Kết quả |
+|---|---|---|
+| Unit (Vitest) | 371 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812, tai thỏ 50pt, thanh Home 34pt; OpenAI giả lập bằng `page.route`) | 66 | Đạt |
+| Giao diện lặp 2 lần (`--repeat-each 2`) | 132 | Đạt |
+| Gói JS chính | 161,43 kB gzip (v0.4.0: 161,25 kB; giới hạn 162,8 kB) | Đạt |
+
+Test giao diện mới của v0.5: gõ là thay ở bảng số tiền và màn Thêm; màu kem, thanh điều hướng sáng, cỡ chip và tiêu đề; 5 loại vừa một hàng, "Hôm qua" một chạm, nhớ ngày ghi bù, ví chạm để đổi và theo danh mục; quỹ mới và người mới gõ tên tại chỗ, hoàn tác xóa cả quỹ, chip khoản đang mở thay số điền sẵn; tạo quỹ không cần số mục tiêu, ô chữ mất tiêu điểm khi mở bảng số; Vay nợ không sáng nhầm, ghi chú được giữ, đổi loại giữ danh mục, Chuyển ví không trùng ví.
+
+Quyết định chính (đủ ở [DECISIONS](DECISIONS.md) D-53–D-57): bảng màu kem #FFF0BF và mật ong #F2C94C, giao diện nhỏ lại mà vùng chạm vẫn 44pt (D-53); số điền sẵn đang được chọn, gõ là thay (D-54); màn Thêm 5 loại, ngày ghi bù được nhớ, ví theo danh mục (D-55); ô số tiền bỏ tiêu điểm ô chữ, số mục tiêu quỹ không bắt buộc (D-56); cái đang sáng trên màn Thêm phải đúng là cái sẽ được lưu (D-57).
+
+### Cần thử trên iPhone (v0.5.0)
+
+1. Mở app, nhận bản cập nhật. Cài đặt → Phiên bản là 0.5.0. Màu Vàng đổi thành kem nhạt, thanh điều hướng dưới nền trắng.
+2. Ngân sách → "Tạo quỹ" (hoặc "+ Quỹ" nếu đã có quỹ): gõ tên, chạm "Số mục tiêu" → bàn phím iOS phải đóng, bàn phím số hiện đủ. Bỏ trống số mục tiêu vẫn tạo được.
+3. Nút + → 5 loại ở hàng trên: Chi · Thu · Chuyển ví · Quỹ · Vay nợ. Chạm "Hôm qua" → đầu màn ghi "Ghi bù". Lưu, mở lại: vẫn là hôm qua; chạm "Hôm nay" để về.
+4. Chạm ô ví (góc phải hàng ngày) để đổi ví, không có bảng nào mở ra.
+5. Quỹ → gõ số → "+ Quỹ mới" → gõ tên → Lưu: quỹ mới có tiền góp, thử Hoàn tác.
+6. Vay nợ → "+ Người mới" → gõ tên → Lưu. Mở lại Vay nợ → chạm chip "Thu · tên còn …": số còn nợ điền sẵn, gõ số khác là thay ngay.
+7. Giao dịch → chạm một dòng → chạm Số tiền → gõ một số: số cũ bị thay, không nối vào sau.
+

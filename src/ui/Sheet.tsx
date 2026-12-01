@@ -5,8 +5,8 @@ import { useDragDismiss } from './gestures';
 import { Icon } from './Icon';
 
 /**
- * Bảng trượt từ dưới lên (thiết kế "Chọn tracker"): nền trắng, kẻ Mực 2px ở mép trên, tay nắm 40×4,
- * tên 40px. Không có `footer` thì có nút "Đóng" viền ở cuối; có `footer` thì nút ✕ nằm ở tiêu đề.
+ * Bảng trượt từ dưới lên (thiết kế "Chọn tracker"): nền trắng, tay nắm 40×4,
+ * tên 22px một dòng (D-53). Không có `footer` thì có nút "Đóng" viền ở cuối; có `footer` thì nút ✕ nằm ở tiêu đề.
  * Đóng thêm được bằng chạm nền tối hoặc kéo tay nắm/tiêu đề xuống.
  */
 export function Sheet({
@@ -30,19 +30,19 @@ export function Sheet({
 
   return createPortal(
     <div className="fixed inset-0 z-40 flex flex-col justify-end">
-      <div className="anim-fade-in absolute inset-0 bg-[rgb(23_23_43/0.55)]" onClick={onClose} aria-hidden="true" />
+      <div className="anim-fade-in absolute inset-0 bg-[rgb(23_23_43/0.4)]" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         ref={panel}
         style={drag.style}
-        className="anim-sheet-in pb-home relative mx-auto flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col border-t-2 border-muc bg-giay"
+        className="anim-sheet-in pb-home relative mx-auto flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col bg-giay"
       >
         <div className="touch-none px-4" {...drag.handlers} data-testid="sheet-grab">
-          <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-vien-dut" aria-hidden="true" />
-          <header className="flex items-start justify-between gap-2 pt-3 pb-2">
-            <h2 className="ten-man m-0 min-w-0 break-words">{title}</h2>
+          <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-vien-dut" aria-hidden="true" />
+          <header className="flex min-h-11 items-center justify-between gap-2 pt-1">
+            <h2 className="ten-bang m-0 min-w-0 truncate">{title}</h2>
             {footer && (
               <button type="button" onClick={onClose} aria-label="Đóng" className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
                 <Icon name="close" size={24} />

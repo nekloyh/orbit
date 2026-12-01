@@ -40,15 +40,16 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
       <div className="space-y-3">
         <Card>
           <div className="text-[13px] text-muted">Số dư</div>
-          <div className="font-so text-[48px] leading-[48px] font-extrabold tracking-[-1px] tabular" data-testid="goal-balance">{formatVND(balance)}</div>
+          <div className="font-so text-[40px] leading-[40px] font-extrabold tracking-[-1px] tabular" data-testid="goal-balance">{formatVND(balance)}</div>
           <div className="mt-2">
             <ProgressBar value={ratio} tone={ratio >= 1 ? 'good' : 'primary'} label="Tiến độ quỹ" />
           </div>
           <p className="mt-2 text-[14px] text-muted">
-            Mục tiêu {formatVND(goal.target)}
+            {/* Quỹ tạo nhanh ở màn Thêm chưa có số mục tiêu (D-55): đặt ở nút Sửa. */}
+            {goal.target > 0 ? `Mục tiêu ${formatVND(goal.target)}` : 'Chưa đặt mục tiêu'}
             {goal.deadline && ` · hạn ${formatDMY(goal.deadline)}`}
-            {need > 0 && monthsLeft !== null && daysLeft !== null && daysLeft >= 0 && ` · cần khoảng ${formatCompact(need / monthsLeft)}/tháng`}
-            {need === 0 && ' · đã đạt mục tiêu 🎉'}
+            {goal.target > 0 && need > 0 && monthsLeft !== null && daysLeft !== null && daysLeft >= 0 && ` · cần khoảng ${formatCompact(need / monthsLeft)}/tháng`}
+            {goal.target > 0 && need === 0 && ' · đã đạt mục tiêu 🎉'}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <Button onClick={() => setMode('save')}>Góp quỹ</Button>

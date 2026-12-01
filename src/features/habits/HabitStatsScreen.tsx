@@ -31,7 +31,7 @@ export function HabitStatsScreen({ habits, logs }: { habits: Habit[]; logs: Habi
           </DropButton>
         </header>
 
-        <div className="mt-3 grid grid-cols-2 gap-3 border-y-2 border-muc py-3">
+        <div className="mt-3 grid grid-cols-2 gap-3 border-y border-muc py-3">
           <div className="min-w-0">
             <div className="text-[13px] leading-[18px] text-chu-phu">Hoàn thành</div>
             <div className="font-so text-[34px] leading-[40px] font-extrabold tabular" data-testid="habit-rate">

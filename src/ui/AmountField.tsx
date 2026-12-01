@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useState } from 'react';
-import { type AmountInput, type KeypadKey, altInput, amountFromInput, formatNumber, inputFromAmount, pressKey } from '../domain/money';
+import { type AmountInput, type KeypadKey, altInput, amountFromInput, formatNumber, inputFromAmount, pressFresh } from '../domain/money';
 import { Button } from './controls';
 import { Keypad } from './Keypad';
 import { Sheet } from './Sheet';
@@ -15,16 +15,23 @@ export function amountSize(text: string, base: number): number {
 /**
  * Trạng thái bàn phím số dùng chung (màn Thêm, bảng số tiền) kèm nút đổi cách hiểu của B-01.
  * Nút "Hay là 2.500 ₫?" hiện khi gõ 4 chữ số không bấm 000; đã đổi thì hiện nút đổi ngược cho tới khi gõ tiếp.
+ * D-54: số điền sẵn (initial, prefill) đang được chọn (`fresh`): phím đầu tiên thay số đó thay vì gõ nối vào.
  */
 export function useAmountInput(initial = 0) {
-  const [input, setRaw] = useState<AmountInput>(() => inputFromAmount(initial));
+  const [state, setState] = useState<{ input: AmountInput; fresh: boolean }>(() => ({ input: inputFromAmount(initial), fresh: initial > 0 }));
   const [toggled, setToggled] = useState(false);
+  const { input, fresh } = state;
   const setInput = useCallback((next: AmountInput) => {
-    setRaw(next);
+    setState({ input: next, fresh: false });
+    setToggled(false);
+  }, []);
+  /** Điền sẵn một số (từ ghi chú, kế hoạch, khoản còn nợ): đang được chọn, gõ là thay. */
+  const prefill = useCallback((amount: number) => {
+    setState({ input: inputFromAmount(amount), fresh: amount > 0 });
     setToggled(false);
   }, []);
   const press = useCallback((k: KeypadKey) => {
-    setRaw((i) => pressKey(i, k));
+    setState((s) => ({ input: pressFresh(s.input, k, s.fresh), fresh: false }));
     setToggled(false);
   }, []);
   const other = altInput(input);
@@ -32,18 +39,28 @@ export function useAmountInput(initial = 0) {
   return {
     input,
     amount: amountFromInput(input),
+    fresh: fresh && amountFromInput(input) > 0,
     setInput,
+    prefill,
     press,
     alt: option
       ? {
           amount: amountFromInput(option),
           apply: () => {
-            setRaw(option);
+            setState({ input: option, fresh: false });
             setToggled(true);
           },
         }
       : null,
   };
+}
+
+/** Nền mờ sau số đang được chọn (D-54), như chữ được bôi đen trên iOS. */
+export const FRESH_TINT = 'rounded-md bg-muc/10 px-1';
+
+/** Dòng giải thích dưới số đang được chọn (D-54). */
+export function FreshCaption() {
+  return <p className="chu-thich m-0 mt-1 text-center text-chu-phu">Gõ số mới để thay, ⌫ để xóa</p>;
 }
 
 /** Nút nhỏ dưới số tiền: "Hay là 2.500 ₫?". Vùng chạm cao 44, phần nhìn thấy cao 32. */
@@ -76,7 +93,7 @@ export function AmountSheet({
   allowZero?: boolean;
   children?: ReactNode;
 }) {
-  const { amount, press, alt } = useAmountInput(initial);
+  const { amount, press, alt, fresh } = useAmountInput(initial);
   const text = formatNumber(amount);
   return (
     <Sheet
@@ -90,12 +107,17 @@ export function AmountSheet({
     >
       <div className="mb-3 flex flex-col bg-vang py-2">
         <div className="flex items-baseline justify-center gap-1.5" aria-live="polite">
-          <span className="font-so leading-none font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text, 64) }} data-testid="amount-sheet-preview">
+          <span
+            className={`font-so leading-none font-extrabold tracking-[-1px] tabular ${fresh ? FRESH_TINT : ''}`}
+            style={{ fontSize: amountSize(text, 48) }}
+            data-testid="amount-sheet-preview"
+            data-fresh={fresh || undefined}
+          >
             {text}
           </span>
-          <span className="text-[22px] font-bold">₫</span>
+          <span className="text-[16px] font-bold">₫</span>
         </div>
-        <AltAmountButton alt={alt} />
+        {alt ? <AltAmountButton alt={alt} /> : fresh && <FreshCaption />}
       </div>
       {children}
       <Keypad onKey={press} />
@@ -118,9 +140,14 @@ export function AmountField({
   testId?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const openSheet = () => {
+    // iOS không bỏ tiêu điểm ô chữ khi chạm nút: bàn phím iOS sẽ che bàn phím số và nút Xong của bảng (D-56).
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setOpen(true);
+  };
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} data-testid={testId} className="flex w-full flex-col gap-0.5 text-left">
+      <button type="button" onClick={openSheet} data-testid={testId} className="flex w-full flex-col gap-0.5 text-left">
         <span className="text-[13px] leading-[18px] font-semibold">{label}</span>
         <span className={`flex h-11 w-full items-center justify-between border-b border-muc text-[16px] font-semibold tabular ${value ? '' : 'text-chu-phu'}`}>
           {formatNumber(value)} ₫

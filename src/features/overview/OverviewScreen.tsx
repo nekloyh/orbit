@@ -42,7 +42,7 @@ export function OverviewScreen() {
 
   return (
     <div className="band-top-vang nen-vang-tren flex h-full flex-col overflow-y-auto overscroll-none" data-testid="overview-scroll">
-      <section className="flex shrink-0 flex-col bg-vang px-4 pb-4">
+      <section className="flex shrink-0 flex-col bg-vang px-4 pb-3">
         <TrackerHeader name="Tài chính" />
         <div className="-mt-1.5 -mb-3 self-start">
           <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} weight={500} onClick={() => ui.openSheet({ name: 'month', current: month })}>
@@ -53,12 +53,12 @@ export function OverviewScreen() {
         <div className="flex items-baseline gap-1.5 whitespace-nowrap">
           <span
             className={`font-so leading-none font-extrabold tracking-[-1px] tabular ${left < 0 ? 'text-vuot' : ''}`}
-            style={{ fontSize: amountSize(leftText, 76), lineHeight: '76px' }}
+            style={{ fontSize: amountSize(leftText, 56), lineHeight: '56px' }}
             data-testid="overview-left"
           >
             {leftText}
           </span>
-          <span className="text-[24px] font-bold">₫</span>
+          <span className="text-[18px] font-bold">₫</span>
         </div>
         <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold tabular" data-testid="overview-sub">
           {empty
@@ -130,8 +130,8 @@ function DaySection({ date, txs, monthEmpty, firstRun }: { date: string; txs: Tr
 
   if (rows.length === 0) {
     return (
-      <section className="mt-4 flex flex-col items-start gap-2.5 border-t-2 border-muc pt-4" data-testid="day-section">
-        <h2 className="m-0 font-so text-[28px] leading-8 font-extrabold">{marked ? `${dayName} không tiêu gì` : `${dayName} chưa có khoản nào`}</h2>
+      <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-muc pt-4" data-testid="day-section">
+        <h2 className="ten-bang m-0">{marked ? `${dayName} không tiêu gì` : `${dayName} chưa có khoản nào`}</h2>
         <p className="m-0 text-[14px] leading-5 text-chu-phu">
           {firstRun ? 'Ghi khoản đầu tiên, ô lịch sẽ đổi màu theo số tiền.' : monthEmpty && !marked ? 'Tháng mới chưa có khoản nào. Ghi khoản đầu tiên hoặc đánh dấu hôm nay không chi.' : marked ? 'Đã đánh dấu là ngày không chi tiêu.' : 'Ghi bù nếu bạn quên, hoặc đánh dấu là ngày không chi.'}
         </p>
@@ -147,7 +147,7 @@ function DaySection({ date, txs, monthEmpty, firstRun }: { date: string; txs: Tr
 
   return (
     <section className="mt-2.5 flex flex-col" data-testid="day-section">
-      <div className="flex h-11 items-center justify-between border-t-2 border-muc">
+      <div className="flex h-9 items-center justify-between border-t border-muc">
         <h2 className="chu m-0 font-bold">{formatDayHeading(date, today)}</h2>
         <span className={`tong-ngay tabular ${net > 0 ? 'text-thu' : ''}`} data-testid="day-total">
           {net === 0 ? '0' : formatSigned(net)}

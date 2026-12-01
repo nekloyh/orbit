@@ -92,7 +92,7 @@ function HeatDay({ c, selected, onPick }: { c: HeatCell; selected: boolean; onPi
       onClick={() => onPick(c.date)}
       data-date={c.date}
       data-level={c.level}
-      className={`flex h-10 flex-col justify-between rounded-lg pt-1 pr-1 pb-[3px] pl-[5px] text-left text-muc ${filled ? HEAT_BG[c.level] : `border border-vien-dut ${c.outline === 'solid' ? 'border-solid' : 'border-dashed'}`} ${selected ? 'shadow-[inset_0_0_0_2px_#17172b]' : ''}`}
+      className={`flex h-9 flex-col justify-between rounded-lg pt-1 pr-1 pb-[3px] pl-[5px] text-left text-muc ${filled ? HEAT_BG[c.level] : `border border-vien-dut ${c.outline === 'solid' ? 'border-solid' : 'border-dashed'}`} ${selected ? 'shadow-[inset_0_0_0_2px_#17172b]' : ''}`}
     >
       <span className="flex items-center justify-between">
         <span className={selected || c.isToday ? 'font-bold' : ''} style={c.isToday && !selected ? { textDecoration: 'underline', textUnderlineOffset: 2 } : undefined}>

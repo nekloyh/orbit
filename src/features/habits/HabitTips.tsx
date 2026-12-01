@@ -116,7 +116,7 @@ export function HabitTips({ rows }: { rows: HabitWeekRow[] }) {
             Vì sao?
           </button>
           {why && (
-            <div className="border-t-2 border-muc pt-2" data-testid="habit-tips-why">
+            <div className="border-t border-muc pt-2" data-testid="habit-tips-why">
               <p className="chu-thich m-0 text-chu-phu">
                 Dữ liệu đã gửi cho {result.model}: tên thói quen, mục tiêu, số lần làm và chuỗi. Không gửi gì của Tài chính.
               </p>

@@ -1,13 +1,15 @@
 @import 'tailwindcss';
 
 /*
- * Hệ thống thiết kế "Tracker App – Master Design" (01/12/2026).
- * Ba thứ làm nên bộ mặt của app: chữ số nén đậm rất lớn, một khối vàng ở đầu trang, và tấm lịch tô theo mức chi.
- * Mọi thứ còn lại là chữ Mực trên nền Giấy, chia bằng đường kẻ. Không thẻ nổi, không bóng đổ, chỉ có giao diện sáng.
- * Vàng chỉ ở khối đầu trang Tổng quan, khối nhập số tiền và nút thêm. Cam là màu của dữ liệu. Nút và mục đang chọn là Mực.
+ * Hệ thống thiết kế "Tracker App – Master Design" (01/12/2026), bản gọn và dịu v0.5 (D-53).
+ * Bộ mặt của app: chữ số nén đậm, một khối kem ở đầu trang, và tấm lịch tô theo mức chi.
+ * Mọi thứ còn lại là chữ Mực trên nền Giấy, chia bằng đường kẻ mảnh. Không thẻ nổi, không bóng đổ, chỉ có giao diện sáng.
+ * "vang" là màu kem phủ diện rộng (khối đầu trang Tổng quan, khối nhập số tiền); "vang-dam" (mật ong) chỉ cho điểm nhấn nhỏ:
+ * nút +, thanh tiến độ, chữ nhấn trên nền Mực. Cam là màu của dữ liệu. Nút và mục đang chọn là Mực.
  */
 @theme inline {
-  --color-vang: #ffd23f;
+  --color-vang: #fff0bf;
+  --color-vang-dam: #f2c94c;
   --color-muc: #17172b;
   --color-giay: #ffffff;
   --color-chu-phu: #55566b;
@@ -19,7 +21,7 @@
   --color-nhiet-3: #ffb55c;
   --color-nhiet-4: #f28a1c;
   --color-thu: #0f7553;
-  --color-vuot: #d42b2b;
+  --color-vuot: #c4372f;
   --color-cham-bao: #ff6b5e;
   --color-tab-nghi: #d5d6e6;
 
@@ -35,7 +37,7 @@
   --color-primary-soft: #f3f3f7;
   --color-good: #0f7553;
   --color-good-soft: #f3f3f7;
-  --color-bad: #d42b2b;
+  --color-bad: #c4372f;
   --color-bad-soft: #f3f3f7;
   --color-warn: #17172b;
   --color-warn-soft: #fff1e0;
@@ -192,41 +194,48 @@
 /* Thang chữ của thiết kế. */
 @utility so-nhap {
   font-family: var(--font-so);
-  font-size: 84px;
-  line-height: 84px;
+  font-size: 64px;
+  line-height: 64px;
   font-weight: 800;
   letter-spacing: -1px;
 }
 @utility so-chinh {
   font-family: var(--font-so);
-  font-size: 76px;
-  line-height: 76px;
+  font-size: 56px;
+  line-height: 56px;
   font-weight: 800;
   letter-spacing: -1px;
 }
 @utility so-trang {
   font-family: var(--font-so);
-  font-size: 68px;
-  line-height: 68px;
+  font-size: 48px;
+  line-height: 48px;
   font-weight: 800;
   letter-spacing: -1px;
 }
 @utility ten-man {
   font-family: var(--font-so);
-  font-size: 40px;
-  line-height: 44px;
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 800;
+}
+/* Tên bảng trượt, tiêu đề trạng thái trống, số tổng nhỏ: một dòng. */
+@utility ten-bang {
+  font-family: var(--font-so);
+  font-size: 22px;
+  line-height: 26px;
   font-weight: 800;
 }
 @utility tong-ngay {
   font-family: var(--font-so);
-  font-size: 28px;
-  line-height: 28px;
+  font-size: 20px;
+  line-height: 24px;
   font-weight: 800;
 }
 @utility ten-muc {
   font-family: var(--font-so);
-  font-size: 26px;
-  line-height: 30px;
+  font-size: 20px;
+  line-height: 24px;
   font-weight: 800;
 }
 @utility chu {
@@ -235,7 +244,7 @@
 }
 @utility phu {
   font-size: 13px;
-  line-height: 19px;
+  line-height: 18px;
 }
 @utility chu-thich {
   font-size: 12px;

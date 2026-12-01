@@ -68,7 +68,7 @@ export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: Revie
   };
 
   return (
-    <section className="mt-6 flex flex-col" data-testid="ai-review">
+    <section className="mt-5 flex flex-col" data-testid="ai-review">
       <SectionTitle
         action={
           result && (
@@ -112,7 +112,7 @@ export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: Revie
             Vì sao?
           </button>
           {why && (
-            <div className="border-t-2 border-muc pt-2" data-testid="ai-review-why">
+            <div className="border-t border-muc pt-2" data-testid="ai-review-why">
               <p className="chu-thich m-0 text-chu-phu">
                 Dữ liệu đã gửi cho {result.model} ({formatNumber(result.tokens)} token{result.cached ? ', kết quả đã lưu, không gọi lại' : ''}). Không gửi ghi chú,
                 tên người hay từng giao dịch.

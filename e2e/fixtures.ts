@@ -87,10 +87,17 @@ export async function openAdd(page: Page) {
   return addScreen(page);
 }
 
-/** Ghi một khoản qua nút +: gõ số, chọn chip, (tùy chọn) ghi chú, rồi Lưu. */
+export type AddTabName = 'Chi' | 'Thu' | 'Chuyển ví' | 'Quỹ' | 'Vay nợ';
+
+/** D-55: chọn một trong 5 loại giao dịch luôn thấy ở màn Thêm. */
+export function addTab(add: Locator, name: AddTabName) {
+  return add.getByRole('radiogroup', { name: 'Loại giao dịch' }).getByRole('radio', { name, exact: true });
+}
+
+/** Ghi một khoản qua nút +: gõ số, chọn chip, (tùy chọn) ghi chú, rồi Lưu. `side: 'Thu nhập'` là tab Thu. */
 export async function record(page: Page, keys: string, category: string, opts: { side?: 'Thu nhập'; note?: string } = {}) {
   const add = await openAdd(page);
-  if (opts.side) await add.getByRole('radio', { name: opts.side }).click();
+  if (opts.side) await addTab(add, 'Thu').click();
   await typeKeys(add, keys);
   if (opts.note) {
     await add.getByLabel('Ghi chú').fill(opts.note);

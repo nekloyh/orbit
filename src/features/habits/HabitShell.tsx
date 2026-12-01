@@ -6,6 +6,7 @@ import { BottomNav, type NavTab } from '../../ui/BottomNav';
 import { HabitCalendarScreen } from './HabitCalendarScreen';
 import { HabitListScreen } from './HabitListScreen';
 import { HabitStatsScreen } from './HabitStatsScreen';
+import { PAPER, SURFACE_TOP } from '../../ui/theme';
 import { TodayScreen } from './TodayScreen';
 
 type HabitTab = 'today' | 'calendar' | 'stats' | 'list';
@@ -22,7 +23,7 @@ export function HabitShell() {
   const [tab, setTab] = useState<HabitTab>('today');
   const habits = useHabits();
   const logs = useHabitLogs();
-  useThemeColor(tab === 'today' && ui.pages.length === 0 ? '#ffd23f' : '#ffffff');
+  useThemeColor(tab === 'today' && ui.pages.length === 0 ? SURFACE_TOP : PAPER);
 
   return (
     <>

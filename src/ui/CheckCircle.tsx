@@ -10,7 +10,7 @@ export function CheckCircle({ done, label, onClick, testId }: { done: boolean; l
       aria-label={label}
       onClick={onClick}
       data-testid={testId}
-      className={`press flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${done ? 'bg-muc text-vang' : 'border-2 border-muc text-transparent'}`}
+      className={`press flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${done ? 'bg-muc text-vang-dam' : 'border-2 border-muc text-transparent'}`}
     >
       <Icon name="check" size={22} stroke={2.75} />
     </button>

@@ -43,16 +43,16 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
 
   return (
     <Page title="Chia tiền" onBack={onBack}>
-      <section className="grid grid-cols-2 gap-3 border-y-2 border-muc py-3">
+      <section className="grid grid-cols-2 gap-3 border-y border-muc py-3">
         <div>
           <div className="text-[13px] text-chu-phu">Người khác nợ mình</div>
-          <div className="font-so text-[28px] leading-8 font-extrabold tabular" data-testid="split-owed-to-me">
+          <div className="ten-bang tabular" data-testid="split-owed-to-me">
             {formatVND(totals.owedToMe)}
           </div>
         </div>
         <div>
           <div className="text-[13px] text-chu-phu">Mình nợ người khác</div>
-          <div className="font-so text-[28px] leading-8 font-extrabold tabular" data-testid="split-i-owe">
+          <div className="ten-bang tabular" data-testid="split-i-owe">
             {formatVND(totals.iOwe)}
           </div>
         </div>
@@ -65,7 +65,7 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
         nets.map((p) => <PersonBlock key={p.person} p={p} onSettle={() => setSettling(p)} onRemind={() => setReminding(p)} />)
       )}
 
-      <section className="mt-6 flex flex-col">
+      <section className="mt-5 flex flex-col">
         <SectionTitle action={<TextAction onClick={() => setEditing({ members: [] })}>+ Nhóm</TextAction>}>Nhóm</SectionTitle>
         {groups.length === 0 && suggested.length === 0 && <p className="chu-thich my-2.5 text-chu-phu">Nhóm hay đi cùng hiện ở đây sau 2 lần chia chung.</p>}
         {groups.map((g) => (
@@ -107,7 +107,7 @@ function PersonBlock({ p, onSettle, onRemind }: { p: PersonNet; onSettle: () => 
   const status = p.net > 0 ? `nợ mình ${formatVND(p.net)}` : p.net < 0 ? `mình nợ ${formatVND(-p.net)}` : 'bù trừ hết';
   return (
     <section className="mb-5 flex flex-col" data-testid="split-person" aria-label={p.person}>
-      <div className="flex items-baseline justify-between gap-2 border-b-2 border-muc pb-1.5">
+      <div className="flex items-baseline justify-between gap-2 border-b border-muc pb-1.5">
         <h2 className="ten-muc m-0 min-w-0 truncate">{p.person}</h2>
         <span className={`shrink-0 text-[15px] font-bold tabular ${p.net < 0 ? 'text-vuot' : ''}`} data-testid="split-net">
           {status}
@@ -174,7 +174,7 @@ function SettleSheet({ p, onClose }: { p: PersonNet; onClose: () => void }) {
         </Button>
       }
     >
-      <ul className="m-0 list-none border-t-2 border-muc p-0 text-[14px]">
+      <ul className="m-0 list-none border-t border-muc p-0 text-[14px]">
         {p.owedToMe > 0 && (
           <li className="flex h-10 items-center justify-between border-b border-ke-nhat">
             <span>{p.person} nợ mình</span>
@@ -317,7 +317,7 @@ function GroupSheet({ group, onClose }: { group: SplitGroup | { members: string[
           className="h-11 w-full rounded-none border-0 border-b border-muc bg-transparent px-0 text-[16px] text-muc outline-none focus:border-b-2"
         />
       </label>
-      <h3 className="ten-muc mt-4 mb-0 border-b-2 border-muc pb-1.5">Người trong nhóm</h3>
+      <h3 className="ten-muc mt-4 mb-0 border-b border-muc pb-1.5">Người trong nhóm</h3>
       <ul className="m-0 list-none p-0">
         {members.map((m, i) => (
           <li key={i} className="flex min-h-12 items-center border-b border-ke-nhat">

@@ -8,7 +8,7 @@ import { formatVND } from '../../domain/money';
 import type { Goal, GoalTemplate } from '../../domain/types';
 import { createGoal, saveToGoal } from '../../db/repo';
 import { AmountField } from '../../ui/AmountField';
-import { Button, TextField } from '../../ui/controls';
+import { Button, Chip, TextField } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
 
 type Choice = GoalTemplate | 'custom';
@@ -54,7 +54,7 @@ export function NewGoalSheet({
 
   const save = async () => {
     const goal = await createGoal({
-      name,
+      name: name.trim(),
       target: amount,
       deadline: deadline || undefined,
       template: choice === 'custom' ? undefined : choice,
@@ -70,7 +70,7 @@ export function NewGoalSheet({
       title="Quỹ mới"
       onClose={onClose}
       footer={
-        <Button block disabled={!name.trim() || amount <= 0} onClick={save}>
+        <Button block disabled={!name.trim()} onClick={save}>
           Tạo quỹ
         </Button>
       }
@@ -83,19 +83,14 @@ export function NewGoalSheet({
             ['custom', 'Tự đặt'],
           ] as const
         ).map(([c, label]) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => pick(c)}
-            className={`press h-11 rounded-full border-[1.5px] border-muc px-[14px] text-[13px] font-semibold ${choice === c ? 'bg-muc text-giay' : 'bg-giay text-muc'}`}
-          >
+          <Chip key={c} selected={choice === c} onClick={() => pick(c)}>
             {label}
-          </button>
+          </Chip>
         ))}
       </div>
       <div className="space-y-3">
         <TextField label="Tên quỹ" value={name} onChange={setName} placeholder="Ví dụ: Mua laptop" />
-        <AmountField label="Số mục tiêu" value={amount} onChange={setAmount} />
+        <AmountField label="Số mục tiêu (không bắt buộc)" value={amount} onChange={setAmount} testId="goal-target" />
         {choice === 'emergency' && (
           <p className="text-[13px] text-muted">Gợi ý: 3–6 tháng chi cố định. Mặc định 3 tháng theo kế hoạch tháng này.</p>
         )}

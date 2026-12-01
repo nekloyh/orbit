@@ -338,11 +338,11 @@ export async function updateDebt(id: string, patch: Partial<Omit<Debt, 'id'>>): 
 }
 
 /** Trả từng phần: cho vay → Thu nợ; đi vay → Trả nợ. */
-export async function recordDebtPayment(debtId: string, amount: number, date: string, now = Date.now(), walletId?: string) {
+export async function recordDebtPayment(debtId: string, amount: number, date: string, now = Date.now(), walletId?: string, note?: string) {
   const debt = await db.debts.get(debtId);
   if (!debt) throw new Error('Không tìm thấy khoản vay');
   return addTransaction(
-    { kind: debt.direction === 'lent' ? 'collect' : 'repay', amount, categoryId: null, date, debtId, note: debt.person, walletId },
+    { kind: debt.direction === 'lent' ? 'collect' : 'repay', amount, categoryId: null, date, debtId, note: note || debt.person, walletId },
     now,
   );
 }
@@ -358,6 +358,14 @@ export async function createGoal(
   return goal;
 }
 
+/** Hoàn tác "Quỹ mới" vừa tạo ở màn Thêm (D-55): xóa quỹ và các khoản của quỹ đó. */
+export async function deleteGoal(id: string): Promise<void> {
+  await db.transaction('rw', db.goals, db.transactions, async () => {
+    await db.transactions.where('goalId').equals(id).delete();
+    await db.goals.delete(id);
+  });
+}
+
 export async function updateGoal(id: string, patch: Partial<Omit<Goal, 'id'>>): Promise<void> {
   await db.transaction('rw', db.goals, async () => {
     const g = await db.goals.get(id);
@@ -365,9 +373,9 @@ export async function updateGoal(id: string, patch: Partial<Omit<Goal, 'id'>>): 
   });
 }
 
-export async function saveToGoal(goalId: string, amount: number, date: string, now = Date.now(), walletId?: string) {
+export async function saveToGoal(goalId: string, amount: number, date: string, now = Date.now(), walletId?: string, note?: string) {
   const goal = await db.goals.get(goalId);
-  return addTransaction({ kind: 'save', amount, categoryId: null, goalId, date, note: goal?.name ?? '', walletId }, now);
+  return addTransaction({ kind: 'save', amount, categoryId: null, goalId, date, note: note || (goal?.name ?? ''), walletId }, now);
 }
 
 // ---------- Ví (B-02, B-03) ----------

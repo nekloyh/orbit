@@ -60,6 +60,18 @@ export function pressKey(input: AmountInput, key: KeypadKey): AmountInput {
 }
 
 /**
+ * D-54 "gõ là thay": số điền sẵn (số cũ khi sửa, số kế hoạch, số còn nợ) coi như đang được chọn, như chữ được bôi đen trên iOS.
+ * Khi còn đang chọn: gõ số, 000 hay dấu phẩy thì bắt đầu số mới; ⌫ hay xóa hết thì về 0; k, tr áp lên số đang có.
+ * Bấm bất kỳ phím nào thì bỏ chọn, các phím sau gõ tiếp như thường.
+ */
+export function pressFresh(input: AmountInput, key: KeypadKey, fresh: boolean): AmountInput {
+  if (!fresh) return pressKey(input, key);
+  if (key === 'back' || key === 'clear') return EMPTY_AMOUNT;
+  if (key === 'k' || key === 'tr') return pressKey(input, key);
+  return pressKey(EMPTY_AMOUNT, key);
+}
+
+/**
  * B-01: số 1.000–9.999 gõ không đơn vị có hai cách hiểu (2500 → 2.500.000 ₫ theo quy tắc ×1.000, hoặc 2.500 ₫).
  * Trả về cách hiểu còn lại để màn hình hiện nút "Hay là …?"; các số khác chỉ có một cách hiểu nên trả null.
  */

@@ -116,10 +116,10 @@ export function StatsScreen() {
         />
         <div className="mt-3.5 text-[15px] leading-5 font-medium">{income ? 'Đã thu trong tháng' : 'Đã chi trong tháng'}</div>
         <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${income ? 'text-thu' : ''}`}>
-          <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText, 68), lineHeight: '68px' }} data-testid="stats-total">
+          <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText, 48), lineHeight: '48px' }} data-testid="stats-total">
             {totalText}
           </span>
-          <span className="text-[22px] font-bold">₫</span>
+          <span className="text-[16px] font-bold">₫</span>
         </div>
         <p className="m-0 mt-1.5 text-[13px] leading-[19px] text-chu-phu" data-testid="stats-compare">
           {compare}
@@ -130,14 +130,14 @@ export function StatsScreen() {
           aria-label={`${income ? 'Thu nhập' : 'Chi tiêu'} 6 tháng gần nhất, đơn vị triệu đồng: ${series.map((s) => `tháng ${Number(s.month.slice(5, 7))} ${millions(s.total)}`).join('; ')}`}
           className="mt-4 flex flex-col"
         >
-          <div className="grid grid-cols-6 items-end gap-2.5 border-b-2 border-muc">
+          <div className="grid grid-cols-6 items-end gap-2.5 border-b border-muc">
             {series.map((s) => {
               const current = s.month === month;
               return (
                 <div key={s.month} className="flex flex-col items-center gap-[3px]">
                   <span className={`text-[11px] leading-[14px] tabular ${current ? 'font-bold' : 'text-chu-phu'}`}>{millions(s.total)}</span>
                   <div
-                    className={`w-full ${current ? 'bg-vang shadow-[inset_0_0_0_2px_#17172b]' : 'bg-[#d5d6e0]'}`}
+                    className={`w-full ${current ? 'bg-vang-dam shadow-[inset_0_0_0_1.5px_#17172b]' : 'bg-[#d5d6e0]'}`}
                     style={{ height: Math.max(current ? 4 : 2, Math.round((s.total / maxBar) * BAR_MAX)) }}
                   />
                 </div>
@@ -155,7 +155,7 @@ export function StatsScreen() {
         </div>
 
         <section className="mt-3.5 flex flex-col">
-          <h2 className="ten-muc m-0 h-9 border-b-2 border-muc">{income ? 'Thu từ đâu' : 'Chi vào đâu'}</h2>
+          <h2 className="ten-muc m-0 h-9 border-b border-muc">{income ? 'Thu từ đâu' : 'Chi vào đâu'}</h2>
           {shares.length === 0 ? (
             <p className="m-0 py-4 text-[14px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
           ) : (

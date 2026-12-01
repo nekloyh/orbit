@@ -15,7 +15,7 @@ export function TrackerHeader({ name }: { name: string }) {
       </DropButton>
       <button type="button" onClick={() => ui.push({ name: 'settings' })} aria-label="Tài khoản và cài đặt" className="press relative">
         <Avatar name={settings?.name} />
-        {pwa.needRefresh && <span className="absolute -top-0.5 -right-0.5 h-[11px] w-[11px] rounded-full bg-cham-bao shadow-[0_0_0_2px_#ffd23f]" />}
+        {pwa.needRefresh && <span className="absolute -top-0.5 -right-0.5 h-[11px] w-[11px] rounded-full bg-cham-bao shadow-[0_0_0_2px_var(--color-vang)]" />}
       </button>
     </header>
   );

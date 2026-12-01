@@ -70,6 +70,7 @@ export function SplitSheet({
   categories,
   history,
   people: knownNames = [],
+  keepToast,
   onClose,
   onSaved,
 }: {
@@ -78,6 +79,8 @@ export function SplitSheet({
   history: Transaction[];
   /** Tên người đã biết, để câu gõ chữ thường vẫn nhận ra tên. */
   people?: string[];
+  /** Mở từ Nhập bằng câu: màn Thêm còn mở sau khi lưu, thông báo "Hoàn tác" vẫn phải hiện (D-57). */
+  keepToast?: boolean;
   onClose: () => void;
   /** Đã lưu: id lần chia và ví đã dùng (màn Thêm nhớ ví này cho lần sau). */
   onSaved: (r: { splitId?: string; walletId: string }) => void;
@@ -230,11 +233,12 @@ export function SplitSheet({
         label,
         async (t) => void (await deleteSplit(t.splitId!)),
         `Đã chia ${formatVND(total)} · phần mình ${formatVND(plan.myShare)}`,
+        keepToast,
       );
     } catch {
       savingRef.current = false;
       setSaving(false);
-      ui.showToast({ text: 'Chưa lưu được, thử lại.' });
+      ui.showToast({ text: 'Chưa lưu được, thử lại.', keep: true });
       return;
     }
     onSaved({ splitId: saved.splitId, walletId });
@@ -283,10 +287,10 @@ export function SplitSheet({
       <button type="button" onClick={() => setEditingTotal(true)} className="press mt-3 flex w-full flex-col items-center bg-vang py-2" aria-label={`Tổng hóa đơn: ${formatNumber(total)} ₫`}>
         <span className="text-[12px] leading-4 font-semibold">Tổng hóa đơn</span>
         <span className="flex items-baseline gap-1">
-          <span className={`font-so text-[44px] leading-[48px] font-extrabold tracking-[-1px] tabular ${total ? '' : 'text-muc/35'}`} data-testid="split-total">
+          <span className={`font-so text-[40px] leading-[44px] font-extrabold tracking-[-1px] tabular ${total ? '' : 'text-muc/35'}`} data-testid="split-total">
             {formatNumber(total)}
           </span>
-          <span className="text-[20px] font-bold">₫</span>
+          <span className="text-[16px] font-bold">₫</span>
         </span>
       </button>
 
@@ -325,7 +329,7 @@ export function SplitSheet({
         </label>
       </div>
 
-      <h3 className="ten-muc mt-4 mb-0 border-b-2 border-muc pb-1.5">Ai trả?</h3>
+      <h3 className="ten-muc mt-4 mb-0 border-b border-muc pb-1.5">Ai trả?</h3>
       <div className="flex flex-wrap gap-2 pt-2.5" role="group" aria-label="Ai trả">
         <Chip selected={payerKey === null} onClick={() => setPayerKey(null)}>
           Mình
@@ -349,7 +353,7 @@ export function SplitSheet({
         </div>
       )}
 
-      <div className="mt-4 flex items-end justify-between border-b-2 border-muc pb-1.5">
+      <div className="mt-4 flex items-end justify-between border-b border-muc pb-1.5">
         <h3 className="ten-muc m-0">{`${rows.length + 1} người`}</h3>
         <Segmented
           label="Cách chia"
@@ -445,7 +449,7 @@ export function SplitSheet({
               await saveSplitGroup({ name: naming, members: namedNow });
               setGroupBusy(false);
               setNaming(null);
-              ui.showToast({ text: `Đã lưu nhóm "${naming.trim() || defaultGroupName(namedNow)}"` });
+              ui.showToast({ text: `Đã lưu nhóm "${naming.trim() || defaultGroupName(namedNow)}"`, keep: true });
             }}
           >
             Lưu nhóm
@@ -454,7 +458,7 @@ export function SplitSheet({
       )}
 
       <section className="mt-4 flex flex-col" aria-label="Kết quả chia" data-testid="split-summary">
-        <h3 className="ten-muc m-0 border-b-2 border-muc pb-1.5">Kết quả</h3>
+        <h3 className="ten-muc m-0 border-b border-muc pb-1.5">Kết quả</h3>
         <ul className="m-0 list-none p-0">
           <li className="flex h-9 items-center justify-between border-b border-ke-nhat text-[14px]">
             <span className="font-semibold">Phần mình, tính vào chi tiêu</span>

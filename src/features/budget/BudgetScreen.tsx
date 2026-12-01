@@ -72,7 +72,7 @@ export function BudgetScreen() {
         <button
           type="button"
           onClick={() => ui.push({ name: 'summary', month: month < current ? month : addMonths(current, -1) })}
-          className="mt-6 flex h-12 w-full items-center justify-between border-y-2 border-muc text-[15px] font-semibold"
+          className="mt-5 flex h-12 w-full items-center justify-between border-y border-muc text-[15px] font-semibold"
         >
           Tổng kết tháng {Number((month < current ? month : addMonths(current, -1)).slice(5, 7))}
           <Icon name="forward" size={18} />
@@ -93,10 +93,10 @@ function Totals({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
     <>
       <div className="mt-3 text-[15px] leading-5 font-medium">{over ? 'Đã chi vượt kế hoạch' : 'Còn lại để tiêu'}</div>
       <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${over ? 'text-vuot' : ''}`}>
-        <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text, 68), lineHeight: '68px' }} data-testid="budget-left">
+        <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text, 48), lineHeight: '48px' }} data-testid="budget-left">
           {text}
         </span>
-        <span className="text-[22px] font-bold">₫</span>
+        <span className="text-[16px] font-bold">₫</span>
       </div>
       <div className="mt-2.5">
         <TotalBar value={ratio} label={`Đã dùng ${formatPercent(Math.min(ratio, 9.99))} ngân sách tháng`} />
@@ -183,7 +183,7 @@ function Income({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
     </div>
   );
   return (
-    <section className="mt-6 flex flex-col" data-testid="income-section">
+    <section className="mt-5 flex flex-col" data-testid="income-section">
       <SectionTitle>Thu nhập</SectionTitle>
       {s.received !== null ? (
         done('Đã nhận thu nhập', s.received)
@@ -213,7 +213,7 @@ function Bills({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; toda
   const bills = billsOf(plan, txs, today);
   const paid = bills.filter((b) => b.paidAmount !== null).length;
   return (
-    <section className="mt-6 flex flex-col">
+    <section className="mt-5 flex flex-col">
       <SectionTitle action={<span className="text-[13px] leading-9 text-chu-phu tabular">đã trả {paid}/{bills.length}</span>}>Hóa đơn</SectionTitle>
       {bills.map((b) =>
         b.paidAmount === null ? (
@@ -247,7 +247,7 @@ function Wallets() {
   const balances = useWalletBalances();
   if (!balances) return null;
   return (
-    <section className="mt-6 flex flex-col" data-testid="wallets-section">
+    <section className="mt-5 flex flex-col" data-testid="wallets-section">
       <SectionTitle action={<TextAction onClick={() => ui.push({ name: 'wallets' })}>Sửa</TextAction>}>Ví</SectionTitle>
       {WALLETS.map((w) => (
         <button
@@ -271,10 +271,15 @@ function Goals() {
   const linked = useLinkedTxs();
   const statuses = goalStatuses(goals, linked);
   return (
-    <section className="mt-6 flex flex-col">
+    <section className="mt-5 flex flex-col">
       <SectionTitle action={<TextAction onClick={() => ui.openSheet({ name: 'new-goal' })}>+ Quỹ</TextAction>}>Quỹ mục tiêu</SectionTitle>
       {statuses.length === 0 ? (
-        <p className="m-0 py-3 text-[14px] leading-5 text-chu-phu">Chưa có quỹ. Có mẫu sẵn: Quỹ Tết, Quỹ khẩn cấp.</p>
+        <div className="flex flex-col items-start gap-2 py-3">
+          <p className="m-0 text-[14px] leading-5 text-chu-phu">Chưa có quỹ. Có mẫu sẵn: Quỹ Tết, Quỹ khẩn cấp.</p>
+          <Button variant="secondary" size="md" onClick={() => ui.openSheet({ name: 'new-goal' })} data-testid="create-goal">
+            Tạo quỹ
+          </Button>
+        </div>
       ) : (
         statuses.map((s) => (
           <button
@@ -291,10 +296,8 @@ function Goals() {
             </div>
             <ProgressBar value={s.ratio} tone={s.ratio >= 1 ? 'good' : 'ink'} label={s.goal.name} />
             <div className="flex w-full justify-between text-[12px] leading-4 text-chu-phu tabular">
-              <span>
-                {formatNumber(s.balance)} trên {formatNumber(s.goal.target)}
-              </span>
-              <span>{formatPercent(s.ratio)}</span>
+              <span>{s.goal.target > 0 ? `${formatNumber(s.balance)} trên ${formatNumber(s.goal.target)}` : `${formatNumber(s.balance)} · chưa đặt mục tiêu`}</span>
+              <span>{s.goal.target > 0 ? formatPercent(s.ratio) : ''}</span>
             </div>
           </button>
         ))
@@ -315,7 +318,7 @@ function Debts({ today }: { today: string }) {
   const splitPeople = new Set(splitOpen.map((s) => s.debt.person.trim().toLowerCase())).size;
   if (debts.length === 0) return null;
   return (
-    <section className="mt-6 flex flex-col">
+    <section className="mt-5 flex flex-col">
       <SectionTitle action={<TextAction onClick={() => ui.push({ name: 'debts' })}>Tất cả</TextAction>}>Vay nợ</SectionTitle>
       <div className="grid grid-cols-2 gap-3 border-b border-ke-nhat py-2.5">
         <div>
@@ -371,7 +374,7 @@ function PlanLines({ plan }: { plan: MonthPlan }) {
     </div>
   );
   return (
-    <section className="mt-6 flex flex-col">
+    <section className="mt-5 flex flex-col">
       <SectionTitle action={<TextAction onClick={() => ui.push({ name: 'plan', month: plan.month })}>Sửa</TextAction>}>Kế hoạch tháng</SectionTitle>
       {line('Thu nhập dự kiến', formatNumber(plan.expectedIncome))}
       {plan.carryOver > 0 && line('Tiền dư tháng trước', `+${formatNumber(plan.carryOver)}`)}

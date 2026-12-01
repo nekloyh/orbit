@@ -22,14 +22,14 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
   const totals = debtTotals(statuses);
   return (
     <Page title="Vay nợ" onBack={onBack}>
-      <Card className="mb-3 grid grid-cols-2 gap-3 border-y-2 border-muc py-3">
+      <Card className="mb-3 grid grid-cols-2 gap-3 border-y border-muc py-3">
         <div>
           <div className="text-[13px] text-muted">Đang cho vay</div>
-          <div className="font-so text-[28px] leading-8 font-extrabold tabular">{formatVND(totals.lent)}</div>
+          <div className="ten-bang tabular">{formatVND(totals.lent)}</div>
         </div>
         <div>
           <div className="text-[13px] text-muted">Đang nợ</div>
-          <div className="font-so text-[28px] leading-8 font-extrabold tabular">{formatVND(totals.borrowed)}</div>
+          <div className="ten-bang tabular">{formatVND(totals.borrowed)}</div>
         </div>
       </Card>
       <p className="mb-3 text-[13px] text-muted">Tạo khoản mới: chạm nút + rồi chọn Cho vay (ở Chi tiêu) hoặc Đi vay (ở Thu nhập).</p>
@@ -83,7 +83,7 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
       <div className="space-y-3">
         <Card>
           <div className="text-[13px] text-muted">{lent ? `${debt.person} còn nợ bạn` : `Bạn còn nợ ${debt.person}`}</div>
-          <div className="font-so text-[48px] leading-[48px] font-extrabold tracking-[-1px] tabular" data-testid="debt-remaining">
+          <div className="font-so text-[40px] leading-[40px] font-extrabold tracking-[-1px] tabular" data-testid="debt-remaining">
             {formatVND(status.remaining)}
           </div>
           <p className="mt-1 text-[14px] text-muted">

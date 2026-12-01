@@ -4,6 +4,7 @@ import { monthOf } from '../domain/dates';
 import { updateSettings } from '../db/repo';
 import { Button } from '../ui/controls';
 import { Icon } from '../ui/Icon';
+import { PAPER, SURFACE_TOP } from '../ui/theme';
 import { isStandalone } from './env';
 import { usePlan, useSettings, useThemeColor } from './hooks';
 import { useUI } from './ui';
@@ -20,7 +21,7 @@ function Hero({ title, text }: { title: string; text: string }) {
   return (
     <section className="shrink-0 bg-vang px-4 pb-5">
       <div className="flex h-11 items-center text-[15px] font-bold">Orbit</div>
-      <h1 className="m-0 mt-2 font-so text-[52px] leading-[52px] font-extrabold tracking-[-0.5px]">{title}</h1>
+      <h1 className="m-0 mt-1 font-so text-[36px] leading-[40px] font-extrabold tracking-[-0.5px]">{title}</h1>
       <p className="m-0 mt-3 text-[14px] leading-5 font-medium">{text}</p>
     </section>
   );
@@ -29,7 +30,7 @@ function Hero({ title, text }: { title: string; text: string }) {
 function StepRow({ n, done, title, children, action }: { n: number; done?: boolean; title: string; children: ReactNode; action?: ReactNode }) {
   return (
     <li className="flex gap-3 border-b border-ke-nhat py-3.5 last:border-b-0">
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[14px] font-bold ${done ? 'bg-thu text-giay' : 'bg-muc text-vang'}`}>
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[14px] font-bold ${done ? 'bg-thu text-giay' : 'bg-muc text-vang-dam'}`}>
         {done ? <Icon name="check" size={16} stroke={2.5} /> : n}
       </span>
       <div className="min-w-0 flex-1">
@@ -42,13 +43,13 @@ function StepRow({ n, done, title, children, action }: { n: number; done?: boole
 }
 
 export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => void }) {
-  useThemeColor('#ffd23f');
+  useThemeColor(SURFACE_TOP);
   return (
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none">
       <Hero title="Cài Orbit vào màn hình chính" text="Orbit chạy như một app, kể cả khi không có mạng. Dữ liệu chỉ nằm trên máy này, không có tài khoản, không gửi đi đâu." />
       <div className="flex-1 bg-giay px-4 pt-4 pb-8">
         {ios ? (
-          <ol className="m-0 list-none border-t-2 border-muc p-0">
+          <ol className="m-0 list-none border-t border-muc p-0">
             <StepRow n={1} title="Mở nút Chia sẻ">
               Bấm <b className="text-muc">Chia sẻ</b> <ShareGlyph /> của Safari (iOS 26 trở lên: nằm trong menu <b className="text-muc">⋯</b>).
             </StepRow>
@@ -60,7 +61,7 @@ export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => vo
             </StepRow>
           </ol>
         ) : (
-          <div className="flex flex-col gap-3 border-t-2 border-muc pt-3">
+          <div className="flex flex-col gap-3 border-t border-muc pt-3">
             <p className="m-0 text-[15px] leading-[22px]">
               Orbit được làm cho iPhone. Mở địa chỉ này bằng <b>Safari trên iPhone</b> để cài. Trên máy tính có thể dùng thử; dữ liệu dùng thử nằm riêng trong trình duyệt này.
             </p>
@@ -84,7 +85,7 @@ export function Onboarding() {
   const plan = usePlan(month);
   const settings = useSettings();
   const walletsSet = Object.keys(settings?.walletOpening ?? {}).length > 0;
-  useThemeColor(ui.add !== null || ui.pages.length === 0 ? '#ffd23f' : '#ffffff'); // màn Thêm (Chuyển tiền giữa ví) có đầu Vàng
+  useThemeColor(ui.add !== null || ui.pages.length === 0 ? SURFACE_TOP : PAPER); // màn Thêm (Chuyển tiền giữa ví) có đầu Vàng
   const finish = async () => {
     ui.setTab('overview');
     await updateSettings({ onboardingDone: true });
@@ -93,7 +94,7 @@ export function Onboarding() {
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none" data-testid="onboarding-scroll">
       <Hero title="Chào mừng đến Orbit" text="4 bước, khoảng 1 phút." />
       <div className="flex-1 bg-giay px-4 pt-4 pb-8">
-        <ol className="m-0 list-none border-t-2 border-muc p-0">
+        <ol className="m-0 list-none border-t border-muc p-0">
           <StepRow n={1} done title="Cài vào màn hình chính">
             {isStandalone() ? 'Đã xong, Orbit đang chạy như một app.' : 'Đang dùng thử trên trình duyệt.'}
           </StepRow>

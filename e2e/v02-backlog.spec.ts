@@ -1,5 +1,5 @@
 /** v0.2 backlog không cần AI: B-01 số lẻ dưới 10.000, B-02/B-03 ví, B-04 Thống kê → Giao dịch, B-05 tách gói. */
-import { addScreen, back, expect, finishOnboarding, openAdd, openBackupPage, openTab, record, test, typeKeys } from './fixtures';
+import { addTab, addScreen, back, expect, finishOnboarding, openAdd, openBackupPage, openTab, record, test, typeKeys } from './fixtures';
 
 test('B-01: gõ 2500 → nút "Hay là 2.500 ₫?" đổi qua lại, lưu đúng số đã chọn', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -67,10 +67,10 @@ test('B-02 + B-03: số dư ví, chuyển ví không tính vào chi, hoàn tác 
   // Chuyển 2.000.000 từ Ngân hàng sang Tiền mặt.
   await page.getByRole('button', { name: 'Chuyển tiền giữa ví' }).click();
   const add = addScreen(page);
-  await expect(add.getByRole('button', { name: /Chuyển ví, chạm để quay lại/ })).toBeVisible();
-  await add.getByRole('button', { name: /^Từ ví/ }).click();
-  await page.getByRole('dialog', { name: 'Từ ví' }).getByRole('button', { name: 'Ngân hàng' }).click();
-  await add.getByRole('button', { name: 'Tiền mặt', exact: true }).click();
+  await expect(addTab(add, 'Chuyển ví')).toHaveAttribute('aria-checked', 'true');
+  // D-55: hai hàng "Từ" và "Đến" ngay trong màn, không mở bảng chọn ví.
+  await add.getByRole('group', { name: 'Từ ví' }).getByRole('button', { name: 'Ngân hàng' }).click();
+  await add.getByRole('group', { name: 'Đến ví' }).getByRole('button', { name: 'Tiền mặt' }).click();
   await typeKeys(add, '2KK');
   await add.getByRole('button', { name: 'Lưu chuyển tiền' }).click();
   await expect(addScreen(page)).toHaveCount(0);
@@ -94,7 +94,7 @@ test('B-02 + B-03: số dư ví, chuyển ví không tính vào chi, hoàn tác 
 
   // Hoàn tác từ thanh báo của lần chuyển kế tiếp.
   await openAdd(page);
-  await addScreen(page).getByRole('button', { name: /^Chuyển ví/ }).click();
+  await addTab(addScreen(page), 'Chuyển ví').click();
   await typeKeys(addScreen(page), '1KK');
   await addScreen(page).getByRole('button', { name: 'Lưu chuyển tiền' }).click();
   await page.getByRole('button', { name: 'Hoàn tác' }).click();

@@ -9,6 +9,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -71,6 +72,8 @@ export interface Toast {
   undo?: () => Promise<unknown> | void;
   /** Thông điệp sau giao dịch (E-01 quy tắc 1) hiện ngay trong thanh thông báo. */
   insight?: InsightCard;
+  /** Vẫn hiện khi màn Thêm đang mở (lỗi lưu trong bảng con của màn Thêm). */
+  keep?: boolean;
 }
 
 /** B-04: yêu cầu mở tab Giao dịch đã lọc sẵn danh mục và tháng; `seq` tăng mỗi lần để chạm lại cùng dòng vẫn lọc lại. */
@@ -96,6 +99,9 @@ interface UIValue {
   add: AddRoute | null;
   openAdd: (r?: AddRoute) => void;
   closeAdd: () => void;
+  /** D-55: ngày ghi bù đang dùng ở màn Thêm, giữ cho lần mở sau trong cùng phiên; null là hôm nay. */
+  addDate: string | null;
+  setAddDate: (d: string | null) => void;
   pages: PageRoute[];
   push: (p: PageRoute) => void;
   pop: () => void;
@@ -119,6 +125,14 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [month, setMonth] = useState(() => monthOf(todayISO()));
   const [habitMonth, setHabitMonth] = useState(() => monthOf(todayISO()));
   const [add, setAdd] = useState<AddRoute | null>(null);
+  const [addDate, setAddDate] = useState<string | null>(null);
+  // Ngày ghi bù chỉ sống trong một phiên: qua ngày mới hoặc app vào nền thì về hôm nay.
+  useEffect(() => setAddDate(null), [today]);
+  useEffect(() => {
+    const onHide = () => document.visibilityState === 'hidden' && setAddDate(null);
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
   const [pages, setPages] = useState<PageRoute[]>([]);
   const [sheet, setSheet] = useState<SheetRoute | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -157,6 +171,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
       add,
       openAdd,
       closeAdd,
+      addDate,
+      setAddDate,
       pages,
       push,
       pop,
@@ -171,7 +187,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       ledger,
       openLedger,
     }),
-    [today, tab, month, habitMonth, add, openAdd, closeAdd, pages, push, pop, sheet, openSheet, closeSheet, toast, showToast, hideToast, card, ledger, openLedger],
+    [today, tab, month, habitMonth, add, openAdd, closeAdd, addDate, pages, push, pop, sheet, openSheet, closeSheet, toast, showToast, hideToast, card, ledger, openLedger],
   );
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }

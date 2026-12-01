@@ -166,7 +166,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
       </form>
 
       {/* Một hàng chip cuộn ngang, để câu trả lời không bị đẩy xuống dưới. */}
-      <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="group" aria-label="Câu mẫu">
+      <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]" role="group" aria-label="Câu mẫu">
         {SAMPLE_QUESTIONS.map((q) => (
           <Chip key={q} action onClick={() => void ask(q)} disabled={busy} className="shrink-0 whitespace-nowrap">
             {q}
@@ -175,21 +175,21 @@ export function AskPage({ onBack }: { onBack: () => void }) {
       </div>
 
       {shown && (
-        <section className="mt-6 flex flex-col" data-testid="ask-answer" aria-live="polite">
+        <section className="mt-5 flex flex-col" data-testid="ask-answer" aria-live="polite">
           <SectionTitle>Trả lời</SectionTitle>
           <p className="m-0 mt-3 text-[17px] leading-6 font-semibold" data-testid="ask-text">
             {shown.text}
           </p>
           {bigText && (
             <div className="mt-2 flex items-baseline gap-1.5 whitespace-nowrap">
-              <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(bigText, 56), lineHeight: '56px' }} data-testid="ask-big">
+              <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(bigText, 48), lineHeight: '48px' }} data-testid="ask-big">
                 {bigText}
               </span>
-              <span className="text-[20px] font-bold">₫</span>
+              <span className="text-[16px] font-bold">₫</span>
             </div>
           )}
           {a && a.rows.length > 0 && (
-            <dl className="m-0 mt-3 border-t-2 border-muc">
+            <dl className="m-0 mt-3 border-t border-muc">
               {a.rows.map((r) => (
                 <div key={r.label} className="flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[14px] last:border-b-0">
                   <dt className="text-chu-phu">{r.label}</dt>
@@ -217,7 +217,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
                 Vì sao?
               </button>
               {why && (
-                <div className="border-t-2 border-muc pt-2" data-testid="ask-why">
+                <div className="border-t border-muc pt-2" data-testid="ask-why">
                   <dl className="m-0">
                     <WhyRow label="Hàm đã chạy" value={`${a.query.fn} (${QUERY_FN_INFO[a.query.fn]})`} />
                     <WhyRow label="Kỳ" value={`${a.period.label}: ${a.period.from} đến ${a.period.to}`} />

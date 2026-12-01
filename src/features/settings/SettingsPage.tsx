@@ -50,7 +50,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
       <button
         type="button"
         onClick={() => ui.openSheet({ name: 'profile' })}
-        className="flex h-[68px] w-full items-center gap-3 border-y-2 border-muc text-left"
+        className="flex h-[68px] w-full items-center gap-3 border-y border-muc text-left"
         data-testid="profile-row"
       >
         <Avatar name={settings?.name} />
@@ -61,7 +61,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <Icon name="forward" size={20} />
       </button>
 
-      <section className="mt-6">
+      <section className="mt-5">
         <SectionTitle>Tracker</SectionTitle>
         {TRACKERS.map((t) => {
           const active = t.id === (settings?.activeTracker ?? 'finance');
@@ -77,7 +77,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         })}
       </section>
 
-      <section className="mt-6">
+      <section className="mt-5">
         <SectionTitle>Chung</SectionTitle>
         <LinkRow label="Đơn vị tiền tệ" value="VND (₫)" />
         <LinkRow label="Nhắc ghi chép" value="21:00 mỗi ngày" onClick={calendarReminder} />
@@ -86,12 +86,12 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <LinkRow label="Xuất dữ liệu" value="CSV" onClick={() => ui.push({ name: 'backup' })} />
       </section>
 
-      <section className="mt-6">
+      <section className="mt-5">
         <SectionTitle>AI</SectionTitle>
         <LinkRow label="AI (OpenAI)" value={aiKey ? 'Đã có key' : 'Chưa có key'} onClick={() => ui.push({ name: 'ai' })} testId="ai-row" />
       </section>
 
-      <section className="mt-6">
+      <section className="mt-5">
         <SectionTitle>Ghi chép</SectionTitle>
         <LinkRow label="Nút ghi nhanh" onClick={() => ui.push({ name: 'quickadds' })} />
         <LinkRow label="Giao dịch định kỳ" onClick={() => ui.push({ name: 'recurrings' })} />
@@ -99,7 +99,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <LinkRow label="Cảnh báo và gợi ý" value={`${settings?.mutedRules.length ?? 0} đã tắt`} onClick={() => ui.push({ name: 'rules' })} />
       </section>
 
-      <section className="mt-6">
+      <section className="mt-5">
         <SectionTitle>Thiết bị</SectionTitle>
         <LinkRow label="Kiểm tra thiết bị" onClick={() => ui.push({ name: 'diagnostics' })} />
         <LinkRow label="Lưu trữ bền (persist)" value={settings?.persisted ? 'Đã bật' : 'Chưa được cấp'} />

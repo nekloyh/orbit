@@ -7,12 +7,9 @@ import { type ComponentType, Suspense, lazy, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AddScreen } from '../features/add/AddScreen';
 import { MonthSheet } from '../features/common/MonthSheet';
-import { NewDebtSheet } from '../features/debts/NewDebtSheet';
-import { NewGoalSheet } from '../features/goals/NewGoalSheet';
 import { EditTxSheet } from '../features/ledger/EditTxSheet';
 import { PayBillSheet } from '../features/overview/PayBillSheet';
 import { ReceiveIncomeSheet } from '../features/overview/ReceiveIncomeSheet';
-import { ProfileSheet, TrackerSheet } from '../features/settings/ProfileSheets';
 import { dismissInsight } from '../db/repo';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
 import { useInsightActions } from './actions';
@@ -32,6 +29,10 @@ const LOADERS = {
   habits: () => import('../features/habits/HabitSheet'),
   ask: () => import('../features/ask/AskPage'),
   split: () => import('../features/split/SplitPage'),
+  // Bảng ít dùng tải sau để gói chính còn chỗ (B-05, D-55).
+  newGoal: () => import('../features/goals/NewGoalSheet'),
+  newDebt: () => import('../features/debts/NewDebtSheet'),
+  profile: () => import('../features/settings/ProfileSheets'),
   // Bảng Chia của màn Thêm (G-10), tải sẵn như phần AI.
   splitSheet: () => import('../features/split/SplitSheet'),
   // Không phải trang: phần AI của màn Thêm, tải sẵn để AI đoán danh mục không phải chờ tải gói.
@@ -65,6 +66,10 @@ const AiPage = named(LOADERS.ai, 'AiPage');
 const HabitSheet = named(LOADERS.habits, 'HabitSheet');
 const AskPage = named(LOADERS.ask, 'AskPage');
 const SplitPage = named(LOADERS.split, 'SplitPage');
+const NewGoalSheet = named(LOADERS.newGoal, 'NewGoalSheet');
+const NewDebtSheet = named(LOADERS.newDebt, 'NewDebtSheet');
+const ProfileSheet = named(LOADERS.profile, 'ProfileSheet');
+const TrackerSheet = named(LOADERS.profile, 'TrackerSheet');
 
 /**
  * Tải sẵn các gói trang nhỏ khi app rảnh (sau lần vẽ đầu) để lần mở đầu không chờ; lỗi thì bỏ qua, mở trang sẽ tải lại.
@@ -152,14 +157,20 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
 
 /** F-06: thanh Mực ngay trên thanh điều hướng, "Đã lưu · Hoàn tác"; có thông điệp thì kèm theo bên dưới. */
 function ToastView() {
-  const { toast, hideToast, showToast, setCard } = useUI();
+  const { toast, hideToast, showToast, setCard, add } = useUI();
   const run = useInsightActions();
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(hideToast, toast.insight ? 10_000 : 5_000);
     return () => window.clearTimeout(t);
   }, [toast, hideToast]);
-  if (!toast) return null;
+  // D-55: mở màn Thêm để ghi khoản tiếp theo thì thông báo cũ đóng lại, không che bàn phím số.
+  const adding = add !== null;
+  useEffect(() => {
+    if (adding) hideToast();
+  }, [adding, hideToast]);
+  // Màn Thêm đang mở thì thông báo che bàn phím số: chỉ hiện thông báo lỗi của chính màn Thêm.
+  if (!toast || (adding && !toast.keep)) return null;
   const card = toast.insight;
   return createPortal(
     <div className="pointer-events-none fixed inset-x-0 z-50 px-3" style={{ bottom: 'calc(var(--home) + 66px)' }}>
@@ -174,7 +185,7 @@ function ToastView() {
           {toast.undo && (
             <button
               type="button"
-              className="press -my-2 h-11 shrink-0 text-[14px] font-bold text-vang"
+              className="press -my-2 h-11 shrink-0 text-[14px] font-bold text-vang-dam"
               onClick={async () => {
                 const undo = toast.undo;
                 hideToast();
@@ -194,7 +205,7 @@ function ToastView() {
                 <button
                   key={a.type + a.label}
                   type="button"
-                  className="press h-9 text-[14px] font-bold text-vang"
+                  className="press h-9 text-[14px] font-bold text-vang-dam"
                   onClick={async () => {
                     hideToast();
                     setCard((c) => (c?.type === 'insight' && c.logId === card.logId ? null : c));

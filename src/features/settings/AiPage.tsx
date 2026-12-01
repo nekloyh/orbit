@@ -124,7 +124,7 @@ export function AiPage({ onBack }: { onBack: () => void }) {
         )}
       </section>
 
-      <section className="mt-6 flex flex-col">
+      <section className="mt-5 flex flex-col">
         <SectionTitle>Tính năng</SectionTitle>
         {FEATURES.map((f) => (
           <Row key={f.id}>
@@ -138,7 +138,7 @@ export function AiPage({ onBack }: { onBack: () => void }) {
         {!hasKey && <p className="chu-thich mt-2 mb-0 text-chu-phu">Lưu key để bật các tính năng AI.</p>}
       </section>
 
-      <section className="mt-6 flex flex-col gap-4">
+      <section className="mt-5 flex flex-col gap-4">
         <SectionTitle>Model và hạn mức</SectionTitle>
         <SelectField label="Model nhỏ (tách câu, đoán danh mục)" value={ai.smallModel} options={SMALL_MODELS.map((m) => ({ value: m as string, label: m }))} onChange={(smallModel) => patch({ smallModel })} />
         <Usage label="Đã dùng hôm nay" used={usage?.small ?? 0} limit={ai.smallLimit} testId="ai-usage-small" />
@@ -148,7 +148,7 @@ export function AiPage({ onBack }: { onBack: () => void }) {
         <SelectField label="Giới hạn model lớn mỗi ngày" value={ai.largeLimit} options={LARGE_LIMITS.map((n) => ({ value: n, label: `${formatNumber(n)} token` }))} onChange={(largeLimit) => patch({ largeLimit })} />
       </section>
 
-      <section className="mt-6">
+      <section className="mt-5">
         <SectionTitle>Dữ liệu gửi đi</SectionTitle>
         <p className="chu mt-2 mb-0">
           Chỉ gửi ghi chú, số tiền, tên danh mục hoặc số tổng hợp. Không gửi tên người trong vay nợ, không gửi cả sổ. Key dùng chương trình chia sẻ dữ liệu

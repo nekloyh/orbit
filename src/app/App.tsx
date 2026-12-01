@@ -9,6 +9,7 @@ import { TransactionsScreen } from '../features/transactions/TransactionsScreen'
 import { BottomNav, type NavTab } from '../ui/BottomNav';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
 import { allowBrowserTrial, browserTrialAllowed, isIOS, isStandalone } from './env';
+import { PAPER, SURFACE_TOP } from '../ui/theme';
 import { useMonthTxs, usePlan, useSettings, useThemeColor } from './hooks';
 import { useAppLifecycle } from './lifecycle';
 import { InstallGuide, Onboarding } from './Onboarding';
@@ -121,7 +122,7 @@ function FinanceShell() {
   const { tab, setTab } = ui;
   const alert = useBudgetAlert();
   const yellowTop = ui.add !== null || (tab === 'overview' && ui.pages.length === 0);
-  useThemeColor(yellowTop ? '#ffd23f' : '#ffffff');
+  useThemeColor(yellowTop ? SURFACE_TOP : PAPER);
   const tabs = TABS.map((t) => (t.id === 'budget' && alert ? { ...t, dot: 'có điều cần lưu ý' } : t));
 
   return (

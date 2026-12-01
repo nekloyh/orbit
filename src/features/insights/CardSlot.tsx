@@ -20,7 +20,7 @@ export function NoticeSection() {
   const { card } = useUI();
   if (!card) return null;
   return (
-    <section className="mt-6 flex flex-col">
+    <section className="mt-5 flex flex-col">
       {card.type === 'recurring' ? <RecurringDue /> : <InsightNotice card={card} />}
     </section>
   );

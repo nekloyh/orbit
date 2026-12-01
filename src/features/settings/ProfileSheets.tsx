@@ -20,7 +20,7 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
   const active: TrackerId = settings?.activeTracker ?? 'finance';
   return (
     <Sheet title="Chọn tracker" onClose={onClose}>
-      <ul className="m-0 list-none border-t-2 border-muc p-0">
+      <ul className="m-0 list-none border-t border-muc p-0">
         {TRACKERS.map((t) => {
           const body = (
             <>
@@ -29,7 +29,7 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
                 <div className="text-[12px] leading-4">{t.sub}</div>
               </div>
               {t.id === active ? (
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muc text-vang" aria-label="Đang chọn">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muc text-vang-dam" aria-label="Đang chọn">
                   <Icon name="check" size={16} stroke={2.5} />
                 </span>
               ) : t.ready ? (
