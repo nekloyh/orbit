@@ -41,7 +41,8 @@ export type PageRoute =
   | { name: 'debt'; debtId: string }
   | { name: 'summary'; month: string }
   | { name: 'review'; weekStart: string }
-  | { name: 'ask' };
+  | { name: 'ask' }
+  | { name: 'splits' };
 
 export type SheetRoute =
   | { name: 'edit-tx'; txId: string }

@@ -9,6 +9,7 @@ import { addDays } from '../domain/dates';
 import { parseLine } from '../domain/parseLine';
 import type { HabitWeekRow } from '../domain/habits';
 import { PERIODS, type PeriodKey, type Query, type QueryAnswer, QUERY_FN_INFO, QUERY_FNS, type QueryFn } from '../domain/query';
+import { mentionsSplitWord } from '../domain/splitSentence';
 import { normalizeText } from '../domain/text';
 import type { Category } from '../domain/types';
 import { WALLETS } from '../domain/wallets';
@@ -66,6 +67,9 @@ const wordsOf = (s: string) => s.normalize('NFC').toLowerCase().split(/[^\p{L}\p
  * để "váy", "muốn", "nó" không bị nhầm. Có tên người trong sổ vay nợ (people) cũng coi là có chuyện vay nợ:
  * cả tên đầy đủ, hoặc tên gọi (chữ cuối, bỏ danh xưng) như "Lan" của "Chị Lan", "Hùng" của "Nguyễn Văn Hùng".
  */
+/** G-10, D-48: câu có chữ "chia" (chia tiền, thường kèm tên người) chỉ xử lý trên máy. */
+export const mentionsSplit = mentionsSplitWord;
+
 export function mentionsDebt(text: string, people: string[] = []): boolean {
   const lower = text.normalize('NFC').toLowerCase();
   if (DEBT_WORDS.test(lower)) return true;

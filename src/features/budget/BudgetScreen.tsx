@@ -310,6 +310,9 @@ function Debts({ today }: { today: string }) {
   const statuses = debtStatuses(debts, linked, today);
   const open = openDebts(statuses);
   const totals = debtTotals(statuses);
+  // Khoản chia tiền (G-10) gộp thành một dòng mở trang Chia tiền; danh sách dưới chỉ còn khoản vay thường.
+  const splitOpen = open.filter((s) => s.debt.split);
+  const splitPeople = new Set(splitOpen.map((s) => s.debt.person.trim().toLowerCase())).size;
   if (debts.length === 0) return null;
   return (
     <section className="mt-6 flex flex-col">
@@ -324,7 +327,21 @@ function Debts({ today }: { today: string }) {
           <div className="text-[17px] font-bold tabular">{formatNumber(totals.borrowed)} ₫</div>
         </div>
       </div>
-      {open.slice(0, 5).map((s) => (
+      {debts.some((d) => d.split) && (
+        <button
+          type="button"
+          onClick={() => ui.push({ name: 'splits' })}
+          className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-ke-nhat text-left text-[14px]"
+          data-testid="open-splits"
+        >
+          <span className="font-semibold">Chia tiền</span>
+          <span className="flex shrink-0 items-center gap-1 text-chu-phu">
+            {splitPeople ? `${splitPeople} người chưa xong` : 'Đã xong hết'}
+            <Icon name="forward" size={16} className="text-muc" />
+          </span>
+        </button>
+      )}
+      {open.filter((s) => !s.debt.split).slice(0, 5).map((s) => (
         <button
           key={s.debt.id}
           type="button"

@@ -11,7 +11,7 @@ import { formatCompact, formatVND } from '../../domain/money';
 import { recordDebtPayment, updateDebt } from '../../db/repo';
 import { db } from '../../db/schema';
 import { AmountSheet } from '../../ui/AmountField';
-import { Button, Card, Empty, SectionTitle, TextField } from '../../ui/controls';
+import { Button, Card, Empty, LinkRow, SectionTitle, TextField } from '../../ui/controls';
 import { Page } from '../../ui/Page';
 
 export function DebtsPage({ onBack }: { onBack: () => void }) {
@@ -33,6 +33,7 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
         </div>
       </Card>
       <p className="mb-3 text-[13px] text-muted">Tạo khoản mới: chạm nút + rồi chọn Cho vay (ở Chi tiêu) hoặc Đi vay (ở Thu nhập).</p>
+      {debts.some((d) => d.split) && <LinkRow label="Chia tiền: số ròng theo từng người" onClick={() => ui.push({ name: 'splits' })} testId="debts-open-splits" />}
       {statuses.length === 0 ? (
         <Empty>Chưa có khoản vay nào.</Empty>
       ) : (
@@ -46,6 +47,7 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
                       {s.debt.direction === 'lent' ? 'Cho vay' : 'Vay'} · {s.debt.person}
                     </div>
                     <div className={`text-[13px] ${s.overdueDays ? 'text-bad' : 'text-muted'}`}>
+                      {s.debt.split && 'Chia tiền · '}
                       {s.remaining === 0 ? 'Đã xong' : s.debt.dueDate ? `Hẹn ${formatDM(s.debt.dueDate)}${s.overdueDays ? ` · quá ${s.overdueDays} ngày` : ''}` : 'Không hẹn ngày'}
                     </div>
                   </div>

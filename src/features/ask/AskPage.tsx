@@ -3,10 +3,10 @@
  * Mọi số do app tính (Q-01). Có AI (Q-04): model nhỏ chọn hàm, rồi diễn đạt từ số tổng hợp; câu AI sai số thì dùng câu trên máy.
  */
 import { useRef, useState } from 'react';
-import { useCategories, useDebts, useSettings } from '../../app/hooks';
+import { useCategories, usePeopleNames, useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { askAI } from '../../ai/client';
-import { acceptAnswer, acceptRoute, askAnswerRequest, askRouteRequest, mentionsDebt } from '../../ai/features';
+import { acceptAnswer, acceptRoute, askAnswerRequest, askRouteRequest, mentionsDebt, mentionsSplit } from '../../ai/features';
 import { type AiFailReason, FAIL_TEXT } from '../../ai/openai';
 import { formatNumber } from '../../domain/money';
 import { QUERY_FN_INFO, type Query, type QueryAnswer, SAMPLE_QUESTIONS, parseQuestion, runQuery, unsupportedReason } from '../../domain/query';
@@ -45,7 +45,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();
   const categories = useCategories();
   const settings = useSettings();
-  const debts = useDebts();
+  const people = usePeopleNames();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -85,8 +85,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
       }
     };
 
-    const people = debts.map((d) => d.person);
-    if (mentionsDebt(question, people)) {
+    if (mentionsDebt(question, people) || mentionsSplit(question)) {
       note = 'Câu hỏi có tên người trong sổ vay nợ nên chỉ trả lời trên máy (không gửi lên AI).';
     } else {
       const route = askRouteRequest(question, categories, today);

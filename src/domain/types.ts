@@ -19,6 +19,8 @@ export interface Transaction {
   recurringId?: string;
   /** Khoản thu ghi bằng "Đã nhận" cho thu nhập dự kiến của tháng này (YYYY-MM). */
   incomeMonth?: string;
+  /** G-10: thuộc một lần chia tiền (khoản chi phần mình, khoản cho vay/đi vay của lần chia). */
+  splitId?: string;
   note: string;
   date: string; // YYYY-MM-DD
   createdAt: number;
@@ -98,6 +100,43 @@ export interface Debt {
   direction: DebtDirection;
   dueDate?: string;
   note: string;
+  createdAt: number;
+  /** G-10: khoản của sổ Chia tiền. Mỗi người mỗi chiều một khoản; các lần chia sau cộng vào khoản đó (D-45). */
+  split?: boolean;
+}
+
+export type SplitMode = 'equal' | 'parts';
+
+/** Một người cùng chia (không gồm mình). Tên rỗng: chưa đặt tên, chỉ được khi người khác trả. */
+export interface SplitMember {
+  name: string;
+  parts: number;
+  /** Phần của người này. Người trả (khi không phải mình): phần còn lại của hóa đơn. */
+  amount: number;
+}
+
+/** G-10: một lần chia tiền. Giao dịch của lần chia gắn splitId; xóa lần chia thì xóa hết. */
+export interface Split {
+  id: string;
+  date: string;
+  note: string;
+  total: number;
+  categoryId: string;
+  mode: SplitMode;
+  /** null: mình trả; còn lại: tên người trả. */
+  payer: string | null;
+  myParts: number;
+  /** Phần của mình: số duy nhất tính vào chi tiêu, ngân sách, thống kê. */
+  myShare: number;
+  members: SplitMember[];
+  createdAt: number;
+}
+
+/** Nhóm hay đi cùng, đã đặt tên (G-10). */
+export interface SplitGroup {
+  id: string;
+  name: string;
+  members: string[];
   createdAt: number;
 }
 
@@ -219,6 +258,8 @@ export interface BackupData {
   settings: Settings[];
   habits: Habit[];
   habitLogs: HabitLog[];
+  splits: Split[];
+  splitGroups: SplitGroup[];
 }
 
 export interface BackupFile {

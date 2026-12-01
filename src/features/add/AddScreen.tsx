@@ -6,7 +6,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
-import { useCategories, useDebts, useGoals, useLinkedTxs, useQuickAdds, useSettings, useTxsSince } from '../../app/hooks';
+import { useCategories, useDebts, useGoals, useLinkedTxs, usePeopleNames, useQuickAdds, useSettings, useTxsSince } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
 import { addDays, formatDayShort } from '../../domain/dates';
 import { debtStatuses, goalBalance, openDebts } from '../../domain/ledgers';
@@ -31,6 +31,7 @@ import { NewDebtSheet } from '../debts/NewDebtSheet';
 import { NewGoalSheet } from '../goals/NewGoalSheet';
 // Phần AI và bảng nhập bằng câu tải khi cần, không nằm trong gói chính (B-05).
 const SentenceSheet = lazy(() => import('./SentenceSheet').then((m) => ({ default: m.SentenceSheet })));
+const SplitSheet = lazy(() => import('../split/SplitSheet').then((m) => ({ default: m.SplitSheet })));
 
 type Side = 'expense' | 'income';
 type Extra = 'save' | 'lend' | 'repay' | 'transfer' | 'refund' | 'borrow' | 'collect';
@@ -61,7 +62,7 @@ const SAVE_LABEL: Record<TxKind, string> = {
   transfer: 'Lưu chuyển tiền',
 };
 
-type LocalSheet = null | 'wallet' | 'new-debt' | 'new-goal' | 'sentence';
+type LocalSheet = null | 'wallet' | 'new-debt' | 'new-goal' | 'sentence' | 'split';
 
 export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => void }) {
   const ui = useUI();
@@ -202,7 +203,10 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const history = allTxs ?? recent ?? [];
   const canSuggest = noteFocus && (kind === 'expense' || kind === 'income') && note.trim() !== '';
   const suggestions = canSuggest ? noteSuggestions(note, history, categories, 3).filter((s) => s.kind === kind) : [];
-  const parsed = canSuggest && amount === 0 ? parseLine(note, categories, history) : null;
+  // Ghi chú là câu chia tiền ("trà sữa 120 chia 3"): không gợi ý "Điền" (sẽ lấy nhầm số 3), bấm Chia để đọc cả câu.
+  // Cùng quy tắc với mentionsSplitWord (domain/splitSentence), viết lại ở đây để gói chính không mang bộ tách câu.
+  const splitNote = /(?:^|[^\p{L}])chia(?![\p{L}])/iu.test(note.normalize('NFC'));
+  const parsed = canSuggest && amount === 0 && !splitNote ? parseLine(note, categories, history) : null;
   const now = useRef({ picked, note, kind });
   now.current = { picked, note, kind };
   const applyNote = () => {
@@ -219,12 +223,18 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   // đoán sau khi cập nhật xong, bằng applyNote của lần vẽ mới nhất.
   const applyNoteRef = useRef(applyNote);
   applyNoteRef.current = applyNote;
-  const people = useMemo(() => debts.map((d) => d.person), [debts]);
+  const people = usePeopleNames();
+  const loanPeople = useMemo(() => debts.filter((d) => !d.split).map((d) => d.person), [debts]);
   // A-04: lịch sử và từ khóa không đoán được thì hỏi model nhỏ (chỉ gửi ghi chú và tên danh mục).
   const guessWithAI = async (n: string, k: 'expense' | 'income') => {
     const mods = await Promise.all([import('../../ai/client'), import('../../ai/features'), import('../../ai/openai')]).catch(() => null);
     if (!mods) return; // gói AI không tải được (mất mạng lần đầu): giữ cách đoán trên máy
-    const [{ aiAvailable, askAI }, { acceptCategory, categorizeRequest, mentionsDebt }, { FAIL_TEXT }] = mods;
+    const [{ aiAvailable, askAI }, { acceptCategory, categorizeRequest, mentionsDebt, mentionsSplit }, { FAIL_TEXT }] = mods;
+    if (mentionsSplit(n)) {
+      // D-48: ghi chú kiểu "vé bowling 400 chia với Hoàng" có tên người: không gửi lên AI.
+      if (now.current.note.trim() === n && (await aiAvailable('categorize'))) setAiNote('Ghi chú có chia tiền nên chỉ đoán trên máy.');
+      return;
+    }
     if (mentionsDebt(n, people)) {
       // D-23: ghi chú có vay nợ hoặc tên người trong sổ nợ không gửi lên AI.
       if (now.current.note.trim() === n && (await aiAvailable('categorize'))) setAiNote('Ghi chú có vay nợ nên chỉ đoán trên máy.');
@@ -472,9 +482,16 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
         <div className="shrink-0">
           <Keypad onKey={press} />
         </div>
-        <Button block disabled={!canSave} onClick={() => void save()} className="shrink-0">
-          {SAVE_LABEL[kind]}
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          {kind === 'expense' && !fromGoal && (
+            <Button variant="secondary" onClick={() => setSheet('split')} className="w-24 shrink-0" data-testid="open-split">
+              Chia
+            </Button>
+          )}
+          <Button block disabled={!canSave} onClick={() => void save()}>
+            {SAVE_LABEL[kind]}
+          </Button>
+        </div>
       </div>
 
       {sheet === 'wallet' && (
@@ -536,9 +553,28 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               categories={categories}
               history={history}
               people={people}
+              loanPeople={loanPeople}
               walletId={wallet}
               onClose={() => setSheet(null)}
               onSaved={onClose}
+            />
+          </Suspense>
+        </ChunkBoundary>
+      )}
+      {sheet === 'split' && (
+        <ChunkBoundary onClose={() => setSheet(null)}>
+          <Suspense fallback={null}>
+            <SplitSheet
+              draft={{ total: amount, note: note.trim(), categoryId, categoryPicked: picked, date, walletId: wallet }}
+              categories={categories}
+              history={history}
+              onClose={() => setSheet(null)}
+              people={people}
+              onSaved={({ walletId: used }) => {
+                // Như lưu khoản chi thường: ví vừa dùng thành ví mặc định lần sau.
+                if (used !== settings?.lastWalletId) void updateSettings({ lastWalletId: used });
+                onClose();
+              }}
             />
           </Suspense>
         </ChunkBoundary>

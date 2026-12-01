@@ -31,6 +31,9 @@ const LOADERS = {
   ai: () => import('../features/settings/AiPage'),
   habits: () => import('../features/habits/HabitSheet'),
   ask: () => import('../features/ask/AskPage'),
+  split: () => import('../features/split/SplitPage'),
+  // Bảng Chia của màn Thêm (G-10), tải sẵn như phần AI.
+  splitSheet: () => import('../features/split/SplitSheet'),
   // Không phải trang: phần AI của màn Thêm, tải sẵn để AI đoán danh mục không phải chờ tải gói.
   aiCore: () => Promise.all([import('../ai/client'), import('../ai/features'), import('../features/add/SentenceSheet')]),
 };
@@ -61,6 +64,7 @@ const WalletsPage = named(LOADERS.wallets, 'WalletsPage');
 const AiPage = named(LOADERS.ai, 'AiPage');
 const HabitSheet = named(LOADERS.habits, 'HabitSheet');
 const AskPage = named(LOADERS.ask, 'AskPage');
+const SplitPage = named(LOADERS.split, 'SplitPage');
 
 /**
  * Tải sẵn các gói trang nhỏ khi app rảnh (sau lần vẽ đầu) để lần mở đầu không chờ; lỗi thì bỏ qua, mở trang sẽ tải lại.
@@ -112,6 +116,8 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
       return <ReviewPage weekStart={route.weekStart} onBack={onBack} />;
     case 'ask':
       return <AskPage onBack={onBack} />;
+    case 'splits':
+      return <SplitPage onBack={onBack} />;
   }
 }
 

@@ -6,6 +6,10 @@ import { BackupError, backupStats, exportBackup, importBackup, parseBackupText }
 import fixture from './fixtures/backup-v1.json';
 import fixtureV2 from './fixtures/backup-v2.json';
 import * as repo from './repo';
+import { createSplit, deleteSplit, deleteSplitGroup, restoreSplitGroup, saveSplitGroup, settleSplitPerson } from './splits';
+import { monthTotals } from '../domain/budget';
+import { settleLines, splitNets } from '../domain/split';
+import { walletBalances } from '../domain/wallets';
 import Dexie from 'dexie';
 import { OrbitDB, db } from './schema';
 
@@ -146,6 +150,9 @@ describe('lưu trữ', () => {
 describe('sao lưu', () => {
   it('xuất → xóa → nhập lại → khớp 100%', async () => {
     await seedEverything();
+    await createSplit({ date: '2026-12-07', note: 'Trà sữa', total: 120_000, categoryId: 'ca-phe', walletId: 'bank', mode: 'parts', myParts: 2, others: [{ name: 'Minh', parts: 1 }, { name: 'Lan', parts: 1 }], payer: null }, NOW);
+    await createSplit({ date: '2026-12-08', note: 'Cơm', total: 150_000, categoryId: 'an-uong', walletId: 'cash', mode: 'equal', myParts: 1, others: [{ name: 'Lan', parts: 1 }, { name: '', parts: 1 }], payer: 'Lan' }, NOW + 5);
+    await saveSplitGroup({ name: 'Cà phê', members: ['Minh', 'Lan'] }, NOW);
     const before = await exportBackup(NOW);
     const text = JSON.stringify(before);
     await repo.wipeAllData();
@@ -154,6 +161,8 @@ describe('sao lưu', () => {
     const after = await exportBackup(NOW);
     expect(after).toStrictEqual(before);
     expect(after.data.transactions.length).toBeGreaterThan(5);
+    expect([after.data.splits.length, after.data.splitGroups.length, after.data.debts.filter((d) => d.split).length]).toEqual([2, 1, 3]);
+    expect(after.data.transactions.filter((t) => t.splitId)).toHaveLength(5);
   });
 
   it('nhập được file sao lưu mẫu của phiên bản 1', async () => {
@@ -173,7 +182,8 @@ describe('sao lưu', () => {
     expect((await repo.getSettings()).activeTracker).toBeUndefined();
 
     const v2 = parseBackupText(JSON.stringify(fixtureV2));
-    expect(v2.version).toBe(2);
+    expect(v2.version).toBe(3); // file version 2 được nâng lên version 3 (chưa có Chia tiền)
+    expect([v2.data.splits, v2.data.splitGroups]).toEqual([[], []]);
     await importBackup(v2);
     expect(await db.transactions.count()).toBe(6);
     expect((await db.habits.orderBy('order').toArray()).map((h) => [h.name, h.perWeek, h.archived])).toEqual([
@@ -183,7 +193,7 @@ describe('sao lưu', () => {
     ]);
     expect(await db.habitLogs.where('habitId').equals('h-read').count()).toBe(4);
     expect((await repo.getSettings()).activeTracker).toBe('habits');
-    expect((await exportBackup(NOW)).version).toBe(2);
+    expect((await exportBackup(NOW)).version).toBe(3);
   });
 
   it('DL-02: từ chối nhật ký thói quen sai id hoặc trỏ tới thói quen không có', async () => {
@@ -322,6 +332,132 @@ describe('H-02, H-03 thói quen trong kho dữ liệu', () => {
   });
 });
 
+describe('G-10 chia tiền trong kho dữ liệu', () => {
+  const base = { date: '2026-12-07', note: 'Trà sữa', categoryId: 'ca-phe', walletId: 'bank', mode: 'equal' as const, myParts: 1 };
+
+  it('mình trả 120k chia 3: chi phần mình 40k, cho Minh và Lan vay mỗi người 40k; chỉ 40k tính vào chi tiêu, ví trừ đủ 120k', async () => {
+    await repo.ensureSeed(NOW);
+    const { split, txs } = await createSplit({ ...base, total: 120_000, others: [{ name: 'Minh', parts: 1 }, { name: 'Lan', parts: 1 }], payer: null }, NOW);
+    expect(txs.map((t) => [t.kind, t.amount, t.walletId, t.splitId === split.id, t.note])).toEqual([
+      ['expense', 40_000, 'bank', true, 'Trà sữa'],
+      ['lend', 40_000, 'bank', true, 'Trà sữa'],
+      ['lend', 40_000, 'bank', true, 'Trà sữa'],
+    ]);
+    expect(split).toMatchObject({ myShare: 40_000, members: [{ name: 'Minh', amount: 40_000 }, { name: 'Lan', amount: 40_000 }] });
+    const all = await db.transactions.toArray();
+    expect(monthTotals(all, '2026-12').expense).toBe(40_000);
+    expect(walletBalances(all).bank).toBe(-120_000);
+    const debts = await db.debts.toArray();
+    expect(debts.map((d) => [d.person, d.direction, d.split])).toEqual(expect.arrayContaining([['Minh', 'lent', true], ['Lan', 'lent', true]]));
+  });
+
+  it('người khác trả: chi phần mình, đi vay phần mình với người trả; ví không đổi; lần chia sau cộng vào khoản chia tiền cũ của người đó', async () => {
+    await repo.ensureSeed(NOW);
+    await createSplit({ ...base, total: 120_000, others: [{ name: 'Minh', parts: 1 }, { name: 'Lan', parts: 1 }], payer: null }, NOW);
+    const { txs } = await createSplit({ ...base, note: 'Cơm', total: 150_000, others: [{ name: 'lan', parts: 1 }, { name: '', parts: 1 }], payer: 'lan' }, NOW + 10);
+    expect(txs.map((t) => [t.kind, t.amount])).toEqual([['expense', 50_000], ['borrow', 50_000]]);
+    await createSplit({ ...base, note: 'Bánh', total: 60_000, others: [{ name: 'LAN', parts: 1 }], payer: null }, NOW + 20);
+    // Một khoản cho vay chia tiền cho Lan (cộng dồn 40k + 30k), một khoản đi vay chia tiền với Lan, không tạo khoản Lan mới.
+    expect((await db.debts.toArray()).filter((d) => d.person.toLowerCase() === 'lan').map((d) => d.direction).sort()).toEqual(['borrowed', 'lent']);
+    const all = await db.transactions.toArray();
+    expect(walletBalances(all).bank).toBe(-120_000 - 60_000); // khoản người khác trả không làm đổi ví
+    expect(monthTotals(all, '2026-12').expense).toBe(40_000 + 50_000 + 30_000);
+    const lan = splitNets(await db.debts.toArray(), all).find((p) => p.person.toLowerCase() === 'lan')!;
+    expect([lan.owedToMe, lan.iOwe, lan.net]).toEqual([70_000, 50_000, 20_000]);
+  });
+
+  it('"Đã nhận đủ": thu và trả bù trừ trong một lần, ví đổi đúng số ròng; hoàn tác xóa cả hai', async () => {
+    await repo.ensureSeed(NOW);
+    await createSplit({ ...base, total: 120_000, others: [{ name: 'Minh', parts: 1 }, { name: 'Lan', parts: 1 }], payer: null }, NOW);
+    await createSplit({ ...base, note: 'Cơm', total: 150_000, others: [{ name: 'Lan', parts: 1 }, { name: '', parts: 1 }], payer: 'Lan' }, NOW + 10);
+    const nets = splitNets(await db.debts.toArray(), await db.transactions.toArray());
+    const lan = nets.find((p) => p.person === 'Lan')!;
+    expect(lan.net).toBe(-10_000);
+    const before = walletBalances(await db.transactions.toArray()).cash;
+    const settled = await settleSplitPerson(settleLines(lan), '2026-12-09', 'cash', NOW + 20);
+    expect(settled.map((t) => [t.kind, t.amount, t.walletId])).toEqual([['collect', 40_000, 'cash'], ['repay', 50_000, 'cash']]);
+    const after = await db.transactions.toArray();
+    expect(walletBalances(after).cash - before).toBe(-10_000);
+    expect(splitNets(await db.debts.toArray(), after).map((p) => p.person)).toEqual(['Minh']);
+    expect(monthTotals(after, '2026-12').expense).toBe(90_000); // thu, trả nợ không tính vào chi tiêu
+    await repo.deleteTransactions(settled.map((t) => t.id));
+    expect(splitNets(await db.debts.toArray(), await db.transactions.toArray()).find((p) => p.person === 'Lan')?.net).toBe(-10_000);
+  });
+
+  it('xóa cả lần chia đã trả đủ: tiền đã nhận thành tiền trả dư; tất toán trả lại, ví và khoản về 0', async () => {
+    await repo.ensureSeed(NOW);
+    const { split } = await createSplit({ ...base, total: 60_000, others: [{ name: 'Minh', parts: 1 }], payer: null, walletId: 'cash' }, NOW);
+    const [minh] = splitNets(await db.debts.toArray(), await db.transactions.toArray());
+    await settleSplitPerson(settleLines(minh!), '2026-12-08', 'cash', NOW + 1);
+    expect(splitNets(await db.debts.toArray(), await db.transactions.toArray())).toEqual([]);
+    await deleteSplit(split.id);
+    const [credit] = splitNets(await db.debts.toArray(), await db.transactions.toArray());
+    expect(credit).toMatchObject({ person: 'Minh', iOwe: 30_000, net: -30_000 });
+    expect(walletBalances(await db.transactions.toArray()).cash).toBe(30_000);
+    await settleSplitPerson(settleLines(credit!), '2026-12-09', 'cash', NOW + 2);
+    const all = await db.transactions.toArray();
+    expect(walletBalances(all).cash).toBe(0);
+    expect(splitNets(await db.debts.toArray(), all)).toEqual([]);
+    expect(debtStatuses(await db.debts.toArray(), all, '2026-12-09')[0]).toMatchObject({ remaining: 0 });
+    expect(monthTotals(all, '2026-12').expense).toBe(0);
+  });
+
+  it('hoàn tác một lần chia xóa hết giao dịch của lần chia và khoản chia tiền chỉ có lần đó; khoản đã có từ trước thì giữ', async () => {
+    await repo.ensureSeed(NOW);
+    const first = await createSplit({ ...base, total: 90_000, others: [{ name: 'Minh', parts: 1 }], payer: null }, NOW);
+    const second = await createSplit({ ...base, total: 120_000, others: [{ name: 'Minh', parts: 1 }, { name: 'Lan', parts: 1 }], payer: null }, NOW + 10);
+    await deleteSplit(second.split.id);
+    expect((await db.transactions.toArray()).map((t) => t.splitId)).toEqual([first.split.id, first.split.id]);
+    expect((await db.debts.toArray()).map((d) => d.person)).toEqual(['Minh']);
+    expect(await db.splits.count()).toBe(1);
+    await deleteSplit(first.split.id);
+    expect([await db.transactions.count(), await db.debts.count(), await db.splits.count()]).toEqual([0, 0, 0]);
+  });
+
+  it('thiếu tên khi mình trả thì không ghi gì; khoản vay thường của cùng người không bị dùng chung', async () => {
+    await repo.ensureSeed(NOW);
+    await repo.createDebt({ person: 'Minh', direction: 'lent' }, 500_000, '2026-12-01', NOW);
+    await expect(createSplit({ ...base, total: 90_000, others: [{ name: 'Minh', parts: 1 }, { name: '', parts: 1 }], payer: null }, NOW)).rejects.toThrow('Nhập tên người còn lại');
+    expect([await db.splits.count(), await db.transactions.count()]).toEqual([0, 1]);
+    await createSplit({ ...base, total: 90_000, others: [{ name: 'Minh', parts: 1 }], payer: null }, NOW);
+    expect((await db.debts.toArray()).map((d) => !!d.split).sort()).toEqual([false, true]);
+  });
+
+  it('nhóm: lưu, sửa tên và người (bỏ trùng), xóa và khôi phục', async () => {
+    const g = await saveSplitGroup({ name: ' Cà phê ', members: ['Minh', 'Lan', ' minh '] }, NOW);
+    expect(g).toMatchObject({ name: 'Cà phê', members: ['Minh', 'Lan'] });
+    const edited = await saveSplitGroup({ id: g.id, name: 'Cà phê sáng', members: ['Minh', 'Lan', 'Tú'] }, NOW + 1);
+    expect(edited).toMatchObject({ id: g.id, createdAt: NOW, members: ['Minh', 'Lan', 'Tú'] });
+    expect(await db.splitGroups.count()).toBe(1);
+    const removed = await deleteSplitGroup(g.id);
+    expect(await db.splitGroups.count()).toBe(0);
+    await restoreSplitGroup(removed!);
+    expect(await db.splitGroups.get(g.id)).toEqual(edited);
+  });
+});
+
+describe('DL-01 nâng cấp IndexedDB lên version 4', () => {
+  it('mở dữ liệu version 3 (v0.3, có thói quen) bằng version 4: giữ nguyên, có bảng Chia tiền rỗng, tìm được theo splitId', async () => {
+    const name = 'orbit-nang-cap-v3';
+    await Dexie.delete(name);
+    const old = new Dexie(name);
+    old.version(1).stores({ transactions: 'id, date, kind, categoryId, fixedItemId, goalId, debtId, recurringId', settings: 'id' });
+    old.version(3).stores({ habits: 'id, order', habitLogs: 'id, habitId, date' });
+    await old.open();
+    await old.table('transactions').add({ id: 't1', kind: 'expense', amount: 45_000, categoryId: 'an-uong', walletId: 'cash', note: 'phở', date: '2026-11-30', createdAt: 1, updatedAt: 1 });
+    await old.table('habits').add({ id: 'h', name: 'Đọc', perWeek: 7, startDate: '2026-11-01', archived: false, order: 0, createdAt: 1 });
+    old.close();
+    const next = new OrbitDB(name);
+    await next.open();
+    expect(next.verno).toBe(4);
+    expect(await next.transactions.get('t1')).toMatchObject({ note: 'phở' });
+    expect(await next.habits.count()).toBe(1);
+    expect([await next.splits.count(), await next.splitGroups.count(), await next.transactions.where('splitId').equals('x').count()]).toEqual([0, 0, 0]);
+    next.close();
+    await Dexie.delete(name);
+  });
+});
+
 describe('DL-01 nâng cấp IndexedDB lên version 3', () => {
   it('mở dữ liệu version 2 (có key AI, bộ đếm) bằng version 3: giữ nguyên mọi thứ, có thêm bảng thói quen rỗng', async () => {
     const name = 'orbit-nang-cap';
@@ -349,7 +485,7 @@ describe('DL-01 nâng cấp IndexedDB lên version 3', () => {
 
     const next = new OrbitDB(name);
     await next.open();
-    expect(next.verno).toBe(3);
+    expect(next.verno).toBe(4);
     expect(await next.transactions.get('t1')).toMatchObject({ amount: 45_000, note: 'phở' });
     expect((await next.secrets.get('openai'))?.value).toBe('sk-test-khong-phai-key-that');
     expect((await next.aiUsage.get('2026-11-30:small'))?.tokens).toBe(420);

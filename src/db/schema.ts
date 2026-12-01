@@ -2,6 +2,7 @@
  * IndexedDB qua Dexie. Version 1 (v0.1) có mọi bảng của SPEC-v0.1 §6.
  * Version 2 (v0.2) thêm ba bảng chỉ có trên máy, không vào file sao lưu: secrets (key AI), aiUsage, aiCache.
  * Version 3 (v0.3) thêm tracker Thói quen: habits, habitLogs (có trong file sao lưu version 2).
+ * Version 4 (v0.4) thêm Chia tiền: splits, splitGroups, chỉ mục splitId của transactions (file sao lưu version 3).
  * Mỗi lần đổi bảng nằm trong file sao lưu: tăng BACKUP_VERSION, thêm bước nâng cấp (backup.ts) và file mẫu bản cũ vào test.
  */
 import Dexie, { type EntityTable } from 'dexie';
@@ -20,10 +21,12 @@ import type {
   Recurring,
   Secret,
   Settings,
+  Split,
+  SplitGroup,
   Transaction,
 } from '../domain/types';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export class OrbitDB extends Dexie {
   transactions!: EntityTable<Transaction, 'id'>;
@@ -41,6 +44,8 @@ export class OrbitDB extends Dexie {
   aiCache!: EntityTable<AiCacheEntry, 'key'>;
   habits!: EntityTable<Habit, 'id'>;
   habitLogs!: EntityTable<HabitLog, 'id'>;
+  splits!: EntityTable<Split, 'id'>;
+  splitGroups!: EntityTable<SplitGroup, 'id'>;
 
   constructor(name = 'orbit') {
     super(name);
@@ -64,6 +69,11 @@ export class OrbitDB extends Dexie {
     this.version(3).stores({
       habits: 'id, order',
       habitLogs: 'id, habitId, date',
+    });
+    this.version(4).stores({
+      transactions: 'id, date, kind, categoryId, fixedItemId, goalId, debtId, recurringId, splitId',
+      splits: 'id, date, createdAt',
+      splitGroups: 'id',
     });
   }
 }

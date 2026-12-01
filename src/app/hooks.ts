@@ -71,6 +71,22 @@ export function useDebts(): Debt[] {
   return useLiveQuery(() => db.debts.toArray().then((ds) => ds.sort((a, b) => b.createdAt - a.createdAt)), [], []);
 }
 
+/**
+ * Tên người trong sổ: người trong vay nợ, các lần chia tiền và nhóm (G-10).
+ * Câu có tên này không gửi lên AI (D-23, D-48).
+ */
+export function usePeopleNames(): string[] {
+  return useLiveQuery(
+    async () => {
+      const [debts, splits, groups] = await Promise.all([db.debts.toArray(), db.splits.toArray(), db.splitGroups.toArray()]);
+      const names = [...debts.map((d) => d.person), ...splits.flatMap((s) => [...s.members.map((m) => m.name), s.payer ?? '']), ...groups.flatMap((g) => g.members)];
+      return [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+    },
+    [],
+    [],
+  );
+}
+
 export function useQuickAdds(): QuickAdd[] {
   return useLiveQuery(() => db.quickAdds.toArray().then((qs) => qs.sort((a, b) => a.order - b.order)), [], []);
 }

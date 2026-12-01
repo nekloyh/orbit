@@ -6,8 +6,9 @@ import { db } from './schema';
 /**
  * Phiên bản file sao lưu, tách khỏi phiên bản IndexedDB (SCHEMA_VERSION): bảng chỉ có trên máy (key AI, bộ đếm) không nằm trong file.
  * Version 1: v0.1, v0.2. Version 2 (v0.3): thêm habits, habitLogs, settings.activeTracker.
+ * Version 3 (v0.4): thêm splits, splitGroups (Chia tiền), transactions.splitId, debts.split.
  */
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
 
 export class BackupError extends Error {}
 
@@ -28,6 +29,7 @@ const transaction = z.object({
   debtId: z.string().optional(),
   recurringId: z.string().optional(),
   incomeMonth: isoMonth.optional(),
+  splitId: z.string().optional(),
   note: z.string(),
   date: isoDate,
   createdAt: z.number(),
@@ -79,6 +81,27 @@ const habitLog = z
   .object({ id: z.string(), habitId: z.string().min(1), date: isoDate, createdAt: z.number() })
   .refine((l) => l.id === `${l.habitId}:${l.date}`, { message: 'id phải là habitId:ngày', path: ['id'] });
 
+const split = z.object({
+  id: z.string().min(1),
+  date: isoDate,
+  note: z.string(),
+  total: amount,
+  categoryId: z.string(),
+  mode: z.enum(['equal', 'parts']),
+  payer: z.string().nullable(),
+  myParts: z.number().int().min(1),
+  myShare: money,
+  members: z.array(z.object({ name: z.string(), parts: z.number().int().min(1), amount: money })),
+  createdAt: z.number(),
+});
+
+const splitGroup = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  members: z.array(z.string()),
+  createdAt: z.number(),
+});
+
 const data = z.object({
   transactions: z.array(transaction),
   categories: z.array(category),
@@ -105,6 +128,7 @@ const data = z.object({
       dueDate: isoDate.optional(),
       note: z.string(),
       createdAt: z.number(),
+      split: z.boolean().optional(),
     }),
   ),
   goals: z.array(
@@ -162,6 +186,8 @@ const data = z.object({
   ),
   habits: z.array(habit),
   habitLogs: z.array(habitLog),
+  splits: z.array(split),
+  splitGroups: z.array(splitGroup),
 });
 
 const backupFile = z.object({
@@ -175,6 +201,8 @@ const backupFile = z.object({
 const MIGRATIONS: Record<number, (file: Record<string, unknown>) => Record<string, unknown>> = {
   // v0.1, v0.2 → v0.3: chưa có thói quen.
   1: (file) => ({ ...file, version: 2, data: { ...(file.data as object), habits: [], habitLogs: [] } }),
+  // v0.3 → v0.4: chưa có Chia tiền.
+  2: (file) => ({ ...file, version: 3, data: { ...(file.data as object), splits: [], splitGroups: [] } }),
 };
 
 export function upgradeBackup(raw: unknown): BackupFile {
@@ -231,6 +259,8 @@ export async function exportBackup(now = Date.now()): Promise<BackupFile> {
     settings: await db.settings.toArray(),
     habits: await db.habits.toArray(),
     habitLogs: await db.habitLogs.toArray(),
+    splits: await db.splits.toArray(),
+    splitGroups: await db.splitGroups.toArray(),
   }));
   return { app: 'orbit', version: BACKUP_VERSION, exportedAt: now, data };
 }
@@ -250,6 +280,8 @@ function backupTables() {
     db.settings,
     db.habits,
     db.habitLogs,
+    db.splits,
+    db.splitGroups,
   ];
 }
 
@@ -272,6 +304,8 @@ export async function importBackup(file: BackupFile): Promise<void> {
     await db.settings.bulkAdd(d.settings.map((s) => (s.ai || !keepAi ? s : { ...s, ai: keepAi })));
     await db.habits.bulkAdd(d.habits);
     await db.habitLogs.bulkAdd(d.habitLogs);
+    await db.splits.bulkAdd(d.splits);
+    await db.splitGroups.bulkAdd(d.splitGroups);
   });
 }
 

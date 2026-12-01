@@ -213,3 +213,17 @@ Kiểm tra Sprint 17: typecheck, 330 unit test, build (gói chính 159,96 kB gzi
 4. Tới ngày nhận: tab Ngân sách có thẻ Lưu ý nhắc. Bấm "Đã nhận", sửa số nếu thực nhận khác, chọn ví, "Ghi đã nhận": số dư ví đó tăng đúng số, thẻ nhắc tắt.
 5. Ngân sách → Ví → chạm từng ví, nhập số tiền đang có thật. Khi thêm khoản chi hay thu, chạm mục ví (biểu tượng ví cạnh ngày) để chọn ví trừ hoặc cộng.
 
+
+# Orbit v0.4 — Nhật ký sprint
+
+Phạm vi theo [SPEC-v0.4](SPEC-v0.4.md) (G-10 Chia tiền nhanh), quyết định ở [DECISIONS](DECISIONS.md) D-43–D-51.
+
+| Sprint | Nội dung | Tính năng | Trạng thái |
+|---|---|---|---|
+| 18 | Chia tiền nhanh: logic chia và làm tròn, số ròng theo người hai chiều, gợi ý nhóm, tách câu chia tiền trên máy, tin nhắn nhắc (`src/domain/split.ts`, `splitSentence.ts`); dữ liệu IndexedDB version 4, file sao lưu version 3, ghi/hoàn tác/tất toán (`src/db/splits.ts`); nút "Chia" ở màn Thêm và bảng Chia; dòng Chia tiền trong Nhập bằng câu; trang Chia tiền (số ròng, khoản lẻ, Đã nhận đủ / Trả hết, Nhắc qua Web Share, nhóm); "Xóa cả lần chia" ở Sửa giao dịch. Khối mới trong `src/ui`: `Stepper` | G-10.1–G-10.8 | Xong |
+
+Rà soát đối kháng Sprint 18, vòng 1 (tách câu và riêng tư, trạng thái giao diện): 22 phát hiện (18 khác nhau), đã sửa cả 18. Nặng nhất: gõ câu chia tiền vào ô ghi chú màn Thêm thì AI đoán danh mục gửi cả tên người lên OpenAI (nay mọi chỗ gặp chữ "chia" chỉ xử lý trên máy, D-48). Các lỗi khác đã sửa: câu "tiệc chia tay 500", "mua bộ chia 150" bị bỏ khỏi danh sách; "…, Lan trả" ở cuối câu bị bỏ qua hoặc thành người tên "Lan Trả"; "tiền nhà trả 6tr", "hong tra 60" bị đọc thành người trả; chữ sau "chia với Minh" ("rồi về", "cà phê") thành người cùng chia; chữ chỉ ngày trong câu chia tiền làm các khoản sau mất ngày; gợi ý "Điền" lấy nhầm 3.000 ₫ từ "chia 3"; "Tách lại" làm mất dấu "Đã chia", hoàn tác lần chia mà dòng vẫn ghi "Đã chia"; nút lưu đóng bảng làm mất dòng chia chưa chia; phần chưa đọc được bị ẩn; tên người chỉ có trong chia tiền làm khoản chi thường bị coi là vay nợ; chạm hai lần "Xóa cả lần chia" làm mất Hoàn tác; ví chọn ở bảng Chia không thành ví mặc định; nút bộ đếm hẹp 36pt; nhãn "trả" dùng nền Vàng.
+
+Vòng 2 (tính tiền và toàn vẹn dữ liệu, soát lại các bản sửa): 11 phát hiện, 8 đứng vững (7 khác nhau), đã sửa cả 7 và thêm một chỗ người phản biện chưa kịp xét: tiền trả dư trên khoản chia bị giấu và không bù trừ sang chiều kia (nay tính thành tiền nợ lại, tất toán trả lại phần dư, D-46); tách lại sau khi đã lưu một phần làm khoản đã lưu hiện lại để lưu trùng (nay khóa tách lại, D-51); chữ chỉ ngày mất ở hai nhánh ghép câu; bảng Chia bỏ ngày và danh mục đã chọn ở màn Thêm; iOS viết hoa chữ đầu câu làm "Lẩu Minh trả" thành người tên "Lẩu Minh"; "Tiệc chia tay 2tr chia 5" không nhận ra; hai dòng chia giống hệt nhau dùng chung một dấu đã lưu; "chia 3" đứng riêng thành khoản chi 3.000 ₫. Hai phát hiện bị bác: "Nhân bản" một dòng của lần chia chỉ chép dòng đó (đúng F-42); "Lan trả rồi" ở cuối câu (người dùng thấy và sửa được trước khi lưu).
+
+Kiểm tra Sprint 18: typecheck, 366 unit test, build (gói chính 161,13 kB gzip, giới hạn 162,8 kB; bảng Chia và trang Chia tiền tải riêng), 59 e2e, e2e lặp 2 lần 118/118 đạt. Không đổi lời gọi OpenAI nào (chỉ thêm chỗ chặn gửi) nên không chạy lại smoke test API thật.

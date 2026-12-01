@@ -23,7 +23,7 @@ import { type InsightCard, useUI } from './ui';
 export function useRecorder() {
   const { showToast, setCard } = useUI();
   return useCallback(
-    async (create: () => Promise<Transaction>, label: string, undo?: (t: Transaction) => Promise<void>) => {
+    async (create: () => Promise<Transaction>, label: string, undo?: (t: Transaction) => Promise<void>, text?: string) => {
       const now = Date.now();
       const t = await create();
       let card: InsightCard | undefined;
@@ -36,7 +36,7 @@ export function useRecorder() {
       }
       if (card) setCard(card);
       showToast({
-        text: `Đã lưu ${formatVND(t.amount)} · ${label}`,
+        text: text ?? `Đã lưu ${formatVND(t.amount)} · ${label}`,
         insight: card,
         undo: async () => {
           if (undo) await undo(t);

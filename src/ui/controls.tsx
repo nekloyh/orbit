@@ -68,6 +68,26 @@ export function Chip({
   );
 }
 
+/** Bộ đếm − số + (số phần khi chia tiền): nút tròn viền Mực 32, vùng chạm 44. */
+export function Stepper({ value, onChange, label, min = 1, max = 20 }: { value: number; onChange: (v: number) => void; label: string; min?: number; max?: number }) {
+  const step = (d: number) => onChange(Math.min(max, Math.max(min, value + d)));
+  const btn = 'press flex h-11 w-11 items-center justify-center disabled:opacity-35';
+  const ring = 'flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-muc text-[18px] leading-none font-bold';
+  return (
+    <span className="flex shrink-0 items-center" role="group" aria-label={label}>
+      <button type="button" className={btn} disabled={value <= min} onClick={() => step(-1)} aria-label={`Bớt một phần: ${label}`}>
+        <span className={ring}>−</span>
+      </button>
+      <span className="w-5 text-center text-[15px] font-bold tabular" aria-live="polite">
+        {value}
+      </span>
+      <button type="button" className={btn} disabled={value >= max} onClick={() => step(1)} aria-label={`Thêm một phần: ${label}`}>
+        <span className={ring}>+</span>
+      </button>
+    </span>
+  );
+}
+
 /** Thanh chuyển hai lựa chọn, rộng 208. */
 export function Segmented<T extends string>({
   value,

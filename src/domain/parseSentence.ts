@@ -62,7 +62,7 @@ const DAY_INSIDE = /(?:^|\s)(?:hôm|hom)\s+(qua|nay|kia|kìa)(?=\s|$)/i;
 const DAY_OFFSET: Record<string, number> = { qua: -1, nay: 0, kia: -2, kìa: -2 };
 
 /** Bỏ chữ chỉ ngày/buổi khỏi phần; trả về độ lệch ngày nếu có. */
-function stripLead(part: string): { rest: string; dayOffset: number | null } {
+export function stripLead(part: string): { rest: string; dayOffset: number | null } {
   let rest = part.trim();
   let dayOffset: number | null = null;
   for (let guard = 0; guard < 4; guard++) {

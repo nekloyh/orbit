@@ -22,6 +22,8 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
   const goals = useGoals();
   const debts = useDebts();
   const [draft, setDraft] = useState<Transaction | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const split = useLiveQuery(async () => (tx?.splitId ? await db.splits.get(tx.splitId) : undefined), [tx?.splitId]);
 
   useEffect(() => {
     if (tx && !draft) setDraft(tx);
@@ -71,6 +73,16 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
     const removed = await deleteTransaction(txId);
     if (removed) showToast({ text: `Đã xóa ${formatVND(removed.amount)}`, undo: () => restoreTransaction(removed) });
     onClose();
+  };
+  // G-10: khoản của một lần chia. Xóa riêng khoản này làm lệch phần còn lại, nên có nút xóa cả lần chia.
+  const removeSplit = async () => {
+    if (removing) return; // chạm hai lần: lần sau không còn gì để xóa và sẽ làm mất nút Hoàn tác thật
+    setRemoving(true);
+    const { deleteSplit, restoreSplit } = await import('../../db/splits');
+    const removed = await deleteSplit(draft.splitId!);
+    onClose();
+    if (removed.txs.length === 0 && !removed.split) return;
+    showToast({ text: `Đã xóa lần chia${removed.split?.note ? ` "${removed.split.note}"` : ''} (${removed.txs.length} khoản)`, undo: () => restoreSplit(removed) });
   };
   const duplicate = async () => {
     const copy = await duplicateTransaction(txId, today);
@@ -149,6 +161,17 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
         )}
         <TextField label="Ngày" type="date" value={draft.date} max={today} onChange={(date) => date && set({ date })} />
         <TextField label="Ghi chú" value={draft.note} onChange={(note) => set({ note })} />
+        {draft.splitId && (
+          <div className="flex flex-col items-start gap-1 border-t border-ke-nhat pt-3" data-testid="edit-split">
+            <p className="chu-thich m-0 text-chu-phu">
+              Khoản này thuộc một lần chia tiền
+              {split ? ` (${formatVND(split.total)}, ${split.members.length + 1} người)` : ''}. Nút Xóa ở dưới chỉ xóa riêng khoản này.
+            </p>
+            <Button variant="ghost" className="text-vuot" disabled={removing} onClick={removeSplit}>
+              Xóa cả lần chia
+            </Button>
+          </div>
+        )}
       </div>
     </Sheet>
   );

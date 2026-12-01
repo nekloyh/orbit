@@ -49,6 +49,7 @@ export function txDetail(t: Transaction, l: TxLookup): string {
   if (t.kind === 'expense' && t.goalId) parts.push(`từ ${l.goals.get(t.goalId)?.name ?? 'quỹ'}`);
   if (t.fixedItemId) parts.push('khoản cố định');
   if (t.recurringId) parts.push('định kỳ');
+  if (t.splitId) parts.push('chia tiền');
   return parts.join(', ');
 }
 
