@@ -114,3 +114,31 @@ Rà soát đối kháng Sprint 12 (bảo mật key, cổng AI, trang AI): 7 phá
 Rà soát đối kháng Sprint 13 (tách câu, đoán danh mục, nhận xét, test và gói): 19 phát hiện, 15 đứng vững, đã sửa: dấu phẩy thập phân bị tách thành hai khoản, "1tr200" thành 1,2 tỷ, "tối qua"/"sáng nay"/"hôm qua" giữa phần sai ngày (D-28); nhận biết vay nợ nhầm "váy", "muốn", bỏ sót khi liền dấu câu, AI đoán danh mục vẫn gửi ghi chú có vay nợ (D-26); khoản vay nợ lưu thành khoản chi (D-27); chạm hai lần "Lưu N khoản" lưu trùng; ghi chú AI mất số lượng; bấm "Điền" làm lời gọi AI bị bỏ phí; nhãn "AI đoán" còn sau khi đổi ghi chú; "Vì sao?" hiện số mới cho nhận xét cũ; bảng Nhập bằng câu tải lỗi làm trắng app; thêm test: nội dung gửi đi khớp chính xác, nhận xét tuần, AI lỗi ở màn Thêm và ở Tổng kết.
 
 Kiểm tra Sprint 13: typecheck, 205 unit test, build (gói chính 157,07 kB gzip), 44 e2e, e2e lặp 2 lần 88/88 đạt. Smoke test API thật (`pnpm ai:smoke`): 3 lời gọi, 1.580 token, đạt cả 6 điểm kiểm tra.
+
+## Phát hành v0.2.0 (01/12/2026)
+
+Kết quả: xong cả 3 sprint (11–13), đủ mục UI-01, UI-02, B-01–B-05, A-01–A-06 của SPEC-v0.2. App: https://nekloyh.github.io/orbit/
+
+| Bộ test | Số ca | Kết quả |
+|---|---|---|
+| Unit (Vitest) | 205 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812, tai thỏ 50pt, thanh Home 34pt; OpenAI giả lập bằng `page.route`) | 44 | Đạt |
+| Giao diện lặp 2 lần (`--repeat-each 2`) | 88 | Đạt |
+| Smoke test OpenAI thật (`pnpm ai:smoke`, chạy tay, không chạy trong CI) | 6 điểm, 1.580 token | Đạt |
+| Gói JS chính | 157,07 kB gzip (v0.1: 191,55 kB) | Đạt (B-05) |
+
+Test giao diện mới của v0.2: vùng mờ trên cùng và đáy (đo vị trí thật), số lẻ dưới 10.000, số dư ví và chuyển ví, Thống kê mở Giao dịch đã lọc, gói trang tải sau; trang AI (dán, kiểm tra, xóa key có hoàn tác; công tắc; hạn mức; bản build không chứa key); nhập bằng câu có và không có AI; AI đoán danh mục; nhận xét tháng và tuần; dự phòng khi AI lỗi, mất mạng, hết hạn mức; câu và ghi chú có vay nợ không gửi đi.
+
+Quyết định chính (đủ ở [DECISIONS](DECISIONS.md) D-01–D-28): vùng mờ 44pt dưới thanh trạng thái, thanh điều hướng 78pt (D-01, D-02); model nhỏ `gpt-5-mini`, model lớn `gpt-5` với mức suy luận thấp nhất (D-03, D-20); hạn mức mặc định 300.000 và 50.000 token/ngày (D-06); key chỉ nằm trong IndexedDB của máy, không vào file sao lưu (D-04); chuyển ví là một giao dịch (D-09); vay nợ không gửi lên AI (D-23, D-26, D-27).
+
+### Cần thử trên iPhone
+
+1. Mở app (Safari hoặc biểu tượng trên màn hình chính), chấp nhận bản cập nhật nếu được hỏi. Cài đặt → Phiên bản phải là 0.2.0.
+2. Nhìn hàng "Tài chính" và avatar ở mọi tab: phải nằm dưới vùng mờ, không bị nhòe. Thanh điều hướng không còn khoảng trống thừa dưới cùng.
+3. Cài đặt → AI: dán key OpenAI một lần, bấm Lưu key, rồi "Kiểm tra key". Thấy "sk-…" và 4 chữ cuối là đúng.
+4. Nút + → biểu tượng "Nhập bằng câu" ở góc phải → gõ "sáng phở 45, grab 60, tối siêu thị 320" → Tách. Phải ra 3 khoản, dòng nhỏ ghi "Tách bằng AI · gpt-5-mini · … token". Sửa thử một khoản rồi "Lưu 3 khoản", thử Hoàn tác.
+5. Màn Thêm: gõ số, ghi chú lạ như "bộ lego cho bé", chạm ra ngoài: chip danh mục đổi kèm nhãn "AI đoán".
+6. Ngân sách → Tổng kết tháng 11 → "Nhận xét bằng AI" (mất khoảng 3 giây), bấm "Vì sao?" xem các dòng số đã gửi.
+7. Bật chế độ máy bay rồi làm lại bước 4: vẫn ra 3 khoản, có dòng "Đang mất mạng, đã dùng cách trên máy."
+8. Cài đặt → AI: xem bộ đếm token hôm nay tăng sau các bước trên.
+9. Ví: sửa số dư Tiền mặt theo số tiền thật đang có; thử "Chuyển ví" từ Ngân hàng sang Tiền mặt, tổng chi không đổi.
