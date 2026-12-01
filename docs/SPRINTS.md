@@ -269,6 +269,7 @@ Phạm vi theo [SPEC-v0.5](SPEC-v0.5.md): đánh giá trải nghiệm phần chi
 |---|---|---|---|
 | 20 | Gõ là thay (`pressFresh` trong `src/domain/money.ts`, `useAmountInput` có `fresh`/`prefill`, nền mờ sau số đang chọn); bảng màu kem/mật ong (`src/ui/theme.ts`), thanh điều hướng sáng; thang chữ, chip 36, nút 48/40, phím 44, hàng 48/36, kẻ 1px | N1, phần nhìn | Xong |
 | 21 | Màn Thêm 5 loại luôn thấy (Chi · Thu · Chuyển ví · Quỹ · Vay nợ) với chip riêng từng loại; chip "Hôm qua", nhớ ngày ghi bù trong phiên; ví chạm để đổi, mặc định theo danh mục; người mới, quỹ mới gõ tên ngay tại chỗ (khối mới `InlineNameChip`, `DateChip`, `Segmented fit` trong `src/ui/controls.tsx`; `deleteGoal`); thông báo cũ đóng khi mở màn Thêm; 4 bảng ít dùng tải sau để gói chính còn chỗ | N2, N6, N8 | Xong |
+| 22 | Một màn ghi cho mọi khoản: sửa giao dịch, trả khoản cố định, nhận thu nhập, thu/trả nợ, góp/chi quỹ đều mở màn Thêm điền sẵn (`AddRoute` có `edit`, `bill`, `income`, `debtId`, `goal`); chip "Chưa trả" và chip thu nhập dự kiến; bỏ bảng Sửa giao dịch, "Đã trả", "Đã nhận"; Tổng quan có "Còn lại để tiêu" và "Cần làm" (`src/domain/todo.ts`); nút lưu trong hàng ghi chú | N3, N4, N5, N9, N10 | Đang kiểm tra |
 
 Sprint 20 và 21 phát hành chung thành v0.5.0. Lượt kiểm tra đầy đủ của Sprint 20 đạt 62/62 e2e, nhưng lượt chạy lặp 2 lần bị hỏng: tôi build mã Sprint 21 trong lúc nó đang chạy, mà e2e đọc thư mục build trong suốt lượt chạy. Mã hai sprint đã lẫn trong cùng file, nên tôi kiểm tra lại cả hai cùng lúc thay vì tách riêng.
 
@@ -302,4 +303,20 @@ Quyết định chính (đủ ở [DECISIONS](DECISIONS.md) D-53–D-57): bảng
 5. Quỹ → gõ số → "+ Quỹ mới" → gõ tên → Lưu: quỹ mới có tiền góp, thử Hoàn tác.
 6. Vay nợ → "+ Người mới" → gõ tên → Lưu. Mở lại Vay nợ → chạm chip "Thu · tên còn …": số còn nợ điền sẵn, gõ số khác là thay ngay.
 7. Giao dịch → chạm một dòng → chạm Số tiền → gõ một số: số cũ bị thay, không nối vào sau.
+
+Rà soát đối kháng Sprint 22: 17 phát hiện, 16 đứng vững (11 khác nhau), đã sửa cả 11 (D-58): gợi ý ghi chú và "Điền" thay số đã lưu khi sửa; "Điền" đổi khoản cố định thành thu nhập; mất chip danh mục đã lưu trữ; liên kết hóa đơn/thu nhập giữ nguyên khi đổi sang tháng khác; Chia làm hóa đơn bị trừ hai lần; chip thu nhập bỏ qua ngày bắt đầu dùng và mất cảnh báo đã ghi thu; hóa đơn trước ngày bắt đầu hiện ở Cần làm; "Còn N việc" trỏ tới chỗ không có; thông báo mở màn Thêm khi đang có bảng khác hoặc đang soạn dở. Một phát hiện bị bác.
+
+Kiểm tra Sprint 22: typecheck, 376 unit test, build (gói chính 162,44 kB gzip, giới hạn 162,8 kB), 71 e2e, e2e lặp 2 lần 142/142 đạt. Không đổi lời gọi OpenAI nào.
+
+## Phát hành v0.5.1 (01/12/2026)
+
+Một màn ghi cho mọi khoản tiền (D-58). App: https://nekloyh.github.io/orbit/
+
+### Cần thử trên iPhone (v0.5.1)
+
+1. Cài đặt → Phiên bản là 0.5.1.
+2. Tổng quan: số chính là "Còn lại để tiêu"; khối "Cần làm" hiện hóa đơn, lương, khoản vay tới hạn trong 3 ngày. Chạm một việc → màn Thêm điền sẵn → Lưu.
+3. Giao dịch → chạm một dòng: mở màn Thêm ở chế độ sửa; gõ số là thay; có Xóa, Nhân bản.
+4. Nút + → ô Ghi chú: gõ chữ, nút "Lưu … · danh mục" nằm cùng hàng, ngay trên bàn phím iOS.
+5. Ngân sách → Quỹ → Góp quỹ, hoặc Vay nợ → Ghi khoản thu nợ: mở màn Thêm đã điền sẵn.
 

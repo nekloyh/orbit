@@ -1,28 +1,24 @@
 /** F-65 quỹ mục tiêu: góp quỹ, chi từ quỹ (N-03), sửa, lưu trữ. */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { type ReactNode, useState } from 'react';
-import { useRecorder } from '../../app/actions';
 import { useCategories } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { diffDays, formatDMY } from '../../domain/dates';
 import { goalBalance } from '../../domain/ledgers';
 import { formatCompact, formatVND } from '../../domain/money';
-import { addTransaction, saveToGoal, updateGoal } from '../../db/repo';
+import { updateGoal } from '../../db/repo';
 import { db } from '../../db/schema';
-import { AmountField, AmountSheet } from '../../ui/AmountField';
-import { Button, Card, ProgressBar, SectionTitle, SelectField, TextField } from '../../ui/controls';
+import { AmountField } from '../../ui/AmountField';
+import { Button, Card, ProgressBar, SectionTitle, TextField } from '../../ui/controls';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
 
 export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => void }) {
   const ui = useUI();
-  const record = useRecorder();
   const categories = useCategories();
   const goal = useLiveQuery(() => db.goals.get(goalId).then((g) => g ?? null), [goalId]);
   const txs = useLiveQuery(() => db.transactions.where('goalId').equals(goalId).toArray(), [goalId]);
-  const [mode, setMode] = useState<null | 'save' | 'spend' | 'edit'>(null);
-  const expenseCats = categories.filter((c) => c.type === 'expense' && !c.archived);
-  const [spendCat, setSpendCat] = useState('');
+  const [mode, setMode] = useState<null | 'edit'>(null);
   const [edit, setEdit] = useState({ name: '', target: 0, deadline: '' });
 
   if (goal === undefined || !txs) return <Page title="Quỹ" onBack={onBack}>{null}</Page>;
@@ -52,14 +48,9 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
             {goal.target > 0 && need === 0 && ' · đã đạt mục tiêu 🎉'}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <Button onClick={() => setMode('save')}>Góp quỹ</Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setSpendCat(expenseCats[0]?.id ?? '');
-                setMode('spend');
-              }}
-            >
+            {/* D-58: góp và chi từ quỹ ghi ở màn Thêm, có ngày, ví, ghi chú như mọi khoản khác. */}
+            <Button onClick={() => ui.openAdd({ goal: { id: goal.id, mode: 'save' } })}>Góp quỹ</Button>
+            <Button variant="secondary" onClick={() => ui.openAdd({ goal: { id: goal.id, mode: 'expense' } })}>
               Chi từ quỹ
             </Button>
           </div>
@@ -74,7 +65,7 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
             <ul className="divide-y divide-line">
               {history.map((t) => (
                 <li key={t.id}>
-                  <button type="button" onClick={() => ui.openSheet({ name: 'edit-tx', txId: t.id })} className="flex w-full justify-between py-2 text-left text-[14px]">
+                  <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex w-full justify-between py-2 text-left text-[14px]">
                     <span>
                       {formatDMY(t.date)} · {t.kind === 'save' ? 'Góp' : (categories.find((c) => c.id === t.categoryId)?.name ?? 'Chi')}
                     </span>
@@ -112,36 +103,6 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
         </div>
       </div>
 
-      {mode === 'save' && (
-        <AmountSheet
-          title={`Góp ${goal.name}`}
-          confirmLabel="Góp"
-          onClose={() => setMode(null)}
-          onDone={async (amount) => {
-            setMode(null);
-            await record(() => saveToGoal(goal.id, amount, ui.today), `Góp ${goal.name}`);
-          }}
-        />
-      )}
-      {mode === 'spend' && (
-        <AmountSheet
-          title={`Chi từ ${goal.name}`}
-          confirmLabel="Ghi khoản chi"
-          onClose={() => setMode(null)}
-          onDone={async (amount) => {
-            setMode(null);
-            const cat = categories.find((c) => c.id === spendCat);
-            await record(
-              () => addTransaction({ kind: 'expense', amount, categoryId: spendCat, goalId: goal.id, date: ui.today, note: '' }),
-              `${cat?.name ?? 'Chi'} (từ ${goal.name})`,
-            );
-          }}
-        >
-          <div className="mb-3">
-            <SelectField label="Danh mục" value={spendCat} options={expenseCats.map((c) => ({ value: c.id, label: c.name }))} onChange={setSpendCat} />
-          </div>
-        </AmountSheet>
-      )}
       {mode === 'edit' && (
         <EditGoal
           value={edit}

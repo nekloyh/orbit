@@ -199,7 +199,7 @@ function Income({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
               khoảng {formatNumber(s.amount)} ₫, {when}, vào {WALLETS.find((w) => w.id === s.walletId)?.name ?? 'Ngân hàng'}
             </div>
           </div>
-          <Button variant="secondary" size="md" onClick={() => ui.openSheet({ name: 'receive-income', month: plan.month })}>
+          <Button variant="secondary" size="md" onClick={() => ui.openAdd({ income: plan.month })}>
             Đã nhận
           </Button>
         </div>
@@ -224,7 +224,7 @@ function Bills({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; toda
                 khoảng {formatNumber(b.item.amount)} ₫, {b.daysUntilDue < 0 ? formatDue(b.dueDate, today) : `đến hạn ${formatDue(b.dueDate, today)}`}
               </div>
             </div>
-            <Button variant="secondary" size="md" onClick={() => ui.openSheet({ name: 'pay-bill', month: plan.month, fixedItemId: b.item.id })}>
+            <Button variant="secondary" size="md" onClick={() => ui.openAdd({ bill: { month: plan.month, fixedItemId: b.item.id } })}>
               Đã trả
             </Button>
           </div>

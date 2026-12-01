@@ -21,9 +21,20 @@ import type { CategoryType, DebtDirection, GoalTemplate } from '../domain/types'
 export type Tab = 'overview' | 'transactions' | 'stats' | 'budget';
 
 /** Mở màn Thêm giao dịch, có thể chọn sẵn loại và ngày (ghi bù từ lịch). */
+/** Mở màn Thêm (D-55, D-58): ghi mới, ghi có điền sẵn từ kế hoạch, khoản nợ, quỹ, hoặc sửa một giao dịch. */
 export interface AddRoute {
   kind?: 'expense' | 'income' | 'transfer';
   date?: string;
+  /** Sửa giao dịch có sẵn (N4). */
+  edit?: string;
+  /** Trả một khoản cố định của kế hoạch tháng (N5). */
+  bill?: { month: string; fixedItemId: string };
+  /** Ghi đã nhận thu nhập dự kiến của tháng (N10). */
+  income?: string;
+  /** Ghi trả hoặc thu một khoản nợ đang mở (N3). */
+  debtId?: string;
+  /** Góp vào quỹ hoặc chi từ quỹ (N3). */
+  goal?: { id: string; mode: 'save' | 'expense' };
 }
 
 export type PageRoute =
@@ -46,9 +57,6 @@ export type PageRoute =
   | { name: 'splits' };
 
 export type SheetRoute =
-  | { name: 'edit-tx'; txId: string }
-  | { name: 'pay-bill'; month: string; fixedItemId: string }
-  | { name: 'receive-income'; month: string }
   | { name: 'new-goal'; template?: GoalTemplate; target?: number; initialSave?: number }
   | { name: 'new-debt'; direction: DebtDirection; amount: number; date: string; person?: string }
   | { name: 'recurring-edit'; id?: string }

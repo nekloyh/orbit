@@ -1,16 +1,15 @@
 /** v0.5: gõ là thay (D-54), giao diện gọn và màu dịu (D-53). */
-import { addScreen, addTab, expect, finishOnboarding, openAdd, openTab, record, test, typeKeys } from './fixtures';
+import { addScreen, addTab, editScreen, expect, finishOnboarding, openAdd, openTab, record, test, typeKeys } from './fixtures';
 
 test('D-54: số điền sẵn đang được chọn: gõ số là thay, ⌫ là xóa hết, phím sau gõ tiếp như thường', async ({ app: page }) => {
   await finishOnboarding(page);
   await record(page, '30', 'Ăn uống');
 
-  // Sửa giao dịch: bảng số tiền mở với 30.000 đang được chọn.
+  // Sửa giao dịch (màn Thêm, D-58): 30.000 đang được chọn.
   await openTab(page, 'Giao dịch');
   await page.getByTestId('tx-row').click();
-  await page.getByTestId('edit-amount').click();
-  const sheet = page.getByRole('dialog').last();
-  const preview = sheet.getByTestId('amount-sheet-preview');
+  const sheet = editScreen(page);
+  const preview = sheet.getByTestId('amount-preview');
   await expect(preview).toHaveText('30.000');
   await expect(preview).toHaveAttribute('data-fresh', 'true');
   await expect(sheet.getByText('Gõ số mới để thay, ⌫ để xóa')).toBeVisible();
@@ -19,19 +18,18 @@ test('D-54: số điền sẵn đang được chọn: gõ số là thay, ⌫ là
   await expect(preview).not.toHaveAttribute('data-fresh', 'true');
   await typeKeys(sheet, '5');
   await expect(preview).toHaveText('55.000');
-  await sheet.getByRole('button', { name: 'Xong', exact: true }).click();
-  await expect(page.getByTestId('edit-amount')).toContainText('55.000 ₫');
+  await sheet.getByRole('button', { name: 'Lưu thay đổi' }).click();
+  await expect(page.getByTestId('tx-row')).toContainText('−55.000');
 
   // Mở lại: ⌫ xóa hết số cũ (trước đây bớt một chữ số thành 5.500.000).
-  await page.getByTestId('edit-amount').click();
-  const again = page.getByRole('dialog').last();
+  await page.getByTestId('tx-row').click();
+  const again = editScreen(page);
   await typeKeys(again, '<');
-  await expect(again.getByTestId('amount-sheet-preview')).toHaveText('0');
-  await expect(again.getByRole('button', { name: 'Xong', exact: true })).toBeDisabled();
+  await expect(again.getByTestId('amount-preview')).toHaveText('0');
+  await expect(again.getByRole('button', { name: 'Lưu thay đổi' })).toBeDisabled();
   await typeKeys(again, '42');
-  await expect(again.getByTestId('amount-sheet-preview')).toHaveText('42.000');
-  await again.getByRole('button', { name: 'Xong', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Lưu', exact: true }).click();
+  await expect(again.getByTestId('amount-preview')).toHaveText('42.000');
+  await again.getByRole('button', { name: 'Lưu thay đổi' }).click();
   await expect(page.getByTestId('tx-row')).toContainText('−42.000');
 
   // Màn Thêm: số điền từ gợi ý ghi chú cũng đang được chọn.

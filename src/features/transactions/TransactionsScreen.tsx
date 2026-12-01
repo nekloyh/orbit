@@ -227,7 +227,7 @@ export function TransactionsScreen() {
                     id={row.tx.id}
                     openId={openRow}
                     setOpenId={setOpenRow}
-                    onTap={() => ui.openSheet({ name: 'edit-tx', txId: row.tx.id })}
+                    onTap={() => ui.openAdd({ edit: row.tx.id })}
                     actions={[
                       { label: 'Nhân bản', tone: 'ink', run: () => void duplicate(row.tx) },
                       { label: 'Xóa', tone: 'bad', run: () => void remove(row.tx) },

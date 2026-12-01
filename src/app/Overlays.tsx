@@ -7,9 +7,6 @@ import { type ComponentType, Suspense, lazy, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AddScreen } from '../features/add/AddScreen';
 import { MonthSheet } from '../features/common/MonthSheet';
-import { EditTxSheet } from '../features/ledger/EditTxSheet';
-import { PayBillSheet } from '../features/overview/PayBillSheet';
-import { ReceiveIncomeSheet } from '../features/overview/ReceiveIncomeSheet';
 import { dismissInsight } from '../db/repo';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
 import { useInsightActions } from './actions';
@@ -128,12 +125,6 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
 
 function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void }) {
   switch (route.name) {
-    case 'edit-tx':
-      return <EditTxSheet txId={route.txId} onClose={onClose} />;
-    case 'pay-bill':
-      return <PayBillSheet month={route.month} fixedItemId={route.fixedItemId} onClose={onClose} />;
-    case 'receive-income':
-      return <ReceiveIncomeSheet month={route.month} onClose={onClose} />;
     case 'new-goal':
       return <NewGoalSheet template={route.template} target={route.target} initialSave={route.initialSave} onClose={onClose} />;
     case 'new-debt':
@@ -231,7 +222,8 @@ export function Overlays() {
   return (
     <>
       {/* Màn Thêm (z 35) nằm trên các trang (z 30): trang Ví mở được màn Chuyển ví. */}
-      {add && <AddScreen route={add} onClose={closeAdd} />}
+      {/* Mở màn Thêm cho việc khác trong lúc màn đang mở (ví dụ nút "Sửa" của thông báo): vẽ lại từ đầu để điền sẵn đúng việc. */}
+      {add && <AddScreen key={JSON.stringify(add)} route={add} onClose={closeAdd} />}
       {pages.map((p, i) => (
         <ChunkBoundary key={`${i}-${p.name}`} onClose={pop}>
           <Suspense fallback={null}>

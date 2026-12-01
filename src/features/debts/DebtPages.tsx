@@ -1,16 +1,14 @@
 /** F-64: danh sách khoản vay, chi tiết, trả từng phần, sửa ngày hẹn. */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { useRecorder } from '../../app/actions';
 import { useDebts, useLinkedTxs } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { formatDM, formatDMY } from '../../domain/dates';
 import { KIND_LABELS } from '../../domain/exportFormats';
 import { debtStatuses, debtTotals } from '../../domain/ledgers';
 import { formatCompact, formatVND } from '../../domain/money';
-import { recordDebtPayment, updateDebt } from '../../db/repo';
+import { updateDebt } from '../../db/repo';
 import { db } from '../../db/schema';
-import { AmountSheet } from '../../ui/AmountField';
 import { Button, Card, Empty, LinkRow, SectionTitle, TextField } from '../../ui/controls';
 import { Page } from '../../ui/Page';
 
@@ -64,10 +62,8 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
 
 export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => void }) {
   const ui = useUI();
-  const record = useRecorder();
   const debt = useLiveQuery(() => db.debts.get(debtId).then((d) => d ?? null), [debtId]);
   const txs = useLiveQuery(() => db.transactions.where('debtId').equals(debtId).toArray(), [debtId]);
-  const [paying, setPaying] = useState(false);
   const [due, setDue] = useState<string | null>(null);
 
   if (debt === undefined || !txs) return <Page title="Khoản vay" onBack={onBack}>{null}</Page>;
@@ -90,7 +86,7 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
             Tổng {formatVND(status.principal)} · đã {lent ? 'thu' : 'trả'} {formatVND(status.paid)}
           </p>
           {status.remaining > 0 && (
-            <Button block className="mt-3" onClick={() => setPaying(true)}>
+            <Button block className="mt-3" onClick={() => ui.openAdd({ debtId: debt.id })}>
               {lent ? 'Ghi khoản thu nợ' : 'Ghi khoản trả nợ'}
             </Button>
           )}
@@ -127,7 +123,7 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
           <ul className="divide-y divide-line">
             {history.map((t) => (
               <li key={t.id}>
-                <button type="button" onClick={() => ui.openSheet({ name: 'edit-tx', txId: t.id })} className="flex w-full justify-between py-2 text-left text-[14px]">
+                <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex w-full justify-between py-2 text-left text-[14px]">
                   <span>
                     {formatDMY(t.date)} · {KIND_LABELS[t.kind]}
                   </span>
@@ -138,20 +134,6 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
           </ul>
         </Card>
       </div>
-      {paying && (
-        <AmountSheet
-          title={lent ? `Thu nợ ${debt.person}` : `Trả nợ ${debt.person}`}
-          initial={status.remaining}
-          confirmLabel="Ghi"
-          onClose={() => setPaying(false)}
-          onDone={async (amount) => {
-            setPaying(false);
-            await record(() => recordDebtPayment(debt.id, amount, ui.today), `${lent ? 'Thu nợ' : 'Trả nợ'} ${debt.person}`);
-          }}
-        >
-          <p className="mb-3 text-center text-[13px] text-muted">Còn lại {formatVND(status.remaining)} · trả một phần thì sửa số</p>
-        </AmountSheet>
-      )}
     </Page>
   );
 }

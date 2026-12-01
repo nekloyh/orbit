@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { addTab, addScreen, back, expect, onboardWithPlan, openAdd, openSettings, openTab, record, test, typeKeys } from './fixtures';
+import { addTab, addScreen, back, editScreen, expect, onboardWithPlan, openAdd, openSettings, openTab, record, test, typeKeys } from './fixtures';
 
 const VH = 812;
 const BOTTOM = 20; // UI-02: nút và nhãn cách mép dưới 20pt (thanh Home 34pt, phần dưới 14pt là vùng vuốt)
@@ -31,12 +31,13 @@ async function topClear(first: Locator) {
 }
 
 /** Màn Thêm giao dịch: chip, ghi chú, bàn phím và nút Lưu nằm trọn trên thanh Home, không chồng nhau. */
-async function addFits(page: Page) {
-  const add = addScreen(page);
+async function addFits(page: Page, add: Locator = addScreen(page)) {
+  await expect(add).toBeVisible();
+  await add.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
   const chips = (await add.getByTestId('add-chips').boundingBox())!;
   const note = (await add.getByLabel('Ghi chú').boundingBox())!;
   const pad = (await add.getByRole('group', { name: 'Bàn phím số' }).boundingBox())!;
-  const save = (await add.getByRole('button', { name: /^Lưu / }).boundingBox())!;
+  const save = (await add.getByTestId('add-save').boundingBox())!;
   const close = (await add.getByRole('button', { name: 'Đóng' }).boundingBox())!;
   expect(close.y).toBeGreaterThanOrEqual(TOP); // UI-01: hàng nút đầu tiên dưới vùng mờ
   expect(chips.y).toBeGreaterThanOrEqual(TOP); // dưới tai thỏ và khối Vàng
@@ -88,14 +89,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await topClear(page.locator('h1:visible'));
     await shot('giao-dich');
     await page.getByTestId('tx-row').first().click();
+    // D-58: sửa giao dịch dùng chung màn Thêm, cùng bố cục: chip, ghi chú, bàn phím, nút lưu vừa một màn.
+    await addFits(page, editScreen(page));
     await shot('sua-giao-dich');
-    // UI-01: bảng trượt cao nhất cũng không lấn vào vùng mờ phía trên.
-    expect((await page.getByRole('dialog').boundingBox())!.y).toBeGreaterThanOrEqual(TOP);
-    // UI-02: nút cuối của bảng trượt cách mép dưới 20pt + đệm 12, không còn khoảng thừa 46.
-    const saveEdit = (await page.getByRole('dialog').getByRole('button', { name: 'Lưu', exact: true }).boundingBox())!;
-    expect(saveEdit.y + saveEdit.height).toBeLessThanOrEqual(VH - BOTTOM);
-    expect(saveEdit.y + saveEdit.height).toBeGreaterThanOrEqual(VH - BOTTOM - 16);
-    await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
+    await editScreen(page).getByRole('button', { name: 'Đóng' }).click();
 
     await openTab(page, 'Thống kê');
     await topClear(page.locator('h1:visible'));

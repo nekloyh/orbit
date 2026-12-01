@@ -172,7 +172,7 @@ test('A-06 đoán danh mục: AI lỗi thì nói vì sao, gõ lại thì dòng b
   await expect(add.getByTestId('ai-guess')).toHaveCount(0);
   await add.getByLabel('Ghi chú').fill('legoo');
   await expect(add.getByTestId('ai-note')).toHaveCount(0);
-  await add.getByRole('button', { name: /^Lưu / }).click();
+  await add.getByTestId('add-save').click();
   await expect(addScreen(page)).toHaveCount(0);
   await expect(page.getByTestId('toast')).toContainText('Đã lưu');
 });

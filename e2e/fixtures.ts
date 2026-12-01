@@ -81,6 +81,11 @@ export function addScreen(page: Page) {
   return page.getByRole('dialog', { name: 'Thêm giao dịch' });
 }
 
+/** Sửa giao dịch dùng chung màn Thêm (D-58). */
+export function editScreen(page: Page) {
+  return page.getByRole('dialog', { name: 'Sửa giao dịch' });
+}
+
 export async function openAdd(page: Page) {
   await fab(page).click();
   await expect(addScreen(page)).toBeVisible();
@@ -104,7 +109,7 @@ export async function record(page: Page, keys: string, category: string, opts: {
     await add.getByLabel('Ghi chú').blur();
   }
   await add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: category, exact: true }).click();
-  await add.getByRole('button', { name: /^Lưu / }).click();
+  await add.getByTestId('add-save').click();
   await expect(addScreen(page)).toHaveCount(0);
   await expect(page.getByTestId('toast')).toContainText('Đã lưu');
 }

@@ -58,7 +58,8 @@ export function useInsightActions() {
     async (a: InsightAction): Promise<void> => {
       switch (a.type) {
         case 'edit-tx':
-          ui.openSheet({ name: 'edit-tx', txId: a.txId });
+          ui.closeSheet(); // màn Thêm nằm dưới bảng trượt
+          ui.openAdd({ edit: a.txId });
           return;
         case 'create-quickadd':
           await addQuickAdd(a.quickAdd);
@@ -83,12 +84,15 @@ export function useInsightActions() {
           ui.openSheet({ name: 'new-goal', template: a.template, target: a.target, initialSave: a.initialSave });
           return;
         case 'pay-bill':
-          ui.openSheet({ name: 'pay-bill', month: a.month, fixedItemId: a.fixedItemId });
+          ui.closeSheet(); // màn Thêm nằm dưới bảng trượt
+          ui.openAdd({ bill: { month: a.month, fixedItemId: a.fixedItemId } });
           return;
         case 'receive-income':
-          ui.openSheet({ name: 'receive-income', month: a.month });
+          ui.closeSheet(); // màn Thêm nằm dưới bảng trượt
+          ui.openAdd({ income: a.month });
           return;
         case 'backfill':
+          ui.closeSheet(); // màn Thêm nằm dưới bảng trượt
           ui.openAdd({ date: a.date });
           return;
         case 'backup':

@@ -1,17 +1,19 @@
-import { back, expect, fillAmount, finishOnboarding, openBackupPage, openTab, record, test } from './fixtures';
+import { back, editScreen, expect, finishOnboarding, openBackupPage, openTab, record, test, typeKeys } from './fixtures';
 
 test('F-11: sửa số tiền; xóa có hoàn tác', async ({ app: page }) => {
   await finishOnboarding(page);
   await record(page, '35', 'Ăn uống');
   await openTab(page, 'Giao dịch');
   await page.getByTestId('tx-row').click();
-  await fillAmount(page, page.getByTestId('edit-amount'), '40');
-  await page.getByRole('dialog').getByRole('button', { name: 'Lưu', exact: true }).click();
+  // D-58: sửa ngay trên màn Thêm, số cũ đang được chọn nên gõ là thay.
+  const edit = editScreen(page);
+  await typeKeys(edit, '40');
+  await edit.getByRole('button', { name: 'Lưu thay đổi' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('tx-row')).toContainText('−40.000');
 
   await page.getByTestId('tx-row').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Xóa', exact: true }).click();
+  await editScreen(page).getByRole('button', { name: 'Xóa', exact: true }).click();
   await expect(page.getByTestId('tx-row')).toHaveCount(0);
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
   await expect(page.getByTestId('tx-row')).toContainText('−40.000');
@@ -22,13 +24,17 @@ test('Sửa giao dịch: đổi danh mục bằng chip và đổi ví', async ({
   await record(page, '35', 'Ăn uống');
   await openTab(page, 'Giao dịch');
   await page.getByTestId('tx-row').click();
-  const sheet = page.getByRole('dialog', { name: 'Sửa giao dịch' });
+  const sheet = editScreen(page);
+  await expect(sheet.getByTestId('add-context')).toHaveText('Sửa giao dịch');
+  await expect(sheet.getByTestId('amount-preview')).toHaveText('35.000');
   await sheet.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Mua sắm', exact: true }).click();
-  await sheet.getByLabel('Ví').selectOption({ label: 'Ngân hàng' });
-  await sheet.getByRole('button', { name: 'Lưu', exact: true }).click();
+  await sheet.getByTestId('add-wallet').click();
+  await expect(sheet.getByTestId('add-wallet')).toHaveText('Ngân hàng');
+  await sheet.getByRole('button', { name: 'Lưu thay đổi' }).click();
   await expect(page.getByTestId('tx-row')).toContainText('Mua sắm');
   await page.getByTestId('tx-row').click();
-  await expect(page.getByRole('dialog').getByLabel('Ví')).toHaveValue('bank');
+  await expect(editScreen(page).getByTestId('add-wallet')).toHaveText('Ngân hàng');
+  await expect(editScreen(page).getByRole('button', { name: 'Mua sắm', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('F-42: vuốt trái để nhân bản sang hôm nay', async ({ app: page }) => {

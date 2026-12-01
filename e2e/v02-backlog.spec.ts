@@ -29,11 +29,11 @@ test('B-01: gõ 2500 → nút "Hay là 2.500 ₫?" đổi qua lại, lưu đúng
 
 test('B-01: bảng nhập số tiền cũng có nút đổi cách hiểu', async ({ app: page }) => {
   await finishOnboarding(page);
-  await record(page, '45', 'Ăn uống');
-  await openTab(page, 'Giao dịch');
-  await page.getByTestId('tx-row').first().click();
+  await openTab(page, 'Ngân sách');
+  await page.getByTestId('create-goal').click();
+  await expect(page.getByTestId('goal-target')).toBeVisible();
   const before = await page.getByRole('dialog').count();
-  await page.getByTestId('edit-amount').click();
+  await page.getByTestId('goal-target').click();
   const sheet = page.getByRole('dialog').last();
   await typeKeys(sheet, 'C1200');
   await expect(sheet.getByTestId('amount-sheet-preview')).toHaveText('1.200.000');
@@ -41,7 +41,7 @@ test('B-01: bảng nhập số tiền cũng có nút đổi cách hiểu', async
   await expect(sheet.getByTestId('amount-sheet-preview')).toHaveText('1.200');
   await sheet.getByRole('button', { name: 'Xong', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(before);
-  await expect(page.getByTestId('edit-amount')).toContainText('1.200 ₫');
+  await expect(page.getByTestId('goal-target')).toContainText('1.200 ₫');
 });
 
 test('B-02 + B-03: số dư ví, chuyển ví không tính vào chi, hoàn tác được', async ({ app: page }) => {

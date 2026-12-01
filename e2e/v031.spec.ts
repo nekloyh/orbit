@@ -1,6 +1,6 @@
 /** v0.3.1: dải trên cùng đứng yên thay cho vùng mờ (D-39), thu nhập dự kiến có ngày nhận và "Đã nhận" (D-40), bước tiền đang có (D-41). */
 import type { Page } from '@playwright/test';
-import { expect, fab, fillAmount, onboardWithPlan, openTab, record, test, typeKeys } from './fixtures';
+import { addScreen, expect, fab, fillAmount, onboardWithPlan, openTab, record, test, typeKeys } from './fixtures';
 
 const TOP = 50 + 44;
 
@@ -64,14 +64,17 @@ test('D-41 + D-40: bắt đầu bằng tiền đang có ở các ví; thu nhập
   await expect(page.getByTestId('wallet-balance').nth(0)).toContainText('500.000 ₫');
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-thu-nhap-du-kien.png' });
 
-  // "Đã nhận": sửa số thực nhận, đổi ví ngay trong bảng.
+  // "Đã nhận" mở màn Thêm (D-58): số dự kiến và ví nhận điền sẵn; sửa số thực nhận, chạm ví để đổi.
   await income.getByRole('button', { name: 'Đã nhận' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Đã nhận thu nhập tháng 12' });
-  await expect(sheet.getByRole('button', { name: 'Tiền mặt' })).toHaveAttribute('aria-pressed', 'true');
-  await typeKeys(sheet, 'C14800K');
-  await sheet.getByRole('button', { name: 'Ngân hàng' }).click();
+  const sheet = addScreen(page);
+  await expect(sheet.getByRole('group', { name: 'Thu nhập dự kiến' }).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet.getByTestId('amount-preview')).toHaveText('15.000.000');
+  await expect(sheet.getByTestId('add-wallet')).toHaveText('Tiền mặt');
+  await typeKeys(sheet, '14800K');
+  await sheet.getByTestId('add-wallet').click();
+  await expect(sheet.getByTestId('add-wallet')).toHaveText('Ngân hàng');
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-da-nhan-thu-nhap.png' });
-  await sheet.getByRole('button', { name: 'Ghi đã nhận' }).click();
+  await sheet.getByRole('button', { name: 'Lưu đã nhận' }).click();
   await expect(page.getByTestId('toast')).toContainText('Thu nhập tháng 12');
   await expect(income).toContainText('Đã nhận thu nhập');
   await expect(income).toContainText('14.800.000');

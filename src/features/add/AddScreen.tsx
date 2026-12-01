@@ -6,15 +6,17 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
-import { useCategories, useDebts, useGoals, useLinkedTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince } from '../../app/hooks';
+import { useCategories, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
-import { addDays, formatDayShort, monthOf } from '../../domain/dates';
-import { INCOME_WALLET_ID } from '../../domain/defaults';
+import { billsOf, incomeStatus, keptIncomeMonth } from '../../domain/budget';
+import { addDays, formatDayShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
+import { INCOME_WALLET_ID, SALARY_CATEGORY_ID } from '../../domain/defaults';
+import { KIND_LABELS } from '../../domain/exportFormats';
 import { type DebtStatus, debtStatuses, goalBalance, openDebts } from '../../domain/ledgers';
-import { type KeypadKey, formatCompact, formatNumber } from '../../domain/money';
+import { type KeypadKey, formatCompact, formatNumber, formatVND } from '../../domain/money';
 import { guessCategory, parseLine } from '../../domain/parseLine';
 import { categoriesByUsage, noteSuggestions } from '../../domain/suggest';
-import type { Category, DebtDirection, Transaction, TxKind } from '../../domain/types';
+import type { Category, DebtDirection, FixedItem, Transaction, TxKind } from '../../domain/types';
 import {
   WALLETS,
   addTransaction,
@@ -23,9 +25,16 @@ import {
   createGoal,
   deleteDebt,
   deleteGoal,
+  deleteTransaction,
+  dismissInsight,
+  duplicateTransaction,
+  payBill,
+  receiveIncome,
   recordDebtPayment,
+  restoreTransaction,
   saveToGoal,
   updateSettings,
+  updateTransaction,
   walletName,
 } from '../../db/repo';
 import { db } from '../../db/schema';
@@ -74,6 +83,23 @@ const NEW_GOAL = 'new-goal';
 
 type LocalSheet = null | 'sentence' | 'split';
 
+const DEBT_KINDS = new Set<TxKind>(['lend', 'borrow', 'repay', 'collect']);
+
+/** Sửa giao dịch (D-58): tab nào đổi được. Khoản vay nợ, chuyển ví, góp quỹ, khoản cố định, khoản chia tiền giữ loại. */
+function editTabs(t: Transaction): AddTab[] {
+  if (t.kind === 'transfer') return ['chuyen'];
+  if (t.kind === 'save') return ['quy'];
+  if (DEBT_KINDS.has(t.kind) || t.debtId) return ['no'];
+  if (t.fixedItemId || t.splitId) return [t.goalId ? 'quy' : tabOf(t.kind)];
+  return ['chi', 'thu', 'quy'];
+}
+
+/** Ngày ghi cho một việc của kế hoạch tháng: tháng này là hôm nay, tháng trước là ngày cuối tháng. */
+function planDate(month: string, today: string): string {
+  const current = monthOf(today);
+  return month === current ? today : month < current ? monthEnd(month) : monthStart(month);
+}
+
 export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => void }) {
   const ui = useUI();
   const { today } = ui;
@@ -86,9 +112,16 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const linked = useLinkedTxs();
   const record = useRecorder();
 
-  const [tab, setTab] = useState<AddTab>(tabOf(route.kind ?? 'expense'));
-  const [kind, setKind] = useState<TxKind>(route.kind ?? 'expense');
+  // D-58: mọi khoản tiền ghi ở một màn. Loại đầu tiên theo việc mở màn: hóa đơn, thu nhập dự kiến, khoản nợ, quỹ.
+  const firstKind: TxKind = route.income ? 'income' : route.goal ? route.goal.mode : (route.kind ?? 'expense');
+  const [tab, setTab] = useState<AddTab>(route.debtId ? 'no' : route.goal ? 'quy' : tabOf(firstKind));
+  const [kind, setKind] = useState<TxKind>(firstKind);
   const { amount, prefill, press, alt, fresh } = useAmountInput();
+  const editing = route.edit !== undefined;
+  const editTx = useLiveQuery(async () => (route.edit ? ((await db.transactions.get(route.edit)) ?? null) : undefined), [route.edit]);
+  const [ready, setReady] = useState(!editing);
+  const [bill, setBill] = useState<{ month: string; fixedItemId: string } | null>(null); // khoản cố định đang trả (N5)
+  const [incomeFor, setIncomeFor] = useState<string | null>(null); // tháng của thu nhập dự kiến đang ghi (N10)
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [picked, setPicked] = useState(false); // người dùng đã tự chọn danh mục
   const [target, setTarget] = useState<string | null>(null); // quỹ, người, khoản nợ hoặc ví đến
@@ -100,16 +133,25 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const [noteFocus, setNoteFocus] = useState(false);
   // D-55: ngày ghi bù được giữ cho lần mở sau trong cùng phiên.
   // Mở từ nơi đã chọn ngày (lịch, Hôm nay) thì theo ngày đó; mở cho hôm nay thì bỏ ngày ghi bù cũ.
+  // Việc của kế hoạch tháng (hóa đơn, thu nhập) ghi vào ngày của tháng đó; sửa giao dịch giữ ngày của giao dịch.
   const sticky = ui.addDate && ui.addDate <= today ? ui.addDate : null;
-  const [date, setDateState] = useState(route.date && route.date <= today ? route.date : (sticky ?? today));
+  const planMonth = route.bill?.month ?? route.income;
+  const [date, setDateState] = useState(() =>
+    route.date && route.date <= today ? route.date : planMonth ? planDate(planMonth, today) : editing ? today : (sticky ?? today),
+  );
   useEffect(() => {
     if (route.date === today && ui.addDate) ui.setAddDate(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const setDate = (d: string) => {
     if (!d || d > today) return;
+    // Khoản cố định và thu nhập dự kiến thuộc kế hoạch của một tháng: sang tháng khác thì bỏ liên kết, chip của tháng mới hiện lại.
+    if (monthOf(d) !== monthOf(date)) {
+      setBill(null);
+      setIncomeFor(null);
+    }
     setDateState(d);
-    ui.setAddDate(d === today ? null : d);
+    if (!editing) ui.setAddDate(d === today ? null : d);
     // Hạn trả không được trước ngày cho vay.
     if (due && due < d) setDue('');
   };
@@ -120,10 +162,13 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const noteRef = useRef<HTMLInputElement>(null);
 
   const plan = usePlan(monthOf(date));
+  const monthTxs = useMonthTxs(monthOf(date));
   const lastWallet = settings?.lastWalletId ?? 'cash';
   // D-55: ví mặc định là ví của khoản gần nhất cùng danh mục; không có thì thu nhập vào ví nhận lương của kế hoạch,
   // còn lại theo ví lần trước.
   const walletFor = (cat: string | null, k: TxKind): string => {
+    // Thu nhập dự kiến vào đúng ví nhận đã đặt trong kế hoạch.
+    if (k === 'income' && incomeFor) return plan?.incomeWalletId ?? INCOME_WALLET_ID;
     if ((k === 'expense' || k === 'income' || k === 'refund') && cat && recent) {
       let best: Transaction | undefined;
       for (const t of recent) {
@@ -163,7 +208,10 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
     // cố ý không phụ thuộc `recent`
     [catType, today, catSignature, recentLoaded],
   );
-  const orderedCats = orderedIds.flatMap((id) => categories.find((c) => c.id === id) ?? []);
+  const usedCats = orderedIds.flatMap((id) => categories.find((c) => c.id === id) ?? []);
+  // Đang sửa: giữ chip danh mục đã lưu trữ của giao dịch, để thấy danh mục đang có (như bảng Sửa cũ).
+  const editCat = editTx ? categories.find((c) => c.id === editTx.categoryId && c.archived && c.type === catType) : undefined;
+  const orderedCats = editCat ? [...usedCats, editCat] : usedCats;
 
   // Chọn sẵn danh mục dùng nhiều nhất, như thiết kế; người dùng chạm chip khác để đổi.
   useEffect(() => {
@@ -177,12 +225,16 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       setPicked(false);
       setAiGuess(null);
     }
+    if (k !== 'income') setIncomeFor(null);
+    if (k !== 'expense') setBill(null);
     setKind(k);
   };
   const switchTab = (t: AddTab) => {
     if (t === tab) return;
     setTab(t);
-    changeKind(t === 'no' ? loanDir : TAB_KIND[t]);
+    setBill(null);
+    // Đang sửa một khoản chi/thu: tab Quỹ chỉ đổi thành chi từ quỹ, không thành khoản góp quỹ.
+    changeKind(t === 'no' ? loanDir : t === 'quy' && editTx ? editTx.kind === 'save' ? 'save' : 'expense' : TAB_KIND[t]);
     // Ví đi của Chuyển ví là ví đang chọn tay hoặc ví lần trước, không phải ví theo danh mục của tab cũ.
     const from = walletId ?? lastWallet;
     setTarget(t === 'quy' ? (activeGoals[0]?.id ?? null) : t === 'chuyen' ? otherWallet(from) : null);
@@ -210,6 +262,72 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
     setPicked(true);
     setAiGuess(null);
   };
+  // N5: chip hóa đơn chưa trả gắn khoản chi với khoản cố định, để "Còn lại để tiêu" không trừ hai lần.
+  const pickBill = (item: FixedItem, month: string) => {
+    if (bill?.fixedItemId === item.id) return setBill(null);
+    setBill({ month, fixedItemId: item.id });
+    setCategoryId(item.categoryId);
+    setPicked(true);
+    setAiGuess(null);
+    if (amount === 0 || fresh) prefill(item.amount);
+  };
+  // N10: chip thu nhập dự kiến ghi "Đã nhận" của kế hoạch tháng, vào ví nhận của kế hoạch.
+  const pickIncome = (month: string, expected: number) => {
+    if (incomeFor) return setIncomeFor(null);
+    setIncomeFor(month);
+    setWalletId(null);
+    const salary = categories.find((c) => c.id === SALARY_CATEGORY_ID && !c.archived);
+    if (salary) {
+      setCategoryId(salary.id);
+      setPicked(true);
+    }
+    if (amount === 0 || fresh) prefill(expected);
+  };
+
+  // Mở màn với việc cụ thể (D-58): điền sẵn khi dữ liệu đã đọc xong, một lần.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    if (route.edit !== undefined) {
+      if (editTx === undefined) return;
+      started.current = true;
+      if (editTx === null) {
+        onClose();
+        ui.showToast({ text: 'Giao dịch không còn tồn tại' });
+        return;
+      }
+      const t = editTx;
+      setTab(editTabs(t)[0] === 'quy' || (t.kind === 'expense' && t.goalId) ? 'quy' : tabOf(t.kind));
+      setKind(t.kind);
+      prefill(t.amount);
+      setCategoryId(t.categoryId);
+      setPicked(true);
+      setNote(t.note);
+      setDateState(t.date);
+      setWalletId(t.walletId ?? null);
+      setTarget(t.kind === 'transfer' ? (t.toWalletId ?? null) : (t.goalId ?? t.debtId ?? null));
+      setReady(true);
+      return;
+    }
+    if (route.bill || route.income) {
+      if (plan === undefined || categories.length === 0) return;
+      started.current = true;
+      const item = route.bill && plan?.fixedItems.find((f) => f.id === route.bill!.fixedItemId);
+      if (item) pickBill(item, route.bill!.month);
+      if (route.income && plan && plan.expectedIncome > 0) pickIncome(route.income, plan.expectedIncome);
+      return;
+    }
+    if (route.debtId) {
+      // Chờ giao dịch của khoản nợ đọc xong (trước đó số còn lại là 0).
+      const s = statuses.find((x) => x.debt.id === route.debtId);
+      if (!s || s.remaining <= 0) return;
+      started.current = true;
+      pickOpenDebt(s);
+      return;
+    }
+    if (route.goal) setTarget(route.goal.id);
+    started.current = true;
+  });
 
   const withCategory = kind === 'expense' || kind === 'income' || kind === 'refund';
   const newLoan = kind === 'lend' || kind === 'borrow';
@@ -224,17 +342,46 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           ? !!target && (target !== NEW_GOAL || !!newGoal)
           : !!target);
 
-  const save = async () => {
+  /** catOverride: danh mục đoán từ ghi chú khi lưu từ thanh trên bàn phím iOS (N9), lúc ô ghi chú chưa mất tiêu điểm. */
+  const save = async (catOverride?: string | null) => {
     if (!canSave) return;
     const [a, d, n, w] = [amount, date, note.trim(), wallet];
-    const catName = categories.find((c) => c.id === categoryId)?.name ?? '';
+    const cat = catOverride ?? categoryId;
+    const catName = categories.find((c) => c.id === cat)?.name ?? '';
+    if (editTx) {
+      onClose();
+      await updateTransaction(editTx.id, {
+        kind,
+        amount: a,
+        categoryId: withCategory ? cat : editTx.categoryId,
+        date: d,
+        note: n,
+        goalId: kind === 'save' || goalSpend ? target! : undefined,
+        walletId: w,
+        toWalletId: kind === 'transfer' ? target! : undefined,
+        incomeMonth: keptIncomeMonth({ kind, date: d, incomeMonth: editTx.incomeMonth }),
+      });
+      ui.showToast({ text: 'Đã lưu thay đổi' });
+      return;
+    }
     // D-55: chỉ khoản chi tự chọn ví mới đổi ví mặc định (ghi lương vào Ngân hàng không làm khoản cà phê sau thành Ngân hàng).
     if (kind === 'expense' && walletId && walletId !== settings?.lastWalletId) void updateSettings({ lastWalletId: walletId });
     onClose();
-    if (withCategory) {
+    if (bill && kind === 'expense' && !goalSpend && bill.month === monthOf(d)) {
+      const item = plan?.fixedItems.find((f) => f.id === bill.fixedItemId);
+      await record(() => payBill(bill.month, bill.fixedItemId, a, d, Date.now(), { walletId: w, note: n, categoryId: cat ?? undefined }), item?.name ?? catName);
+    } else if (incomeFor && kind === 'income' && incomeFor === monthOf(d)) {
+      // Ghi rồi thì thẻ nhắc W-10 của tháng đó không cần nữa.
+      const c = ui.card;
+      if (c?.type === 'insight' && c.insight.ruleId === 'W-10' && c.insight.subject === incomeFor) {
+        ui.setCard(null);
+        void dismissInsight(c.logId);
+      }
+      await record(() => receiveIncome(incomeFor, a, d, w, Date.now(), { categoryId: cat, note: n }), `Thu nhập tháng ${Number(incomeFor.slice(5, 7))}`);
+    } else if (withCategory) {
       const goalId = goalSpend ? target! : undefined;
       const label = kind === 'refund' ? `Hoàn tiền ${catName}` : goalId ? `${catName} (chi từ quỹ)` : catName;
-      await record(() => addTransaction({ kind, amount: a, categoryId, date: d, note: n, goalId, walletId: w }), label);
+      await record(() => addTransaction({ kind, amount: a, categoryId: cat, date: d, note: n, goalId, walletId: w }), label);
     } else if (kind === 'save') {
       if (target === NEW_GOAL) {
         const name = newGoal!;
@@ -261,6 +408,33 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       const s = statuses.find((x) => x.debt.id === target);
       await record(() => recordDebtPayment(target!, a, d, Date.now(), w, n), `${kind === 'repay' ? 'Trả nợ' : 'Thu nợ'} ${s?.debt.person ?? ''}`);
     }
+  };
+
+  const remove = async () => {
+    if (!editTx) return;
+    onClose();
+    const removed = await deleteTransaction(editTx.id);
+    if (removed) ui.showToast({ text: `Đã xóa ${formatVND(removed.amount)}`, undo: () => restoreTransaction(removed) });
+  };
+  const duplicate = async () => {
+    if (!editTx) return;
+    onClose();
+    const copy = await duplicateTransaction(editTx.id, today);
+    if (copy) ui.showToast({ text: 'Đã nhân bản sang hôm nay', undo: () => deleteTransaction(copy.id) });
+  };
+  // G-10: khoản của một lần chia. Xóa riêng khoản này làm lệch phần còn lại, nên có nút xóa cả lần chia.
+  const [removingSplit, setRemovingSplit] = useState(false);
+  const removeSplit = async () => {
+    if (!editTx?.splitId || removingSplit) return; // chạm hai lần: lần sau không còn gì để xóa và làm mất nút Hoàn tác thật
+    setRemovingSplit(true);
+    const { deleteSplit, restoreSplit } = await import('../../db/splits');
+    const removed = await deleteSplit(editTx.splitId);
+    onClose();
+    if (removed.txs.length === 0 && !removed.split) return;
+    ui.showToast({
+      text: `Đã xóa lần chia${removed.split?.note ? ` "${removed.split.note}"` : ''} (${removed.txs.length} khoản)`,
+      undo: () => restoreSplit(removed),
+    });
   };
 
   // Bàn phím vật lý khi dùng thử trên máy tính.
@@ -291,7 +465,11 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   // Cùng quy tắc với mentionsSplitWord (domain/splitSentence), viết lại ở đây để gói chính không mang bộ tách câu.
   const splitNote = /(?:^|[^\p{L}])chia(?![\p{L}])/iu.test(note.normalize('NFC'));
   // Số do app điền sẵn (fresh) vẫn được thay bằng lựa chọn sau; số người dùng đã gõ thì giữ (D-54).
-  const parsed = canSuggest && (amount === 0 || fresh) && !splitNote ? parseLine(note, categories, history) : null;
+  // Đang sửa: số đã lưu do người dùng gõ, gợi ý ghi chú và "Điền" không được thay (chỉ bàn phím số thay được).
+  const appFilled = fresh && !editing;
+  const parsedRaw = canSuggest && (amount === 0 || appFilled) && !splitNote ? parseLine(note, categories, history) : null;
+  // "Điền" không được đổi sang loại mà giao dịch đang sửa không cho đổi (khoản cố định, khoản chia tiền).
+  const parsed = parsedRaw && (!editTx || editTabs(editTx).includes(parsedRaw.kind === 'income' ? 'thu' : 'chi')) ? parsedRaw : null;
   const now = useRef({ picked, note, kind });
   now.current = { picked, note, kind };
   const applyNote = () => {
@@ -341,7 +519,8 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
 
   const amountText = formatNumber(amount);
   // Ghi chú có chữ "chia" thì mở được bảng Chia trước khi gõ số (bảng đọc cả câu).
-  const canSplit = amount > 0 || splitNote;
+  // Khoản cố định đang chọn: bảng Chia không giữ liên kết khoản cố định, nên không chia (bỏ chọn chip để chia).
+  const canSplit = !bill && (amount > 0 || splitNote);
 
   const catChip = (c: Category) => (
     <Chip key={c.id} selected={c.id === categoryId} onClick={() => pickCategory(c)}>
@@ -355,25 +534,59 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   );
   const caption = (text: string) => <p className="chu-thich m-0 mb-1.5 text-chu-phu">{text}</p>;
 
+  const tabOptions = editTx ? TABS.filter((t) => editTabs(editTx).includes(t.value)) : TABS;
+  const shownGoals = goals.filter((g) => !g.archived || g.id === editTx?.goalId);
+  const unpaidBills = !editing && plan && monthTxs ? billsOf(plan, monthTxs, today).filter((b) => b.paidAmount === null) : [];
+  // Cùng mốc ngày bắt đầu dùng với Ngân sách và "Cần làm" (D-40).
+  const startDate = settings ? toISODate(new Date(settings.installedAt)) : undefined;
+  const income = !editing && plan && monthTxs ? incomeStatus(plan, monthTxs, today, startDate) : null;
+  // D-40: tháng đã có khoản thu thì nói rõ, để không ghi trùng thu nhập dự kiến.
+  const incomeAlready = incomeFor !== null && kind === 'income' && income && income.recorded > 0 ? income : null;
+  const showIncomeChip = !!income && (incomeFor !== null || !income.covered);
+  // N9: bàn phím iOS che bàn phím số và nút lưu khi gõ ghi chú. Nút lưu nằm ngay trong hàng ghi chú (iOS luôn giữ
+  // hàng đang gõ trong tầm nhìn, ngay trên bàn phím), ghi rõ danh mục sẽ lưu, kể cả danh mục đoán từ ghi chú.
+  const barGuess =
+    noteFocus && !picked && note.trim() && (kind === 'expense' || kind === 'income')
+      ? guessCategory(note, categories.filter((c) => c.type === kind), history)
+      : null;
+  const barCat = categories.find((c) => c.id === (barGuess ?? categoryId));
+
+  if (!ready) return null;
   return (
-    <div className="anim-sheet-in fixed inset-0 z-[35] flex flex-col bg-vang" role="dialog" aria-modal="true" aria-label="Thêm giao dịch">
+    <div
+      className="anim-sheet-in fixed inset-0 z-[35] flex flex-col bg-vang"
+      role="dialog"
+      aria-modal="true"
+      aria-label={editing ? 'Sửa giao dịch' : 'Thêm giao dịch'}
+    >
       <section className="pt-safe shrink-0 bg-vang px-4 pb-3">
         <header className="flex h-11 items-center justify-between gap-2">
           <button type="button" aria-label="Đóng" onClick={onClose} className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
             <Icon name="close" size={24} />
           </button>
           <span className="min-w-0 truncate text-[13px] font-semibold" data-testid="add-context">
-            {date !== today ? `Ghi bù · ${formatDayShort(date, today)}` : ''}
+            {editing ? 'Sửa giao dịch' : date !== today ? `Ghi bù · ${formatDayShort(date, today)}` : ''}
           </span>
-          <button
-            type="button"
-            aria-label="Nhập bằng câu"
-            onClick={() => setSheet('sentence')}
-            className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc"
-            data-testid="open-sentence"
-          >
-            <Icon name="sentence" size={24} />
-          </button>
+          {editing ? (
+            <button
+              type="button"
+              aria-label="Nhân bản sang hôm nay"
+              onClick={() => void duplicate()}
+              className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc"
+            >
+              <Icon name="copy" size={22} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label="Nhập bằng câu"
+              onClick={() => setSheet('sentence')}
+              className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc"
+              data-testid="open-sentence"
+            >
+              <Icon name="sentence" size={24} />
+            </button>
+          )}
         </header>
         <div className="mt-1 flex items-baseline justify-center gap-1.5 whitespace-nowrap" aria-live="polite">
           <span
@@ -393,11 +606,11 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       </section>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 bg-giay px-4 pt-3" style={{ paddingBottom: 'max(12px, var(--home))' }}>
-        <Segmented fit label="Loại giao dịch" value={tab} onChange={switchTab} options={TABS} />
+        <Segmented fit label="Loại giao dịch" value={tab} onChange={switchTab} options={tabOptions} />
         <div className="min-h-[52px] flex-1 overflow-y-auto overscroll-contain pt-1.5" data-testid="add-chips">
           {tab === 'chi' && (
             <>
-              {quickAdds.length > 0 && (
+              {!editing && quickAdds.length > 0 && (
                 <div className="-mx-4 -mt-1 mb-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]" aria-label="Ghi nhanh">
                   {quickAdds.map((q) => (
                     <Chip
@@ -425,6 +638,16 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                   ))}
                 </div>
               )}
+              {unpaidBills.length > 0 && (
+                <div className="-mx-4 mb-2 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none]" role="group" aria-label="Hóa đơn chưa trả">
+                  <span className="shrink-0 text-[13px] font-semibold">Chưa trả</span>
+                  {unpaidBills.map((b) => (
+                    <Chip key={b.item.id} selected={bill?.fixedItemId === b.item.id} onClick={() => pickBill(b.item, plan!.month)} className="shrink-0">
+                      {b.item.name} <span className="font-medium opacity-70">{formatCompact(b.item.amount)}</span>
+                    </Chip>
+                  ))}
+                </div>
+              )}
               <div className="flex flex-wrap gap-2" role="group" aria-label="Danh mục">
                 {orderedCats.map(catChip)}
                 <Chip dashed onClick={() => ui.openSheet({ name: 'category-edit', type: 'expense' })}>
@@ -445,6 +668,20 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                 ]}
                 className="mb-2.5"
               />
+              {kind === 'income' && showIncomeChip && (
+                <div className="mb-2 flex items-center gap-2" role="group" aria-label="Thu nhập dự kiến">
+                  <span className="shrink-0 text-[13px] font-semibold">Kế hoạch</span>
+                  <Chip selected={incomeFor !== null} onClick={() => pickIncome(plan!.month, plan!.expectedIncome)}>
+                    Thu nhập tháng {Number(plan!.month.slice(5, 7))} <span className="font-medium opacity-70">{formatCompact(plan!.expectedIncome)}</span>
+                  </Chip>
+                </div>
+              )}
+              {incomeAlready && (
+                <p className="chu-thich m-0 mb-2 font-semibold" role="status" data-testid="income-already">
+                  Tháng {Number(incomeFor!.slice(5, 7))} đã ghi thu {formatVND(incomeAlready.recorded)}
+                  {incomeAlready.received !== null ? `, trong đó "Đã nhận" ${formatVND(incomeAlready.received)}` : ''}. Chỉ lưu nếu đây là khoản khác.
+                </p>
+              )}
               <div className="flex flex-wrap gap-2" role="group" aria-label="Danh mục">
                 {orderedCats.map(catChip)}
                 {kind === 'income' && (
@@ -488,24 +725,26 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                 label="Góp hay chi quỹ"
                 value={kind === 'expense' ? 'expense' : 'save'}
                 onChange={setGoalMode}
-                options={[
-                  { value: 'save', label: 'Góp vào quỹ' },
-                  { value: 'expense', label: 'Chi từ quỹ' },
-                ]}
+                options={(
+                  [
+                    { value: 'save', label: 'Góp vào quỹ' },
+                    { value: 'expense', label: 'Chi từ quỹ' },
+                  ] as const
+                ).filter((o) => !editTx || (o.value === 'save') === (editTx.kind === 'save'))}
                 className="mb-2.5"
               />
               <div className="flex flex-wrap gap-2" role="group" aria-label="Quỹ">
-                {activeGoals.map((g) => (
+                {shownGoals.map((g) => (
                   <Chip key={g.id} selected={g.id === target} onClick={() => setTarget(g.id)}>
                     {g.name} <span className="font-medium opacity-70">{formatCompact(goalBalance(g.id, linked))}</span>
                   </Chip>
                 ))}
-                {kind === 'save' && newGoal && (
+                {!editing && kind === 'save' && newGoal && (
                   <Chip selected={target === NEW_GOAL} onClick={() => setTarget(NEW_GOAL)}>
                     {newGoal} <span className="font-medium opacity-70">quỹ mới</span>
                   </Chip>
                 )}
-                {kind === 'save' && (
+                {!editing && kind === 'save' && (
                   <InlineNameChip
                     label="+ Quỹ mới"
                     placeholder="Tên quỹ"
@@ -519,7 +758,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               {kind === 'expense' && (
                 <>
                   <p className="chu-thich mt-2 mb-1.5 text-chu-phu">
-                    {activeGoals.length ? 'Chi từ quỹ không trừ vào tiền tiêu tháng này.' : 'Chưa có quỹ nào. Góp vào quỹ trước rồi mới chi từ quỹ.'}
+                    {shownGoals.length ? 'Chi từ quỹ không trừ vào tiền tiêu tháng này.' : 'Chưa có quỹ nào. Góp vào quỹ trước rồi mới chi từ quỹ.'}
                   </p>
                   <div className="flex flex-wrap gap-2" role="group" aria-label="Danh mục">
                     {orderedCats.map(catChip)}
@@ -528,7 +767,13 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               )}
             </>
           )}
-          {tab === 'no' && (
+          {tab === 'no' && editTx && (
+            // Sửa khoản vay nợ: người và chiều vay giữ nguyên, chỉ sửa số tiền, ngày, ví, ghi chú.
+            <p className="m-0 text-[15px] leading-[22px]" data-testid="edit-debt">
+              <b>{KIND_LABELS[kind]}</b> · {debts.find((d) => d.id === target)?.person ?? ''}
+            </p>
+          )}
+          {tab === 'no' && !editTx && (
             <>
               {openList.length > 0 && (
                 <>
@@ -586,6 +831,15 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               {aiNote}
             </p>
           )}
+          {editTx?.fixedItemId && <p className="chu-thich mt-2 mb-0 text-chu-phu">Khoản cố định của kế hoạch tháng.</p>}
+          {editTx?.splitId && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-3" data-testid="edit-split">
+              <p className="chu-thich m-0 text-chu-phu">Thuộc một lần chia tiền. Nút Xóa chỉ xóa riêng khoản này.</p>
+              <Button variant="ghost" className="text-vuot" disabled={removingSplit} onClick={() => void removeSplit()}>
+                Xóa cả lần chia
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="relative shrink-0">
@@ -624,7 +878,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                     setNote(s.note);
                     setCategoryId(s.categoryId);
                     setPicked(true);
-                    if (amount === 0 || fresh) prefill(s.amount);
+                    if (amount === 0 || appFilled) prefill(s.amount);
                     noteRef.current?.blur();
                   }}
                   className="flex h-12 w-full items-center gap-2 border-b border-ke-nhat text-left last:border-b-0 active:bg-nen-phim"
@@ -657,6 +911,17 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               aria-label="Ghi chú"
               className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-muc outline-none placeholder:text-chu-phu"
             />
+            {noteFocus && (
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => (canSave ? void save(barGuess) : noteRef.current?.blur())}
+                className="press relative h-9 max-w-[60%] shrink-0 truncate rounded-full bg-muc px-3 text-[13px] font-semibold text-giay before:absolute before:inset-x-0 before:-inset-y-[4px]"
+                data-testid="keyboard-save"
+              >
+                {canSave ? `Lưu ${formatCompact(amount)}${withCategory && barCat ? ` · ${barCat.name}` : ''}` : 'Xong'}
+              </button>
+            )}
           </div>
           <div className="flex h-11 items-center justify-between gap-2 border-b border-ke-nhat">
             <div className="flex min-w-0 items-center gap-2">
@@ -693,13 +958,19 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           <Keypad onKey={press} />
         </div>
         <div className="flex shrink-0 gap-2">
-          {tab === 'chi' && (
-            <Button variant="secondary" disabled={!canSplit} onClick={() => setSheet('split')} className="w-24 shrink-0" data-testid="open-split">
-              Chia
+          {editing ? (
+            <Button variant="secondary" onClick={() => void remove()} className="w-24 shrink-0 text-vuot">
+              Xóa
             </Button>
+          ) : (
+            tab === 'chi' && (
+              <Button variant="secondary" disabled={!canSplit} onClick={() => setSheet('split')} className="w-24 shrink-0" data-testid="open-split">
+                Chia
+              </Button>
+            )
           )}
-          <Button block disabled={!canSave} onClick={() => void save()}>
-            {SAVE_LABEL[kind]}
+          <Button block disabled={!canSave} onClick={() => void save()} data-testid="add-save">
+            {editing ? 'Lưu thay đổi' : bill && kind === 'expense' ? 'Lưu đã trả' : incomeFor && kind === 'income' ? (incomeAlready ? 'Lưu thu thêm' : 'Lưu đã nhận') : SAVE_LABEL[kind]}
           </Button>
         </div>
       </div>

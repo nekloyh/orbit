@@ -198,22 +198,40 @@ export async function moveLimit(month: string, from: string, to: string, amount:
 }
 
 /** F-50: "Đã trả" tạo khoản chi gắn fixedItemId với số tiền thực trả. */
-export async function payBill(month: string, fixedItemId: string, amount: number, date: string, now = Date.now()) {
+export async function payBill(
+  month: string,
+  fixedItemId: string,
+  amount: number,
+  date: string,
+  now = Date.now(),
+  opts: { walletId?: string; note?: string; categoryId?: string } = {},
+) {
   const p = await db.monthPlans.get(month);
   const item = p?.fixedItems.find((f) => f.id === fixedItemId);
   if (!item) throw new Error('Không tìm thấy khoản cố định');
-  return addTransaction({ kind: 'expense', amount, categoryId: item.categoryId, note: item.name, date, fixedItemId }, now);
+  return addTransaction(
+    { kind: 'expense', amount, categoryId: opts.categoryId ?? item.categoryId, note: opts.note || item.name, date, fixedItemId, walletId: opts.walletId },
+    now,
+  );
 }
 
 /**
  * "Đã nhận" thu nhập dự kiến: ghi một khoản thu vào ví nhận của kế hoạch, danh mục Lương (đã ẩn thì danh mục thu
  * đầu tiên đang dùng), gắn incomeMonth để biết tháng đó đã nhận. Không tự cộng khi tới ngày (D-40).
  */
-export async function receiveIncome(month: string, amount: number, date: string, walletId: string, now = Date.now()) {
+export async function receiveIncome(
+  month: string,
+  amount: number,
+  date: string,
+  walletId: string,
+  now = Date.now(),
+  opts: { categoryId?: string | null; note?: string } = {},
+) {
   const cats = await db.categories.toArray();
   const usable = cats.filter((c) => c.type === 'income' && !c.archived).sort((a, b) => a.order - b.order);
-  const categoryId = usable.find((c) => c.id === SALARY_CATEGORY_ID)?.id ?? usable[0]?.id ?? null;
-  return addTransaction({ kind: 'income', amount, categoryId, note: `Thu nhập tháng ${Number(month.slice(5, 7))}`, date, walletId, incomeMonth: month }, now);
+  const categoryId = opts.categoryId ?? usable.find((c) => c.id === SALARY_CATEGORY_ID)?.id ?? usable[0]?.id ?? null;
+  const note = opts.note || `Thu nhập tháng ${Number(month.slice(5, 7))}`;
+  return addTransaction({ kind: 'income', amount, categoryId, note, date, walletId, incomeMonth: month }, now);
 }
 
 // ---------- Ngày không tiêu (N-08) ----------
