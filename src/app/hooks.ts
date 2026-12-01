@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo } from 'react';
 import { monthEnd, monthStart } from '../domain/dates';
 import type { Category, Debt, Goal, Habit, HabitLog, MonthPlan, QuickAdd, Recurring, Settings, Transaction } from '../domain/types';
-import { walletBalances } from '../domain/wallets';
+import { type Wallet, activeWallets, setWalletRegistry, walletBalances, walletListOf } from '../domain/wallets';
 import type { TxLookup } from '../features/ledger/txDisplay';
 import { db } from '../db/schema';
 
@@ -40,8 +40,19 @@ export function useTxsSince(date: string): Transaction[] | undefined {
 export function useWalletBalances(): Record<string, number> | undefined {
   return useLiveQuery(async () => {
     const [txs, s] = await Promise.all([db.transactions.toArray(), db.settings.get('app')]);
-    return walletBalances(txs, s?.walletOpening);
+    return walletBalances(txs, s?.walletOpening, walletListOf(s?.wallets));
   });
+}
+
+/**
+ * Danh sách ví (D-59). Cập nhật bảng tên ví dùng chung ngay khi vẽ, nên `walletName` ở mọi nơi theo kịp.
+ * Trả mọi ví (`all`, kể cả đã ẩn) và ví còn dùng (`active`).
+ */
+export function useWallets(): { all: Wallet[]; active: Wallet[] } {
+  const s = useSettings();
+  const all = walletListOf(s?.wallets);
+  setWalletRegistry(s?.wallets);
+  return { all, active: activeWallets(all) };
 }
 
 export function useAllTxs(): Transaction[] | undefined {

@@ -5,7 +5,7 @@
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useDebts, useLinkedTxs, useSettings } from '../../app/hooks';
+import { useDebts, useLinkedTxs, useSettings, useWallets } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { formatDM } from '../../domain/dates';
 import { formatNumber, formatVND } from '../../domain/money';
@@ -20,7 +20,7 @@ import {
   suggestedGroups,
 } from '../../domain/split';
 import type { SplitGroup } from '../../domain/types';
-import { WALLETS, walletName } from '../../domain/wallets';
+import { usableWallet, walletName } from '../../domain/wallets';
 import { deleteTransactions } from '../../db/repo';
 import { db } from '../../db/schema';
 import { deleteSplitGroup, restoreSplitGroup, saveSplitGroup, settleSplitPerson } from '../../db/splits';
@@ -147,8 +147,9 @@ function PersonBlock({ p, onSettle, onRemind }: { p: PersonNet; onSettle: () => 
 function SettleSheet({ p, onClose }: { p: PersonNet; onClose: () => void }) {
   const ui = useUI();
   const settings = useSettings();
+  const wallets = useWallets();
   const [walletId, setWalletId] = useState<string | null>(null);
-  const wallet = walletId ?? settings?.lastWalletId ?? 'cash';
+  const wallet = walletId ?? usableWallet(settings?.lastWalletId);
   const [busy, setBusy] = useState(false);
   const title = p.net > 0 ? `${p.person} đã trả đủ` : p.net < 0 ? `Trả hết cho ${p.person}` : `Bù trừ với ${p.person}`;
   const save = async () => {
@@ -197,7 +198,7 @@ function SettleSheet({ p, onClose }: { p: PersonNet; onClose: () => void }) {
       )}
       {p.net !== 0 && (
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Ví">
-          {WALLETS.map((w) => (
+          {wallets.active.map((w) => (
             <Chip key={w.id} selected={w.id === wallet} onClick={() => setWalletId(w.id)}>
               {w.name}
             </Chip>

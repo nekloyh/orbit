@@ -3,7 +3,7 @@ import { monthTotals } from './budget';
 import { dayFlows, dayNet } from './calendar';
 import { categoryShares } from './stats';
 import { tx } from './testing';
-import { openingFromActual, walletBalances, walletDelta, walletName, walletNet } from './wallets';
+import { activeWallets, openingFromActual, setWalletRegistry, usableWallet, walletBalances, walletDelta, walletListOf, walletName, walletNameProblem, walletNet } from './wallets';
 
 describe('B-02 số dư theo ví (SPEC-v0.2 §4)', () => {
   const txs = [
@@ -78,5 +78,45 @@ describe('Sửa số dư theo số thực có', () => {
     const opening = openingFromActual(txs, 'cash', 500_000);
     expect(opening).toBe(545_000);
     expect(walletBalances(txs, { cash: opening }).cash).toBe(500_000);
+  });
+});
+
+describe('D-59 danh sách ví tùy chỉnh', () => {
+  const list = [
+    { id: 'cash', name: 'Tiền mặt' },
+    { id: 'bank', name: 'Techcombank' },
+    { id: 'w-1', name: 'Vietcombank' },
+    { id: 'w-2', name: 'MoMo', archived: true },
+  ];
+
+  it('chưa sửa gì thì là ba ví có sẵn; tên theo danh sách đang dùng, ví lạ có tên riêng', () => {
+    expect(walletListOf(undefined).map((w) => w.id)).toEqual(['cash', 'bank', 'ewallet']);
+    setWalletRegistry(list);
+    expect(walletName('bank')).toBe('Techcombank');
+    expect(walletName('w-2')).toBe('MoMo'); // đã ẩn vẫn giữ tên cho giao dịch cũ
+    expect(walletName('w-9')).toBe('Ví đã xóa');
+    expect(activeWallets().map((w) => w.id)).toEqual(['cash', 'bank', 'w-1']);
+    setWalletRegistry(undefined);
+    expect(walletName('bank')).toBe('Ngân hàng');
+  });
+
+  it('số dư tính cho cả ví thêm và ví đã ẩn, vẫn có đủ ba ví có sẵn', () => {
+    const txs = [tx({ kind: 'income', amount: 1_000_000, date: '2026-12-01', walletId: 'w-1' }), tx({ kind: 'expense', amount: 50_000, date: '2026-12-01', walletId: 'w-2' })];
+    expect(walletBalances(txs, { 'w-2': 200_000 }, list)).toEqual({ cash: 0, bank: 0, ewallet: 0, 'w-1': 1_000_000, 'w-2': 150_000 });
+  });
+
+  it('ví đã ẩn hay không có thì giao dịch mới dùng Tiền mặt', () => {
+    expect(usableWallet('w-1', list)).toBe('w-1');
+    expect(usableWallet('w-2', list)).toBe('cash');
+    expect(usableWallet('w-9', list)).toBe('cash');
+    expect(usableWallet(undefined, list)).toBe('cash');
+  });
+
+  it('tên ví: không rỗng, không quá dài, không trùng ví chưa ẩn (không phân biệt hoa thường); đổi lại tên chính mình được', () => {
+    expect(walletNameProblem('  ', list)).toBe('Chưa đặt tên ví');
+    expect(walletNameProblem('x'.repeat(25), list)).toMatch(/tối đa/);
+    expect(walletNameProblem('techcombank', list)).toBe('Đã có ví tên này');
+    expect(walletNameProblem('Techcombank', list, 'bank')).toBeNull();
+    expect(walletNameProblem('MoMo', list)).toBeNull(); // trùng ví đã ẩn thì được
   });
 });

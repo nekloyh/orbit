@@ -166,6 +166,7 @@ const data = z.object({
       name: z.string().optional(),
       lastWalletId: z.string().optional(),
       walletOpening: z.record(z.string(), money).optional(),
+      wallets: z.array(z.object({ id: z.string().min(1), name: z.string(), archived: z.boolean().optional() })).optional(),
       activeTracker: z.enum(['finance', 'habits']).optional(),
       ai: z
         .object({

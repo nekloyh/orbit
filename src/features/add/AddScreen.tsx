@@ -6,11 +6,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
-import { useCategories, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince } from '../../app/hooks';
+import { useCategories, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince, useWallets } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
 import { billsOf, incomeStatus, keptIncomeMonth } from '../../domain/budget';
 import { addDays, formatDayShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
 import { INCOME_WALLET_ID, SALARY_CATEGORY_ID } from '../../domain/defaults';
+import { usableWallet } from '../../domain/wallets';
 import { KIND_LABELS } from '../../domain/exportFormats';
 import { type DebtStatus, debtStatuses, goalBalance, openDebts } from '../../domain/ledgers';
 import { type KeypadKey, formatCompact, formatNumber, formatVND } from '../../domain/money';
@@ -18,7 +19,6 @@ import { guessCategory, parseLine } from '../../domain/parseLine';
 import { categoriesByUsage, noteSuggestions } from '../../domain/suggest';
 import type { Category, DebtDirection, FixedItem, Transaction, TxKind } from '../../domain/types';
 import {
-  WALLETS,
   addTransaction,
   addTransfer,
   createDebt,
@@ -163,7 +163,11 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
 
   const plan = usePlan(monthOf(date));
   const monthTxs = useMonthTxs(monthOf(date));
-  const lastWallet = settings?.lastWalletId ?? 'cash';
+  const wallets = useWallets();
+  // Sửa giao dịch của ví đã ẩn: ví đó vẫn hiện để thấy đang chọn gì.
+  const WALLETS = wallets.all.filter((w) => !w.archived || w.id === editTx?.walletId || w.id === editTx?.toWalletId);
+  const [walletMenu, setWalletMenu] = useState(false); // nhiều hơn 3 ví: chạm ô ví mở danh sách chip
+  const lastWallet = usableWallet(settings?.lastWalletId, wallets.all);
   // D-55: ví mặc định là ví của khoản gần nhất cùng danh mục; không có thì thu nhập vào ví nhận lương của kế hoạch,
   // còn lại theo ví lần trước.
   const walletFor = (cat: string | null, k: TxKind): string => {
@@ -177,12 +181,14 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       }
       if (best?.walletId) return best.walletId;
     }
-    if (k === 'income') return plan?.incomeWalletId ?? INCOME_WALLET_ID;
+    if (k === 'income') return usableWallet(plan?.incomeWalletId ?? INCOME_WALLET_ID, wallets.all);
     return lastWallet;
   };
   const wallet = walletId ?? walletFor(categoryId, kind);
-  const otherWallet = (from: string) => WALLETS.find((w) => w.id !== from)!.id;
+  const otherWallet = (from: string) => (WALLETS.find((w) => w.id !== from) ?? WALLETS[0]!).id;
+  // Đến 3 ví thì chạm là đổi sang ví kế tiếp; nhiều hơn thì mở danh sách chip (D-59).
   const cycleWallet = () => {
+    if (WALLETS.length > 3) return setWalletMenu((m) => !m);
     const i = WALLETS.findIndex((w) => w.id === wallet);
     setWalletId(WALLETS[(i + 1) % WALLETS.length]!.id);
   };
@@ -940,16 +946,34 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               )}
             </div>
             {kind !== 'transfer' && (
-              <button
-                type="button"
-                onClick={cycleWallet}
-                aria-label={`Ví: ${walletName(wallet)}, chạm để đổi ví`}
-                className="press flex h-11 min-w-0 shrink items-center gap-1.5 text-[14px] font-semibold whitespace-nowrap"
-                data-testid="add-wallet"
-              >
-                <Icon name="wallet" size={18} stroke={1.8} className="shrink-0" />
-                <span className="truncate">{walletName(wallet)}</span>
-              </button>
+              <div className="relative flex min-w-0 shrink">
+                {walletMenu && WALLETS.length > 3 && (
+                  <div className="absolute right-0 bottom-full z-10 mb-1 flex w-[calc(100vw-32px)] max-w-[343px] flex-wrap justify-end gap-2 border border-muc bg-giay p-2" role="group" aria-label="Chọn ví" data-testid="wallet-menu">
+                    {WALLETS.map((w) => (
+                      <Chip
+                        key={w.id}
+                        selected={w.id === wallet}
+                        onClick={() => {
+                          setWalletId(w.id);
+                          setWalletMenu(false);
+                        }}
+                      >
+                        {w.name}
+                      </Chip>
+                    ))}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={cycleWallet}
+                  aria-label={`Ví: ${walletName(wallet)}, chạm để đổi ví`}
+                  className="press flex h-11 min-w-0 shrink items-center gap-1.5 text-[14px] font-semibold whitespace-nowrap"
+                  data-testid="add-wallet"
+                >
+                  <Icon name="wallet" size={18} stroke={1.8} className="shrink-0" />
+                  <span className="truncate">{walletName(wallet)}</span>
+                </button>
+              </div>
             )}
           </div>
         </div>

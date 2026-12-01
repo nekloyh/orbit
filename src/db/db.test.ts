@@ -260,6 +260,33 @@ describe('B-02, B-03 ví trong kho dữ liệu', () => {
   });
 });
 
+describe('D-59 danh sách ví', () => {
+  it('thêm, đổi tên, ẩn ví; tên trùng hay rỗng bị chặn; Tiền mặt không ẩn được; sao lưu giữ danh sách ví', async () => {
+    const id = await repo.addWallet('  Vietcombank ');
+    await repo.addWallet('MoMo');
+    await expect(repo.addWallet('vietcombank')).rejects.toThrow('Đã có ví tên này');
+    await expect(repo.addWallet('   ')).rejects.toThrow('Chưa đặt tên ví');
+    await repo.renameWallet('bank', 'Techcombank');
+    await repo.setWalletArchived(id, true);
+    await expect(repo.setWalletArchived('cash', true)).rejects.toThrow('Tiền mặt');
+    // Hiện lại một ví trùng tên với ví đang dùng thì bị chặn.
+    await repo.addWallet('Vietcombank');
+    await expect(repo.setWalletArchived(id, false)).rejects.toThrow('Đã có ví tên này');
+
+    const before = await exportBackup(NOW);
+    expect((await repo.getSettings()).wallets?.map((w) => [w.name, !!w.archived])).toEqual([
+      ['Tiền mặt', false],
+      ['Techcombank', false],
+      ['Ví điện tử', false],
+      ['Vietcombank', true],
+      ['MoMo', false],
+      ['Vietcombank', false],
+    ]);
+    await importBackup(parseBackupText(JSON.stringify(before)));
+    expect(await exportBackup(NOW)).toStrictEqual(before);
+  });
+});
+
 describe('A-03 lưu nhiều khoản', () => {
   it('lưu theo đúng thứ tự trong câu, hoàn tác xóa đủ', async () => {
     await repo.ensureSeed(NOW);

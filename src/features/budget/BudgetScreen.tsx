@@ -2,7 +2,7 @@
  * Ngân sách (thiết kế "Budget"): còn lại để tiêu của tháng, thanh tổng, hạn mức hôm nay (N-06), mục "Lưu ý"
  * (thông điệp và khoản định kỳ đến hạn), từng danh mục, hóa đơn (F-50), số dư ví (B-02), quỹ mục tiêu, vay nợ, kế hoạch tháng.
  */
-import { useCategoryMap, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePlan, useSettings, useWalletBalances } from '../../app/hooks';
+import { useCategoryMap, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePlan, useSettings, useWalletBalances, useWallets } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { type Budget, billsOf, computeBudget, fixedTotal, incomeStatus, limitStatuses } from '../../domain/budget';
 import { addMonths, formatDMShort, formatDue, formatMonthName, monthOf, toISODate } from '../../domain/dates';
@@ -12,7 +12,7 @@ import type { MonthPlan, Transaction } from '../../domain/types';
 import { amountSize } from '../../ui/AmountField';
 import { Balance, Button, DropButton, EmptyState, IconButton, ProgressBar, SectionTitle, TextAction, TotalBar } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
-import { WALLETS } from '../../domain/wallets';
+import { walletName } from '../../domain/wallets';
 import { NoticeSection } from '../insights/CardSlot';
 
 export function dailyRangeLabel(b: Budget): string {
@@ -196,7 +196,7 @@ function Income({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
           <div className="min-w-0 flex-1">
             <div className="truncate text-[15px] leading-[22px] font-semibold">Thu nhập dự kiến</div>
             <div className={`text-[12px] leading-4 tabular ${s.daysUntil !== null && s.daysUntil <= 0 ? 'font-bold' : 'text-chu-phu'}`} data-testid="income-when">
-              khoảng {formatNumber(s.amount)} ₫, {when}, vào {WALLETS.find((w) => w.id === s.walletId)?.name ?? 'Ngân hàng'}
+              khoảng {formatNumber(s.amount)} ₫, {when}, vào {walletName(s.walletId)}
             </div>
           </div>
           <Button variant="secondary" size="md" onClick={() => ui.openAdd({ income: plan.month })}>
@@ -244,12 +244,13 @@ function Bills({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; toda
 
 function Wallets() {
   const ui = useUI();
+  const wallets = useWallets();
   const balances = useWalletBalances();
   if (!balances) return null;
   return (
     <section className="mt-5 flex flex-col" data-testid="wallets-section">
       <SectionTitle action={<TextAction onClick={() => ui.push({ name: 'wallets' })}>Sửa</TextAction>}>Ví</SectionTitle>
-      {WALLETS.map((w) => (
+      {wallets.all.filter((w) => !w.archived || (balances[w.id] ?? 0) !== 0).map((w) => (
         <button
           key={w.id}
           type="button"

@@ -8,7 +8,7 @@ import { formatNumber, formatPercent, formatVND } from './money';
 import { guessCategory } from './parseLine';
 import { normalizeText } from './text';
 import type { Category, Transaction } from './types';
-import { WALLETS, walletBalances } from './wallets';
+import { DEFAULT_WALLETS, allWallets, walletBalances } from './wallets';
 
 export const PERIODS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'month', 'this_year'] as const;
 export type PeriodKey = (typeof PERIODS)[number];
@@ -285,15 +285,25 @@ export function runQuery(
     }
     case 'wallet_balance': {
       const balances = walletBalances(txs, ctx.walletOpening);
-      const wallet = WALLETS.find((w) => w.id === q.walletId);
+      const list = allWallets();
+      const wallet = list.find((w) => w.id === q.walletId);
       const fmt = (v: number) => `${v < 0 ? '−' : ''}${formatNumber(Math.abs(v))} ₫`;
+      // Số liệu gửi cho AI diễn đạt chỉ nêu tên ba ví có sẵn; ví người dùng tự đặt tên gọi chung "Ví n" (D-59, không gửi tên tự đặt).
+      const factName = (w: { id: string; name: string }) =>
+        DEFAULT_WALLETS.some((d) => d.id === w.id) ? w.name : `Ví ${list.findIndex((x) => x.id === w.id) + 1}`;
       if (wallet) {
         const v = balances[wallet.id] ?? 0;
-        return { ...base, headline: `${wallet.name} còn ${fmt(v)}.`, big: v, rows: [], facts: [{ label: `Số dư ${wallet.name}`, value: fmt(v) }] };
+        return { ...base, headline: `${wallet.name} còn ${fmt(v)}.`, big: v, rows: [], facts: [{ label: `Số dư ${factName(wallet)}`, value: fmt(v) }] };
       }
-      const rows = WALLETS.map((w) => ({ label: w.name, value: fmt(balances[w.id] ?? 0) }));
-      const total = WALLETS.reduce((s, w) => s + (balances[w.id] ?? 0), 0);
-      return { ...base, headline: `Tổng các ví còn ${fmt(total)}.`, big: total, rows, facts: [...rows.map((r) => ({ label: `Số dư ${r.label}`, value: r.value })), { label: 'Tổng các ví', value: fmt(total) }] };
+      const rows = list.map((w) => ({ label: w.name, value: fmt(balances[w.id] ?? 0) }));
+      const total = list.reduce((s, w) => s + (balances[w.id] ?? 0), 0);
+      return {
+        ...base,
+        headline: `Tổng các ví còn ${fmt(total)}.`,
+        big: total,
+        rows,
+        facts: [...list.map((w) => ({ label: `Số dư ${factName(w)}`, value: fmt(balances[w.id] ?? 0) })), { label: 'Tổng các ví', value: fmt(total) }],
+      };
     }
   }
 }

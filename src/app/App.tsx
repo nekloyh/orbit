@@ -10,9 +10,8 @@ import { BottomNav, type NavTab } from '../ui/BottomNav';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
 import { allowBrowserTrial, browserTrialAllowed, isIOS, isStandalone } from './env';
 import { PAPER, SURFACE_TOP } from '../ui/theme';
-import { useMonthTxs, usePlan, useSettings, useThemeColor } from './hooks';
+import { useMonthTxs, usePlan, useSettings, useThemeColor, useWallets } from './hooks';
 import { useAppLifecycle } from './lifecycle';
-import { InstallGuide, Onboarding } from './Onboarding';
 import { Overlays } from './Overlays';
 import { PwaProvider } from './pwa';
 import { type Tab, UIProvider, useUI } from './ui';
@@ -25,13 +24,15 @@ export function App() {
   );
   if (gate === 'install') {
     return (
-      <InstallGuide
-        ios={isIOS()}
-        onTrial={() => {
-          allowBrowserTrial();
-          setGate('app');
-        }}
-      />
+      <Suspense fallback={<div className="h-full bg-giay" aria-busy="true" />}>
+        <InstallGuide
+          ios={isIOS()}
+          onTrial={() => {
+            allowBrowserTrial();
+            setGate('app');
+          }}
+        />
+      </Suspense>
     );
   }
   return (
@@ -67,7 +68,9 @@ function Shell() {
   if (!settings.onboardingDone) {
     return (
       <>
-        <Onboarding />
+        <Suspense fallback={<div className="h-full bg-giay" aria-busy="true" />}>
+          <Onboarding />
+        </Suspense>
         <Overlays />
       </>
     );
@@ -83,6 +86,9 @@ const TABS: NavTab<Tab>[] = [
 ];
 
 /** Tracker Thói quen tải sau (gói riêng), chỉ khi đang dùng. */
+// Chào mừng và hướng dẫn cài chỉ dùng lần đầu: tải riêng để gói chính còn chỗ (D-59), vẫn nằm trong bộ nhớ offline.
+const Onboarding = lazy(() => import('./Onboarding').then((m) => ({ default: m.Onboarding })));
+const InstallGuide = lazy(() => import('./Onboarding').then((m) => ({ default: m.InstallGuide })));
 const HabitShell = lazy(() => import('../features/habits/HabitShell').then((m) => ({ default: m.HabitShell })));
 
 /** Chấm báo ở tab Ngân sách: có mục "Lưu ý", hoặc tháng này có danh mục vượt hạn mức / vượt kế hoạch. */
@@ -99,6 +105,7 @@ function useBudgetAlert(): boolean {
 /** Dùng tracker từ cài đặt Shell đã đọc xong, để lần mở app không vẽ Tài chính trước rồi mới sang Thói quen. */
 function Main({ tracker }: { tracker: TrackerId }) {
   useAppLifecycle(tracker);
+  useWallets(); // cập nhật bảng tên ví dùng chung cho cả app (D-59)
   const habits = tracker === 'habits';
   return (
     <div className="flex h-full flex-col bg-giay">

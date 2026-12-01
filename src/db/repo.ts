@@ -5,7 +5,7 @@ import { DEFAULT_CATEGORIES, SALARY_CATEGORY_ID } from '../domain/defaults';
 import type { Insight, InsightContext } from '../domain/insights/types';
 import { advanceRecurring } from '../domain/recurring';
 import { newId } from '../domain/text';
-import { DEFAULT_WALLET_ID, openingFromActual } from '../domain/wallets';
+import { DEFAULT_WALLET_ID, MAX_WALLETS, type Wallet, openingFromActual, walletListOf, walletNameProblem } from '../domain/wallets';
 import type {
   Category,
   CategoryType,
@@ -553,4 +553,47 @@ export async function wipeAllData(): Promise<void> {
 
 export async function monthIncomeExpense(month: string) {
   return monthTotals(await transactionsInMonth(month), month);
+}
+
+
+// ---------- Danh sách ví (D-59) ----------
+
+async function saveWallets(change: (list: Wallet[]) => Wallet[]): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const current = (await db.settings.get('app')) ?? defaultSettings(Date.now());
+    await db.settings.put(clean({ ...current, wallets: change(walletListOf(current.wallets)) }));
+  });
+}
+
+/** Thêm ví; trả id. Tên trùng, rỗng hay quá số ví thì ném lỗi có lý do. */
+export async function addWallet(name: string): Promise<string> {
+  const id = `w-${newId()}`;
+  await saveWallets((list) => {
+    const problem = walletNameProblem(name, list);
+    if (problem) throw new Error(problem);
+    if (list.filter((w) => !w.archived).length >= MAX_WALLETS) throw new Error(`Tối đa ${MAX_WALLETS} ví`);
+    return [...list, { id, name: name.trim() }];
+  });
+  return id;
+}
+
+export async function renameWallet(id: string, name: string): Promise<void> {
+  await saveWallets((list) => {
+    const problem = walletNameProblem(name, list, id);
+    if (problem) throw new Error(problem);
+    return list.map((w) => (w.id === id ? { ...w, name: name.trim() } : w));
+  });
+}
+
+/** Ẩn hoặc hiện lại ví. Giao dịch cũ vẫn giữ ví; Tiền mặt luôn còn để có ví mặc định. */
+export async function setWalletArchived(id: string, archived: boolean): Promise<void> {
+  if (id === 'cash' && archived) throw new Error('Không ẩn được Tiền mặt');
+  await saveWallets((list) => {
+    if (!archived) {
+      const w = list.find((x) => x.id === id);
+      const problem = w ? walletNameProblem(w.name, list, id) : null;
+      if (problem) throw new Error(problem);
+    }
+    return list.map((w) => (w.id === id ? { ...w, archived: archived || undefined } : w));
+  });
 }

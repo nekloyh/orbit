@@ -216,6 +216,7 @@ export interface Settings {
   name?: string; // tên hiện ở hồ sơ, chữ đầu làm avatar
   lastWalletId?: string; // ví dùng lần trước, chọn sẵn khi thêm giao dịch
   walletOpening?: Record<string, number>; // số dư đầu từng ví (B-02)
+  wallets?: { id: string; name: string; archived?: boolean }[]; // danh sách ví của người dùng (D-59); không có là ba ví có sẵn
   ai?: AiSettings;
   /** Tracker đang mở (H-01); không có là Tài chính. */
   activeTracker?: TrackerId;

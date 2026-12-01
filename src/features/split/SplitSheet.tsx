@@ -6,7 +6,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
-import { useDebts } from '../../app/hooks';
+import { useDebts, useWallets } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { addDays, formatDayShort } from '../../domain/dates';
 import { formatNumber, formatVND } from '../../domain/money';
@@ -15,7 +15,6 @@ import { otherCategoryId } from '../../domain/parseSentence';
 import { defaultGroupName, groupKey, knownPeople, personKey, splitProblem, splitShares, suggestedGroups } from '../../domain/split';
 import { mentionsSplitWord, parseSplitSentence } from '../../domain/splitSentence';
 import type { Category, SplitMode, Transaction } from '../../domain/types';
-import { WALLETS } from '../../domain/wallets';
 import { createSplit, deleteSplit, saveSplitGroup } from '../../db/splits';
 import { db } from '../../db/schema';
 import { AmountSheet } from '../../ui/AmountField';
@@ -87,6 +86,7 @@ export function SplitSheet({
 }) {
   const ui = useUI();
   const { today } = ui;
+  const wallets = useWallets();
   const record = useRecorder();
   const debts = useDebts();
   const splits = useLiveQuery(() => db.splits.toArray(), [], []);
@@ -345,7 +345,7 @@ export function SplitSheet({
       {payerKey === null && (
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Trả từ ví">
           <span className="text-[13px] font-semibold">Trả từ</span>
-          {WALLETS.map((w) => (
+          {wallets.active.map((w) => (
             <Chip key={w.id} selected={w.id === walletId} onClick={() => setWalletId(w.id)}>
               {w.name}
             </Chip>

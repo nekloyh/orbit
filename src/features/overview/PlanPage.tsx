@@ -1,6 +1,6 @@
 /** F-20 kế hoạch tháng 1 phút, F-25 sửa giữa tháng, F-62 hạn mức danh mục. */
 import { useEffect, useState } from 'react';
-import { useCategories, usePlan } from '../../app/hooks';
+import { useCategories, usePlan, useWallets } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { fixedTotal, flexMonthOf } from '../../domain/budget';
 import { addMonths, daysInMonth, formatMonthShort } from '../../domain/dates';
@@ -8,7 +8,6 @@ import { BILL_CATEGORY_ID, INCOME_WALLET_ID } from '../../domain/defaults';
 import { floorTo, formatNumber } from '../../domain/money';
 import { newId } from '../../domain/text';
 import type { MonthPlan } from '../../domain/types';
-import { WALLETS } from '../../domain/wallets';
 import { draftPlan, savePlan } from '../../db/repo';
 import { AmountField } from '../../ui/AmountField';
 import { Button, SectionTitle, SelectField, TextAction } from '../../ui/controls';
@@ -17,13 +16,15 @@ import { Page } from '../../ui/Page';
 
 const DAYS = Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: `Ngày ${i + 1}` }));
 const INCOME_DAYS = [{ value: 0, label: 'Chưa đặt' }, ...DAYS];
-const WALLET_OPTIONS = WALLETS.map((w) => ({ value: w.id, label: w.name }));
 
 export function PlanPage({ month, onBack }: { month: string; onBack: () => void }) {
   const { showToast } = useUI();
+  const wallets = useWallets();
   const existing = usePlan(month);
   const categories = useCategories();
   const [draft, setDraft] = useState<MonthPlan | null>(null);
+  // Ví nhận đã ẩn vẫn hiện cho đúng giá trị đang lưu, để không âm thầm đổi sang ví khác.
+  const walletOptions = wallets.all.filter((w) => !w.archived || w.id === (draft?.incomeWalletId ?? INCOME_WALLET_ID)).map((w) => ({ value: w.id, label: w.name }));
   const [copied, setCopied] = useState(false);
   const [showLimits, setShowLimits] = useState(false);
 
@@ -83,7 +84,7 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
               <SelectField
                 label="Vào ví"
                 value={draft.incomeWalletId ?? INCOME_WALLET_ID}
-                options={WALLET_OPTIONS}
+                options={walletOptions}
                 onChange={(v) => set({ incomeWalletId: v })}
               />
             </div>
