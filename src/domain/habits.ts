@@ -98,13 +98,17 @@ export function habitsOn(habits: Habit[], date: string): Habit[] {
 export function dayRatio(habits: Habit[], logs: HabitLog[], date: string): number | null {
   const on = habitsOn(habits, date);
   if (on.length === 0) return null;
-  const monday = weekStart(date);
   let n = 0;
-  for (const h of on) {
-    const done = doneDates(logs, h.id);
-    if (done.has(date) || (!isDaily(h) && countInWeek(done, monday, addDays(monday, 6)) >= h.perWeek)) n++;
-  }
+  for (const h of on) if (metOn(h, logs, date)) n++;
   return n / on.length;
+}
+
+/** Đạt trong ngày (D-30): check-in ngày đó, hoặc thói quen N ngày/tuần mà tuần đó đã đủ N lần. */
+export function metOn(h: Habit, logs: HabitLog[], date: string): boolean {
+  const done = doneDates(logs, h.id);
+  if (done.has(date)) return true;
+  const monday = weekStart(date);
+  return !isDaily(h) && countInWeek(done, monday, addDays(monday, 6)) >= h.perWeek;
 }
 
 /** 4 mức nhiệt theo tỷ lệ: dưới 1/3 mức 1, dưới 2/3 mức 2, chưa đủ mức 3, đủ hết mức 4. */
@@ -249,6 +253,12 @@ export function offlineHabitTips(rows: HabitWeekRow[]): string[] {
   const stalled = rows.find((r) => r.last7 === 0 && r.streak.value === 0 && !r.young && r !== drop && r !== atRisk);
   if (stalled) tips.push(`"${stalled.name}" chưa làm lần nào trong 7 ngày qua. Bắt đầu lại với phiên bản nhỏ nhất, chỉ 2 phút.`);
   const best = [...rows].sort((a, b) => b.last7 / b.perWeek - a.last7 / a.perWeek)[0];
-  if (tips.length === 0 && best) tips.push(`"${best.name}" làm ${best.last7} lần trong 7 ngày qua (mục tiêu ${goal(best)}), giữ nhịp đó.`);
+  if (tips.length === 0 && best) {
+    tips.push(
+      best.last7 >= goal(best) * 0.7
+        ? `"${best.name}" làm ${best.last7} lần trong 7 ngày qua (mục tiêu ${goal(best)}), giữ nhịp đó.`
+        : `"${best.name}" làm ${best.last7} lần trong 7 ngày qua (mục tiêu ${goal(best)}). Chọn một giờ cố định trong ngày để làm, ví dụ ngay sau bữa tối.`,
+    );
+  }
   return tips.slice(0, 3);
 }

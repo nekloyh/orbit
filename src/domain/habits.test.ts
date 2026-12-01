@@ -159,6 +159,13 @@ describe('H-07 số liệu tuần và gợi ý trên máy', () => {
     );
   });
 
+  it('không có gì đáng báo: khen khi đạt gần mục tiêu, gợi ý giờ cố định khi còn xa', () => {
+    expect(offlineHabitTips([row({ name: 'Chạy', last7: 6, prev7: 6, doneToday: true, streak: { value: 2, unit: 'ngày' } })])).toEqual([
+      '"Chạy" làm 6 lần trong 7 ngày qua (mục tiêu 7), giữ nhịp đó.',
+    ]);
+    expect(offlineHabitTips([row({ name: 'Đọc', last7: 1, prev7: null, young: true, doneToday: true, streak: { value: 1, unit: 'ngày' } })])[0]).toContain('Chọn một giờ cố định');
+  });
+
   it('gợi ý "giảm": so theo mục tiêu tuần, hôm nay chưa làm vẫn còn kịp', () => {
     // Mỗi ngày: 7 → 5 nhưng hôm nay chưa làm, thực chất chỉ hụt 1 ngày.
     expect(offlineHabitTips([row({ name: 'Chạy', last7: 5, prev7: 7, streak: { value: 0, unit: 'ngày' } })]).join()).not.toContain('giảm');

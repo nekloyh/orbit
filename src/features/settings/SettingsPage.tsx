@@ -63,15 +63,18 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
 
       <section className="mt-6">
         <SectionTitle>Tracker</SectionTitle>
-        {TRACKERS.map((t) => (
-          <div key={t.id} className="flex min-h-[52px] items-center justify-between gap-3 border-b border-ke-nhat py-1.5 last:border-b-0">
-            <div className={t.ready ? '' : 'text-chu-phu'}>
-              <div className={`text-[15px] leading-[22px] ${t.ready ? 'font-bold' : 'font-semibold'}`}>{t.name}</div>
-              <div className="text-[12px] leading-4">{t.sub}</div>
+        {TRACKERS.map((t) => {
+          const active = t.id === (settings?.activeTracker ?? 'finance');
+          return (
+            <div key={t.id} className="flex min-h-[52px] items-center justify-between gap-3 border-b border-ke-nhat py-1.5 last:border-b-0" data-testid={`tracker-${t.id}`}>
+              <div className={t.ready ? '' : 'text-chu-phu'}>
+                <div className={`text-[15px] leading-[22px] ${t.ready ? 'font-bold' : 'font-semibold'}`}>{t.name}</div>
+                <div className="text-[12px] leading-4">{t.sub}</div>
+              </div>
+              <StatusLabel tone={active ? 'active' : t.ready ? 'ok' : 'soon'}>{active ? 'Đang dùng' : t.ready ? 'Đang dùng được' : 'Sắp có'}</StatusLabel>
             </div>
-            <StatusLabel tone={t.ready ? 'active' : 'soon'}>{t.ready ? 'Đang dùng' : 'Sắp có'}</StatusLabel>
-          </div>
-        ))}
+          );
+        })}
       </section>
 
       <section className="mt-6">

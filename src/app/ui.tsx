@@ -50,9 +50,10 @@ export type SheetRoute =
   | { name: 'recurring-edit'; id?: string }
   | { name: 'category-edit'; id?: string; type: CategoryType }
   | { name: 'quickadd-edit'; id?: string }
-  | { name: 'month'; current: string }
+  | { name: 'month'; current: string; tracker?: 'habits' }
   | { name: 'tracker' }
-  | { name: 'profile' };
+  | { name: 'profile' }
+  | { name: 'habit'; id?: string };
 
 /** Thông điệp insight đang hiện; logId để ghi nhận đã đóng. */
 export interface InsightCard {
@@ -86,6 +87,9 @@ interface UIValue {
   setTab: (t: Tab) => void;
   month: string;
   setMonth: (m: string) => void;
+  /** Tháng đang xem ở tracker Thói quen, tách khỏi tháng của Tài chính. */
+  habitMonth: string;
+  setHabitMonth: (m: string) => void;
   add: AddRoute | null;
   openAdd: (r?: AddRoute) => void;
   closeAdd: () => void;
@@ -110,6 +114,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [today, setToday] = useState(() => todayISO());
   const [tab, setTab] = useState<Tab>('overview');
   const [month, setMonth] = useState(() => monthOf(todayISO()));
+  const [habitMonth, setHabitMonth] = useState(() => monthOf(todayISO()));
   const [add, setAdd] = useState<AddRoute | null>(null);
   const [pages, setPages] = useState<PageRoute[]>([]);
   const [sheet, setSheet] = useState<SheetRoute | null>(null);
@@ -144,6 +149,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
       setTab,
       month,
       setMonth,
+      habitMonth,
+      setHabitMonth,
       add,
       openAdd,
       closeAdd,
@@ -161,7 +168,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       ledger,
       openLedger,
     }),
-    [today, tab, month, add, openAdd, closeAdd, pages, push, pop, sheet, openSheet, closeSheet, toast, showToast, hideToast, card, ledger, openLedger],
+    [today, tab, month, habitMonth, add, openAdd, closeAdd, pages, push, pop, sheet, openSheet, closeSheet, toast, showToast, hideToast, card, ledger, openLedger],
   );
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }

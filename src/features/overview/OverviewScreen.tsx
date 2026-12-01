@@ -2,28 +2,25 @@
  * Tổng quan (thiết kế "Main"): khối Vàng với số còn lại của tháng, lịch nhiệt chi tiêu theo ngày,
  * và danh sách khoản của ngày đang chọn.
  */
-import { useMemo, useRef, useState } from 'react';
-import { useDayMark, useMonthTxs, useSettings, useTxLookup, useTxsSince } from '../../app/hooks';
-import { usePwa } from '../../app/pwa';
+import { useMemo, useState } from 'react';
+import { useDayMark, useMonthTxs, useTxLookup, useTxsSince } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { monthTotals } from '../../domain/budget';
-import { type CalendarCell, calendarMonth, dayNet, defaultDay } from '../../domain/calendar';
+import { calendarMonth, dayNet, defaultDay } from '../../domain/calendar';
 import { addDays, addMonths, formatDMShort, formatDayHeading, monthOf, WEEKDAYS_VI, weekday } from '../../domain/dates';
 import { formatCell, formatNumber, formatSigned } from '../../domain/money';
 import type { Transaction } from '../../domain/types';
 import { markNoSpend, unmarkNoSpend } from '../../db/repo';
 import { amountSize } from '../../ui/AmountField';
-import { Avatar, Button, DropButton } from '../../ui/controls';
+import { Button, DropButton } from '../../ui/controls';
+import { HeatCalendar, HeatLegend } from '../../ui/HeatCalendar';
+import { TrackerHeader } from '../common/TrackerHeader';
 import { INFLOW_KINDS, txName, txTitle } from '../ledger/txDisplay';
 
-const HEAT_BG = ['', 'bg-nhiet-1', 'bg-nhiet-2', 'bg-nhiet-3', 'bg-nhiet-4'] as const;
-const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 export function OverviewScreen() {
   const ui = useUI();
   const { today, month } = ui;
-  const settings = useSettings();
-  const pwa = usePwa();
   const monthTxs = useMonthTxs(month);
   const recent = useTxsSince(addDays(today, -29));
   const [picked, setPicked] = useState<string | null>(null);
@@ -46,15 +43,7 @@ export function OverviewScreen() {
   return (
     <div className="h-full overflow-y-auto overscroll-contain" data-testid="overview-scroll">
       <section className="pt-safe flex flex-col bg-vang px-4 pb-4">
-        <header className="flex h-11 items-center justify-between">
-          <DropButton label="Đổi tracker, đang chọn Tài chính" onClick={() => ui.openSheet({ name: 'tracker' })}>
-            Tài chính
-          </DropButton>
-          <button type="button" onClick={() => ui.push({ name: 'settings' })} aria-label="Tài khoản và cài đặt" className="press relative">
-            <Avatar name={settings?.name} />
-            {pwa.needRefresh && <span className="absolute -top-0.5 -right-0.5 h-[11px] w-[11px] rounded-full bg-cham-bao shadow-[0_0_0_2px_#ffd23f]" />}
-          </button>
-        </header>
+        <TrackerHeader name="Tài chính" />
         <div className="-mt-1.5 -mb-3 self-start">
           <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} weight={500} onClick={() => ui.openSheet({ name: 'month', current: month })}>
             Còn lại tháng {monthNo}
@@ -81,8 +70,17 @@ export function OverviewScreen() {
       </section>
 
       <div className="flex flex-col px-4 pt-3 pb-6">
-        <Calendar
-          cells={cal.cells}
+        <HeatCalendar
+          cells={cal.cells.map((c) => ({
+            date: c.date,
+            day: c.day,
+            level: c.level,
+            isToday: c.isToday,
+            disabled: c.isFuture,
+            label: `${formatDMShort(c.date)}: ${c.spend > 0 ? `chi ${formatNumber(c.spend)} ₫` : c.isFuture ? 'chưa tới' : 'không chi'}${c.income > 0 ? ', có thu nhập' : ''}`,
+            corner: c.income > 0 && <span className={`h-[7px] w-[7px] shrink-0 rounded-full bg-thu ${c.level >= 3 ? 'shadow-[0_0_0_1.5px_#fff]' : ''}`} />,
+            bottom: c.level > 0 && <span className="font-bold">{formatCell(c.spend)}</span>,
+          }))}
           leading={cal.leading}
           selected={day}
           onPick={setPicked}
@@ -93,100 +91,15 @@ export function OverviewScreen() {
               setPicked(null);
             }
           }}
-          monthNo={monthNo}
+          label={`Lịch chi tiêu tháng ${monthNo}: ô càng đậm là ngày chi càng nhiều, ô viền đứt là ngày không chi`}
         />
-        <div className="mt-1.5 flex items-center gap-1.5 text-[11px] leading-4 text-chu-phu" aria-hidden="true">
-          <span>Ít</span>
-          {[1, 2, 3, 4].map((l) => (
-            <span key={l} className={`h-2.5 w-3.5 rounded-[3px] ${HEAT_BG[l]}`} />
-          ))}
-          <span>Nhiều</span>
+        <HeatLegend low="Ít" high="Nhiều">
           <span className="ml-2.5 h-[7px] w-[7px] rounded-full bg-thu" />
           <span>Có thu nhập</span>
-        </div>
+        </HeatLegend>
         <DaySection date={day} txs={(monthTxs ?? []).filter((t) => t.date === day)} monthEmpty={empty} firstRun={(recent?.length ?? 0) === 0 && empty} />
       </div>
     </div>
-  );
-}
-
-function Calendar({
-  cells,
-  leading,
-  selected,
-  onPick,
-  onSwipe,
-  monthNo,
-}: {
-  cells: CalendarCell[];
-  leading: number;
-  selected: string;
-  onPick: (d: string) => void;
-  onSwipe: (dir: 1 | -1) => void;
-  monthNo: number;
-}) {
-  const start = useRef<{ x: number; y: number } | null>(null);
-  return (
-    <>
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] leading-4 text-chu-phu" aria-hidden="true">
-        {WEEK.map((w) => (
-          <span key={w}>{w}</span>
-        ))}
-      </div>
-      <div
-        role="group"
-        aria-label={`Lịch chi tiêu tháng ${monthNo}: ô càng đậm là ngày chi càng nhiều, ô viền đứt là ngày không chi`}
-        className="mt-1 grid grid-cols-7 gap-1 o-lich tabular"
-        data-testid="calendar"
-        onTouchStart={(e) => {
-          const t = e.touches[0];
-          if (t) start.current = { x: t.clientX, y: t.clientY };
-        }}
-        onTouchEnd={(e) => {
-          const s = start.current;
-          const t = e.changedTouches[0];
-          start.current = null;
-          if (!s || !t) return;
-          const dx = t.clientX - s.x;
-          if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(t.clientY - s.y) * 1.5) return;
-          onSwipe(dx > 0 ? -1 : 1);
-        }}
-      >
-        {Array.from({ length: leading }, (_, i) => (
-          <div key={`l${i}`} />
-        ))}
-        {cells.map((c) => (
-          <DayCell key={c.date} c={c} selected={c.date === selected} onPick={onPick} />
-        ))}
-      </div>
-    </>
-  );
-}
-
-function DayCell({ c, selected, onPick }: { c: CalendarCell; selected: boolean; onPick: (d: string) => void }) {
-  const filled = c.level > 0;
-  const dot = c.income > 0 && (
-    <span className={`h-[7px] w-[7px] shrink-0 rounded-full bg-thu ${c.level >= 3 ? 'shadow-[0_0_0_1.5px_#fff]' : ''}`} />
-  );
-  const label = `${formatDMShort(c.date)}: ${c.spend > 0 ? `chi ${formatNumber(c.spend)} ₫` : c.isFuture ? 'chưa tới' : 'không chi'}${c.income > 0 ? ', có thu nhập' : ''}`;
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={selected}
-      disabled={c.isFuture}
-      onClick={() => onPick(c.date)}
-      data-date={c.date}
-      className={`flex h-10 flex-col justify-between rounded-lg pt-1 pr-1 pb-[3px] pl-[5px] text-left text-muc ${filled ? HEAT_BG[c.level] : 'border border-dashed border-vien-dut'} ${selected ? 'shadow-[inset_0_0_0_2px_#17172b]' : ''}`}
-    >
-      <span className="flex items-center justify-between">
-        <span className={selected || c.isToday ? 'font-bold' : ''} style={c.isToday && !selected ? { textDecoration: 'underline', textUnderlineOffset: 2 } : undefined}>
-          {c.day}
-        </span>
-        {dot}
-      </span>
-      {filled && <span className="font-bold">{formatCell(c.spend)}</span>}
-    </button>
   );
 }
 

@@ -1,38 +1,64 @@
 import { useState } from 'react';
 import { useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
-import { updateSettings } from '../../db/repo';
+import { setActiveTracker, updateSettings } from '../../db/repo';
+import type { TrackerId } from '../../domain/types';
 import { Button, StatusLabel, TextField } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
 
 export const TRACKERS = [
   { id: 'finance', name: 'Tài chính', sub: 'Thu chi, ngân sách, thống kê', ready: true },
-  { id: 'habit', name: 'Thói quen', sub: 'Check-in hằng ngày, chuỗi ngày', ready: false },
+  { id: 'habits', name: 'Thói quen', sub: 'Check-in hằng ngày, chuỗi ngày', ready: true },
   { id: 'health', name: 'Sức khỏe', sub: 'Cân nặng, giấc ngủ, tập luyện', ready: false },
   { id: 'time', name: 'Thời gian', sub: 'Giờ làm việc, dự án', ready: false },
 ] as const;
 
-/** Thiết kế "Chọn tracker": Tài chính đang dùng, các tracker khác sắp có. */
+/** Thiết kế "Chọn tracker" (H-01): chạm tracker đã có để chuyển; lựa chọn được nhớ khi mở lại app. */
 export function TrackerSheet({ onClose }: { onClose: () => void }) {
+  const settings = useSettings();
+  const active: TrackerId = settings?.activeTracker ?? 'finance';
   return (
     <Sheet title="Chọn tracker" onClose={onClose}>
       <ul className="m-0 list-none border-t-2 border-muc p-0">
-        {TRACKERS.map((t) => (
-          <li key={t.id} className="flex min-h-[61px] items-center justify-between gap-3 border-b border-ke-nhat py-2 last:border-b-0">
-            <div className={t.ready ? '' : 'text-chu-phu'}>
-              <div className={`text-[15px] leading-[22px] font-bold ${t.ready ? '' : 'font-semibold'}`}>{t.name}</div>
-              <div className="text-[12px] leading-4">{t.sub}</div>
-            </div>
-            {t.ready ? (
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muc text-vang" aria-label="Đang chọn">
-                <Icon name="check" size={16} stroke={2.5} />
-              </span>
-            ) : (
-              <StatusLabel tone="soon">Sắp có</StatusLabel>
-            )}
-          </li>
-        ))}
+        {TRACKERS.map((t) => {
+          const body = (
+            <>
+              <div className={t.ready ? '' : 'text-chu-phu'}>
+                <div className={`text-[15px] leading-[22px] ${t.ready ? 'font-bold' : 'font-semibold'}`}>{t.name}</div>
+                <div className="text-[12px] leading-4">{t.sub}</div>
+              </div>
+              {t.id === active ? (
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muc text-vang" aria-label="Đang chọn">
+                  <Icon name="check" size={16} stroke={2.5} />
+                </span>
+              ) : t.ready ? (
+                <StatusLabel tone="ok">Đang dùng được</StatusLabel>
+              ) : (
+                <StatusLabel tone="soon">Sắp có</StatusLabel>
+              )}
+            </>
+          );
+          return (
+            <li key={t.id} className="border-b border-ke-nhat last:border-b-0">
+              {t.ready ? (
+                <button
+                  type="button"
+                  aria-pressed={t.id === active}
+                  onClick={async () => {
+                    if (t.id !== active) await setActiveTracker(t.id);
+                    onClose();
+                  }}
+                  className="flex min-h-[61px] w-full items-center justify-between gap-3 py-2 text-left text-muc active:bg-nen-phim"
+                >
+                  {body}
+                </button>
+              ) : (
+                <div className="flex min-h-[61px] items-center justify-between gap-3 py-2">{body}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </Sheet>
   );

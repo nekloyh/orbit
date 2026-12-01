@@ -1,8 +1,8 @@
 /** Đọc dữ liệu phản ứng từ Dexie: giao diện tự cập nhật khi dữ liệu đổi. */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { monthEnd, monthStart } from '../domain/dates';
-import type { Category, Debt, Goal, MonthPlan, QuickAdd, Recurring, Settings, Transaction } from '../domain/types';
+import type { Category, Debt, Goal, Habit, HabitLog, MonthPlan, QuickAdd, Recurring, Settings, Transaction } from '../domain/types';
 import { walletBalances } from '../domain/wallets';
 import type { TxLookup } from '../features/ledger/txDisplay';
 import { db } from '../db/schema';
@@ -96,4 +96,21 @@ export function useTxLookup(): TxLookup {
     }),
     [categories, goals, debts],
   );
+}
+
+/** Thói quen theo thứ tự tạo (kể cả đã ẩn). */
+export function useHabits(): Habit[] | undefined {
+  return useLiveQuery(() => db.habits.orderBy('order').toArray());
+}
+
+/** Mọi lần check-in (mỗi thói quen mỗi ngày tối đa một bản ghi, nên nhỏ). */
+export function useHabitLogs(): HabitLog[] | undefined {
+  return useLiveQuery(() => db.habitLogs.toArray());
+}
+
+/** Màu thanh trạng thái iOS theo màn: Vàng khi khối trên cùng là khối Vàng, trắng ở chỗ khác. */
+export function useThemeColor(color: string) {
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+  }, [color]);
 }

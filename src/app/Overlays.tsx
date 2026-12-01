@@ -28,6 +28,7 @@ const LOADERS = {
   goal: () => import('../features/goals/GoalPage'),
   wallets: () => import('../features/budget/WalletsPage'),
   ai: () => import('../features/settings/AiPage'),
+  habits: () => import('../features/habits/HabitSheet'),
   // Không phải trang: phần AI của màn Thêm, tải sẵn để AI đoán danh mục không phải chờ tải gói.
   aiCore: () => Promise.all([import('../ai/client'), import('../ai/features'), import('../features/add/SentenceSheet')]),
 };
@@ -56,6 +57,7 @@ const DebtPage = named(LOADERS.debts, 'DebtPage');
 const GoalPage = named(LOADERS.goal, 'GoalPage');
 const WalletsPage = named(LOADERS.wallets, 'WalletsPage');
 const AiPage = named(LOADERS.ai, 'AiPage');
+const HabitSheet = named(LOADERS.habits, 'HabitSheet');
 
 /**
  * Tải sẵn các gói trang nhỏ khi app rảnh (sau lần vẽ đầu) để lần mở đầu không chờ; lỗi thì bỏ qua, mở trang sẽ tải lại.
@@ -125,11 +127,13 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
     case 'quickadd-edit':
       return <QuickAddEditSheet id={route.id} onClose={onClose} />;
     case 'month':
-      return <MonthSheet onClose={onClose} />;
+      return <MonthSheet tracker={route.tracker} onClose={onClose} />;
     case 'tracker':
       return <TrackerSheet onClose={onClose} />;
     case 'profile':
       return <ProfileSheet onClose={onClose} />;
+    case 'habit':
+      return <HabitSheet id={route.id} onClose={onClose} />;
   }
 }
 

@@ -7,6 +7,7 @@ import { todayISO } from '../domain/dates';
 import { openInsight } from '../domain/insights/engine';
 import { dueOccurrences } from '../domain/recurring';
 import { getSettings, loadInsightContext, logInsight, pruneInsightLogs, updateSettings } from '../db/repo';
+import type { TrackerId } from '../domain/types';
 import { usePwa } from './pwa';
 import { type Card, useUI } from './ui';
 
@@ -28,6 +29,9 @@ async function ensurePersisted(): Promise<void> {
 /** Định kỳ đến hạn được ưu tiên; nếu không, giữ thẻ đang hiện (khi quay lại app) hoặc chọn 1 thẻ mới. */
 async function nextCard(now: number, current: Card | null): Promise<Card | null> {
   const ctx = await loadInsightContext(now);
+  // Thẻ Tài chính chỉ hiện ở tracker Tài chính: đang ở Thói quen thì không chọn, không ghi nhật ký
+  // (không tiêu mất lượt của các quy tắc chỉ hiện một lần). Chuyển về Tài chính thì chọn lại.
+  if (ctx.settings.activeTracker === 'habits') return null;
   if (ctx.recurrings.some((r) => dueOccurrences(r, ctx.today, 1).length > 0)) return { type: 'recurring' };
   if (current?.type === 'insight') return current;
   const insight = openInsight(ctx);
@@ -35,11 +39,19 @@ async function nextCard(now: number, current: Card | null): Promise<Card | null>
   return { type: 'insight', insight, logId: await logInsight(insight, now) };
 }
 
-export function useAppLifecycle(): void {
+export function useAppLifecycle(tracker: TrackerId): void {
   const ui = useUI();
   const pwa = usePwa();
   const latest = useRef({ ui, pwa });
   latest.current = { ui, pwa };
+  const runRef = useRef<((reason: Reason) => Promise<void>) | null>(null);
+  const lastTracker = useRef(tracker);
+
+  // Từ Thói quen chuyển về Tài chính: chọn thẻ "Lưu ý" ngay, không đợi lần mở app sau.
+  useEffect(() => {
+    if (tracker === 'finance' && lastTracker.current === 'habits') void runRef.current?.('resume');
+    lastTracker.current = tracker;
+  }, [tracker]);
 
   useEffect(() => {
     let day = todayISO();
@@ -53,7 +65,10 @@ export function useAppLifecycle(): void {
         const { ui: u, pwa: p } = latest.current;
         u.setToday(today);
         // Sang ngày mới (hoặc tháng mới) thì các màn nhảy về tháng hiện tại.
-        if (reason === 'day') u.setMonth(today.slice(0, 7));
+        if (reason === 'day') {
+          u.setMonth(today.slice(0, 7));
+          u.setHabitMonth(today.slice(0, 7));
+        }
         if (reason === 'start') {
           await pruneInsightLogs(now);
           await import('../ai/client').then((m) => m.pruneAi(now)).catch(() => undefined);
@@ -69,6 +84,7 @@ export function useAppLifecycle(): void {
       }
     };
 
+    runRef.current = run;
     void run('start');
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') return;
