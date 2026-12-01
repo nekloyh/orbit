@@ -44,9 +44,15 @@ export function IconButton({ icon, label, className = '', ...rest }: { icon: Par
 export function Chip({
   selected,
   dashed,
+  action,
   className = '',
   ...rest
-}: { selected?: boolean; dashed?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
+}: {
+  selected?: boolean;
+  dashed?: boolean;
+  /** Chip bấm để làm một việc (câu mẫu, mở thêm), không phải lựa chọn bật/tắt: không có aria-pressed. */
+  action?: boolean;
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
   const look = dashed
     ? 'border-dashed border-chu-phu bg-giay text-chu-phu'
     : selected
@@ -55,7 +61,7 @@ export function Chip({
   return (
     <button
       type="button"
-      aria-pressed={dashed ? undefined : !!selected}
+      aria-pressed={dashed || action ? undefined : !!selected}
       className={`press no-select h-11 shrink-0 rounded-full border-[1.5px] px-[14px] text-[13px] font-semibold whitespace-nowrap ${look} ${className}`}
       {...rest}
     />

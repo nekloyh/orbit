@@ -329,7 +329,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                   {side === 'income' ? 'Thêm nguồn thu' : 'Thêm danh mục'}
                 </Chip>
                 {EXTRAS[side].map((x) => (
-                  <Chip key={x.kind} onClick={() => openExtra(x.kind)} className="inline-flex items-center gap-1">
+                  <Chip key={x.kind} action onClick={() => openExtra(x.kind)} className="inline-flex items-center gap-1">
                     {x.label}
                     <Icon name="forward" size={14} stroke={2.5} />
                   </Chip>

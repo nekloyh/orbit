@@ -1,5 +1,5 @@
 /**
- * Prompt, JSON Schema và bước kiểm tra kết quả của từng tính năng AI v0.2 (A-03, A-04, A-05).
+ * Prompt, JSON Schema và bước kiểm tra kết quả của từng tính năng AI: v0.2 (A-03, A-04, A-05), v0.3 (Q-04, H-07).
  * Thuần: không gọi mạng. Màn hình ghép với askAI() trong client.ts.
  * Tối thiểu dữ liệu: chỉ gửi câu người dùng gõ, ghi chú, tên danh mục, hoặc dòng số tổng hợp.
  */
@@ -7,8 +7,11 @@ import { formatNumber, formatPercent } from '../domain/money';
 import { otherCategoryId, type SentenceItem } from '../domain/parseSentence';
 import { addDays } from '../domain/dates';
 import { parseLine } from '../domain/parseLine';
+import type { HabitWeekRow } from '../domain/habits';
+import { PERIODS, type PeriodKey, type Query, type QueryAnswer, QUERY_FN_INFO, QUERY_FNS, type QueryFn } from '../domain/query';
 import { normalizeText } from '../domain/text';
 import type { Category } from '../domain/types';
+import { WALLETS } from '../domain/wallets';
 
 /** FNV-1a 32 bit: khóa lưu đệm ngắn cho một chuỗi. */
 export function hashText(s: string): string {
@@ -27,10 +30,20 @@ function activeNames(categories: Category[], kind: 'expense' | 'income'): string
     .map((c) => c.name);
 }
 
-function categoryByName(categories: Category[], kind: 'expense' | 'income', name: unknown): string | null {
+function categoryByName(categories: Category[], kind: 'expense' | 'income', name: unknown, withArchived = false): string | null {
   if (typeof name !== 'string') return null;
   const key = normalizeText(name);
-  return categories.find((c) => c.type === kind && !c.archived && normalizeText(c.name) === key)?.id ?? null;
+  const match = (c: Category) => c.type === kind && normalizeText(c.name) === key;
+  return (categories.find((c) => match(c) && !c.archived) ?? (withArchived ? categories.find(match) : undefined))?.id ?? null;
+}
+
+/** Tên danh mục cho hỏi đáp: đang dùng trước, đã ẩn sau (giao dịch cũ vẫn mang danh mục đã ẩn). */
+function askNames(categories: Category[], kind: 'expense' | 'income'): string[] {
+  const archived = categories
+    .filter((c) => c.type === kind && c.archived)
+    .sort((a, b) => a.order - b.order)
+    .map((c) => c.name);
+  return [...new Set([...activeNames(categories, kind), ...archived])];
 }
 
 // ---------- A-03 nhập bằng câu ----------
@@ -43,10 +56,15 @@ function plainWords(s: string): string {
   return ` ${normalizeText(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 }
 
+/** Danh xưng đứng trước tên ("Chị Lan", "anh Hùng"): bỏ đi khi lấy tên gọi. */
+const HONORIFICS = new Set(['anh', 'chị', 'em', 'cô', 'chú', 'bác', 'ông', 'bà', 'cậu', 'dì', 'mợ', 'thím', 'bạn', 'sếp', 'thầy', 'cháu']);
+const wordsOf = (s: string) => s.normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
 /**
  * Câu có chuyện vay nợ thì không gửi lên AI (D-23: không gửi tên người trong vay nợ), chỉ xử lý trên máy.
  * Khớp từ có dấu ("vay", "mượn", "nợ"), dấu câu cũng là ranh giới từ. Câu gõ không dấu mới so theo chữ bỏ dấu,
- * để "váy", "muốn", "nó" không bị nhầm. Có tên người trong sổ vay nợ (people) cũng coi là có chuyện vay nợ.
+ * để "váy", "muốn", "nó" không bị nhầm. Có tên người trong sổ vay nợ (people) cũng coi là có chuyện vay nợ:
+ * cả tên đầy đủ, hoặc tên gọi (chữ cuối, bỏ danh xưng) như "Lan" của "Chị Lan", "Hùng" của "Nguyễn Văn Hùng".
  */
 export function mentionsDebt(text: string, people: string[] = []): boolean {
   const lower = text.normalize('NFC').toLowerCase();
@@ -54,9 +72,14 @@ export function mentionsDebt(text: string, people: string[] = []): boolean {
   const plain = plainWords(text);
   const typedWithoutMarks = !/[\u0300-\u036f]/.test(lower.normalize('NFD')) && !lower.includes('đ');
   if (typedWithoutMarks && DEBT_WORDS_PLAIN.test(plain)) return true;
+  const words = new Set(wordsOf(text));
   return people.some((p) => {
     const name = plainWords(p).trim();
-    return name.length >= 2 && plain.includes(` ${name} `);
+    if (name.length >= 2 && plain.includes(` ${name} `)) return true;
+    // So tên gọi giữ dấu, để "Chị" không thành "chi" (tiêu), "Minh" không khớp "mình"; câu không dấu thì so bỏ dấu.
+    const given = wordsOf(p).filter((w) => !HONORIFICS.has(w)).pop();
+    if (!given || given.length < 2) return false;
+    return words.has(given) || (typedWithoutMarks && plain.includes(` ${normalizeText(given)} `));
   });
 }
 
@@ -257,4 +280,189 @@ export function acceptReview(data: unknown): Review | null {
   const suggestion = clip(d?.suggestion, 240);
   if (!title || points.length === 0) return null;
   return { title, points, suggestion };
+}
+
+// ---------- Q-04 hỏi đáp chi tiêu (v0.3) ----------
+
+const NO_CATEGORY = '(không)';
+const WALLET_CHOICES = ['(không)', 'Tiền mặt', 'Ngân hàng', 'Ví điện tử', 'Tất cả ví'] as const;
+
+/** Bước 1: model nhỏ chọn hàm và tham số. Chỉ gửi câu hỏi, ngày hôm nay, tên danh mục, tên các hàm. */
+export function askRouteRequest(question: string, categories: Category[], today: string) {
+  const expense = askNames(categories, 'expense');
+  const income = askNames(categories, 'income');
+  const fns = QUERY_FNS.map((f) => `${f}: ${QUERY_FN_INFO[f]}`).join('\n');
+  return {
+    system: [
+      'Bạn chọn hàm truy vấn sổ thu chi phù hợp với câu hỏi tiếng Việt. Không trả lời câu hỏi, chỉ chọn hàm và tham số.',
+      'Các hàm:',
+      fns,
+      'Nếu câu hỏi không thuộc các hàm trên thì fn = "unknown".',
+      'period: today, yesterday, this_week, last_week (tuần trước), this_month, last_month (tháng trước), month (tháng số N, điền month), this_year. Câu không nói kỳ thì this_month.',
+      'month: số tháng 1–12 khi period = month, còn lại 0.',
+      `category: tên danh mục đúng như danh sách nếu câu hỏi nói về một danh mục, còn lại "${NO_CATEGORY}". top_category và wallet_balance luôn "${NO_CATEGORY}".`,
+      'wallet: chỉ dùng cho wallet_balance.',
+      'Câu "so với tháng trước" là compare với period = this_month. compare chỉ so một kỳ với kỳ liền trước nó.',
+      'top_category, largest_expense, daily_average, compare chỉ tính khoản chi: câu hỏi xếp hạng, trung bình hay so sánh khoản thu thì fn = "unknown".',
+      'Câu hỏi về vay nợ, tiết kiệm, chuyển tiền giữa các ví, hoặc kỳ không có trong danh sách (năm ngoái, năm cụ thể, hôm kia, quý) thì fn = "unknown".',
+    ].join('\n'),
+    user: `Hôm nay: ${today}\nDanh mục chi: ${expense.join('; ')}\nDanh mục thu: ${income.join('; ')}\nCâu hỏi: ${question.trim()}`,
+    schemaName: 'chon_ham',
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['fn', 'period', 'month', 'category', 'wallet'],
+      properties: {
+        fn: { type: 'string', enum: [...QUERY_FNS, 'unknown'] },
+        period: { type: 'string', enum: [...PERIODS] },
+        month: { type: 'integer' },
+        category: { type: 'string', enum: [...new Set([NO_CATEGORY, ...expense, ...income])] },
+        wallet: { type: 'string', enum: [...WALLET_CHOICES] },
+      },
+    },
+    cacheKey: `ask:${hashText([...expense, ...income].join('|'))}:${today}:${normalizeText(question)}`,
+  };
+}
+
+/** Kiểm tra lựa chọn của AI; "unknown" hoặc sai dạng thì null (dùng cách hiểu trên máy). */
+export function acceptRoute(data: unknown, categories: Category[]): Query | 'unknown' | null {
+  const d = data as Record<string, unknown>;
+  if (d?.fn === 'unknown') return 'unknown';
+  if (!QUERY_FNS.includes(d?.fn as QueryFn) || !PERIODS.includes(d?.period as PeriodKey)) return null;
+  const fn = d.fn as QueryFn;
+  const period = d.period as PeriodKey;
+  const q: Query = { fn, period };
+  if (period === 'month') {
+    if (typeof d.month !== 'number' || !Number.isInteger(d.month) || d.month < 1 || d.month > 12) return null;
+    q.month = d.month;
+  }
+  if (fn === 'wallet_balance') {
+    q.period = 'today';
+    const w = WALLETS.find((x) => x.name === d.wallet);
+    if (w) q.walletId = w.id;
+    return q;
+  }
+  // Danh mục chỉ giữ cho hàm có lọc theo danh mục; top_category xếp hạng mọi danh mục nên bỏ.
+  if (CATEGORY_FNS.includes(fn) && typeof d.category === 'string' && d.category !== NO_CATEGORY) {
+    const kind = fn === 'total_income' ? 'income' : 'expense';
+    const id = categoryByName(categories, kind, d.category, true);
+    if (id) q.categoryId = id;
+  }
+  return q;
+}
+
+const CATEGORY_FNS: readonly QueryFn[] = ['total_expense', 'total_income', 'largest_expense', 'daily_average', 'compare'];
+
+/** Bước 2: model nhỏ diễn đạt câu trả lời từ số app đã tính. Không gửi ghi chú, không gửi giao dịch lẻ. */
+/** Số chính của câu trả lời, viết như trong số liệu (số âm có dấu −). */
+function mainNumber(answer: QueryAnswer): string | null {
+  return answer.big === null ? null : `${answer.big < 0 ? '−' : ''}${formatNumber(Math.abs(answer.big))} ₫`;
+}
+
+export function askAnswerRequest(question: string, answer: QueryAnswer) {
+  const facts = answer.facts.map((f) => `${f.label}: ${f.value}`).join('\n');
+  const main = mainNumber(answer);
+  return {
+    system: [
+      'Bạn trả lời câu hỏi về chi tiêu bằng một hoặc hai câu tiếng Việt ngắn, thân thiện, đi thẳng vào số.',
+      'Chỉ dùng số liệu được cho. Chép số y nguyên như trong số liệu (ví dụ 1.405.000 ₫, 71%), không làm tròn, không đổi sang "triệu", không tự tính thêm số mới.',
+      'Câu trả lời phải nêu số chính, giữ dấu − nếu có. Không nhắc tới hàm, dữ liệu hay AI.',
+    ].join('\n'),
+    user: `Câu hỏi: ${question.trim()}\nKỳ: ${answer.period.label} (${answer.period.from} đến ${answer.period.to})\nSố liệu:\n${facts || '(không có số liệu)'}${main ? `\nSố chính: ${main}` : ''}`,
+    schemaName: 'tra_loi',
+    schema: { type: 'object', additionalProperties: false, required: ['answer'], properties: { answer: { type: 'string' } } },
+    cacheKey: `answer:${hashText(question.trim() + facts + answer.period.from + answer.period.to)}`,
+  };
+}
+
+/** Mọi số trong một câu, bỏ dấu chấm phân nghìn: "1.405.000 ₫, 71%, 8/12" → 1405000, 71, 8, 12. */
+export function numbersIn(text: string): string[] {
+  return (text.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => (/^\d{1,3}(\.\d{3})+$/.test(n) ? n.replace(/\./g, '') : n.replace(',', '.')));
+}
+
+/**
+ * Q-04: câu của AI chỉ được chứa số có trong số liệu đã gửi (hoặc tên kỳ, ngày đầu/cuối kỳ), phải nêu đúng số chính
+ * kèm dấu, không đổi đơn vị ("2 triệu", "30k"), và nói đúng chiều so sánh. Sai thì null (dùng câu trên máy).
+ */
+export function acceptAnswer(data: unknown, question: string, answer: QueryAnswer): string | null {
+  void question; // số trong câu hỏi ("2 triệu chưa?") không phải số app tính, nên không được dùng
+  const text = typeof (data as { answer?: unknown })?.answer === 'string' ? (data as { answer: string }).answer.trim() : '';
+  if (!text || text.length > 400) return null;
+  if (/\d\s*(?:triệu|tr|nghìn|ngàn|k|tỷ|tỉ)(?!\p{L})/iu.test(text)) return null;
+  const allowed = new Set([
+    ...numbersIn(answer.facts.map((f) => `${f.label} ${f.value}`).join(' ')),
+    ...numbersIn(answer.period.label),
+    // Ngày đầu/cuối kỳ đã gửi ("2026-12-01 đến 2026-12-31"): năm, tháng, ngày, có và không có số 0 đầu.
+    ...[answer.period.from, answer.period.to].flatMap((d) => d.split('-').flatMap((p) => [p, String(Number(p))])),
+  ]);
+  if (!numbersIn(text).every((n) => allowed.has(n))) return null;
+  if (answer.big !== null) {
+    const abs = formatNumber(Math.abs(answer.big)).replace(/\./g, '\\.');
+    const sign = answer.big < 0 ? '(?:[−-]\\s?|âm\\s)' : '(?<![−-]\\s?)';
+    if (!new RegExp(`(?<![\\d.,])${sign}${abs}(?!\\d|[.,]\\d)`, 'u').test(text)) return null;
+  }
+  const diff = answer.facts.find((f) => f.label === 'Chênh lệch')?.value;
+  const said = normalizeText(text);
+  if (diff?.startsWith('+') && diff !== '+0%' && /\b(?:it hon|giam|thap hon)\b/.test(said)) return null;
+  if (diff?.startsWith('−') && /\b(?:nhieu hon|tang|cao hon|vuot)\b/.test(said)) return null;
+  return text;
+}
+
+// ---------- H-07 gợi ý thói quen hằng tuần (v0.3) ----------
+
+/** Dòng gửi cho AI và hiện ở "Vì sao?": tên thói quen, mục tiêu, số ngày đạt 7 ngày qua và 7 ngày trước, chuỗi. */
+export function habitTipLines(rows: HabitWeekRow[]): ReviewLine[] {
+  return rows.map((r) => ({
+    label: r.name,
+    value: [
+      r.perWeek >= 7 ? 'mục tiêu mỗi ngày' : `mục tiêu ${r.perWeek} ngày/tuần`,
+      `7 ngày qua ${r.last7} lần`,
+      r.prev7 === null ? '7 ngày trước đó chưa bắt đầu' : `7 ngày trước đó ${r.prev7} lần`,
+      `chuỗi hiện tại ${r.streak.value} ${r.streak.unit}`,
+    ].join(', '),
+  }));
+}
+
+/**
+ * H-07: gửi số liệu tuần cho model lớn. Lưu đệm theo tuần và danh sách thói quen (tên, mục tiêu): check-in hay sang
+ * ngày mới trong tuần vẫn dùng gợi ý đã có; thêm, đổi tên, đổi mục tiêu thói quen hoặc sang tuần mới thì gợi ý lại.
+ */
+export function habitTipsRequest(rows: HabitWeekRow[], weekOf: string) {
+  const lines = habitTipLines(rows);
+  const text = lines.map((l) => `${l.label}: ${l.value}`).join('\n');
+  return {
+    lines,
+    system: [
+      'Bạn là người kèm thói quen, viết gợi ý ngắn bằng tiếng Việt cho tuần tới.',
+      'Chỉ dựa vào số liệu được cho, không bịa. Ưu tiên thói quen tụt nhiều nhất và thói quen sắp mất chuỗi.',
+      'tips: 1 đến 3 gợi ý, mỗi gợi ý một câu dưới 140 ký tự, cụ thể, làm được ngay, giọng thân thiện, không rao giảng.',
+    ].join('\n'),
+    user: text,
+    schemaName: 'goi_y_thoi_quen',
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['tips'],
+      properties: { tips: { type: 'array', items: { type: 'string' } } },
+    },
+    cacheKey: `habits:${weekOf}:${hashText(rows.map((r) => `${r.name}|${r.perWeek}`).join('\n'))}`,
+  };
+}
+
+/** Dòng "Tên: số liệu" đã gửi (lưu cùng lưu đệm) tách lại để hiện ở "Vì sao?". */
+export function sentLines(user: string): ReviewLine[] {
+  return user
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => {
+      const i = l.lastIndexOf(': mục tiêu');
+      return i > 0 ? { label: l.slice(0, i), value: l.slice(i + 2) } : { label: l, value: '' };
+    });
+}
+
+export function acceptTips(data: unknown): string[] | null {
+  const tips = (data as { tips?: unknown })?.tips;
+  if (!Array.isArray(tips)) return null;
+  const out = tips.filter((t): t is string => typeof t === 'string').map((t) => t.trim().slice(0, 200)).filter(Boolean).slice(0, 3);
+  return out.length ? out : null;
 }

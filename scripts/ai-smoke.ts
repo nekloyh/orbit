@@ -84,6 +84,30 @@ try {
   check(!!review, 'nhận xét đúng dạng');
   if (review) console.log(`  → ${review.title}\n    - ${review.points.join('\n    - ')}\n    * ${review.suggestion}`);
 
+  // Q-04: hỏi đáp, AI chọn hàm rồi diễn đạt; số trong câu phải khớp số app tính.
+  const query = await vite.ssrLoadModule('/src/domain/query.ts');
+  const question = 'tháng này ăn uống hết bao nhiêu?';
+  const route = features.askRouteRequest(question, DEFAULT_CATEGORIES, today);
+  const chosen = features.acceptRoute(await call('small', route, 400), DEFAULT_CATEGORIES);
+  check(!!chosen && chosen !== 'unknown' && chosen.fn === 'total_expense' && chosen.categoryId === 'an-uong' && chosen.period === 'this_month', `chọn hàm: ${JSON.stringify(chosen)}`);
+  const sample = [
+    { id: 's1', kind: 'expense', amount: 45_000, categoryId: 'an-uong', walletId: 'cash', note: 'riêng tư', date: today, createdAt: 1, updatedAt: 1 },
+    { id: 's2', kind: 'expense', amount: 1_250_000, categoryId: 'an-uong', walletId: 'cash', note: 'riêng tư', date: today, createdAt: 2, updatedAt: 2 },
+  ];
+  const answer = query.runQuery(chosen && chosen !== 'unknown' ? chosen : { fn: 'total_expense', period: 'this_month', categoryId: 'an-uong' }, { txs: sample, categories: DEFAULT_CATEGORIES, today });
+  const phrase = features.askAnswerRequest(question, answer);
+  const sentence = features.acceptAnswer(await call('small', phrase, 400), question, answer);
+  check(!!sentence, `câu trả lời khớp số: ${sentence ?? '(không khớp, dùng câu trên máy)'}`);
+
+  // H-07: gợi ý thói quen tuần bằng model lớn.
+  const habitRows = [
+    { name: 'Đọc sách 20 phút', perWeek: 7, last7: 2, prev7: 6, streak: { value: 0, unit: 'ngày' }, doneToday: false, young: false, need: 7, daysLeft: 6 },
+    { name: 'Tập gym', perWeek: 3, last7: 3, prev7: 3, streak: { value: 4, unit: 'tuần' }, doneToday: true, young: false, need: 2, daysLeft: 6 },
+  ];
+  const tips = features.acceptTips(await call('large', features.habitTipsRequest(habitRows, today), 1_500));
+  check(!!tips, 'gợi ý thói quen đúng dạng');
+  if (tips) console.log(`  → ${tips.join('\n  → ')}`);
+
   console.log(`Tổng: ${spent} token (giới hạn ${BUDGET})`);
   check(spent <= BUDGET, 'dưới 5.000 token');
 } catch (e) {

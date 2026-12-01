@@ -18,6 +18,8 @@ const FEATURES: { id: AiFeature; label: string; sub: string }[] = [
   { id: 'parse', label: 'Nhập bằng câu', sub: 'Gửi câu bạn gõ và tên danh mục.' },
   { id: 'categorize', label: 'Đoán danh mục', sub: 'Gửi ghi chú và tên danh mục.' },
   { id: 'review', label: 'Nhận xét tổng kết', sub: 'Gửi số tổng hợp, không gửi ghi chú hay tên người.' },
+  { id: 'ask', label: 'Hỏi đáp chi tiêu', sub: 'Gửi câu hỏi, tên danh mục và số app đã tính; app tự tính mọi con số.' },
+  { id: 'habits', label: 'Gợi ý thói quen', sub: 'Gửi tên thói quen, mục tiêu, số lần làm và chuỗi; không gửi gì của Tài chính.' },
 ];
 
 const SMALL_LIMITS = [50_000, 100_000, 300_000, 1_000_000, 2_000_000];

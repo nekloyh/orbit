@@ -52,7 +52,7 @@ describe('A-02 cổng gọi AI', () => {
     await repo.updateSettings({ ai: { ...DEFAULT_AI, features: ALL_ON } });
     fetchMock.mockResolvedValueOnce(okChat({ items: [1] }, 450));
     const r = await askAI(req());
-    expect(r).toEqual({ ok: true, data: { items: [1] }, model: 'gpt-5-mini', tokens: 450, cached: false });
+    expect(r).toEqual({ ok: true, data: { items: [1] }, model: 'gpt-5-mini', tokens: 450, cached: false, user: 'phở 45' });
     const [url, init] = fetchMock.mock.calls[0] as FetchArgs;
     expect(url).toBe('https://api.openai.com/v1/chat/completions');
     expect((init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${KEY}`);
@@ -89,7 +89,7 @@ describe('A-02 cổng gọi AI', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Load failed'));
     expect(await askAI(req())).toEqual({ ok: false, reason: 'offline' });
     fetchMock.mockResolvedValueOnce(okChat({ wrong: true }, 100));
-    expect(await askAI(req())).toEqual({ ok: false, reason: 'invalid' });
+    expect(await askAI(req())).toEqual({ ok: false, reason: 'invalid', tokens: 100 });
     expect(await usageToday('small')).toBe(100); // token đã tốn vẫn được đếm
     fetchMock.mockResolvedValueOnce(new Response('{"choices":', { status: 200 }));
     expect(await askAI(req())).toEqual({ ok: false, reason: 'invalid' });
@@ -122,7 +122,7 @@ describe('A-02 cổng gọi AI', () => {
     fetchMock.mockResolvedValue(okChat({ items: ['a'] }, 300));
     await askAI(req({ cacheKey: 'parse:phở' }));
     const again = await askAI(req({ cacheKey: 'parse:phở' }));
-    expect(again).toMatchObject({ ok: true, cached: true, tokens: 300 });
+    expect(again).toMatchObject({ ok: true, cached: true, tokens: 300, user: 'phở 45' }); // "Vì sao?" hiện lại đúng nội dung đã gửi
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await askAI(req({ cacheKey: 'parse:phở', refresh: true }));
     expect(fetchMock).toHaveBeenCalledTimes(2);

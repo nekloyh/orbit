@@ -12,6 +12,7 @@ import { type StatType, categoryShares, elapsedDays, monthSeries, monthTotal } f
 import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
 import { DropButton, Segmented } from '../../ui/controls';
+import { Icon } from '../../ui/Icon';
 
 const BAR_MAX = 64;
 
@@ -87,9 +88,21 @@ export function StatsScreen() {
       <div className="flex flex-col px-4 pb-6">
         <header className="flex h-11 items-center justify-between">
           <h1 className="ten-man m-0">Thống kê</h1>
-          <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
-            {formatMonthName(month, today)}
-          </DropButton>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => ui.push({ name: 'ask' })}
+              aria-label="Hỏi Orbit về chi tiêu"
+              className="press flex h-11 items-center gap-1 text-[15px] font-bold text-muc"
+              data-testid="open-ask"
+            >
+              <Icon name="chat" size={20} stroke={2.2} />
+              Hỏi
+            </button>
+            <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
+              {formatMonthName(month, today)}
+            </DropButton>
+          </div>
         </header>
         <Segmented
           className="mt-3"

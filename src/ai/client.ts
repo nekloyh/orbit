@@ -33,8 +33,10 @@ function offline(): boolean {
 }
 
 export type AiResult<T> =
-  | { ok: true; data: T; model: string; tokens: number; cached: boolean }
-  | { ok: false; reason: AiFailReason };
+  /** user: đúng nội dung đã gửi (lần gọi này, hoặc lần gọi đã lưu đệm), để "Vì sao?" hiện lại. */
+  | { ok: true; data: T; model: string; tokens: number; cached: boolean; user: string }
+  /** tokens: token đã tốn khi OpenAI có trả lời nhưng kết quả bị loại (invalid). */
+  | { ok: false; reason: AiFailReason; tokens?: number };
 
 export interface AiRequest<T> {
   feature: AiFeature;
@@ -120,7 +122,7 @@ export async function cachedAI<T>(feature: AiFeature, cacheKey: string, accept: 
   const model = FEATURE_TIER[feature] === 'small' ? s.smallModel : s.largeModel;
   if (hit.model !== model) return null;
   const data = accept(hit.value);
-  return data === null ? null : { ok: true, data, model, tokens: hit.tokens, cached: true };
+  return data === null ? null : { ok: true, data, model, tokens: hit.tokens, cached: true, user: hit.user ?? '' };
 }
 
 // ---------- Gọi ----------
@@ -137,7 +139,7 @@ export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
       const hit = await db.aiCache.get(req.cacheKey);
       if (hit && hit.model === model) {
         const data = req.accept(hit.value);
-        if (data !== null) return { ok: true, data, model: hit.model, tokens: hit.tokens, cached: true };
+        if (data !== null) return { ok: true, data, model: hit.model, tokens: hit.tokens, cached: true, user: hit.user ?? req.user };
       }
     }
 
@@ -174,13 +176,13 @@ export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
     if (status < 200 || status >= 300) return { ok: false, reason: failFromStatus(status) };
     const parsed = readChat(json);
     if (parsed.tokens > 0) await addUsage(tier, parsed.tokens, today);
-    if (!parsed.ok) return { ok: false, reason: 'invalid' };
+    if (!parsed.ok) return { ok: false, reason: 'invalid', tokens: parsed.tokens };
     const data = req.accept(parsed.data);
-    if (data === null) return { ok: false, reason: 'invalid' };
+    if (data === null) return { ok: false, reason: 'invalid', tokens: parsed.tokens };
     if (req.cacheKey) {
-      await db.aiCache.put({ key: req.cacheKey, feature: req.feature, value: parsed.data, model, tokens: parsed.tokens, createdAt: Date.now() });
+      await db.aiCache.put({ key: req.cacheKey, feature: req.feature, value: parsed.data, model, tokens: parsed.tokens, createdAt: Date.now(), user: req.user });
     }
-    return { ok: true, data, model, tokens: parsed.tokens, cached: false };
+    return { ok: true, data, model, tokens: parsed.tokens, cached: false, user: req.user };
   } catch (e) {
     // Chỉ in tên lỗi: thông điệp lỗi mạng không chứa key, nhưng không in gì thêm cho chắc.
     console.error('Lỗi cổng AI', e instanceof Error ? e.name : 'không rõ');

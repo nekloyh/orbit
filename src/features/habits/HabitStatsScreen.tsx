@@ -1,14 +1,15 @@
 /**
  * H-06 Thống kê thói quen theo tháng: tỷ lệ hoàn thành từng thói quen, chuỗi dài nhất, số ngày đạt mọi thói quen.
- * H-07 "Gợi ý tuần này": theo quy tắc trên máy (Sprint 16 thêm AI).
+ * H-07 "Gợi ý tuần này": bằng AI nếu có, không thì theo quy tắc trên máy (HabitTips).
  */
 import { useUI } from '../../app/ui';
 import { formatMonthName } from '../../domain/dates';
-import { habitMonthStats, habitWeekRows, offlineHabitTips, perfectDays } from '../../domain/habits';
+import { habitMonthStats, habitWeekRows, perfectDays } from '../../domain/habits';
 import { formatPercent } from '../../domain/money';
 import type { Habit, HabitLog } from '../../domain/types';
 import { DropButton, Empty, ProgressBar, SectionTitle } from '../../ui/controls';
 import { targetText } from './HabitRow';
+import { HabitTips } from './HabitTips';
 
 export function HabitStatsScreen({ habits, logs }: { habits: Habit[]; logs: HabitLog[] }) {
   const ui = useUI();
@@ -19,7 +20,6 @@ export function HabitStatsScreen({ habits, logs }: { habits: Habit[]; logs: Habi
   // Thói quen chưa có gì đến hạn (tuần đầu chưa hết) không kéo tỷ lệ chung xuống.
   const counted = stats.filter((s) => s.expected > 0);
   const overall = counted.length ? counted.reduce((s, x) => s + x.rate, 0) / counted.length : null;
-  const tips = offlineHabitTips(habitWeekRows(habits, logs, today));
 
   return (
     <div className="pt-safe h-full overflow-y-auto overscroll-contain" data-testid="habit-stats-scroll">
@@ -71,22 +71,7 @@ export function HabitStatsScreen({ habits, logs }: { habits: Habit[]; logs: Habi
           )}
         </section>
 
-        <section className="mt-6 flex flex-col" data-testid="habit-tips">
-          <SectionTitle>Gợi ý tuần này</SectionTitle>
-          {tips.length === 0 ? (
-            <Empty>Thêm thói quen để có gợi ý.</Empty>
-          ) : (
-            <ul className="m-0 list-none p-0">
-              {tips.map((t) => (
-                <li key={t} className="flex gap-2 border-b border-ke-nhat py-2 text-[15px] leading-[22px] last:border-b-0">
-                  <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-muc" />
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="chu-thich m-0 mt-2 text-chu-phu">Gợi ý theo số ngày làm được 7 ngày qua so với 7 ngày trước đó.</p>
-        </section>
+        <HabitTips rows={habitWeekRows(habits, logs, today)} />
       </div>
     </div>
   );

@@ -154,6 +154,8 @@ export interface AiCacheEntry {
   model: string;
   tokens: number;
   createdAt: number;
+  /** Nội dung đã gửi lúc gọi (chỉ dữ liệu tối thiểu theo A-02), để "Vì sao?" hiện lại khi lấy từ lưu đệm. */
+  user?: string;
 }
 
 export interface Settings {

@@ -40,7 +40,8 @@ export type PageRoute =
   | { name: 'ai' }
   | { name: 'debt'; debtId: string }
   | { name: 'summary'; month: string }
-  | { name: 'review'; weekStart: string };
+  | { name: 'review'; weekStart: string }
+  | { name: 'ask' };
 
 export type SheetRoute =
   | { name: 'edit-tx'; txId: string }

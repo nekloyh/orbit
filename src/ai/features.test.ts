@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from '../domain/defaults';
+import type { HabitWeekRow } from '../domain/habits';
+import { runQuery } from '../domain/query';
+import { tx } from '../domain/testing';
 import {
+  acceptAnswer,
   acceptCategory,
   acceptParse,
   acceptReview,
+  acceptRoute,
+  acceptTips,
+  askAnswerRequest,
+  askRouteRequest,
   categorizeRequest,
+  habitTipLines,
+  habitTipsRequest,
   hashText,
   mentionsDebt,
   monthReviewLines,
+  numbersIn,
   parseRequest,
   reviewRequest,
+  sentLines,
   weekReviewLines,
 } from './features';
 
@@ -88,6 +100,11 @@ describe('A-03 tách câu bằng AI', () => {
     expect(mentionsDebt('ăn với hung, 200', ['Hùng'])).toBe(true);
     expect(mentionsDebt('ăn với Hùng 200', [])).toBe(false);
     expect(mentionsDebt('phở 45', ['A'])).toBe(false);
+    // Tên gọi của người trong sổ nợ (bỏ danh xưng) cũng tính; "Chị" không làm "chi" khớp.
+    expect(mentionsDebt('Lan còn thiếu bao nhiêu?', ['Chị Lan'])).toBe(true);
+    expect(mentionsDebt('Tháng này Hùng trả bao nhiêu rồi?', ['Nguyễn Văn Hùng'])).toBe(true);
+    expect(mentionsDebt('thang nay hung tra bao nhieu', ['Nguyễn Văn Hùng'])).toBe(true);
+    expect(mentionsDebt('Tháng này chi bao nhiêu?', ['Chị Lan'])).toBe(false);
   });
 });
 
@@ -158,5 +175,135 @@ describe('A-05 nhận xét tổng kết', () => {
   it('băm ổn định', () => {
     expect(hashText('abc')).toBe(hashText('abc'));
     expect(hashText('abc')).not.toBe(hashText('abd'));
+  });
+});
+
+describe('Q-04 hỏi đáp: AI chọn hàm, app tính, AI diễn đạt', () => {
+  const txs = [
+    tx({ amount: 45_000, date: '2026-12-01', categoryId: 'an-uong', note: 'phở với Hùng' }),
+    tx({ amount: 1_200_000, date: '2026-11-28', categoryId: 'mua-sam', note: 'áo khoác' }),
+  ];
+
+  it('bước chọn hàm chỉ gửi câu hỏi, ngày, tên danh mục; schema giới hạn hàm, kỳ, danh mục', () => {
+    const r = askRouteRequest(' tháng này ăn uống bao nhiêu? ', cats, TODAY);
+    expect(r.user).toBe(
+      'Hôm nay: 2026-12-01\nDanh mục chi: Ăn uống; Cà phê/Đồ uống; Đi lại; Mua sắm; Hóa đơn & Nhà ở; Sức khỏe; Giải trí; Học tập; Hiếu hỉ/Quà; Khác\nDanh mục thu: Lương; Thưởng; Thu nhập phụ; Được cho/tặng; Khác\nCâu hỏi: tháng này ăn uống bao nhiêu?',
+    );
+    const props = r.schema.properties;
+    expect(props.fn.enum).toContain('unknown');
+    expect(props.period.enum).toEqual(['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'month', 'this_year']);
+    expect(props.category.enum).toContain('(không)');
+    expect(r.system).toContain('compare: so sánh tổng chi kỳ này với kỳ liền trước');
+  });
+
+  it('kiểm tra lựa chọn của AI', () => {
+    const base = { fn: 'total_expense', period: 'this_month', month: 0, category: '(không)', wallet: '(không)' };
+    expect(acceptRoute(base, cats)).toEqual({ fn: 'total_expense', period: 'this_month' });
+    expect(acceptRoute({ ...base, category: 'Ăn uống' }, cats)).toEqual({ fn: 'total_expense', period: 'this_month', categoryId: 'an-uong' });
+    expect(acceptRoute({ ...base, fn: 'total_income', category: 'Lương', period: 'month', month: 11 }, cats)).toEqual({
+      fn: 'total_income',
+      period: 'month',
+      month: 11,
+      categoryId: 'luong',
+    });
+    expect(acceptRoute({ ...base, period: 'month', month: 13 }, cats)).toBeNull();
+    expect(acceptRoute({ ...base, fn: 'xoa_du_lieu' }, cats)).toBeNull();
+    expect(acceptRoute({ ...base, fn: 'unknown' }, cats)).toBe('unknown');
+    expect(acceptRoute({ ...base, fn: 'wallet_balance', period: 'last_month', wallet: 'Ngân hàng' }, cats)).toEqual({ fn: 'wallet_balance', period: 'today', walletId: 'bank' });
+    // Danh mục chi cho hàm tổng thu thì bỏ qua, không gán sai loại.
+    expect(acceptRoute({ ...base, fn: 'total_income', category: 'Ăn uống' }, cats)).toEqual({ fn: 'total_income', period: 'this_month' });
+    // Danh mục chỉ giữ cho hàm có lọc theo danh mục.
+    expect(acceptRoute({ ...base, fn: 'compare', category: 'Ăn uống' }, cats)).toEqual({ fn: 'compare', period: 'this_month', categoryId: 'an-uong' });
+    expect(acceptRoute({ ...base, fn: 'largest_expense', category: 'Ăn uống' }, cats)).toEqual({ fn: 'largest_expense', period: 'this_month', categoryId: 'an-uong' });
+    expect(acceptRoute({ ...base, fn: 'top_category', category: 'Ăn uống' }, cats)).toEqual({ fn: 'top_category', period: 'this_month' });
+    // Danh mục đã ẩn vẫn chọn được.
+    const archived = cats.map((c) => (c.id === 'ca-phe' ? { ...c, archived: true } : c));
+    expect(acceptRoute({ ...base, category: 'Cà phê/Đồ uống' }, archived)).toEqual({ fn: 'total_expense', period: 'this_month', categoryId: 'ca-phe' });
+    expect(askRouteRequest('cà phê năm nay', archived, TODAY).user).toContain('Hiếu hỉ/Quà; Khác; Cà phê/Đồ uống\n');
+  });
+
+  it('bước diễn đạt chỉ gửi số tổng hợp: không có ghi chú, không có tên người', () => {
+    const answer = runQuery({ fn: 'largest_expense', period: 'last_month' }, { txs, categories: cats, today: TODAY });
+    const r = askAnswerRequest('khoản lớn nhất tháng trước', answer);
+    expect(r.user).toBe(
+      'Câu hỏi: khoản lớn nhất tháng trước\nKỳ: tháng trước (2026-11-01 đến 2026-11-30)\nSố liệu:\nKhoản chi lớn nhất tháng trước: 1.200.000 ₫\nSố chính: 1.200.000 ₫',
+    );
+    expect(r.user).not.toContain('áo khoác');
+    const food = runQuery({ fn: 'total_expense', period: 'this_month', categoryId: 'an-uong' }, { txs, categories: cats, today: TODAY });
+    expect(askAnswerRequest('ăn uống bao nhiêu', food).user).not.toContain('Hùng');
+  });
+
+  it('câu AI phải dùng đúng số app tính; làm tròn, đổi đơn vị, bịa số thì dùng câu trên máy', () => {
+    const answer = runQuery({ fn: 'compare', period: 'this_month' }, { txs, categories: cats, today: TODAY });
+    expect(numbersIn('Tháng này 1.405.000 ₫, giảm 71% so với 8/12')).toEqual(['1405000', '71', '8', '12']);
+    const ok = acceptAnswer({ answer: `Tháng này bạn chi ${answer.rows[0]!.value}.` }, 'so với tháng trước', answer);
+    expect(ok).toBe('Tháng này bạn chi 45.000 ₫.');
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi khoảng 50.000 ₫.' }, 'so với tháng trước', answer)).toBeNull();
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi 0,05 triệu.' }, 'so với tháng trước', answer)).toBeNull();
+    expect(acceptAnswer({ answer: 'Bạn chi ít hơn tháng trước.' }, 'so với tháng trước', answer)).toBeNull(); // phải nêu số
+    expect(acceptAnswer({ answer: '' }, 'x', answer)).toBeNull();
+    expect(acceptAnswer(null, 'x', answer)).toBeNull();
+  });
+
+  it('câu AI phải nêu đúng số chính, đúng dấu, đúng chiều so sánh; số trong câu hỏi không tính', () => {
+    const ctx = { categories: cats, today: '2026-12-10' };
+    const food = runQuery({ fn: 'total_expense', period: 'this_month', categoryId: 'an-uong' }, { ...ctx, txs: [tx({ amount: 1_405_000, date: '2026-12-02', categoryId: 'an-uong' })] });
+    const q = 'Tháng này ăn uống hết 2 triệu chưa?';
+    expect(acceptAnswer({ answer: 'Rồi, tháng này bạn đã chi 2 triệu cho ăn uống.' }, q, food)).toBeNull();
+    expect(acceptAnswer({ answer: 'Chưa, tháng này bạn chi cho Ăn uống 1.405.000 ₫.' }, q, food)).toBe('Chưa, tháng này bạn chi cho Ăn uống 1.405.000 ₫.');
+    // Nêu tháng hoặc ngày đầu kỳ đã gửi thì được.
+    expect(acceptAnswer({ answer: 'Từ 1/12 đến nay bạn chi cho Ăn uống 1.405.000 ₫.' }, q, food)).not.toBeNull();
+    expect(acceptAnswer({ answer: 'Tháng 12 bạn chi cho Ăn uống 1.405.000 ₫.' }, q, food)).not.toBeNull();
+
+    const avg = runQuery({ fn: 'daily_average', period: 'month', month: 11 }, { ...ctx, txs: [tx({ amount: 8_100_000, date: '2026-11-05' })] });
+    expect(acceptAnswer({ answer: 'Tháng 11 bạn chi trung bình 30 nghìn mỗi ngày.' }, 'tháng 11 trung bình', avg)).toBeNull();
+    expect(acceptAnswer({ answer: 'Tháng 11 bạn chi trung bình 270.000 ₫ mỗi ngày, trong 30 ngày.' }, 'tháng 11 trung bình', avg)).not.toBeNull();
+
+    const cash = runQuery({ fn: 'wallet_balance', period: 'today', walletId: 'cash' }, { ...ctx, txs: [tx({ amount: 50_000, date: '2026-12-02' })] });
+    expect(cash.big).toBe(-50_000);
+    expect(acceptAnswer({ answer: 'Tiền mặt còn 50.000 ₫.' }, 'tiền mặt', cash)).toBeNull();
+    expect(acceptAnswer({ answer: 'Tiền mặt đang âm 50.000 ₫.' }, 'tiền mặt', cash)).not.toBeNull();
+    expect(acceptAnswer({ answer: 'Tiền mặt còn −50.000 ₫.' }, 'tiền mặt', cash)).not.toBeNull();
+
+    const cmp = runQuery({ fn: 'compare', period: 'this_month' }, {
+      ...ctx,
+      txs: [tx({ amount: 1_405_000, date: '2026-12-02' }), tx({ amount: 400_000, date: '2026-11-02' })],
+    });
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi 1.405.000 ₫, ít hơn cùng kỳ tháng trước (400.000 ₫).' }, 'so với tháng trước', cmp)).toBeNull();
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi 400.000 ₫, ít hơn cùng kỳ tháng trước (1.405.000 ₫).' }, 'so với tháng trước', cmp)).toBeNull();
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi 1.405.000 ₫, nhiều hơn cùng kỳ tháng trước 251%.' }, 'so với tháng trước', cmp)).not.toBeNull();
+    const nov = runQuery({ fn: 'total_expense', period: 'month', month: 11 }, { ...ctx, txs: [tx({ amount: 400_000, date: '2026-11-02' })] });
+    expect(acceptAnswer({ answer: 'Tháng 11 bạn chi tiêu ở mức vừa phải.' }, 'tháng 11 chi bao nhiêu', nov)).toBeNull();
+  });
+});
+
+describe('H-07 gợi ý thói quen bằng AI', () => {
+  const rows: HabitWeekRow[] = [
+    { name: 'Đọc sách', perWeek: 7, last7: 2, prev7: 6, streak: { value: 0, unit: 'ngày' }, doneToday: false, young: false, need: 7, daysLeft: 6 },
+    { name: 'Gym', perWeek: 3, last7: 3, prev7: null, streak: { value: 1, unit: 'tuần' }, doneToday: true, young: true, need: 2, daysLeft: 6 },
+  ];
+
+  it('chỉ gửi tên thói quen, mục tiêu, số lần 7 ngày qua và trước đó, chuỗi', () => {
+    const r = habitTipsRequest(rows, '2026-11-30');
+    expect(r.user).toBe(
+      'Đọc sách: mục tiêu mỗi ngày, 7 ngày qua 2 lần, 7 ngày trước đó 6 lần, chuỗi hiện tại 0 ngày\nGym: mục tiêu 3 ngày/tuần, 7 ngày qua 3 lần, 7 ngày trước đó chưa bắt đầu, chuỗi hiện tại 1 tuần',
+    );
+    expect(r.lines).toEqual(habitTipLines(rows));
+    expect(sentLines(r.user)).toEqual(habitTipLines(rows));
+  });
+
+  it('lưu đệm theo tuần: check-in, sang ngày mới trong tuần vẫn cùng khóa; tuần mới, thêm hay đổi mục tiêu thì khóa mới', () => {
+    const key = habitTipsRequest(rows, '2026-11-30').cacheKey;
+    const ticked = rows.map((r) => ({ ...r, last7: r.last7 + 1, streak: { ...r.streak, value: r.streak.value + 1 }, doneToday: true }));
+    expect(habitTipsRequest(ticked, '2026-11-30').cacheKey).toBe(key);
+    expect(habitTipsRequest(rows, '2026-12-07').cacheKey).not.toBe(key);
+    expect(habitTipsRequest([...rows, { ...rows[0]!, name: 'Thiền' }], '2026-11-30').cacheKey).not.toBe(key);
+    expect(habitTipsRequest([{ ...rows[0]!, perWeek: 5 }, rows[1]!], '2026-11-30').cacheKey).not.toBe(key);
+  });
+
+  it('kiểm tra kết quả: tối đa 3 gợi ý, bỏ dòng rỗng', () => {
+    expect(acceptTips({ tips: [' Đọc 5 phút trước khi ngủ. ', '', 'b', 'c', 'd'] })).toEqual(['Đọc 5 phút trước khi ngủ.', 'b', 'c']);
+    expect(acceptTips({ tips: [] })).toBeNull();
+    expect(acceptTips({})).toBeNull();
   });
 });
