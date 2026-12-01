@@ -60,8 +60,9 @@ for (const scheme of ['light', 'dark'] as const) {
     };
 
     await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
-    // Thiết kế chỉ có giao diện sáng: chế độ tối của hệ thống không đổi nền.
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
+    // Thiết kế chỉ có giao diện sáng: chế độ tối của hệ thống không đổi nền. Khung app trắng; nền trang Vàng theo dải trên ở Tổng quan (D-52).
+    await expect(page.locator('#root > div').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 210, 63)');
     await navFits(page);
     await topClear(page.getByRole('button', { name: /^Đổi tracker/ }));
     await shot('tong-quan-trong');

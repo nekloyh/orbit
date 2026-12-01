@@ -41,8 +41,8 @@ export function OverviewScreen() {
   const yearSuffix = month.slice(0, 4) !== today.slice(0, 4) ? `/${month.slice(0, 4)}` : '';
 
   return (
-    <div className="band-top-vang h-full overflow-y-auto overscroll-none" data-testid="overview-scroll">
-      <section className="flex flex-col bg-vang px-4 pb-4">
+    <div className="band-top-vang nen-vang-tren flex h-full flex-col overflow-y-auto overscroll-none" data-testid="overview-scroll">
+      <section className="flex shrink-0 flex-col bg-vang px-4 pb-4">
         <TrackerHeader name="Tài chính" />
         <div className="-mt-1.5 -mb-3 self-start">
           <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} weight={500} onClick={() => ui.openSheet({ name: 'month', current: month })}>
@@ -69,7 +69,7 @@ export function OverviewScreen() {
         </p>
       </section>
 
-      <div className="flex flex-col px-4 pt-3 pb-6">
+      <div className="flex flex-1 flex-col bg-giay px-4 pt-3 pb-6">
         <HeatCalendar
           cells={cal.cells.map((c) => ({
             date: c.date,

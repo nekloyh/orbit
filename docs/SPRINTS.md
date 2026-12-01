@@ -216,14 +216,46 @@ Kiểm tra Sprint 17: typecheck, 330 unit test, build (gói chính 159,96 kB gzi
 
 # Orbit v0.4 — Nhật ký sprint
 
-Phạm vi theo [SPEC-v0.4](SPEC-v0.4.md) (G-10 Chia tiền nhanh), quyết định ở [DECISIONS](DECISIONS.md) D-43–D-51.
+Phạm vi theo [SPEC-v0.4](SPEC-v0.4.md) (G-10 Chia tiền nhanh) và một góp ý về dải trên cùng, quyết định ở [DECISIONS](DECISIONS.md) D-43–D-52.
 
 | Sprint | Nội dung | Tính năng | Trạng thái |
 |---|---|---|---|
 | 18 | Chia tiền nhanh: logic chia và làm tròn, số ròng theo người hai chiều, gợi ý nhóm, tách câu chia tiền trên máy, tin nhắn nhắc (`src/domain/split.ts`, `splitSentence.ts`); dữ liệu IndexedDB version 4, file sao lưu version 3, ghi/hoàn tác/tất toán (`src/db/splits.ts`); nút "Chia" ở màn Thêm và bảng Chia; dòng Chia tiền trong Nhập bằng câu; trang Chia tiền (số ròng, khoản lẻ, Đã nhận đủ / Trả hết, Nhắc qua Web Share, nhóm); "Xóa cả lần chia" ở Sửa giao dịch. Khối mới trong `src/ui`: `Stepper` | G-10.1–G-10.8 | Xong |
+| 19 | Góp ý "phần màn hình ở trên bị mờ, phần vàng ở màn hình chính bị mất khoảng ở trên đầu": nền trang (html, body) đổi theo màu dải trên của màn; khung app, màn đang tải, màn lỗi luôn nền trắng; màn Thêm nền Vàng ở gốc; vùng cuộn Tổng quan, Hôm nay, Chào mừng, hướng dẫn cài có nền dự phòng Vàng/trắng và phần trắng phủ kín tới đáy | D-52 | Xong |
 
 Rà soát đối kháng Sprint 18, vòng 1 (tách câu và riêng tư, trạng thái giao diện): 22 phát hiện (18 khác nhau), đã sửa cả 18. Nặng nhất: gõ câu chia tiền vào ô ghi chú màn Thêm thì AI đoán danh mục gửi cả tên người lên OpenAI (nay mọi chỗ gặp chữ "chia" chỉ xử lý trên máy, D-48). Các lỗi khác đã sửa: câu "tiệc chia tay 500", "mua bộ chia 150" bị bỏ khỏi danh sách; "…, Lan trả" ở cuối câu bị bỏ qua hoặc thành người tên "Lan Trả"; "tiền nhà trả 6tr", "hong tra 60" bị đọc thành người trả; chữ sau "chia với Minh" ("rồi về", "cà phê") thành người cùng chia; chữ chỉ ngày trong câu chia tiền làm các khoản sau mất ngày; gợi ý "Điền" lấy nhầm 3.000 ₫ từ "chia 3"; "Tách lại" làm mất dấu "Đã chia", hoàn tác lần chia mà dòng vẫn ghi "Đã chia"; nút lưu đóng bảng làm mất dòng chia chưa chia; phần chưa đọc được bị ẩn; tên người chỉ có trong chia tiền làm khoản chi thường bị coi là vay nợ; chạm hai lần "Xóa cả lần chia" làm mất Hoàn tác; ví chọn ở bảng Chia không thành ví mặc định; nút bộ đếm hẹp 36pt; nhãn "trả" dùng nền Vàng.
 
 Vòng 2 (tính tiền và toàn vẹn dữ liệu, soát lại các bản sửa): 11 phát hiện, 8 đứng vững (7 khác nhau), đã sửa cả 7 và thêm một chỗ người phản biện chưa kịp xét: tiền trả dư trên khoản chia bị giấu và không bù trừ sang chiều kia (nay tính thành tiền nợ lại, tất toán trả lại phần dư, D-46); tách lại sau khi đã lưu một phần làm khoản đã lưu hiện lại để lưu trùng (nay khóa tách lại, D-51); chữ chỉ ngày mất ở hai nhánh ghép câu; bảng Chia bỏ ngày và danh mục đã chọn ở màn Thêm; iOS viết hoa chữ đầu câu làm "Lẩu Minh trả" thành người tên "Lẩu Minh"; "Tiệc chia tay 2tr chia 5" không nhận ra; hai dòng chia giống hệt nhau dùng chung một dấu đã lưu; "chia 3" đứng riêng thành khoản chi 3.000 ₫. Hai phát hiện bị bác: "Nhân bản" một dòng của lần chia chỉ chép dòng đó (đúng F-42); "Lan trả rồi" ở cuối câu (người dùng thấy và sửa được trước khi lưu).
 
 Kiểm tra Sprint 18: typecheck, 366 unit test, build (gói chính 161,13 kB gzip, giới hạn 162,8 kB; bảng Chia và trang Chia tiền tải riêng), 59 e2e, e2e lặp 2 lần 118/118 đạt. Không đổi lời gọi OpenAI nào (chỉ thêm chỗ chặn gửi) nên không chạy lại smoke test API thật.
+
+Sprint 19: iOS 26 không còn đọc theme-color mà lấy màu vùng thanh trạng thái từ nền trang, vốn luôn trắng, nên lớp mờ trắng phủ lên dải Vàng ở Tổng quan. Nay nền trang cùng màu với dải trên của màn đang mở (D-52). Thêm một e2e: màu nền trang và theme-color ở màn Chào mừng, trang Ví, Tổng quan, màn Thêm, Ngân sách, Hôm nay, Lịch; vùng cuộn có khối Vàng luôn được phủ kín kể cả khi chưa có giao dịch. Ảnh chụp Tổng quan trống: Vàng sát mép trên, phần dưới trắng.
+
+Rà soát đối kháng Sprint 19: 8 phát hiện, 5 đứng vững (4 khác nhau), đã sửa cả 4. Mở "Chuyển tiền giữa ví" khi đang ở màn Chào mừng thì nền trang vẫn trắng dưới đầu Vàng của màn Thêm. Cả trang còn nảy được và lộ nền Vàng dưới thanh điều hướng; nay html đặt `overscroll-behavior: none`. Test chưa kiểm màn Thêm mở từ màn trắng, và ảnh chụp trùng tên với test bố cục. 3 phát hiện bị bác: vùng thanh trạng thái không tối theo nền mờ của bảng trượt; màu đổi trước khi màn mới vẽ xong; màn chờ tải giữ màu màn cũ.
+
+Kiểm tra Sprint 19: typecheck, 366 unit test, build (gói chính 161,25 kB gzip), 60 e2e, e2e lặp 2 lần 120/120 đạt.
+
+## Phát hành v0.4.0 (01/12/2026)
+
+Kết quả: xong G-10.1–G-10.8 của SPEC-v0.4 (Chia tiền nhanh) và góp ý dải trên cùng. Bản này gồm cả v0.3.1 (dải trên đứng yên, ngày nhận thu nhập, tiền đang có ở các ví), vì v0.3.1 chưa lên được bản live do lỗi mạng (xem [BLOCKERS](BLOCKERS.md)). App: https://nekloyh.github.io/orbit/
+
+| Bộ test | Số ca | Kết quả |
+|---|---|---|
+| Unit (Vitest) | 366 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812, tai thỏ 50pt, thanh Home 34pt; OpenAI giả lập bằng `page.route`) | 60 | Đạt |
+| Giao diện lặp 2 lần (`--repeat-each 2`) | 120 | Đạt |
+| Gói JS chính | 161,25 kB gzip (v0.3.0: 158,47 kB; giới hạn 162,8 kB) | Đạt |
+
+Test giao diện mới của v0.4: chia 3 mình trả (chỉ phần mình vào thống kê, ví trừ đủ tổng, hoàn tác xóa cả); người khác trả qua câu "Lan trả cơm 150 chia 3, phở 45" (không gọi AI), số ròng, tin nhắn nhắc qua Web Share, "Trả hết" từ Ngân hàng, hoàn tác; làm tròn 100k/3 và phần lẻ, gợi ý nhóm rồi đặt tên, chia theo phần; câu và ghi chú có tên người không gửi lên AI, dòng chia chưa chia giữ bảng mở, hoàn tác mở lại dòng, khóa tách lại; màu nền trang theo dải trên.
+
+Quyết định chính (đủ ở [DECISIONS](DECISIONS.md) D-43–D-52): mỗi người một khoản vay chia tiền mỗi chiều, số ròng tính FIFO, trả dư thành tiền nợ lại (D-44–D-46); làm tròn xuống 1.000 ₫ cho người khác, phần lẻ mình chịu (D-43); gợi ý nhóm từ 2 lần dùng (D-47); mọi chỗ có chữ "chia" hay tên người trong sổ chỉ xử lý trên máy (D-48, D-51); file sao lưu version 3 (D-49); "Xóa cả lần chia" ở Sửa giao dịch (D-50); nền trang theo màu dải trên cho iOS 26 (D-52).
+
+### Cần thử trên iPhone (v0.4.0)
+
+1. Mở app, nhận bản cập nhật. Cài đặt → Phiên bản là 0.4.0.
+2. Tổng quan: khối Vàng phủ sát mép trên, vùng thanh trạng thái cũng Vàng, không còn lớp mờ trắng. Cuộn xuống, kéo quá mép trên: chỉ thấy Vàng. Sang Ngân sách: vùng trên trắng. Nếu còn thấy mờ, chụp màn hình gửi lại.
+3. Nút + → gõ 120 → chọn Ăn uống → nút "Chia" → chạm "+ Người mới" hai lần, gõ tên → Chia đều → Ai trả: Mình → Lưu. Thống kê chỉ tăng 40.000 ₫; ví trừ 120.000 ₫.
+4. Nút + → biểu tượng Nhập bằng câu (góc phải trên) → gõ "Lan trả cơm 150 chia 3, phở 45" → Tách: có một dòng Chia tiền và một khoản phở. Lưu khoản phở, chia dòng còn lại.
+5. Ngân sách → "Chia tiền": mỗi người một số ròng. Bấm "Nhắc" → Chia sẻ qua Zalo/Messenger xem tin nhắn. Bấm "Trả hết" hoặc "Đã nhận đủ", chọn ví, rồi thử Hoàn tác.
+6. Ngân sách → Kế hoạch tháng: đặt Ngày nhận và Vào ví cho thu nhập dự kiến (từ v0.3.1). Ngân sách → Ví: nhập số tiền đang có thật ở từng ví.
+7. Cài đặt → Sao lưu: tải một file sao lưu mới (version 3, có chia tiền) cất đi.

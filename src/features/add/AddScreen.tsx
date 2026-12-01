@@ -260,7 +260,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const isBase = kind === side;
 
   return (
-    <div className="anim-sheet-in fixed inset-0 z-[35] flex flex-col bg-giay" role="dialog" aria-modal="true" aria-label="Thêm giao dịch">
+    <div className="anim-sheet-in fixed inset-0 z-[35] flex flex-col bg-vang" role="dialog" aria-modal="true" aria-label="Thêm giao dịch">
       <section className="pt-safe shrink-0 bg-vang px-4 pb-3.5">
         <header className="flex h-11 items-center justify-between">
           <button type="button" aria-label="Đóng" onClick={onClose} className="press -ml-2.5 flex h-11 w-11 items-center justify-center text-muc">
@@ -300,7 +300,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
         </div>
       </section>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3" style={{ paddingBottom: 'max(12px, var(--home))' }}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 bg-giay px-4 pt-3" style={{ paddingBottom: 'max(12px, var(--home))' }}>
         <div className="min-h-[52px] flex-1 overflow-y-auto overscroll-contain" data-testid="add-chips">
           {isBase && kind === 'expense' && quickAdds.length > 0 && (
             <div className="-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]" aria-label="Ghi nhanh">

@@ -264,6 +264,13 @@
 @utility band-top-vang {
   border-top: var(--top) solid var(--color-vang);
 }
+/*
+ * D-52: nền của vùng cuộn có khối Vàng trên cùng: nửa trên Vàng, nửa dưới trắng. Nội dung bên dưới khối Vàng có nền trắng riêng
+ * và luôn lấp đầy phần còn lại, nên nền này chỉ lộ ra nếu iOS vẫn nảy khi kéo quá mép: kéo ở trên thấy Vàng, ở dưới thấy trắng.
+ */
+@utility nen-vang-tren {
+  background-image: linear-gradient(var(--color-vang) 50%, var(--color-giay) 50%);
+}
 @utility pb-safe {
   padding-bottom: var(--safe-bottom);
 }
@@ -304,6 +311,15 @@ html,
 body,
 #root {
   height: 100%;
+}
+
+/*
+ * D-52: nền trang đổi theo màu dải trên, nên cả trang không được nảy (nảy thì lộ nền Vàng dưới thanh điều hướng).
+ * Giá trị trên body không áp cho khung nhìn, phải đặt trên html. Không dùng overflow: hidden vì iOS cần cuộn trang
+ * để đưa ô nhập lên trên bàn phím.
+ */
+html {
+  overscroll-behavior: none;
 }
 
 body {

@@ -55,14 +55,14 @@ function Shell() {
 
   if (error) {
     return (
-      <div className="pt-safe flex h-full flex-col justify-center gap-2 px-4">
+      <div className="pt-safe flex h-full flex-col justify-center gap-2 bg-giay px-4">
         <h1 className="ten-man m-0">Không mở được kho dữ liệu</h1>
         <p className="chu m-0 text-chu-phu">Trình duyệt chặn lưu trữ (chế độ riêng tư?) hoặc bộ nhớ đầy.</p>
         <p className="chu-thich m-0 break-all text-chu-phu">{error}</p>
       </div>
     );
   }
-  if (!ready || !settings) return <div className="h-full" aria-busy="true" />;
+  if (!ready || !settings) return <div className="h-full bg-giay" aria-busy="true" />;
   if (!settings.onboardingDone) {
     return (
       <>
@@ -100,7 +100,7 @@ function Main({ tracker }: { tracker: TrackerId }) {
   useAppLifecycle(tracker);
   const habits = tracker === 'habits';
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-giay">
       {habits ? (
         <ChunkBoundary onClose={() => void setActiveTracker('finance')}>
           <Suspense fallback={<div className="min-h-0 flex-1" aria-busy="true" />}>

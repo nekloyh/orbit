@@ -124,9 +124,15 @@ export function useHabitLogs(): HabitLog[] | undefined {
   return useLiveQuery(() => db.habitLogs.toArray());
 }
 
-/** Màu thanh trạng thái iOS theo màn: Vàng khi khối trên cùng là khối Vàng, trắng ở chỗ khác. */
+/**
+ * Màu thanh trạng thái iOS theo màn: Vàng khi khối trên cùng là khối Vàng, trắng ở chỗ khác.
+ * D-52: iOS 26 không còn đọc theme-color mà lấy màu vùng thanh trạng thái từ nền trang (html/body),
+ * nên nền trang đổi theo cùng màu. Khung app luôn nền trắng nên nền trang chỉ lộ ở vùng thanh trạng thái.
+ */
 export function useThemeColor(color: string) {
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+    document.documentElement.style.backgroundColor = color;
+    document.body.style.backgroundColor = color;
   }, [color]);
 }

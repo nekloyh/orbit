@@ -120,3 +120,84 @@ test('D-39: mọi tab có dải trên cùng đứng yên 94pt; cuộn thì nội
     await bandHolds(page, id);
   }
 });
+
+const VANG = 'rgb(255, 210, 63)';
+const TRANG = 'rgb(255, 255, 255)';
+
+/** D-52: màu nền trang (iOS 26 lấy màu vùng thanh trạng thái từ đây) và theme-color. */
+async function pageColor(page: Page) {
+  return page.evaluate(() => {
+    const body = getComputedStyle(document.body).backgroundColor;
+    const html = getComputedStyle(document.documentElement).backgroundColor;
+    const meta = document.querySelector('meta[name="theme-color"]')?.getAttribute('content');
+    return body === html ? `${body} ${meta}` : `body ${body} khác html ${html}`;
+  });
+}
+
+/** Vùng cuộn có khối Vàng trên cùng: nền dự phòng Vàng/trắng, khối Vàng rồi phần trắng phủ kín tới đáy kể cả khi nội dung ngắn. */
+async function yellowScrollerCovered(scroll: ReturnType<Page['getByTestId']>) {
+  const r = await scroll.evaluate((el) => {
+    const kids = [...el.children].map((c) => ({ bg: getComputedStyle(c).backgroundColor, bottom: c.getBoundingClientRect().bottom }));
+    const box = el.getBoundingClientRect();
+    const padBottom = parseFloat(getComputedStyle(el).paddingBottom);
+    return {
+      image: getComputedStyle(el).backgroundImage,
+      first: kids[0]?.bg,
+      rest: [...new Set(kids.slice(1).map((k) => k.bg))],
+      gap: el.scrollHeight <= el.clientHeight ? Math.round(box.bottom - padBottom - Math.max(...kids.map((k) => k.bottom))) : 0,
+    };
+  });
+  expect(r.image).toContain('linear-gradient');
+  expect(r.first).toBe('rgb(255, 210, 63)');
+  expect(r.rest).toEqual(['rgb(255, 255, 255)']);
+  expect(r.gap).toBeLessThanOrEqual(0);
+}
+
+test('D-52: nền trang đổi theo màu dải trên (Vàng ở Tổng quan, Hôm nay, Thêm, Chào mừng; trắng ở chỗ khác), khung app luôn nền trắng', async ({
+  app: page,
+}) => {
+  await page.goto('./');
+  await expect(page.getByText('4 bước, khoảng 1 phút.')).toBeVisible();
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #ffd23f`);
+  await yellowScrollerCovered(page.getByTestId('onboarding-scroll'));
+  await page.getByTestId('onboarding-wallets').click();
+  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+  // Màn Thêm mở từ trang trắng (Chuyển tiền giữa ví) vẫn có đầu Vàng; đóng thì về trắng.
+  await page.getByRole('button', { name: 'Chuyển tiền giữa ví' }).click();
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #ffd23f`);
+  await page.getByRole('dialog', { name: 'Thêm giao dịch' }).getByRole('button', { name: 'Đóng' }).click();
+  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #ffd23f`);
+
+  await onboardWithPlan(page, { income: '15KK' });
+  await expect(page.locator('#root > div').first()).toHaveCSS('background-color', TRANG);
+  await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none'); // cả trang không nảy để lộ nền Vàng
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #ffd23f`);
+  await yellowScrollerCovered(page.getByTestId('overview-scroll')); // chưa có giao dịch: nội dung ngắn
+  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-tong-quan-nen-vang.png' });
+
+  await fab(page).click();
+  const add = page.getByRole('dialog', { name: 'Thêm giao dịch' });
+  await expect(add).toHaveCSS('background-color', VANG);
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #ffd23f`);
+  await add.getByRole('button', { name: 'Đóng' }).click();
+  await expect(add).toHaveCount(0);
+
+  await openTab(page, 'Ngân sách');
+  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+  await fab(page).click(); // mở Thêm từ tab trắng
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #ffd23f`);
+  await add.getByRole('button', { name: 'Đóng' }).click();
+  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+  await openTab(page, 'Tổng quan');
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #ffd23f`);
+
+  await page.getByRole('button', { name: /^Đổi tracker/ }).click();
+  await page.getByRole('dialog', { name: 'Chọn tracker' }).getByRole('button', { name: /^Thói quen/ }).click();
+  await expect(page.getByTestId('habit-today-scroll')).toBeVisible();
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #ffd23f`);
+  await yellowScrollerCovered(page.getByTestId('habit-today-scroll'));
+  await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Lịch/ }).click();
+  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+});
