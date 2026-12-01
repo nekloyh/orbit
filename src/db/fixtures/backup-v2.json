@@ -1,0 +1,290 @@
+{
+  "app": "orbit",
+  "version": 2,
+  "exportedAt": 1796122800000,
+  "data": {
+    "transactions": [
+      {
+        "id": "t1",
+        "kind": "income",
+        "amount": 15000000,
+        "categoryId": "luong",
+        "walletId": "cash",
+        "note": "Lương tháng 11",
+        "date": "2026-11-05",
+        "createdAt": 1793865600000,
+        "updatedAt": 1793865600000
+      },
+      {
+        "id": "t2",
+        "kind": "expense",
+        "amount": 45000,
+        "categoryId": "an-uong",
+        "walletId": "cash",
+        "note": "phở",
+        "date": "2026-11-06",
+        "createdAt": 1793952000000,
+        "updatedAt": 1793952000000
+      },
+      {
+        "id": "t3",
+        "kind": "expense",
+        "amount": 5000000,
+        "categoryId": "hoa-don",
+        "walletId": "cash",
+        "fixedItemId": "rent",
+        "note": "Tiền nhà",
+        "date": "2026-11-05",
+        "createdAt": 1793866000000,
+        "updatedAt": 1793866000000
+      },
+      {
+        "id": "t4",
+        "kind": "save",
+        "amount": 2000000,
+        "categoryId": null,
+        "walletId": "cash",
+        "goalId": "g-tet",
+        "note": "Quỹ Tết",
+        "date": "2026-11-06",
+        "createdAt": 1793952100000,
+        "updatedAt": 1793952100000
+      },
+      {
+        "id": "t5",
+        "kind": "lend",
+        "amount": 500000,
+        "categoryId": null,
+        "walletId": "cash",
+        "debtId": "d1",
+        "note": "Minh",
+        "date": "2026-11-07",
+        "createdAt": 1794038400000,
+        "updatedAt": 1794038400000
+      },
+      {
+        "id": "t6",
+        "kind": "expense",
+        "amount": 260000,
+        "categoryId": "giai-tri",
+        "walletId": "cash",
+        "recurringId": "r1",
+        "note": "Netflix",
+        "date": "2026-11-15",
+        "createdAt": 1794729600000,
+        "updatedAt": 1794729600000
+      }
+    ],
+    "categories": [
+      {
+        "id": "an-uong",
+        "name": "Ăn uống",
+        "icon": "🍜",
+        "type": "expense",
+        "order": 0,
+        "archived": false
+      },
+      {
+        "id": "hoa-don",
+        "name": "Hóa đơn & Nhà ở",
+        "icon": "🏠",
+        "type": "expense",
+        "order": 4,
+        "archived": false
+      },
+      {
+        "id": "giai-tri",
+        "name": "Giải trí",
+        "icon": "🎮",
+        "type": "expense",
+        "order": 6,
+        "archived": false
+      },
+      {
+        "id": "luong",
+        "name": "Lương",
+        "icon": "💼",
+        "type": "income",
+        "order": 0,
+        "archived": false
+      },
+      {
+        "id": "c-cu",
+        "name": "Thú cưng",
+        "icon": "🐶",
+        "type": "expense",
+        "order": 10,
+        "archived": true
+      }
+    ],
+    "monthPlans": [
+      {
+        "month": "2026-11",
+        "expectedIncome": 15000000,
+        "fixedItems": [
+          {
+            "id": "rent",
+            "name": "Tiền nhà",
+            "amount": 5000000,
+            "dueDay": 5,
+            "categoryId": "hoa-don"
+          }
+        ],
+        "savingTarget": 2000000,
+        "categoryLimits": {
+          "an-uong": 3000000
+        },
+        "carryOver": 0
+      }
+    ],
+    "dayMarks": [
+      {
+        "date": "2026-11-08",
+        "noSpend": true
+      }
+    ],
+    "quickAdds": [
+      {
+        "id": "q1",
+        "label": "Gửi xe 5k",
+        "amount": 5000,
+        "categoryId": "an-uong",
+        "note": "gửi xe",
+        "order": 0
+      }
+    ],
+    "recurrings": [
+      {
+        "id": "r1",
+        "template": {
+          "kind": "expense",
+          "amount": 260000,
+          "categoryId": "giai-tri",
+          "note": "Netflix"
+        },
+        "rule": "monthly",
+        "dayOfMonth": 15,
+        "nextDate": "2026-12-15",
+        "active": true
+      }
+    ],
+    "debts": [
+      {
+        "id": "d1",
+        "person": "Minh",
+        "direction": "lent",
+        "dueDate": "2026-12-07",
+        "note": "",
+        "createdAt": 1794038400000
+      }
+    ],
+    "goals": [
+      {
+        "id": "g-tet",
+        "name": "Quỹ Tết",
+        "target": 6000000,
+        "deadline": "2027-02-06",
+        "archived": false,
+        "template": "tet",
+        "createdAt": 1793952000000
+      }
+    ],
+    "insightLogs": [
+      {
+        "id": "l1",
+        "ruleId": "W-08",
+        "subject": "backup",
+        "shownAt": 1795000000000,
+        "dismissed": true
+      }
+    ],
+    "settings": [
+      {
+        "id": "app",
+        "installedAt": 1793800000000,
+        "lastBackupAt": 1796036400000,
+        "mutedRules": [
+          "S-01"
+        ],
+        "onboardingDone": true,
+        "lastKind": "expense",
+        "schemaVersion": 3,
+        "persisted": true,
+        "activeTracker": "habits"
+      }
+    ],
+    "habits": [
+      {
+        "id": "h-read",
+        "name": "Đọc sách 20 phút",
+        "perWeek": 7,
+        "startDate": "2026-11-20",
+        "archived": false,
+        "order": 0,
+        "createdAt": 1795600000000
+      },
+      {
+        "id": "h-gym",
+        "name": "Tập gym",
+        "perWeek": 3,
+        "startDate": "2026-11-16",
+        "archived": false,
+        "order": 1,
+        "createdAt": 1795300000000
+      },
+      {
+        "id": "h-old",
+        "name": "Thiền",
+        "perWeek": 7,
+        "startDate": "2026-11-01",
+        "archived": true,
+        "order": 2,
+        "createdAt": 1793900000000
+      }
+    ],
+    "habitLogs": [
+      {
+        "id": "h-read:2026-11-27",
+        "habitId": "h-read",
+        "date": "2026-11-27",
+        "createdAt": 1796000000000
+      },
+      {
+        "id": "h-read:2026-11-28",
+        "habitId": "h-read",
+        "date": "2026-11-28",
+        "createdAt": 1796000000000
+      },
+      {
+        "id": "h-read:2026-11-29",
+        "habitId": "h-read",
+        "date": "2026-11-29",
+        "createdAt": 1796000000000
+      },
+      {
+        "id": "h-read:2026-11-30",
+        "habitId": "h-read",
+        "date": "2026-11-30",
+        "createdAt": 1796000000000
+      },
+      {
+        "id": "h-gym:2026-11-23",
+        "habitId": "h-gym",
+        "date": "2026-11-23",
+        "createdAt": 1796000000000
+      },
+      {
+        "id": "h-gym:2026-11-25",
+        "habitId": "h-gym",
+        "date": "2026-11-25",
+        "createdAt": 1796000000000
+      },
+      {
+        "id": "h-gym:2026-11-27",
+        "habitId": "h-gym",
+        "date": "2026-11-27",
+        "createdAt": 1796000000000
+      }
+    ]
+  }
+}

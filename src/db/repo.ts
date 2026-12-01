@@ -1,6 +1,6 @@
 /** Mọi thao tác đọc/ghi dữ liệu. Giao diện chỉ gọi qua đây. */
 import { leftoverOf, monthTotals, planFromPrevious } from '../domain/budget';
-import { addMonths, monthEnd, monthStart, todayISO } from '../domain/dates';
+import { addMonths, monthEnd, monthStart, toISODate, todayISO } from '../domain/dates';
 import { DEFAULT_CATEGORIES } from '../domain/defaults';
 import type { Insight, InsightContext } from '../domain/insights/types';
 import { advanceRecurring } from '../domain/recurring';
@@ -13,10 +13,12 @@ import type {
   DebtDirection,
   Goal,
   GoalTemplate,
+  Habit,
   MonthPlan,
   QuickAdd,
   Recurring,
   Settings,
+  TrackerId,
   Transaction,
   TxKind,
 } from '../domain/types';
@@ -423,6 +425,87 @@ export async function loadInsightContext(now = Date.now()): Promise<InsightConte
 }
 
 // ---------- Tiện ích ----------
+
+// ---------- Thói quen (v0.3, H-01–H-03) ----------
+
+export async function setActiveTracker(tracker: TrackerId): Promise<void> {
+  await updateSettings({ activeTracker: tracker });
+}
+
+function habitPerWeek(n: number, fallback = 7): number {
+  return Number.isFinite(n) ? Math.min(7, Math.max(1, Math.round(n))) : fallback;
+}
+
+/** Tạo thói quen; tính từ hôm nay, đứng cuối danh sách. */
+export async function createHabit(input: { name: string; perWeek: number }, today: string, now = Date.now()): Promise<Habit> {
+  return db.transaction('rw', db.habits, async () => {
+    const last = await db.habits.orderBy('order').last();
+    const habit: Habit = {
+      id: newId(),
+      name: input.name.trim(),
+      perWeek: habitPerWeek(input.perWeek),
+      startDate: today,
+      archived: false,
+      order: (last?.order ?? -1) + 1,
+      createdAt: now,
+    };
+    await db.habits.add(habit);
+    return habit;
+  });
+}
+
+/** Sửa thói quen. Ẩn thì ghi ngày ẩn (hôm nay) để lịch và thống kê các ngày trước không đổi; hiện lại thì xóa ngày ẩn. */
+export async function updateHabit(
+  id: string,
+  patch: Partial<Pick<Habit, 'name' | 'perWeek' | 'archived'>>,
+  today = todayISO(),
+): Promise<void> {
+  await db.transaction('rw', db.habits, async () => {
+    const h = await db.habits.get(id);
+    if (!h) return;
+    const next: Habit = {
+      ...h,
+      name: (patch.name ?? h.name).trim() || h.name,
+      perWeek: habitPerWeek(patch.perWeek ?? h.perWeek, h.perWeek),
+    };
+    if (patch.archived === true && !h.archived) Object.assign(next, { archived: true, archivedAt: today });
+    if (patch.archived === false) {
+      next.archived = false;
+      delete next.archivedAt;
+    }
+    await db.habits.put(next);
+  });
+}
+
+/**
+ * Đánh dấu hoặc bỏ đánh dấu một ngày (D-29). Check-in bù cho ngày trước ngày bắt đầu thì lùi ngày bắt đầu về ngày đó
+ * (đã làm từ hôm ấy). Bỏ đúng check-in bù đó thì ngày bắt đầu tiến lại: tới check-in bù sớm nhất còn lại, không muộn
+ * hơn ngày tạo. Trả về ngày bắt đầu cũ nếu có đổi.
+ */
+export async function setHabitDone(habitId: string, date: string, done: boolean, now = Date.now()): Promise<string | null> {
+  return db.transaction('rw', db.habits, db.habitLogs, async () => {
+    const id = `${habitId}:${date}`;
+    const h = await db.habits.get(habitId);
+    if (!done) {
+      await db.habitLogs.delete(id);
+      if (!h || date !== h.startDate) return null;
+      const created = toISODate(new Date(h.createdAt));
+      if (date >= created) return null;
+      const first = (await db.habitLogs.where('habitId').equals(habitId).sortBy('date'))[0]?.date;
+      const start = first && first < created ? first : created;
+      await db.habits.put({ ...h, startDate: start });
+      return h.startDate;
+    }
+    if (!h) return null;
+    let previousStart: string | null = null;
+    if (date < h.startDate) {
+      previousStart = h.startDate;
+      await db.habits.put({ ...h, startDate: date });
+    }
+    if (!(await db.habitLogs.get(id))) await db.habitLogs.add({ id, habitId, date, createdAt: now });
+    return previousStart;
+  });
+}
 
 export async function wipeAllData(): Promise<void> {
   await db.transaction('rw', db.tables, async () => {

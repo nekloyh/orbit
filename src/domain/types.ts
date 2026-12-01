@@ -170,6 +170,32 @@ export interface Settings {
   lastWalletId?: string; // ví dùng lần trước, chọn sẵn khi thêm giao dịch
   walletOpening?: Record<string, number>; // số dư đầu từng ví (B-02)
   ai?: AiSettings;
+  /** Tracker đang mở (H-01); không có là Tài chính. */
+  activeTracker?: TrackerId;
+}
+
+export type TrackerId = 'finance' | 'habits';
+
+/** Thói quen (H-02). perWeek = 7 là "mỗi ngày"; 1–6 là "N ngày mỗi tuần", chuỗi tính theo tuần. */
+export interface Habit {
+  id: string;
+  name: string;
+  perWeek: number;
+  /** Ngày bắt đầu tính (ngày tạo), YYYY-MM-DD; trước ngày này không tính là bỏ lỡ. */
+  startDate: string;
+  archived: boolean;
+  /** Ngày ẩn (YYYY-MM-DD): từ ngày này thói quen không còn tính vào lịch, thống kê; các ngày trước giữ nguyên. */
+  archivedAt?: string;
+  order: number;
+  createdAt: number;
+}
+
+/** Một lần check-in: id = `${habitId}:${date}` nên mỗi thói quen mỗi ngày có tối đa một bản ghi. */
+export interface HabitLog {
+  id: string;
+  habitId: string;
+  date: string;
+  createdAt: number;
 }
 
 export interface BackupData {
@@ -183,6 +209,8 @@ export interface BackupData {
   goals: Goal[];
   insightLogs: InsightLog[];
   settings: Settings[];
+  habits: Habit[];
+  habitLogs: HabitLog[];
 }
 
 export interface BackupFile {

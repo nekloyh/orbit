@@ -4,8 +4,10 @@ import { computeBudget } from '../domain/budget';
 import { debtStatuses } from '../domain/ledgers';
 import { BackupError, backupStats, exportBackup, importBackup, parseBackupText } from './backup';
 import fixture from './fixtures/backup-v1.json';
+import fixtureV2 from './fixtures/backup-v2.json';
 import * as repo from './repo';
-import { db } from './schema';
+import Dexie from 'dexie';
+import { OrbitDB, db } from './schema';
 
 const NOW = new Date('2026-12-10T09:00:00').getTime();
 
@@ -42,6 +44,10 @@ async function seedEverything() {
   await repo.addCategory({ name: 'Thú cưng', icon: '🐶', type: 'expense' });
   await repo.logInsight({ ruleId: 'W-08', subject: 'backup', text: '', why: '', actions: [] }, NOW);
   await repo.updateSettings({ mutedRules: ['S-01'], onboardingDone: true, lastBackupAt: NOW });
+  const read = await repo.createHabit({ name: 'Đọc sách', perWeek: 7 }, '2026-12-01', NOW);
+  await repo.createHabit({ name: 'Gym', perWeek: 3 }, '2026-12-01', NOW);
+  await repo.setHabitDone(read.id, '2026-12-02', true, NOW);
+  await repo.setActiveTracker('habits');
 }
 
 describe('lưu trữ', () => {
@@ -147,6 +153,40 @@ describe('sao lưu', () => {
     expect((await repo.getSettings()).mutedRules).toEqual(['S-01']);
   });
 
+  it('DL-02: file version 1 nhập được với thói quen rỗng; file mẫu version 2 nhập đủ thói quen và tracker đang mở', async () => {
+    await seedEverything();
+    expect(await db.habits.count()).toBe(2);
+    await importBackup(parseBackupText(JSON.stringify(fixture)));
+    expect(await db.habits.count()).toBe(0);
+    expect(await db.habitLogs.count()).toBe(0);
+    expect((await repo.getSettings()).activeTracker).toBeUndefined();
+
+    const v2 = parseBackupText(JSON.stringify(fixtureV2));
+    expect(v2.version).toBe(2);
+    await importBackup(v2);
+    expect(await db.transactions.count()).toBe(6);
+    expect((await db.habits.orderBy('order').toArray()).map((h) => [h.name, h.perWeek, h.archived])).toEqual([
+      ['Đọc sách 20 phút', 7, false],
+      ['Tập gym', 3, false],
+      ['Thiền', 7, true],
+    ]);
+    expect(await db.habitLogs.where('habitId').equals('h-read').count()).toBe(4);
+    expect((await repo.getSettings()).activeTracker).toBe('habits');
+    expect((await exportBackup(NOW)).version).toBe(2);
+  });
+
+  it('DL-02: từ chối nhật ký thói quen sai id hoặc trỏ tới thói quen không có', async () => {
+    const wrongId = structuredClone(fixtureV2);
+    wrongId.data.habitLogs[0]!.id = 'x';
+    expect(() => parseBackupText(JSON.stringify(wrongId))).toThrow(/habitLogs\.0\.id/);
+    const orphan = structuredClone(fixtureV2);
+    orphan.data.habitLogs[0] = { id: 'h-none:2026-11-27', habitId: 'h-none', date: '2026-11-27', createdAt: 1 };
+    expect(() => parseBackupText(JSON.stringify(orphan))).toThrow('không có thói quen này');
+    const badGoal = structuredClone(fixtureV2);
+    badGoal.data.habits[0]!.perWeek = 9;
+    expect(() => parseBackupText(JSON.stringify(badGoal))).toThrow(/habits\.0\.perWeek/);
+  });
+
   it('từ chối file không hợp lệ và giữ nguyên dữ liệu hiện có', async () => {
     await seedEverything();
     const count = await db.transactions.count();
@@ -214,5 +254,113 @@ describe('A-03 lưu nhiều khoản', () => {
     expect(await db.transactions.count()).toBe(3);
     await repo.deleteTransactions(saved.map((t) => t.id));
     expect(await db.transactions.count()).toBe(0);
+  });
+});
+
+describe('H-02, H-03 thói quen trong kho dữ liệu', () => {
+  it('tạo theo thứ tự, sửa, ẩn; mục tiêu kẹp trong 1–7 ngày mỗi tuần', async () => {
+    const a = await repo.createHabit({ name: ' Đọc sách ', perWeek: 7 }, '2026-12-01', NOW);
+    const b = await repo.createHabit({ name: 'Gym', perWeek: 12 }, '2026-12-01', NOW);
+    expect([a.order, b.order, a.name, b.perWeek]).toEqual([0, 1, 'Đọc sách', 7]);
+    await repo.updateHabit(b.id, { name: '  ', perWeek: 0, archived: true });
+    expect(await db.habits.get(b.id)).toMatchObject({ name: 'Gym', perWeek: 1, archived: true });
+  });
+
+  it('check-in: chạm lại để bỏ, không tạo trùng; check-in bù trước ngày bắt đầu lùi ngày bắt đầu, bỏ check-in bù thì tiến lại', async () => {
+    const h = await repo.createHabit({ name: 'Chạy', perWeek: 7 }, '2026-12-10', NOW); // NOW là 10/12
+    expect(await repo.setHabitDone(h.id, '2026-12-10', true, NOW)).toBeNull();
+    await repo.setHabitDone(h.id, '2026-12-10', true, NOW);
+    expect(await db.habitLogs.count()).toBe(1);
+    await repo.setHabitDone(h.id, '2026-12-10', false, NOW);
+    expect(await db.habitLogs.count()).toBe(0);
+    expect((await db.habits.get(h.id))?.startDate).toBe('2026-12-10');
+
+    expect(await repo.setHabitDone(h.id, '2026-12-08', true, NOW)).toBe('2026-12-10');
+    expect(await repo.setHabitDone(h.id, '2026-12-07', true, NOW)).toBe('2026-12-08');
+    expect((await db.habits.get(h.id))?.startDate).toBe('2026-12-07');
+    // Bỏ 07/12: ngày bắt đầu tiến tới check-in bù sớm nhất còn lại (08/12); bỏ nốt thì về ngày tạo.
+    await repo.setHabitDone(h.id, '2026-12-07', false, NOW);
+    expect((await db.habits.get(h.id))?.startDate).toBe('2026-12-08');
+    await repo.setHabitDone(h.id, '2026-12-08', false, NOW);
+    expect((await db.habits.get(h.id))?.startDate).toBe('2026-12-10');
+  });
+
+  it('ẩn ghi ngày ẩn, hiện lại xóa ngày ẩn; mục tiêu không phải số thì giữ giá trị cũ', async () => {
+    const h = await repo.createHabit({ name: 'Gym', perWeek: Number.NaN }, '2026-12-01', NOW);
+    expect(h.perWeek).toBe(7);
+    await repo.updateHabit(h.id, { perWeek: 3 });
+    await repo.updateHabit(h.id, { perWeek: Number.NaN, archived: true }, '2026-12-05');
+    expect(await db.habits.get(h.id)).toMatchObject({ perWeek: 3, archived: true, archivedAt: '2026-12-05' });
+    await repo.updateHabit(h.id, { archived: true }, '2026-12-09');
+    expect((await db.habits.get(h.id))?.archivedAt).toBe('2026-12-05'); // ẩn lại không đổi ngày ẩn
+    await repo.updateHabit(h.id, { archived: false });
+    const shown = await db.habits.get(h.id);
+    expect(shown?.archived).toBe(false);
+    expect(shown && 'archivedAt' in shown).toBe(false);
+    const file = parseBackupText(JSON.stringify(await exportBackup(NOW)));
+    expect(file.data.habits[0]?.perWeek).toBe(3);
+  });
+
+  it('nhớ tracker đang mở; xóa dữ liệu xóa cả thói quen', async () => {
+    await repo.ensureSeed(NOW);
+    await repo.setActiveTracker('habits');
+    expect((await repo.getSettings()).activeTracker).toBe('habits');
+    await repo.createHabit({ name: 'Đọc', perWeek: 7 }, '2026-12-01', NOW);
+    await repo.wipeAllData();
+    expect(await db.habits.count()).toBe(0);
+  });
+});
+
+describe('DL-01 nâng cấp IndexedDB lên version 3', () => {
+  it('mở dữ liệu version 2 (có key AI, bộ đếm) bằng version 3: giữ nguyên mọi thứ, có thêm bảng thói quen rỗng', async () => {
+    const name = 'orbit-nang-cap';
+    await Dexie.delete(name);
+    const old = new Dexie(name);
+    old.version(1).stores({
+      transactions: 'id, date, kind, categoryId, fixedItemId, goalId, debtId, recurringId',
+      categories: 'id, type',
+      monthPlans: 'month',
+      dayMarks: 'date',
+      quickAdds: 'id',
+      recurrings: 'id, nextDate',
+      debts: 'id',
+      goals: 'id',
+      insightLogs: 'id, ruleId, shownAt',
+      settings: 'id',
+    });
+    old.version(2).stores({ secrets: 'id', aiUsage: 'id, date', aiCache: 'key, feature, createdAt' });
+    await old.open();
+    await old.table('transactions').add({ id: 't1', kind: 'expense', amount: 45_000, categoryId: 'an-uong', walletId: 'cash', note: 'phở', date: '2026-11-30', createdAt: 1, updatedAt: 1 });
+    await old.table('secrets').add({ id: 'openai', value: 'sk-test-khong-phai-key-that', savedAt: 1 });
+    await old.table('aiUsage').add({ id: '2026-11-30:small', date: '2026-11-30', tier: 'small', tokens: 420, calls: 1 });
+    await old.table('settings').add({ id: 'app', installedAt: 1, mutedRules: [], onboardingDone: true, lastKind: 'expense', schemaVersion: 2 });
+    old.close();
+
+    const next = new OrbitDB(name);
+    await next.open();
+    expect(next.verno).toBe(3);
+    expect(await next.transactions.get('t1')).toMatchObject({ amount: 45_000, note: 'phở' });
+    expect((await next.secrets.get('openai'))?.value).toBe('sk-test-khong-phai-key-that');
+    expect((await next.aiUsage.get('2026-11-30:small'))?.tokens).toBe(420);
+    expect(await next.habits.count()).toBe(0);
+    expect(await next.habitLogs.count()).toBe(0);
+    next.close();
+    await Dexie.delete(name);
+  });
+
+  it('mở dữ liệu version 1 (v0.1) bằng version 3: giữ giao dịch, có đủ bảng AI và thói quen', async () => {
+    const name = 'orbit-nang-cap-v1';
+    await Dexie.delete(name);
+    const old = new Dexie(name);
+    old.version(1).stores({ transactions: 'id, date, kind, categoryId, fixedItemId, goalId, debtId, recurringId', settings: 'id' });
+    await old.open();
+    await old.table('transactions').add({ id: 't1', kind: 'income', amount: 15_000_000, categoryId: 'luong', walletId: 'cash', note: '', date: '2026-11-05', createdAt: 1, updatedAt: 1 });
+    old.close();
+    const next = new OrbitDB(name);
+    await next.open();
+    expect((await next.transactions.get('t1'))?.amount).toBe(15_000_000);
+    expect([await next.secrets.count(), await next.habits.count()]).toEqual([0, 0]);
+    next.close();
+    await Dexie.delete(name);
   });
 });

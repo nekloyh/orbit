@@ -142,3 +142,13 @@ Quyết định chính (đủ ở [DECISIONS](DECISIONS.md) D-01–D-28): vùng 
 7. Bật chế độ máy bay rồi làm lại bước 4: vẫn ra 3 khoản, có dòng "Đang mất mạng, đã dùng cách trên máy."
 8. Cài đặt → AI: xem bộ đếm token hôm nay tăng sau các bước trên.
 9. Ví: sửa số dư Tiền mặt theo số tiền thật đang có; thử "Chuyển ví" từ Ngân hàng sang Tiền mặt, tổng chi không đổi.
+
+# Orbit v0.3 — Nhật ký sprint
+
+Phạm vi theo [SPEC-v0.3](SPEC-v0.3.md), kế hoạch ở [PLAN mục 10](PLAN.md), quyết định ở [DECISIONS](DECISIONS.md).
+
+| Sprint | Nội dung | Tính năng | Trạng thái |
+|---|---|---|---|
+| 14 | Dữ liệu thói quen: IndexedDB version 3 (`habits`, `habitLogs`), file sao lưu version 2 (nhập được version 1), `settings.activeTracker`; logic chuỗi ngày, lịch theo tỷ lệ, thống kê tháng, số liệu tuần và gợi ý trên máy | DL-01, DL-02, H-04–H-07 (phần logic) | Xong |
+
+Rà soát đối kháng Sprint 14 (logic thói quen, lớp dữ liệu): 14 phát hiện, 11 đứng vững, đã sửa: thống kê tháng của thói quen N lần/tuần chấm theo ngày thay vì theo tuần (D-30); ẩn thói quen làm đổi lịch và thống kê quá khứ (D-30); ngày nghỉ đúng kế hoạch bị tính là bỏ lỡ; bỏ check-in bù không trả lại ngày bắt đầu (D-29); gợi ý gọi thói quen mới tạo là "bỏ", không cảnh báo thói quen tuần sắp mất chuỗi, so "giảm" lệch; chuỗi dài nhất của tháng lấy cả tháng khác; mục tiêu NaN làm file sao lưu không khôi phục được. Đổi mục tiêu tính lại cả lịch sử (D-31).

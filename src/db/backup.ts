@@ -3,8 +3,11 @@ import { z } from 'zod';
 import { TX_KINDS, type BackupData, type BackupFile } from '../domain/types';
 import { db } from './schema';
 
-/** Phiên bản file sao lưu, tách khỏi phiên bản IndexedDB (SCHEMA_VERSION): bảng chỉ có trên máy (key AI, bộ đếm) không nằm trong file. */
-export const BACKUP_VERSION = 1;
+/**
+ * Phiên bản file sao lưu, tách khỏi phiên bản IndexedDB (SCHEMA_VERSION): bảng chỉ có trên máy (key AI, bộ đếm) không nằm trong file.
+ * Version 1: v0.1, v0.2. Version 2 (v0.3): thêm habits, habitLogs, settings.activeTracker.
+ */
+export const BACKUP_VERSION = 2;
 
 export class BackupError extends Error {}
 
@@ -57,7 +60,22 @@ const recurringTemplate = z.object({
   note: z.string(),
 });
 
-const dataV1 = z.object({
+const habit = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  perWeek: z.number().int().min(1).max(7),
+  startDate: isoDate,
+  archived: z.boolean(),
+  archivedAt: isoDate.optional(),
+  order: z.number(),
+  createdAt: z.number(),
+});
+
+const habitLog = z
+  .object({ id: z.string(), habitId: z.string().min(1), date: isoDate, createdAt: z.number() })
+  .refine((l) => l.id === `${l.habitId}:${l.date}`, { message: 'id phải là habitId:ngày', path: ['id'] });
+
+const data = z.object({
   transactions: z.array(transaction),
   categories: z.array(category),
   monthPlans: z.array(monthPlan),
@@ -120,6 +138,7 @@ const dataV1 = z.object({
       name: z.string().optional(),
       lastWalletId: z.string().optional(),
       walletOpening: z.record(z.string(), money).optional(),
+      activeTracker: z.enum(['finance', 'habits']).optional(),
       ai: z
         .object({
           smallModel: z.string(),
@@ -137,17 +156,22 @@ const dataV1 = z.object({
         .optional(),
     }),
   ),
+  habits: z.array(habit),
+  habitLogs: z.array(habitLog),
 });
 
 const backupFile = z.object({
   app: z.literal('orbit'),
   version: z.literal(BACKUP_VERSION),
   exportedAt: z.number(),
-  data: dataV1,
+  data,
 });
 
-/** Bước nâng cấp file sao lưu: MIGRATIONS[n] đưa file version n lên n + 1. Chưa có vì mới ở v1. */
-const MIGRATIONS: Record<number, (file: Record<string, unknown>) => Record<string, unknown>> = {};
+/** Bước nâng cấp file sao lưu: MIGRATIONS[n] đưa file version n lên n + 1. */
+const MIGRATIONS: Record<number, (file: Record<string, unknown>) => Record<string, unknown>> = {
+  // v0.1, v0.2 → v0.3: chưa có thói quen.
+  1: (file) => ({ ...file, version: 2, data: { ...(file.data as object), habits: [], habitLogs: [] } }),
+};
 
 export function upgradeBackup(raw: unknown): BackupFile {
   if (typeof raw !== 'object' || raw === null || (raw as { app?: unknown }).app !== 'orbit') {
@@ -173,6 +197,9 @@ export function upgradeBackup(raw: unknown): BackupFile {
     const issue = parsed.error.issues[0];
     throw new BackupError(`File sao lưu bị lỗi ở "${issue?.path.join('.') ?? '?'}": ${issue?.message ?? 'không hợp lệ'}.`);
   }
+  const habitIds = new Set(parsed.data.data.habits.map((h) => h.id));
+  const orphan = parsed.data.data.habitLogs.findIndex((l) => !habitIds.has(l.habitId));
+  if (orphan >= 0) throw new BackupError(`File sao lưu bị lỗi ở "data.habitLogs.${orphan}.habitId": không có thói quen này.`);
   return parsed.data as BackupFile;
 }
 
@@ -198,13 +225,28 @@ export async function exportBackup(now = Date.now()): Promise<BackupFile> {
     goals: await db.goals.toArray(),
     insightLogs: await db.insightLogs.toArray(),
     settings: await db.settings.toArray(),
+    habits: await db.habits.toArray(),
+    habitLogs: await db.habitLogs.toArray(),
   }));
   return { app: 'orbit', version: BACKUP_VERSION, exportedAt: now, data };
 }
 
 /** Bảng nằm trong file sao lưu. Bảng chỉ có trên máy (key AI, bộ đếm, lưu đệm) không bị khôi phục ghi đè. */
 function backupTables() {
-  return [db.transactions, db.categories, db.monthPlans, db.dayMarks, db.quickAdds, db.recurrings, db.debts, db.goals, db.insightLogs, db.settings];
+  return [
+    db.transactions,
+    db.categories,
+    db.monthPlans,
+    db.dayMarks,
+    db.quickAdds,
+    db.recurrings,
+    db.debts,
+    db.goals,
+    db.insightLogs,
+    db.settings,
+    db.habits,
+    db.habitLogs,
+  ];
 }
 
 /** Thay toàn bộ dữ liệu sổ bằng dữ liệu trong file, trong một giao dịch (lỗi thì không đổi gì). Key AI giữ nguyên. */
@@ -224,6 +266,8 @@ export async function importBackup(file: BackupFile): Promise<void> {
     await db.goals.bulkAdd(d.goals);
     await db.insightLogs.bulkAdd(d.insightLogs);
     await db.settings.bulkAdd(d.settings.map((s) => (s.ai || !keepAi ? s : { ...s, ai: keepAi })));
+    await db.habits.bulkAdd(d.habits);
+    await db.habitLogs.bulkAdd(d.habitLogs);
   });
 }
 
