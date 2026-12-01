@@ -22,7 +22,7 @@ export function HabitStatsScreen({ habits, logs }: { habits: Habit[]; logs: Habi
   const overall = counted.length ? counted.reduce((s, x) => s + x.rate, 0) / counted.length : null;
 
   return (
-    <div className="pt-safe h-full overflow-y-auto overscroll-contain" data-testid="habit-stats-scroll">
+    <div className="band-top h-full overflow-y-auto overscroll-contain" data-testid="habit-stats-scroll">
       <div className="flex flex-col px-4 pb-6">
         <header className="flex h-11 items-center justify-between">
           <h1 className="ten-man m-0">Thống kê</h1>

@@ -1,7 +1,7 @@
 /** Mọi thao tác đọc/ghi dữ liệu. Giao diện chỉ gọi qua đây. */
 import { leftoverOf, monthTotals, planFromPrevious } from '../domain/budget';
 import { addMonths, monthEnd, monthStart, toISODate, todayISO } from '../domain/dates';
-import { DEFAULT_CATEGORIES } from '../domain/defaults';
+import { DEFAULT_CATEGORIES, SALARY_CATEGORY_ID } from '../domain/defaults';
 import type { Insight, InsightContext } from '../domain/insights/types';
 import { advanceRecurring } from '../domain/recurring';
 import { newId } from '../domain/text';
@@ -84,6 +84,7 @@ export interface NewTx {
   goalId?: string;
   debtId?: string;
   recurringId?: string;
+  incomeMonth?: string;
   walletId?: string;
   toWalletId?: string;
 }
@@ -202,6 +203,17 @@ export async function payBill(month: string, fixedItemId: string, amount: number
   const item = p?.fixedItems.find((f) => f.id === fixedItemId);
   if (!item) throw new Error('Không tìm thấy khoản cố định');
   return addTransaction({ kind: 'expense', amount, categoryId: item.categoryId, note: item.name, date, fixedItemId }, now);
+}
+
+/**
+ * "Đã nhận" thu nhập dự kiến: ghi một khoản thu vào ví nhận của kế hoạch, danh mục Lương (đã ẩn thì danh mục thu
+ * đầu tiên đang dùng), gắn incomeMonth để biết tháng đó đã nhận. Không tự cộng khi tới ngày (D-40).
+ */
+export async function receiveIncome(month: string, amount: number, date: string, walletId: string, now = Date.now()) {
+  const cats = await db.categories.toArray();
+  const usable = cats.filter((c) => c.type === 'income' && !c.archived).sort((a, b) => a.order - b.order);
+  const categoryId = usable.find((c) => c.id === SALARY_CATEGORY_ID)?.id ?? usable[0]?.id ?? null;
+  return addTransaction({ kind: 'income', amount, categoryId, note: `Thu nhập tháng ${Number(month.slice(5, 7))}`, date, walletId, incomeMonth: month }, now);
 }
 
 // ---------- Ngày không tiêu (N-08) ----------

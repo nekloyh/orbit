@@ -20,6 +20,8 @@ async function seedEverything() {
   await repo.savePlan({
     month: '2026-12',
     expectedIncome: 15_000_000,
+    incomeDay: 5,
+    incomeWalletId: 'bank',
     fixedItems: [{ id: 'rent', name: 'Tiền nhà', amount: 5_000_000, dueDay: 5, categoryId: 'hoa-don' }],
     savingTarget: 2_000_000,
     categoryLimits: { 'an-uong': 3_000_000, 'giai-tri': 500_000 },
@@ -27,6 +29,7 @@ async function seedEverything() {
   });
   await repo.addTransaction({ kind: 'expense', amount: 45_000, categoryId: 'an-uong', date: '2026-12-01', note: ' phở ' }, NOW);
   await repo.addTransaction({ kind: 'income', amount: 15_000_000, categoryId: 'luong', date: '2026-12-05' }, NOW);
+  await repo.receiveIncome('2026-11', 14_000_000, '2026-11-05', 'bank', NOW);
   await repo.payBill('2026-12', 'rent', 5_000_000, '2026-12-05', NOW);
   const goal = await repo.createGoal({ name: 'Quỹ Tết', target: 6_000_000, deadline: '2027-02-06', template: 'tet' }, NOW);
   await repo.saveToGoal(goal.id, 1_000_000, '2026-12-06', NOW);
@@ -92,6 +95,14 @@ describe('lưu trữ', () => {
     const txs = await repo.transactionsInMonth('2026-12');
     // chỉ phở 45k là chi linh hoạt; góp quỹ 1tr nằm trong mục tiêu tiết kiệm 2tr
     expect(computeBudget(plan, txs, '2026-12-10').flexSpent).toBe(45_000);
+  });
+
+  it('"Đã nhận" thu nhập dự kiến: khoản thu vào ví nhận, danh mục Lương, gắn tháng; Lương đã ẩn thì dùng danh mục thu đầu tiên', async () => {
+    await repo.ensureSeed(NOW);
+    const t = await repo.receiveIncome('2026-12', 14_800_000, '2026-12-05', 'cash', NOW);
+    expect(t).toMatchObject({ kind: 'income', amount: 14_800_000, categoryId: 'luong', walletId: 'cash', incomeMonth: '2026-12', note: 'Thu nhập tháng 12' });
+    await db.categories.update('luong', { archived: true });
+    expect((await repo.receiveIncome('2026-12', 1, '2026-12-05', 'bank', NOW)).categoryId).toBe('thuong');
   });
 
   it('kế hoạch tháng sau copy tháng trước và nhận tiền dư', async () => {

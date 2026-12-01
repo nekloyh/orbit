@@ -24,6 +24,7 @@ export type RuleId =
   | 'W-07'
   | 'W-08'
   | 'W-09'
+  | 'W-10'
   | 'N-12'
   | 'N-13'
   | 'S-01'
@@ -49,6 +50,7 @@ export type InsightAction =
   | { type: 'save-to-goal'; label: string; goalId: string; amount: number }
   | { type: 'create-goal'; label: string; template: GoalTemplate; target: number; initialSave?: number }
   | { type: 'pay-bill'; label: string; month: string; fixedItemId: string }
+  | { type: 'receive-income'; label: string; month: string }
   | { type: 'backfill'; label: string; date: string }
   | { type: 'backup'; label: string }
   | { type: 'open-review'; label: string; weekStart: string }

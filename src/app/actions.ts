@@ -84,6 +84,9 @@ export function useInsightActions() {
         case 'pay-bill':
           ui.openSheet({ name: 'pay-bill', month: a.month, fixedItemId: a.fixedItemId });
           return;
+        case 'receive-income':
+          ui.openSheet({ name: 'receive-income', month: a.month });
+          return;
         case 'backfill':
           ui.openAdd({ date: a.date });
           return;

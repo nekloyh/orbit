@@ -7,7 +7,7 @@ test('N-05: mở bằng tab Safari chỉ hiện hướng dẫn cài, không cho 
   await expect(fab(page)).toHaveCount(0);
 });
 
-test('N-07 + F-20: onboarding 3 bước với ngân sách 1 phút', async ({ app: page }) => {
+test('N-07 + F-20: onboarding 4 bước với ngân sách 1 phút', async ({ app: page }) => {
   await onboardWithPlan(page, { income: '15KK', fixed: { name: 'Tiền nhà', amount: '5KK' }, saving: '2KK' });
   await openTab(page, 'Ngân sách');
   await expect(page.getByTestId('budget-left')).toHaveText('8.000.000');

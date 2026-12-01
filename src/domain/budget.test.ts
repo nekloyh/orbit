@@ -5,6 +5,8 @@ import {
   computeBudget,
   flexMonthOf,
   flexSpentOf,
+  incomeStatus,
+  keptIncomeMonth,
   leftoverOf,
   monthTotals,
   planFromPrevious,
@@ -196,9 +198,72 @@ describe('F-50 hóa đơn, F-20 copy kế hoạch, S-09 tiền dư', () => {
     expect(jan.fixedItems[0]).not.toBe(dec.fixedItems[0]);
   });
 
+  it('thu nhập dự kiến: ngày và ví nhận được chép sang tháng sau', () => {
+    const jan = planFromPrevious({ ...dec, incomeDay: 31, incomeWalletId: 'cash' }, '2027-01', 0);
+    expect([jan.incomeDay, jan.incomeWalletId]).toEqual([31, 'cash']);
+    expect('incomeDay' in planFromPrevious(dec, '2027-01', 0)).toBe(false);
+  });
+
   it('chỉ dời phần dư dương', () => {
     expect(leftoverOf(dec, [tx({ amount: 7_000_000, date: '2026-12-02' })])).toBe(400_000);
     expect(leftoverOf(dec, [tx({ amount: 8_000_000, date: '2026-12-02' })])).toBe(0);
     expect(leftoverOf(undefined, [])).toBe(0);
   });
 });
+
+describe('Thu nhập dự kiến: ngày nhận, ví nhận, đã nhận', () => {
+  it('chưa có dự kiến thì không có trạng thái; chưa đặt ngày thì không có ngày', () => {
+    expect(incomeStatus({ ...dec, expectedIncome: 0 }, [], '2026-12-10')).toBeNull();
+    expect(incomeStatus(dec, [], '2026-12-10')).toEqual({
+      amount: 15_000_000,
+      date: null,
+      walletId: 'bank',
+      received: null,
+      recorded: 0,
+      beforeStart: false,
+      covered: false,
+      daysUntil: null,
+    });
+  });
+
+  it('ngày nhận theo tháng, tháng ngắn thì ngày cuối tháng; đếm ngày tới ngày nhận', () => {
+    const feb = { ...dec, month: '2027-02', incomeDay: 31, incomeWalletId: 'cash' };
+    expect(incomeStatus(feb, [], '2027-02-20')).toMatchObject({ date: '2027-02-28', walletId: 'cash', daysUntil: 8 });
+    expect(incomeStatus({ ...dec, incomeDay: 5 }, [], '2026-12-10')?.daysUntil).toBe(-5);
+  });
+
+  it('đã nhận = tổng khoản thu gắn đúng tháng; khoản thu gõ tay hay của tháng khác không tính', () => {
+    const p = { ...dec, incomeDay: 5 };
+    const txs = [
+      tx({ kind: 'income', amount: 14_500_000, date: '2026-12-05', categoryId: 'luong', incomeMonth: '2026-12' }),
+      tx({ kind: 'income', amount: 500_000, date: '2026-12-06', categoryId: 'thuong' }),
+      tx({ kind: 'income', amount: 1_000_000, date: '2026-12-01', categoryId: 'luong', incomeMonth: '2026-11' }),
+    ];
+    expect(incomeStatus(p, txs, '2026-12-10')).toMatchObject({ received: 14_500_000, recorded: 16_000_000, covered: true });
+  });
+
+  it('khoản gõ tay từ 80% dự kiến là đã đủ; khoản "Đã nhận" sửa sang tháng khác không còn tính', () => {
+    const p = { ...dec, incomeDay: 5 };
+    const manual = tx({ kind: 'income', amount: 12_000_000, date: '2026-12-05', categoryId: 'luong' });
+    expect(incomeStatus(p, [manual], '2026-12-10')).toMatchObject({ received: null, recorded: 12_000_000, covered: true });
+    expect(incomeStatus(p, [{ ...manual, amount: 11_000_000 }], '2026-12-10')?.covered).toBe(false);
+    const moved = tx({ kind: 'income', amount: 15_000_000, date: '2026-11-30', categoryId: 'luong', incomeMonth: '2026-12' });
+    expect(incomeStatus(p, [moved], '2026-12-10')).toMatchObject({ received: null, covered: false });
+  });
+
+  it('ngày nhận trước ngày bắt đầu dùng Orbit: coi như đã có trong số dư ví, không nhắc', () => {
+    const p = { ...dec, incomeDay: 5 };
+    expect(incomeStatus(p, [], '2026-12-10', '2026-12-10')).toMatchObject({ beforeStart: true, covered: true });
+    expect(incomeStatus(p, [], '2026-12-10', '2026-12-05')).toMatchObject({ beforeStart: false, covered: false });
+    expect(incomeStatus({ ...dec, month: '2027-01', incomeDay: 5 }, [], '2027-01-05', '2026-12-10')?.beforeStart).toBe(false);
+  });
+
+  it('sửa khoản "Đã nhận": đổi sang chi hay sang tháng khác thì bỏ dấu', () => {
+    const t = { kind: 'income' as const, date: '2026-12-05', incomeMonth: '2026-12' };
+    expect(keptIncomeMonth(t)).toBe('2026-12');
+    expect(keptIncomeMonth({ ...t, date: '2026-11-30' })).toBeUndefined();
+    expect(keptIncomeMonth({ ...t, kind: 'expense' })).toBeUndefined();
+    expect(keptIncomeMonth({ kind: 'income', date: '2026-12-05' })).toBeUndefined();
+  });
+});
+

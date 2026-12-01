@@ -1,6 +1,7 @@
 /** Tiền linh hoạt, hạn mức ngày, nhịp chi, tổng thu/chi — SPEC §5. */
 import { dateInMonth, dayOf, daysInMonth, daysLeftInMonth, diffDays, monthOf } from './dates';
 import { floorTo } from './money';
+import { INCOME_WALLET_ID } from './defaults';
 import type { FixedItem, MonthPlan, Transaction } from './types';
 
 export const DAILY_STEP = 10_000;
@@ -185,12 +186,64 @@ export function billsOf(plan: MonthPlan, txs: Transaction[], today: string): Bil
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.item.name.localeCompare(b.item.name));
 }
 
+export interface IncomeStatus {
+  amount: number;
+  /** Ngày nhận trong tháng của kế hoạch; null nếu chưa đặt ngày. */
+  date: string | null;
+  walletId: string;
+  /** Tổng đã ghi "Đã nhận" cho tháng này; null nếu chưa ghi. */
+  received: number | null;
+  /** Tổng mọi khoản thu trong tháng (gồm khoản ghi "Đã nhận" và khoản gõ tay). */
+  recorded: number;
+  /** Ngày nhận trước ngày bắt đầu dùng Orbit: coi như đã nằm trong số dư ví đã nhập. */
+  beforeStart: boolean;
+  /** Không cần nhắc nữa: đã ghi "Đã nhận", đã gõ tay từ 80% dự kiến, hoặc ngày nhận trước ngày bắt đầu. */
+  covered: boolean;
+  /** Số ngày tới ngày nhận (âm: đã qua); null nếu chưa đặt ngày. */
+  daysUntil: number | null;
+}
+
+/**
+ * Thu nhập dự kiến của tháng (D-40): ngày nhận, ví nhận, đã ghi chưa. Chỉ tính khoản thu có ngày trong tháng của kế hoạch,
+ * để màn Ngân sách (chỉ có giao dịch của tháng) và thẻ nhắc W-10 (mọi giao dịch) luôn khớp nhau.
+ * startDate: ngày bắt đầu dùng Orbit (ngày cài); ngày nhận trước đó thì số dư ví nhập lúc đầu đã gồm khoản này.
+ */
+export function incomeStatus(plan: MonthPlan, txs: Transaction[], today: string, startDate?: string): IncomeStatus | null {
+  if (plan.expectedIncome <= 0) return null;
+  let received: number | null = null;
+  let recorded = 0;
+  for (const t of txs) {
+    if (t.kind !== 'income' || monthOf(t.date) !== plan.month) continue;
+    recorded += t.amount;
+    if (t.incomeMonth === plan.month) received = (received ?? 0) + t.amount;
+  }
+  const date = plan.incomeDay ? dateInMonth(plan.month, plan.incomeDay) : null;
+  const beforeStart = !!date && !!startDate && date < startDate;
+  return {
+    amount: plan.expectedIncome,
+    date,
+    walletId: plan.incomeWalletId ?? INCOME_WALLET_ID,
+    received,
+    recorded,
+    beforeStart,
+    covered: received !== null || recorded >= 0.8 * plan.expectedIncome || beforeStart,
+    daysUntil: date ? diffDays(date, today) : null,
+  };
+}
+
+/** Dấu "Đã nhận" của một khoản sau khi sửa: chỉ giữ khi vẫn là khoản thu có ngày trong đúng tháng đó. */
+export function keptIncomeMonth(t: Pick<Transaction, 'kind' | 'date' | 'incomeMonth'>): string | undefined {
+  return t.kind === 'income' && t.incomeMonth && monthOf(t.date) === t.incomeMonth ? t.incomeMonth : undefined;
+}
+
 /** Kế hoạch tháng mới copy từ tháng trước (F-20); tiền dư tháng trước dời sang (S-09). */
 export function planFromPrevious(prev: MonthPlan | undefined, month: string, carryOver: number): MonthPlan {
   if (!prev) return { ...emptyPlan(month), carryOver };
   return {
     month,
     expectedIncome: prev.expectedIncome,
+    ...(prev.incomeDay ? { incomeDay: prev.incomeDay } : {}),
+    ...(prev.incomeWalletId ? { incomeWalletId: prev.incomeWalletId } : {}),
     fixedItems: prev.fixedItems.map((f) => ({ ...f })),
     savingTarget: prev.savingTarget,
     categoryLimits: { ...prev.categoryLimits },

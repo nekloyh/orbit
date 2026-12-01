@@ -6,7 +6,7 @@
  */
 import type { Transaction } from '../types';
 import { n12, s02, s03, s08, w01, w02, w03, w05 } from './afterTx';
-import { n13, s01, s04, s05, s07, s09, w04, w06, w07, w08, w09 } from './onOpen';
+import { n13, s01, s04, s05, s07, s09, w04, w06, w07, w08, w09, w10 } from './onOpen';
 import type { Insight, InsightContext, RuleId, RuleResult } from './types';
 
 const HOUR = 3_600_000;
@@ -32,6 +32,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
   'S-03': { name: 'Trả cho mình trước', when: 'after-tx', priority: 42, cooldown: Infinity },
   'W-08': { name: 'Nhắc sao lưu', when: 'open', priority: 10, cooldown: DAY },
   'W-04': { name: 'Hóa đơn sắp đến hạn', when: 'open', priority: 11, cooldown: DAY },
+  'W-10': { name: 'Tới ngày nhận thu nhập', when: 'open', priority: 11, cooldown: DAY },
   'W-06': { name: 'Khoản vay quá hạn', when: 'open', priority: 12, cooldown: DAY },
   'W-07': { name: 'Nhắc ghi bù', when: 'open', priority: 13, cooldown: DAY },
   'W-09': { name: 'Thu thấp hơn dự kiến', when: 'open', priority: 14, cooldown: 3 * DAY },
@@ -44,7 +45,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
 };
 
 export const AFTER_TX_RULES = [w03, n12, w02, w05, w01, s08, s02, s03];
-export const ON_OPEN_RULES = [w08, w04, w06, w07, w09, n13, s04, s09, s05, s07, s01];
+export const ON_OPEN_RULES = [w08, w04, w10, w06, w07, w09, n13, s04, s09, s05, s07, s01];
 
 export function inCooldown(insight: Insight, ctx: InsightContext): boolean {
   const cooldown = RULES[insight.ruleId].cooldown;

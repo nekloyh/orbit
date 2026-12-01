@@ -32,3 +32,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
 /** Danh mục mặc định cho khoản cố định trong kế hoạch tháng. */
 export const BILL_CATEGORY_ID = 'hoa-don';
 
+/** Danh mục và ví mặc định khi ghi "Đã nhận" thu nhập dự kiến (D-40). */
+export const SALARY_CATEGORY_ID = 'luong';
+export const INCOME_WALLET_ID = 'bank';
+

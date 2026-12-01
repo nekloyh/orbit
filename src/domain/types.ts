@@ -17,6 +17,8 @@ export interface Transaction {
   goalId?: string; // save: góp vào quỹ; expense: chi từ quỹ (N-03)
   debtId?: string;
   recurringId?: string;
+  /** Khoản thu ghi bằng "Đã nhận" cho thu nhập dự kiến của tháng này (YYYY-MM). */
+  incomeMonth?: string;
   note: string;
   date: string; // YYYY-MM-DD
   createdAt: number;
@@ -45,6 +47,10 @@ export interface FixedItem {
 export interface MonthPlan {
   month: string; // YYYY-MM
   expectedIncome: number;
+  /** Ngày nhận thu nhập dự kiến (1..31, tháng ngắn hơn thì ngày cuối tháng); không có = chưa đặt. */
+  incomeDay?: number;
+  /** Ví nhận thu nhập dự kiến; không có = Ngân hàng (D-40). */
+  incomeWalletId?: string;
   fixedItems: FixedItem[]; // đã trả hay chưa: suy ra từ giao dịch có fixedItemId trong tháng
   savingTarget: number;
   categoryLimits: Record<string, number>;

@@ -46,6 +46,7 @@ export type PageRoute =
 export type SheetRoute =
   | { name: 'edit-tx'; txId: string }
   | { name: 'pay-bill'; month: string; fixedItemId: string }
+  | { name: 'receive-income'; month: string }
   | { name: 'new-goal'; template?: GoalTemplate; target?: number; initialSave?: number }
   | { name: 'new-debt'; direction: DebtDirection; amount: number; date: string; person?: string }
   | { name: 'recurring-edit'; id?: string }

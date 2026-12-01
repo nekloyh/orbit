@@ -254,6 +254,16 @@
 @utility pt-safe {
   padding-top: var(--top);
 }
+/*
+ * D-39: vùng cuộn của một tab có dải trên cùng đứng yên (viền trên cao --top, cùng màu nền). Viền nằm ngoài phần cuộn,
+ * nên nội dung bị cắt ngay dưới dải và không bao giờ trôi vào vùng iOS làm mờ dưới thanh trạng thái.
+ */
+@utility band-top {
+  border-top: var(--top) solid var(--color-giay);
+}
+@utility band-top-vang {
+  border-top: var(--top) solid var(--color-vang);
+}
 @utility pb-safe {
   padding-bottom: var(--safe-bottom);
 }

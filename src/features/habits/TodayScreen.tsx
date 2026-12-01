@@ -24,8 +24,8 @@ export function TodayScreen({ habits, logs, onList }: { habits: Habit[]; logs: H
   const left = total - done;
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain" data-testid="habit-today-scroll">
-      <section className="pt-safe flex flex-col bg-vang px-4 pb-4">
+    <div className="band-top-vang h-full overflow-y-auto overscroll-none" data-testid="habit-today-scroll">
+      <section className="flex flex-col bg-vang px-4 pb-4">
         <TrackerHeader name="Thói quen" />
         <div className="mt-0.5 text-[15px] leading-5 font-medium">{which === 'today' ? 'Hôm nay' : 'Hôm qua'}</div>
         <div className="flex items-baseline gap-1 whitespace-nowrap">

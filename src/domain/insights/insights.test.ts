@@ -4,7 +4,7 @@ import { plan, tx } from '../testing';
 import type { Goal, InsightLog } from '../types';
 import { afterTxInsight, openInsight, pick } from './engine';
 import { n12, s02, s03, s08, w01, w02, w03, w05 } from './afterTx';
-import { n13, s01, s04, s05, s07, s09, w04, w06, w07, w08, w09 } from './onOpen';
+import { n13, s01, s04, s05, s07, s09, w04, w06, w07, w08, w09, w10 } from './onOpen';
 import type { InsightContext } from './types';
 
 const HOUR = 3_600_000;
@@ -164,6 +164,38 @@ describe('quy tắc khi mở app', () => {
     expect(w04({ ...c, today: '2026-11-15' })[0]?.text).toBe('Tiền điện khoảng 600k đã quá hạn 2 ngày');
     const paid = tx({ amount: 620_000, date: '2026-11-10', fixedItemId: 'power', categoryId: 'hoa-don' });
     expect(w04({ ...c, txs: [paid] })).toEqual([]);
+  });
+
+  it('W-10: tới ngày nhận thu nhập dự kiến mà chưa ghi đã nhận', () => {
+    const p = plan({ month: '2026-11', expectedIncome: 15_000_000, incomeDay: 10, incomeWalletId: 'bank' });
+    const c = ctx({ today: '2026-11-10', plans: [p] });
+    expect(w10(c)).toMatchObject({
+      text: 'Hôm nay là ngày nhận thu nhập dự kiến 15tr',
+      actions: [{ type: 'receive-income', label: 'Đã nhận', month: '2026-11' }],
+    });
+    expect(w10(c)?.why).toContain('vào Ngân hàng');
+    expect(w10({ ...c, today: '2026-11-12' })?.text).toBe('Thu nhập dự kiến 15tr (ngày 10/11) chưa ghi đã nhận');
+    expect(w10({ ...c, today: '2026-11-09' })).toBeNull(); // chưa tới ngày
+    const got = tx({ kind: 'income', amount: 14_000_000, date: '2026-11-10', categoryId: 'luong', incomeMonth: '2026-11' });
+    expect(w10({ ...c, txs: [got] })).toBeNull();
+    // Đã gõ tay khoản lương ≥ 80% dự kiến thì thôi nhắc.
+    expect(w10({ ...c, txs: [tx({ kind: 'income', amount: 12_000_000, date: '2026-11-10', categoryId: 'luong' })] })).toBeNull();
+    expect(w10({ ...c, plans: [{ ...p, incomeDay: undefined }] })).toBeNull(); // chưa đặt ngày
+  });
+
+  it('W-10, W-09: bắt đầu dùng sau ngày nhận thì số dư nhập lúc đầu đã gồm khoản thu, không nhắc', () => {
+    const p = plan({ month: '2026-12', expectedIncome: 15_000_000, incomeDay: 5 });
+    const late = (today: string) => {
+      const c = ctx({ today, plans: [p] });
+      return { ...c, settings: { ...c.settings, installedAt: new Date('2026-12-10T08:00:00').getTime() } };
+    };
+    expect(w10(late('2026-12-10'))).toBeNull();
+    expect(w10(late('2026-12-20'))).toBeNull();
+    expect(w09(late('2026-12-26'))).toBeNull();
+    // Cài đúng ngày nhận: vẫn nhắc, kèm lời dặn nếu số dư đã gồm khoản này.
+    const same = ctx({ today: '2026-12-05', plans: [p] });
+    const c = { ...same, settings: { ...same.settings, installedAt: new Date('2026-12-05T08:00:00').getTime() } };
+    expect(w10(c)?.why).toContain('chỉ cần Đóng');
   });
 
   it('W-06: khoản vay quá hạn', () => {

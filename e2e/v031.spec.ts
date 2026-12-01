@@ -1,0 +1,122 @@
+/** v0.3.1: dải trên cùng đứng yên thay cho vùng mờ (D-39), thu nhập dự kiến có ngày nhận và "Đã nhận" (D-40), bước tiền đang có (D-41). */
+import type { Page } from '@playwright/test';
+import { expect, fab, fillAmount, onboardWithPlan, openTab, record, test, typeKeys } from './fixtures';
+
+const TOP = 50 + 44;
+
+/** Dải trên cùng của một vùng cuộn: cao đúng 94pt, nằm ngoài phần cuộn; cuộn xuống thì không chữ nào lọt vào dải. */
+async function bandHolds(page: Page, testId: string) {
+  const scroll = page.getByTestId(testId);
+  await expect(scroll).toBeVisible();
+  const r = await scroll.evaluate((el) => {
+    el.scrollTop = 400;
+    const x = el.getBoundingClientRect().left + el.clientWidth / 2;
+    const inBand = document.elementFromPoint(x, 70);
+    const below = document.elementFromPoint(x, 100);
+    return { band: el.clientTop, scrolled: el.scrollTop, inBandIsBand: inBand === el, belowIsContent: !!below && below !== el && el.contains(below) };
+  });
+  expect(r.band).toBe(TOP);
+  expect(r.inBandIsBand).toBe(true);
+  return r;
+}
+
+test('D-41 + D-40: bắt đầu bằng tiền đang có ở các ví; thu nhập dự kiến có ngày nhận, ví nhận; tới ngày thì nhắc "Đã nhận" và cộng đúng ví', async ({
+  app: page,
+}) => {
+  await page.goto('./');
+  await expect(page.getByText('4 bước, khoảng 1 phút.')).toBeVisible();
+  // Bước 2: nhập số tiền đang có thật ở từng ví.
+  await expect(page.getByTestId('onboarding-wallets')).toHaveText('Nhập số dư ví');
+  await page.getByTestId('onboarding-wallets').click();
+  await page.getByTestId('wallet-row-cash').click();
+  const cash = page.getByRole('dialog', { name: 'Tiền mặt bây giờ' });
+  await typeKeys(cash, 'C500');
+  await cash.getByRole('button', { name: 'Lưu số dư' }).click();
+  await page.getByTestId('wallet-row-bank').click();
+  const bank = page.getByRole('dialog', { name: 'Ngân hàng bây giờ' });
+  await typeKeys(bank, 'C10KK');
+  await bank.getByRole('button', { name: 'Lưu số dư' }).click();
+  await expect(page.getByTestId('wallet-row-bank')).toContainText('10.000.000 ₫');
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
+  await expect(page.getByTestId('onboarding-wallets')).toHaveText('Xem lại số dư ví');
+
+  // Bước 3: ngân sách với thu nhập dự kiến nhận ngày 1 vào Tiền mặt.
+  await page.getByTestId('onboarding-plan').click();
+  await expect(page.getByTestId('plan-income')).toBeVisible();
+  await expect(page.getByLabel('Ngày nhận')).toHaveCount(0); // chưa có thu nhập thì chưa hỏi ngày
+  await fillAmount(page, page.getByTestId('plan-income'), '15KK');
+  await expect(page.getByLabel('Vào ví')).toHaveValue('bank'); // mặc định Ngân hàng
+  await expect(page.getByTestId('plan-income-hint')).toHaveText('Đặt ngày nhận để Orbit nhắc ghi khoản thu. Orbit không tự cộng tiền vào ví.');
+  await page.getByLabel('Ngày nhận').selectOption('1');
+  await page.getByLabel('Vào ví').selectOption('cash');
+  await expect(page.getByTestId('plan-income-hint')).toContainText('Ngày 1, Orbit nhắc bấm "Đã nhận"');
+  await page.getByTestId('plan-save').click();
+  await page.getByTestId('onboarding-start').click();
+  await expect(fab(page)).toBeVisible();
+
+  // Đúng ngày nhận: thẻ Lưu ý ở Ngân sách nhắc (mỗi ngày một lần), không tự cộng tiền.
+  await openTab(page, 'Ngân sách');
+  const card = page.getByTestId('insight-card');
+  await expect(card).toHaveAttribute('data-rule', 'W-10');
+  await expect(card).toContainText('Hôm nay là ngày nhận thu nhập dự kiến 15tr');
+  const income = page.getByTestId('income-section');
+  await expect(page.getByTestId('income-when')).toHaveText('khoảng 15.000.000 ₫, nhận hôm nay, vào Tiền mặt');
+  await expect(page.getByTestId('wallet-balance').nth(0)).toContainText('500.000 ₫');
+  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-thu-nhap-du-kien.png' });
+
+  // "Đã nhận": sửa số thực nhận, đổi ví ngay trong bảng.
+  await income.getByRole('button', { name: 'Đã nhận' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Đã nhận thu nhập tháng 12' });
+  await expect(sheet.getByRole('button', { name: 'Tiền mặt' })).toHaveAttribute('aria-pressed', 'true');
+  await typeKeys(sheet, 'C14800K');
+  await sheet.getByRole('button', { name: 'Ngân hàng' }).click();
+  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-da-nhan-thu-nhap.png' });
+  await sheet.getByRole('button', { name: 'Ghi đã nhận' }).click();
+  await expect(page.getByTestId('toast')).toContainText('Thu nhập tháng 12');
+  await expect(income).toContainText('Đã nhận thu nhập');
+  await expect(income).toContainText('14.800.000');
+  await expect(page.getByTestId('wallet-balance').nth(1)).toContainText('24.800.000 ₫');
+  // Thẻ nhắc của tháng này tắt, không còn nút "Đã nhận" thứ hai để ghi trùng.
+  await expect(page.locator('[data-testid="insight-card"][data-rule="W-10"]')).toHaveCount(0);
+
+  // Hoàn tác thì lại chưa nhận.
+  await page.getByRole('button', { name: 'Hoàn tác' }).click();
+  await expect(income.getByRole('button', { name: 'Đã nhận' })).toBeVisible();
+  await expect(page.getByTestId('wallet-balance').nth(1)).toContainText('10.000.000 ₫');
+
+  // Gõ tay khoản lương 12tr (≥ 80% dự kiến) ở màn Thêm: mục Thu nhập coi là đã ghi, không mời ghi trùng.
+  await record(page, '12KK', 'Lương', { side: 'Thu nhập' });
+  await expect(page.getByTestId('income-done')).toContainText('Đã ghi thu tháng này');
+  await expect(page.getByTestId('income-done')).toContainText('12.000.000');
+  await expect(income.getByRole('button', { name: 'Đã nhận' })).toHaveCount(0);
+});
+
+test('D-39: mọi tab có dải trên cùng đứng yên 94pt; cuộn thì nội dung bị cắt dưới dải, không lọt vào vùng mờ của iOS', async ({ app: page }) => {
+  await onboardWithPlan(page, { income: '15KK', fixed: { name: 'Tiền nhà', amount: '5KK' }, saving: '2KK' });
+  const overview = await bandHolds(page, 'overview-scroll');
+  expect(overview.belowIsContent).toBe(true);
+  await openTab(page, 'Ngân sách');
+  const budget = await bandHolds(page, 'budget-scroll');
+  expect(budget.scrolled).toBeGreaterThan(0); // trang Ngân sách đủ dài để cuộn
+  expect(budget.belowIsContent).toBe(true);
+  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-ngan-sach-cuon.png' });
+  await openTab(page, 'Thống kê');
+  await bandHolds(page, 'stats-scroll');
+
+  // Tracker Thói quen: Hôm nay (dải Vàng), Lịch, Thống kê, danh sách.
+  await openTab(page, 'Tổng quan');
+  await page.getByRole('button', { name: /^Đổi tracker/ }).click();
+  await page.getByRole('dialog', { name: 'Chọn tracker' }).getByRole('button', { name: /^Thói quen/ }).click();
+  await bandHolds(page, 'habit-today-scroll');
+  const color = await page.getByTestId('habit-today-scroll').evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(color).toBe('rgb(255, 210, 63)');
+  const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+  for (const [tab, id] of [
+    ['Lịch', 'habit-calendar-scroll'],
+    ['Thống kê', 'habit-stats-scroll'],
+    ['Thói quen', 'habit-list-scroll'],
+  ] as const) {
+    await nav.getByRole('button', { name: new RegExp(`^${tab}`) }).click();
+    await bandHolds(page, id);
+  }
+});

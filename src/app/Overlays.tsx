@@ -11,6 +11,7 @@ import { NewDebtSheet } from '../features/debts/NewDebtSheet';
 import { NewGoalSheet } from '../features/goals/NewGoalSheet';
 import { EditTxSheet } from '../features/ledger/EditTxSheet';
 import { PayBillSheet } from '../features/overview/PayBillSheet';
+import { ReceiveIncomeSheet } from '../features/overview/ReceiveIncomeSheet';
 import { ProfileSheet, TrackerSheet } from '../features/settings/ProfileSheets';
 import { dismissInsight } from '../db/repo';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
@@ -120,6 +121,8 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
       return <EditTxSheet txId={route.txId} onClose={onClose} />;
     case 'pay-bill':
       return <PayBillSheet month={route.month} fixedItemId={route.fixedItemId} onClose={onClose} />;
+    case 'receive-income':
+      return <ReceiveIncomeSheet month={route.month} onClose={onClose} />;
     case 'new-goal':
       return <NewGoalSheet template={route.template} target={route.target} initialSave={route.initialSave} onClose={onClose} />;
     case 'new-debt':

@@ -1,5 +1,5 @@
 /** Quy tắc chạy khi mở app (khởi động, quay lại tiền cảnh, sang ngày mới). */
-import { billsOf, computeBudget, fixedTotal, monthTotals } from '../budget';
+import { billsOf, computeBudget, fixedTotal, incomeStatus, monthTotals } from '../budget';
 import {
   addDays,
   addMonths,
@@ -14,6 +14,7 @@ import {
 } from '../dates';
 import { debtStatuses, goalBalance, openDebts } from '../ledgers';
 import { floorTo, formatCompact, formatPercent, formatVND } from '../money';
+import { walletName } from '../wallets';
 import { weeklyReview } from '../summary';
 import { capitalize, normalizeText } from '../text';
 import type { MonthPlan } from '../types';
@@ -53,6 +54,26 @@ export function w04(ctx: InsightContext): Insight[] {
         actions: [{ type: 'pay-bill' as const, label: 'Đã trả', month: plan.month, fixedItemId: b.item.id }],
       };
     });
+}
+
+/**
+ * W-10: tới hoặc đã qua ngày nhận thu nhập dự kiến mà chưa ghi. Thôi nhắc khi đã ghi "Đã nhận", đã gõ tay khoản thu từ
+ * 80% dự kiến, hoặc ngày nhận trước ngày bắt đầu dùng Orbit (số dư ví nhập lúc đầu đã gồm khoản đó). Không tự cộng (D-40).
+ */
+export function w10(ctx: InsightContext): Insight | null {
+  const plan = planOf(ctx, monthOf(ctx.today));
+  if (!plan) return null;
+  const start = installDate(ctx);
+  const s = incomeStatus(plan, ctx.txs, ctx.today, start);
+  if (!s || !s.date || s.covered || s.daysUntil === null || s.daysUntil > 0) return null;
+  const firstDay = s.date === start ? ' Nếu số dư ví nhập hôm nay đã gồm khoản này thì không cần bấm, chỉ cần Đóng.' : '';
+  return {
+    ruleId: 'W-10',
+    subject: plan.month,
+    text: s.daysUntil === 0 ? `Hôm nay là ngày nhận thu nhập dự kiến ${formatCompact(s.amount)}` : `Thu nhập dự kiến ${formatCompact(s.amount)} (ngày ${formatDM(s.date)}) chưa ghi đã nhận`,
+    why: `Kế hoạch ${formatMonthShort(plan.month)}: thu nhập dự kiến ${formatVND(s.amount)}, nhận ngày ${formatDM(s.date)} vào ${walletName(s.walletId)}. Orbit không tự cộng vào ví; bấm "Đã nhận" để ghi đúng số thực nhận.${firstDay}`,
+    actions: [{ type: 'receive-income', label: 'Đã nhận', month: plan.month }],
+  };
 }
 
 /** W-06: khoản vay quá ngày hẹn trả. */
@@ -101,6 +122,8 @@ export function w09(ctx: InsightContext): Insight | null {
   if (!plan || plan.expectedIncome <= 0) return null;
   const income = monthTotals(ctx.txs, plan.month).income;
   if (income >= 0.8 * plan.expectedIncome) return null;
+  // Ngày nhận trước ngày bắt đầu dùng Orbit: khoản thu đã nằm trong số dư ví nhập lúc đầu, không phải thu thấp (D-40).
+  if (incomeStatus(plan, ctx.txs, ctx.today, installDate(ctx))?.beforeStart) return null;
   return {
     ruleId: 'W-09',
     subject: plan.month,

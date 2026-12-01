@@ -2,10 +2,10 @@
  * Ngân sách (thiết kế "Budget"): còn lại để tiêu của tháng, thanh tổng, hạn mức hôm nay (N-06), mục "Lưu ý"
  * (thông điệp và khoản định kỳ đến hạn), từng danh mục, hóa đơn (F-50), số dư ví (B-02), quỹ mục tiêu, vay nợ, kế hoạch tháng.
  */
-import { useCategoryMap, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePlan, useWalletBalances } from '../../app/hooks';
+import { useCategoryMap, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePlan, useSettings, useWalletBalances } from '../../app/hooks';
 import { useUI } from '../../app/ui';
-import { type Budget, billsOf, computeBudget, fixedTotal, limitStatuses } from '../../domain/budget';
-import { addMonths, formatDMShort, formatDue, formatMonthName, monthOf } from '../../domain/dates';
+import { type Budget, billsOf, computeBudget, fixedTotal, incomeStatus, limitStatuses } from '../../domain/budget';
+import { addMonths, formatDMShort, formatDue, formatMonthName, monthOf, toISODate } from '../../domain/dates';
 import { debtStatuses, debtTotals, goalStatuses, openDebts } from '../../domain/ledgers';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import type { MonthPlan, Transaction } from '../../domain/types';
@@ -36,7 +36,7 @@ export function BudgetScreen() {
   const current = monthOf(today);
 
   return (
-    <div className="pt-safe h-full overflow-y-auto overscroll-contain" data-testid="budget-scroll">
+    <div className="band-top h-full overflow-y-auto overscroll-contain" data-testid="budget-scroll">
       <div className="flex flex-col px-4 pb-6">
         <header className="flex h-11 items-center justify-between">
           <h1 className="ten-man m-0">Ngân sách</h1>
@@ -62,6 +62,7 @@ export function BudgetScreen() {
         <NoticeSection />
 
         {plan && txs && <Limits plan={plan} txs={txs} />}
+        {plan && txs && plan.expectedIncome > 0 && <Income plan={plan} txs={txs} today={today} />}
         {plan && txs && plan.fixedItems.length > 0 && <Bills plan={plan} txs={txs} today={today} />}
         <Wallets />
         <Goals />
@@ -160,6 +161,48 @@ function Limits({ plan, txs }: { plan: MonthPlan; txs: Transaction[] }) {
             </div>
           );
         })
+      )}
+    </section>
+  );
+}
+
+/** Thu nhập dự kiến: ngày nhận, ví nhận, "Đã nhận" (D-40). */
+function Income({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; today: string }) {
+  const ui = useUI();
+  const settings = useSettings();
+  const s = incomeStatus(plan, txs, today, settings ? toISODate(new Date(settings.installedAt)) : undefined);
+  if (!s) return null;
+  const when = s.date === null ? 'chưa đặt ngày nhận' : s.daysUntil === 0 ? 'nhận hôm nay' : s.daysUntil! < 0 ? `ngày nhận ${formatDMShort(s.date)} đã qua` : `nhận ${formatDue(s.date, today)}`;
+  const done = (text: string, value?: number) => (
+    <div className="flex min-h-11 items-center justify-between gap-3 border-b border-ke-nhat py-1.5 text-[14px] text-chu-phu" data-testid="income-done">
+      <span className="flex items-center gap-1.5">
+        <Icon name="check" size={16} stroke={2.5} className="shrink-0 text-thu" />
+        {text}
+      </span>
+      {value !== undefined && <span className="tabular">{formatNumber(value)}</span>}
+    </div>
+  );
+  return (
+    <section className="mt-6 flex flex-col" data-testid="income-section">
+      <SectionTitle>Thu nhập</SectionTitle>
+      {s.received !== null ? (
+        done('Đã nhận thu nhập', s.received)
+      ) : s.beforeStart ? (
+        done(`Ngày nhận ${formatDMShort(s.date!)} trước khi bắt đầu dùng Orbit, coi như đã có trong số dư ví`)
+      ) : s.covered ? (
+        done('Đã ghi thu tháng này', s.recorded)
+      ) : (
+        <div className="flex min-h-[52px] items-center gap-3 border-b border-ke-nhat py-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[15px] leading-[22px] font-semibold">Thu nhập dự kiến</div>
+            <div className={`text-[12px] leading-4 tabular ${s.daysUntil !== null && s.daysUntil <= 0 ? 'font-bold' : 'text-chu-phu'}`} data-testid="income-when">
+              khoảng {formatNumber(s.amount)} ₫, {when}, vào {WALLETS.find((w) => w.id === s.walletId)?.name ?? 'Ngân hàng'}
+            </div>
+          </div>
+          <Button variant="secondary" size="md" onClick={() => ui.openSheet({ name: 'receive-income', month: plan.month })}>
+            Đã nhận
+          </Button>
+        </div>
       )}
     </section>
   );

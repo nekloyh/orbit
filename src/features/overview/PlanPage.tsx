@@ -4,10 +4,11 @@ import { useCategories, usePlan } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { fixedTotal, flexMonthOf } from '../../domain/budget';
 import { addMonths, daysInMonth, formatMonthShort } from '../../domain/dates';
-import { BILL_CATEGORY_ID } from '../../domain/defaults';
+import { BILL_CATEGORY_ID, INCOME_WALLET_ID } from '../../domain/defaults';
 import { floorTo, formatNumber } from '../../domain/money';
 import { newId } from '../../domain/text';
 import type { MonthPlan } from '../../domain/types';
+import { WALLETS } from '../../domain/wallets';
 import { draftPlan, savePlan } from '../../db/repo';
 import { AmountField } from '../../ui/AmountField';
 import { Button, SectionTitle, SelectField, TextAction } from '../../ui/controls';
@@ -15,6 +16,8 @@ import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 
 const DAYS = Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: `Ngày ${i + 1}` }));
+const INCOME_DAYS = [{ value: 0, label: 'Chưa đặt' }, ...DAYS];
+const WALLET_OPTIONS = WALLETS.map((w) => ({ value: w.id, label: w.name }));
 
 export function PlanPage({ month, onBack }: { month: string; onBack: () => void }) {
   const { showToast } = useUI();
@@ -65,6 +68,32 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
       )}
       <div className="flex flex-col gap-4">
         <AmountField label="Thu nhập dự kiến" value={draft.expectedIncome} onChange={(v) => set({ expectedIncome: v })} testId="plan-income" />
+        {draft.expectedIncome > 0 && (
+          <div className="-mt-1 flex flex-col gap-1.5">
+            <div className="grid grid-cols-2 gap-3">
+              <SelectField
+                label="Ngày nhận"
+                value={draft.incomeDay ?? 0}
+                options={INCOME_DAYS}
+                onChange={(v) => {
+                  const { incomeDay: _drop, ...rest } = draft;
+                  setDraft(v ? { ...rest, incomeDay: v } : rest);
+                }}
+              />
+              <SelectField
+                label="Vào ví"
+                value={draft.incomeWalletId ?? INCOME_WALLET_ID}
+                options={WALLET_OPTIONS}
+                onChange={(v) => set({ incomeWalletId: v })}
+              />
+            </div>
+            <p className="chu-thich m-0 text-chu-phu" data-testid="plan-income-hint">
+              {draft.incomeDay
+                ? `Ngày ${draft.incomeDay}, Orbit nhắc bấm "Đã nhận" để ghi số thực nhận vào ví này. Orbit không tự cộng tiền vào ví.`
+                : 'Đặt ngày nhận để Orbit nhắc ghi khoản thu. Orbit không tự cộng tiền vào ví.'}
+            </p>
+          </div>
+        )}
 
         <section className="mt-2 flex flex-col">
           <SectionTitle action={<span className="text-[13px] leading-9 font-semibold tabular">{formatNumber(fixedTotal(draft))} ₫</span>}>Khoản cố định</SectionTitle>

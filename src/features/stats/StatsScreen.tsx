@@ -84,7 +84,7 @@ export function StatsScreen() {
   }
 
   return (
-    <div className="pt-safe h-full overflow-y-auto overscroll-contain" data-testid="stats-scroll">
+    <div className="band-top h-full overflow-y-auto overscroll-contain" data-testid="stats-scroll">
       <div className="flex flex-col px-4 pb-6">
         <header className="flex h-11 items-center justify-between">
           <h1 className="ten-man m-0">Thống kê</h1>

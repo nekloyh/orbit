@@ -27,6 +27,7 @@ const transaction = z.object({
   goalId: z.string().optional(),
   debtId: z.string().optional(),
   recurringId: z.string().optional(),
+  incomeMonth: isoMonth.optional(),
   note: z.string(),
   date: isoDate,
   createdAt: z.number(),
@@ -45,6 +46,9 @@ const category = z.object({
 const monthPlan = z.object({
   month: isoMonth,
   expectedIncome: money,
+  // v0.3.1: ngày và ví nhận thu nhập dự kiến; trường thêm không bắt buộc nên file sao lưu vẫn là version 2 (D-42).
+  incomeDay: z.number().int().min(1).max(31).optional(),
+  incomeWalletId: z.string().optional(),
   fixedItems: z.array(
     z.object({ id: z.string(), name: z.string(), amount: money, dueDay: z.number().int().min(1).max(31), categoryId: z.string() }),
   ),

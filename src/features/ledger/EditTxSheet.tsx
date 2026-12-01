@@ -5,6 +5,7 @@ import { useCategories, useDebts, useGoals } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { KIND_LABELS } from '../../domain/exportFormats';
 import { formatVND } from '../../domain/money';
+import { keptIncomeMonth } from '../../domain/budget';
 import type { Transaction, TxKind } from '../../domain/types';
 import { WALLETS, deleteTransaction, duplicateTransaction, restoreTransaction, updateTransaction } from '../../db/repo';
 import { db } from '../../db/schema';
@@ -61,6 +62,7 @@ export function EditTxSheet({ txId, onClose }: { txId: string; onClose: () => vo
       goalId: draft.goalId,
       walletId: draft.walletId,
       toWalletId: draft.kind === 'transfer' ? draft.toWalletId : undefined,
+      incomeMonth: keptIncomeMonth(draft),
     });
     showToast({ text: 'Đã lưu thay đổi' });
     onClose();

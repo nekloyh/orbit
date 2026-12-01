@@ -12,7 +12,7 @@ export function HabitListScreen({ habits }: { habits: Habit[] }) {
   const hidden = habits.filter((h) => h.archived);
 
   return (
-    <div className="pt-safe h-full overflow-y-auto overscroll-contain" data-testid="habit-list-scroll">
+    <div className="band-top h-full overflow-y-auto overscroll-contain" data-testid="habit-list-scroll">
       <div className="flex flex-col px-4 pb-6">
         <header className="flex h-11 items-center">
           <h1 className="ten-man m-0">Thói quen</h1>

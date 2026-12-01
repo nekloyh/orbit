@@ -1,11 +1,11 @@
-/** N-05 hướng dẫn cài khi mở bằng tab Safari; N-07 onboarding 3 bước. */
+/** N-05 hướng dẫn cài khi mở bằng tab Safari; N-07 onboarding 4 bước (thêm bước tiền đang có ở các ví, D-41). */
 import type { ReactNode } from 'react';
 import { monthOf } from '../domain/dates';
 import { updateSettings } from '../db/repo';
 import { Button } from '../ui/controls';
 import { Icon } from '../ui/Icon';
 import { isStandalone } from './env';
-import { usePlan } from './hooks';
+import { usePlan, useSettings } from './hooks';
 import { useUI } from './ui';
 
 function ShareGlyph() {
@@ -18,7 +18,7 @@ function ShareGlyph() {
 
 function Hero({ title, text }: { title: string; text: string }) {
   return (
-    <section className="pt-safe bg-vang px-4 pb-5">
+    <section className="bg-vang px-4 pb-5">
       <div className="flex h-11 items-center text-[15px] font-bold">Orbit</div>
       <h1 className="m-0 mt-2 font-so text-[52px] leading-[52px] font-extrabold tracking-[-0.5px]">{title}</h1>
       <p className="m-0 mt-3 text-[14px] leading-5 font-medium">{text}</p>
@@ -43,7 +43,7 @@ function StepRow({ n, done, title, children, action }: { n: number; done?: boole
 
 export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => void }) {
   return (
-    <div className="pb-safe h-full overflow-y-auto">
+    <div className="band-top-vang pb-safe h-full overflow-y-auto overscroll-none">
       <Hero title="Cài Orbit vào màn hình chính" text="Orbit chạy như một app, kể cả khi không có mạng. Dữ liệu chỉ nằm trên máy này, không có tài khoản, không gửi đi đâu." />
       <div className="px-4 pt-4 pb-8">
         {ios ? (
@@ -81,19 +81,33 @@ export function Onboarding() {
   const month = monthOf(ui.today);
   const monthNo = Number(month.slice(5, 7));
   const plan = usePlan(month);
+  const settings = useSettings();
+  const walletsSet = Object.keys(settings?.walletOpening ?? {}).length > 0;
   const finish = async () => {
     ui.setTab('overview');
     await updateSettings({ onboardingDone: true });
   };
   return (
-    <div className="pb-safe h-full overflow-y-auto">
-      <Hero title="Chào mừng đến Orbit" text="3 bước, khoảng 1 phút." />
+    <div className="band-top-vang pb-safe h-full overflow-y-auto overscroll-none">
+      <Hero title="Chào mừng đến Orbit" text="4 bước, khoảng 1 phút." />
       <ol className="m-0 mx-4 mt-4 list-none border-t-2 border-muc p-0 pb-8">
         <StepRow n={1} done title="Cài vào màn hình chính">
           {isStandalone() ? 'Đã xong, Orbit đang chạy như một app.' : 'Đang dùng thử trên trình duyệt.'}
         </StepRow>
         <StepRow
           n={2}
+          done={walletsSet}
+          title="Tiền đang có"
+          action={
+            <Button variant={walletsSet ? 'secondary' : 'primary'} size="md" onClick={() => ui.push({ name: 'wallets' })} data-testid="onboarding-wallets">
+              {walletsSet ? 'Xem lại số dư ví' : 'Nhập số dư ví'}
+            </Button>
+          }
+        >
+          Số tiền đang có ở Tiền mặt, Ngân hàng, Ví điện tử. Từ đây mỗi khoản thu, chi chọn ví để cộng hoặc trừ. Có thể làm sau ở tab Ngân sách → Ví.
+        </StepRow>
+        <StepRow
+          n={3}
           done={!!plan}
           title={`Ngân sách tháng ${monthNo}`}
           action={
@@ -102,10 +116,11 @@ export function Onboarding() {
             </Button>
           }
         >
-          Thu nhập dự kiến, khoản cố định, mục tiêu tiết kiệm. Orbit tính ra tiền để tiêu và hạn mức mỗi ngày. Có thể làm sau ở tab Ngân sách.
+          Thu nhập dự kiến (ngày nhận, vào ví nào), khoản cố định, mục tiêu tiết kiệm. Orbit tính ra tiền để tiêu và hạn mức mỗi ngày. Có thể làm sau ở tab
+          Ngân sách.
         </StepRow>
         <StepRow
-          n={3}
+          n={4}
           title="Ghi khoản đầu tiên"
           action={
             <Button size="md" onClick={finish} data-testid="onboarding-start">

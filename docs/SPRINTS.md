@@ -191,3 +191,25 @@ Quyết định chính (đủ ở [DECISIONS](DECISIONS.md) D-29–D-38): check-
 8. Bật chế độ máy bay, chạm một câu mẫu: vẫn có câu trả lời trên máy, kèm dòng "Đang mất mạng, đã dùng cách trên máy."
 9. Cài đặt → Sao lưu: tải một file sao lưu mới (version 2, có thói quen) cất đi.
 
+## Phát hành v0.3.1 (01/12/2026): góp ý sau v0.3.0
+
+Sprint 17, theo hai góp ý của người dùng:
+
+| Góp ý | Đã làm | Quyết định |
+|---|---|---|
+| "Lỗi mờ trên vẫn còn, có thể bỏ phần mờ" | Mọi tab có dải trên cùng đứng yên 94pt cùng màu nền (Vàng ở Tổng quan và Hôm nay). Nội dung chỉ cuộn bên dưới dải, không còn trôi vào lớp mờ iOS vẽ dưới thanh trạng thái. Trang con và màn Thêm vốn có tiêu đề đứng yên nên không đổi. | D-39 |
+| "Thu nhập dự kiến không có ngày cộng vào cụ thể" | Kế hoạch tháng có Ngày nhận và Vào ví. Tab Ngân sách có mục Thu nhập với nút "Đã nhận" (sửa được số thực nhận và ví); tới ngày nhận thì thẻ Lưu ý nhắc (quy tắc W-10). Không tự cộng tiền. Ngày nhận và ví được chép sang tháng sau. | D-40, D-42 |
+| "Người mới nhập số tiền đang có ở các ví, rồi thu chi chọn ví" | Màn bắt đầu có 4 bước, thêm bước "Tiền đang có" mở trang Ví để nhập số dư thật từng ví. Màn Thêm vẫn chọn ví ở mục "Nguồn tiền". | D-41 |
+
+Rà soát đối kháng Sprint 17: 15 phát hiện, 9 đứng vững, đã sửa: người bắt đầu dùng sau ngày nhận lương bị nhắc ghi khoản lương đã nằm trong số dư vừa nhập (nay coi như đã có, không nhắc, kể cả W-09 "thu thấp"); mục Thu nhập bỏ qua khoản lương gõ tay nên mời ghi trùng (nay dùng chung quy tắc 80% với thẻ nhắc); bảng "Đã nhận" không biết tháng đã có khoản thu và thẻ nhắc cũ vẫn còn sau khi ghi (nay báo rõ, nút đổi thành "Ghi thêm", thẻ tắt); sửa khoản "Đã nhận" sang chi hay sang tháng khác vẫn giữ dấu; lời giải thích ở Ngân sách hứa nhắc khi chưa đặt ngày; hai kiểm tra e2e luôn đạt.
+
+Kiểm tra Sprint 17: typecheck, 330 unit test, build (gói chính 159,96 kB gzip, giới hạn 162,8 kB), 55 e2e, e2e lặp 2 lần 110/110 đạt. Không đổi phần AI nên không chạy lại smoke test API thật.
+
+### Cần thử trên iPhone (v0.3.1)
+
+1. Mở app, nhận bản cập nhật. Cài đặt → Phiên bản là 0.3.1.
+2. Ở Tổng quan, Thống kê, Ngân sách: cuộn xuống. Chữ không còn trôi lên vùng dưới thanh trạng thái; phần trên cùng là dải trắng (Vàng ở Tổng quan) đứng yên. Nếu vẫn thấy mờ ở đâu, chụp màn hình gửi lại.
+3. Ngân sách → Kế hoạch tháng → Sửa → Thu nhập dự kiến: chọn Ngày nhận và Vào ví, Lưu. Tab Ngân sách có mục "Thu nhập".
+4. Tới ngày nhận: tab Ngân sách có thẻ Lưu ý nhắc. Bấm "Đã nhận", sửa số nếu thực nhận khác, chọn ví, "Ghi đã nhận": số dư ví đó tăng đúng số, thẻ nhắc tắt.
+5. Ngân sách → Ví → chạm từng ví, nhập số tiền đang có thật. Khi thêm khoản chi hay thu, chạm mục ví (biểu tượng ví cạnh ngày) để chọn ví trừ hoặc cộng.
+
