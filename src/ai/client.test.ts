@@ -4,7 +4,7 @@ import { exportBackup, importBackup, parseBackupText } from '../db/backup';
 import * as repo from '../db/repo';
 import { db } from '../db/schema';
 import fixture from '../db/fixtures/backup-v1.json';
-import { aiAvailable, askAI, checkKey, deleteKey, getKey, pruneAi, saveKey, usageToday } from './client';
+import { aiAvailable, askAI, checkKey, deleteKey, enableNewAiFeatures, getKey, getAiSettings, pruneAi, saveKey, usageToday } from './client';
 import { DEFAULT_AI, estimateTokens } from './openai';
 
 const KEY = 'sk-test-0000000000000000000000000000abcd';
@@ -149,6 +149,34 @@ describe('A-02 cổng gọi AI', () => {
     await pruneAi(now);
     expect((await db.aiCache.toArray()).map((c) => c.key)).toEqual(['new']);
     expect((await db.aiUsage.toArray()).map((u) => u.date)).toEqual(['2026-11-30']);
+  });
+});
+
+describe('D-38 tính năng AI mới sau khi cập nhật', () => {
+  const V02 = { parse: true, categorize: false, review: true };
+  const setV02 = async (features: Record<string, boolean>) => {
+    const s = await db.settings.get('app');
+    await db.settings.put({ ...s!, ai: { ...DEFAULT_AI, features: features as typeof ALL_ON } });
+  };
+
+  it('đã có key và đang dùng AI: bật sẵn tính năng mới, giữ nguyên công tắc cũ', async () => {
+    await saveKey(KEY);
+    await setV02(V02);
+    await enableNewAiFeatures();
+    expect((await getAiSettings()).features).toEqual({ parse: true, categorize: false, review: true, ask: true, habits: true });
+  });
+
+  it('chưa có key, hoặc đã tắt hết, hoặc đã có công tắc: không đổi', async () => {
+    await setV02(V02);
+    await enableNewAiFeatures();
+    expect((await getAiSettings()).features.ask).toBe(false);
+    await saveKey(KEY);
+    await setV02({ parse: false, categorize: false, review: false });
+    await enableNewAiFeatures();
+    expect((await getAiSettings()).features.ask).toBe(false);
+    await setV02({ ...ALL_ON, ask: false });
+    await enableNewAiFeatures();
+    expect((await getAiSettings()).features.ask).toBe(false);
   });
 });
 

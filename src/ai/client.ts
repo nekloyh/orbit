@@ -190,6 +190,20 @@ export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
   }
 }
 
+/**
+ * D-38: tính năng AI mới của bản cập nhật (v0.3: hỏi đáp, gợi ý thói quen) chưa có công tắc trong cài đặt đã lưu.
+ * Đã có key và đang bật ít nhất một tính năng thì bật sẵn tính năng mới (như D-05 khi lưu key); tắt hết thì giữ tắt.
+ */
+export async function enableNewAiFeatures(): Promise<void> {
+  const [key, s] = await Promise.all([getKey(), db.settings.get('app')]);
+  const stored = s?.ai?.features as Partial<AiSettings['features']> | undefined;
+  if (!key || !s?.ai || !stored || !Object.values(stored).some(Boolean)) return;
+  const missing = (Object.keys(DEFAULT_AI.features) as AiFeature[]).filter((f) => stored[f] === undefined);
+  if (!missing.length) return;
+  const features = { ...DEFAULT_AI.features, ...stored, ...Object.fromEntries(missing.map((f) => [f, true])) };
+  await db.settings.update('app', { ai: { ...s.ai, features } });
+}
+
 /** Bỏ lưu đệm AI cũ hơn 120 ngày và bộ đếm cũ hơn 60 ngày. */
 export async function pruneAi(now = Date.now()): Promise<void> {
   await db.aiCache.where('createdAt').below(now - 120 * 86_400_000).delete();

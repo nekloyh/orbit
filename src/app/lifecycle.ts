@@ -71,7 +71,7 @@ export function useAppLifecycle(tracker: TrackerId): void {
         }
         if (reason === 'start') {
           await pruneInsightLogs(now);
-          await import('../ai/client').then((m) => m.pruneAi(now)).catch(() => undefined);
+          await import('../ai/client').then((m) => Promise.all([m.pruneAi(now), m.enableNewAiFeatures()])).catch(() => undefined);
           void ensurePersisted();
         }
         p.checkForUpdate();

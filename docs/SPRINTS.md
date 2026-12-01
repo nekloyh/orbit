@@ -162,3 +162,32 @@ Kiểm tra Sprint 15: typecheck, 235 unit test, build (gói chính 158,27 kB gzi
 Rà soát đối kháng Sprint 16 (hiểu câu hỏi, AI chọn hàm và diễn đạt, gợi ý thói quen, test): 33 phát hiện, 31 đứng vững, đã sửa: "tuần qua", "tháng qua", "quá" bị hiểu là danh mục Quà; "thứ", "thú" bị hiểu là "thu"; "trả" bị hiểu là "trà" (D-36); "tháng này nhiều hơn tháng trước không" so tháng trước với tháng trước nữa; "so với tuần trước" so theo tháng; "tháng 11 so với tháng 9" so nhầm tháng 10 (D-37); danh mục bị bỏ qua ở so sánh, khoản lớn nhất, trung bình mà "Vì sao?" vẫn ghi danh mục; câu về vay nợ, tiết kiệm, ví, năm ngoái, câu lạ ("mấy giờ rồi", "nuôi mèo") được trả lời bằng tổng chi hay tổng thu (nay nói rõ không trả lời, không gọi AI; D-32, D-36); danh mục đã ẩn không hỏi được; tên gọi người trong sổ nợ ("Lan" của "Chị Lan") vẫn gửi lên AI; câu AI bịa "2 triệu" (số lấy từ câu hỏi), sai dấu số dư âm, đảo chiều "ít hơn" vẫn được nhận, câu đúng có nêu ngày đầu kỳ bị loại (D-33); khoản lớn nhất gửi cả danh mục và ngày của giao dịch đó; "Vì sao?" ghi "Không gửi gì lên AI" sau khi lời gọi lỗi đã tới OpenAI, ghi token cũ như vừa tốn khi lấy từ lưu đệm, ghi "hiểu bằng AI" khi AI trả "không biết"; gợi ý thói quen bằng AI mất sau mỗi lần check-in hay sang ngày mới (D-35); "Viết lại" lỗi báo "đang dùng gợi ý trên máy" trong khi gợi ý AI cũ vẫn hiện; "Tổng chi" của "chi nhiều nhất" khác tổng chi khi có hoàn tiền; so sánh năm lệch một ngày quanh năm nhuận; chip câu mẫu bị đọc là nút bật/tắt. Một agent rà soát sửa tạm `vitest.config.ts` để chạy thử mà không trả lại; đã khôi phục từ git.
 
 Kiểm tra Sprint 16: typecheck, 318 unit test, build (gói chính 158,44 kB gzip; trang Hỏi Orbit tải riêng), 53 e2e, e2e lặp 2 lần 106/106 đạt. Một lượt e2e đầu có ca A-03 (từ Sprint 13, nhấn giữ 600 ms rồi bấm Hoàn tác) lỗi một lần khi chạy 4 luồng song song; chạy riêng 6/6, lượt lặp 2/2 và lượt chạy lại 53/53 đều đạt, nên coi là ca chập chờn do máy bận, chưa sửa. Smoke test API thật: 6 lời gọi, 3.010 token, đạt.
+
+## Phát hành v0.3.0 (01/12/2026)
+
+Kết quả: xong cả 3 sprint (14–16), đủ mục Q-01–Q-04, H-01–H-07, DL-01, DL-02 của SPEC-v0.3. App: https://nekloyh.github.io/orbit/
+
+| Bộ test | Số ca | Kết quả |
+|---|---|---|
+| Unit (Vitest) | 320 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812, tai thỏ 50pt, thanh Home 34pt; OpenAI giả lập bằng `page.route`) | 53 | Đạt |
+| Giao diện lặp 2 lần (`--repeat-each 2`) | 106 | Đạt |
+| Smoke test OpenAI thật (`pnpm ai:smoke`, chạy tay, không chạy trong CI) | 6 lời gọi, 3.010 token | Đạt |
+| Gói JS chính | 158,47 kB gzip (v0.2: 157,07 kB; giới hạn 162,8 kB) | Đạt |
+
+Test giao diện mới của v0.3: chọn tracker Thói quen, nhớ khi mở lại và không vẽ Tài chính trước; thêm, sửa, ẩn, hiện lại thói quen; check-in, hoàn tác, check-in bù hôm qua, chuỗi ngày; lịch theo tỷ lệ và sửa check-in ngày cũ; thống kê tháng; tuần đã đủ thì ngày nghỉ tính là xong; tháng của Thói quen tách khỏi Tài chính; Hỏi Orbit không có AI (câu mẫu, bảng số liệu, "Vì sao?", câu chưa hiểu, câu không so được); có AI (AI chọn hàm cho câu quy tắc không hiểu, nội dung gửi đi khớp chính xác, lưu đệm); câu AI sai số, AI lỗi, câu vay nợ; gợi ý thói quen bằng AI, giữ qua check-in trong tuần.
+
+Quyết định chính (đủ ở [DECISIONS](DECISIONS.md) D-29–D-38): check-in bù trước ngày bắt đầu thì lùi ngày bắt đầu (D-29); thói quen N ngày/tuần chấm theo tuần thứ Hai–Chủ nhật, ẩn không đổi quá khứ (D-30); đổi mục tiêu tính lại lịch sử (D-31); hỏi đáp dùng hai lời gọi model nhỏ, câu vay nợ và câu ngoài phạm vi không gửi lên AI (D-32); câu AI phải khớp số chính, dấu, chiều so sánh (D-33); so kỳ đang chạy với cùng số ngày kỳ trước (D-34, D-37); gợi ý thói quen chỉ gọi khi bấm, lưu đệm theo tuần (D-35); trả lời "chưa hiểu" thay vì đoán sai (D-36); bật sẵn tính năng AI mới cho máy đã dùng AI (D-38).
+
+### Cần thử trên iPhone
+
+1. Mở app, chấp nhận bản cập nhật nếu được hỏi. Cài đặt → Phiên bản phải là 0.3.0. Cài đặt → AI: hai công tắc mới "Hỏi đáp chi tiêu" và "Gợi ý thói quen" đã bật (vì key đã có từ v0.2).
+2. Chạm chữ "Tài chính" ở đầu màn (nút Đổi tracker) → chọn Thói quen. Vuốt tắt hẳn app rồi mở lại: app vào thẳng Thói quen, không nháy màn Tài chính.
+3. Nút + → thêm "Đọc sách" (mỗi ngày) và một thói quen 3 ngày/tuần. Chạm nút tròn để check-in, thử Hoàn tác. Chọn "Hôm qua" rồi check-in bù: chuỗi thành 2 ngày.
+4. Tab Lịch: ô hôm nay đổi màu theo tỷ lệ đã làm; chạm một ngày cũ để sửa check-in của ngày đó.
+5. Tab Thống kê: xem tỷ lệ từng thói quen. Ở "Gợi ý tuần này" bấm "Gợi ý bằng AI" (khoảng 3 giây), bấm "Vì sao?" xem dữ liệu đã gửi. Check-in thêm rồi quay lại Thống kê: gợi ý AI vẫn còn, ghi "(đã lưu)".
+6. Đổi tracker về Tài chính → Thống kê → nút "Hỏi". Chạm câu mẫu "Tháng này ăn uống bao nhiêu?" và so với số ở Thống kê. Gõ "khoản nào ngốn tiền nhất?" → dòng nhỏ ghi "Diễn đạt bằng AI"; bấm "Vì sao?" xem hàm đã chạy và dữ liệu đã gửi.
+7. Gõ "tháng này cho Lan vay bao nhiêu": phải báo Hỏi Orbit chưa trả lời về vay nợ, không có số, không tốn token.
+8. Bật chế độ máy bay, chạm một câu mẫu: vẫn có câu trả lời trên máy, kèm dòng "Đang mất mạng, đã dùng cách trên máy."
+9. Cài đặt → Sao lưu: tải một file sao lưu mới (version 2, có thói quen) cất đi.
+

@@ -101,9 +101,9 @@ export function HabitTips({ rows }: { rows: HabitWeekRow[] }) {
           {busy ? 'Đang viết gợi ý…' : 'Gợi ý bằng AI'}
         </Button>
       )}
-      {ready && !ready.key && rows.length > 0 && (
+      {ready && !(ready.key && ready.on) && rows.length > 0 && (
         <p className="chu-thich m-0 mt-1 text-chu-phu">
-          Muốn có gợi ý bằng AI: thêm key ở{' '}
+          {ready.key ? '"Gợi ý thói quen" bằng AI đang tắt, bật ở' : 'Muốn có gợi ý bằng AI: thêm key ở'}{' '}
           <button type="button" className="font-semibold text-muc underline underline-offset-2" onClick={() => ui.push({ name: 'ai' })}>
             Cài đặt → AI
           </button>
