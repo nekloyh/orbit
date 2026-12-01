@@ -1,0 +1,134 @@
+/**
+ * A-05 nhận xét tổng kết bằng AI: nút "Nhận xét bằng AI", kết quả (tiêu đề, tối đa 3 ý, 1 gợi ý),
+ * "Vì sao?" hiện đúng các dòng số đã gửi, model và token; "Viết lại" gọi lại. Lưu đệm theo kỳ và số liệu.
+ */
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useRef, useState } from 'react';
+import { useUI } from '../../app/ui';
+import { type AiResult, askAI, cachedAI } from '../../ai/client';
+import { type Review, type ReviewLine, acceptReview, reviewRequest } from '../../ai/features';
+import { FAIL_TEXT } from '../../ai/openai';
+import { formatNumber } from '../../domain/money';
+import { db } from '../../db/schema';
+import { Button, SectionTitle, TextAction } from '../../ui/controls';
+
+type Shown = Extract<AiResult<Review>, { ok: true }> & { key: string; sent: ReviewLine[] };
+
+export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: ReviewLine[] }) {
+  const ui = useUI();
+  const req = reviewRequest(kind, lines);
+  const ready = useLiveQuery(async () => {
+    const [key, s] = await Promise.all([db.secrets.get('openai'), db.settings.get('app')]);
+    return { key: !!key, on: !!s?.ai?.features.review };
+  }, []);
+  // Kết quả gắn với khóa và đúng các dòng đã gửi: số liệu đổi (sang ngày mới, thêm giao dịch) thì không hiện kết quả cũ.
+  const [saved, setSaved] = useState<Shown | null>(null);
+  const result = saved && saved.key === req.cacheKey ? saved : null;
+  const [fail, setFail] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState(false);
+  const run = useRef(0);
+
+  // Đã nhận xét kỳ này với đúng số liệu này thì hiện lại ngay, không gọi mạng.
+  useEffect(() => {
+    let alive = true;
+    const key = req.cacheKey;
+    const sent = lines;
+    void cachedAI('review', key, acceptReview).then((r) => alive && r?.ok && setSaved({ ...r, key, sent }));
+    return () => {
+      alive = false;
+    };
+  }, [req.cacheKey]);
+
+  if (!ready) return null;
+  if (!ready.key) {
+    return (
+      <p className="chu-thich mt-6 mb-0 text-chu-phu">
+        Muốn có nhận xét bằng AI: thêm key ở{' '}
+        <button type="button" className="font-semibold text-muc underline underline-offset-2" onClick={() => ui.push({ name: 'ai' })}>
+          Cài đặt → AI
+        </button>
+        .
+      </p>
+    );
+  }
+  if (!ready.on) return null;
+
+  const ask = async (refresh: boolean) => {
+    const id = ++run.current;
+    const key = req.cacheKey;
+    const sent = lines;
+    setBusy(true);
+    setFail(null);
+    const r = await askAI({ feature: 'review', ...req, refresh, accept: acceptReview });
+    if (id !== run.current) return;
+    setBusy(false);
+    if (r.ok) setSaved({ ...r, key, sent });
+    else setFail(FAIL_TEXT[r.reason].replace(', đã dùng cách trên máy', ''));
+  };
+
+  return (
+    <section className="mt-6 flex flex-col" data-testid="ai-review">
+      <SectionTitle
+        action={
+          result && (
+            <TextAction disabled={busy} onClick={() => void ask(true)}>
+              {busy ? 'Đang viết…' : 'Viết lại'}
+            </TextAction>
+          )
+        }
+      >
+        Nhận xét AI
+      </SectionTitle>
+      {!result && (
+        <Button variant="secondary" block className="mt-3" disabled={busy} onClick={() => void ask(false)}>
+          {busy ? 'Đang viết nhận xét…' : 'Nhận xét bằng AI'}
+        </Button>
+      )}
+      {fail && (
+        <p className="chu-thich mt-2 mb-0 text-chu-phu" role="status" data-testid="ai-review-fail">
+          {fail}
+        </p>
+      )}
+      {result && (
+        <div className={busy ? 'opacity-50' : ''}>
+          <p className="mt-3 mb-0 text-[17px] leading-6 font-bold" data-testid="ai-review-title">
+            {result.data.title}
+          </p>
+          <ul className="m-0 mt-2 list-none p-0">
+            {result.data.points.map((p) => (
+              <li key={p} className="flex gap-2 border-b border-ke-nhat py-2 text-[15px] leading-[22px] last:border-b-0">
+                <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-muc" />
+                <span>{p}</span>
+              </li>
+            ))}
+          </ul>
+          {result.data.suggestion && (
+            <p className="mt-2 mb-0 bg-vang px-3 py-2.5 text-[14px] leading-5 font-semibold" data-testid="ai-review-suggestion">
+              {result.data.suggestion}
+            </p>
+          )}
+          <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 text-[14px] font-semibold underline underline-offset-4">
+            Vì sao?
+          </button>
+          {why && (
+            <div className="border-t-2 border-muc pt-2" data-testid="ai-review-why">
+              <p className="chu-thich m-0 text-chu-phu">
+                Dữ liệu đã gửi cho {result.model} ({formatNumber(result.tokens)} token{result.cached ? ', kết quả đã lưu, không gọi lại' : ''}). Không gửi ghi chú,
+                tên người hay từng giao dịch.
+              </p>
+              <dl className="m-0 mt-1">
+                {result.sent.map((l) => (
+                  <div key={l.label} className="flex justify-between gap-3 border-b border-ke-nhat py-1.5 text-[13px] last:border-b-0">
+                    <dt className="text-chu-phu">{l.label}</dt>
+                    <dd className="m-0 text-right font-semibold tabular">{l.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

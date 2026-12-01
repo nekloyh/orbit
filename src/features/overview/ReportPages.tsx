@@ -1,19 +1,34 @@
-/** F-66 tổng kết tháng và N-13 xem lại tuần. */
+/** F-66 tổng kết tháng và N-13 xem lại tuần, theo ADN thiết kế (mục kẻ Mực, dòng kẻ nhạt), kèm nhận xét AI (A-05). */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCategoryMap, usePlan, useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
-import { addDays, addMonths, diffDays, formatDM, formatMonthShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
-import { formatCompact, formatPercent, formatVND } from '../../domain/money';
+import { monthTotals } from '../../domain/budget';
+import { addDays, addMonths, diffDays, formatDM, formatMonthLabel, formatMonthShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
+import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { monthSummary, weeklyReview } from '../../domain/summary';
 import { db } from '../../db/schema';
-import { Card, ProgressBar, SectionTitle } from '../../ui/controls';
+import { monthReviewLines, weekReviewLines } from '../../ai/features';
+import { ProgressBar, SectionTitle } from '../../ui/controls';
 import { Page } from '../../ui/Page';
+import { AiReview } from './AiReview';
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
+function Big({ label, value, tone, testId }: { label: string; value: number; tone?: 'thu'; testId?: string }) {
   return (
-    <div>
-      <div className="text-[13px] text-muted">{label}</div>
-      <div className={`font-so text-[28px] leading-8 font-extrabold tabular ${tone === 'good' ? 'text-thu' : tone === 'bad' ? 'text-vuot' : ''}`}>{value}</div>
+    <div className="min-w-0">
+      <div className="text-[13px] leading-[18px] text-chu-phu">{label}</div>
+      <div className={`truncate font-so text-[34px] leading-[40px] font-extrabold tabular ${tone === "thu" ? "text-thu" : ""}`} data-testid={testId}>
+        {formatNumber(value)}
+        <span className="ml-1 text-[16px] font-bold">₫</span>
+      </div>
+    </div>
+  );
+}
+
+function Line({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: 'thu' | 'vuot' }) {
+  return (
+    <div className={`flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[14px] last:border-b-0 ${strong ? 'font-bold' : ''}`}>
+      <span className={strong ? '' : 'text-chu-phu'}>{label}</span>
+      <span className={`text-right tabular ${tone === 'thu' ? 'text-thu' : tone === 'vuot' ? 'text-vuot' : ''}`}>{value}</span>
     </div>
   );
 }
@@ -30,79 +45,76 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
   if (!txs || plan === undefined) return <Page title={title} onBack={onBack}>{null}</Page>;
   const s = monthSummary(month, txs, plan ?? undefined, today);
   const ongoing = month >= monthOf(today);
+  const prevMonth = addMonths(month, -1);
+  const cur = monthTotals(txs, month);
+  const prev = monthTotals(txs, prevMonth);
+  const name = (id: string) => cats.get(id)?.name ?? 'Khác';
+  const lines = monthReviewLines({
+    label: formatMonthLabel(month),
+    finished: !ongoing,
+    income: s.income,
+    expense: s.expense,
+    prevExpense: s.prevExpense,
+    byCategory: Object.entries(cur.byCategory)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, amount]) => ({ name: name(id), amount, prev: Math.max(0, prev.byCategory[id] ?? 0) })),
+    plan: s.plan && s.flexMonth !== null && s.flexSpent !== null ? { expectedIncome: s.plan.expectedIncome, flexMonth: s.flexMonth, flexSpent: s.flexSpent } : null,
+  });
 
   return (
     <Page title={title} onBack={onBack}>
-      <div className="space-y-3">
-        {ongoing && <p className="text-[14px] text-muted">Tháng chưa kết thúc, số liệu tính đến hôm nay.</p>}
-        <Card className="grid grid-cols-2 gap-3">
-          <Stat label="Tổng thu" value={formatVND(s.income)} tone="good" />
-          <Stat label="Tổng chi" value={formatVND(s.expense)} />
-        </Card>
-
-        {s.plan && s.flexMonth !== null && s.flexSpent !== null && (
-          <Card>
-            <SectionTitle>So với kế hoạch</SectionTitle>
-            <div className="space-y-2 text-[14px]">
-              <div className="flex justify-between">
-                <span className="text-muted">Chi linh hoạt</span>
-                <span className="tabular">
-                  {formatVND(s.flexSpent)} / {formatVND(s.flexMonth)}
-                  {s.flexMonth > 0 && <b> ({formatPercent(s.flexSpent / s.flexMonth)})</b>}
-                </span>
-              </div>
-              {s.flexMonth > 0 && <ProgressBar value={s.flexSpent / s.flexMonth} tone={s.flexSpent > s.flexMonth ? 'bad' : 'primary'} label="Chi linh hoạt so với kế hoạch" />}
-              <div className="flex justify-between">
-                <span className="text-muted">Thu so với dự kiến</span>
-                <span className="tabular">
-                  {formatVND(s.income)} / {formatVND(s.plan.expectedIncome)}
-                </span>
-              </div>
-              {!ongoing && s.leftover !== null && (
-                <div className="flex justify-between border-t border-line pt-2 font-semibold">
-                  <span>{s.leftover >= 0 ? 'Tiền dư' : 'Vượt kế hoạch'}</span>
-                  <span className={`tabular ${s.leftover >= 0 ? 'text-good' : 'text-bad'}`}>{formatVND(Math.abs(s.leftover))}</span>
-                </div>
-              )}
-            </div>
-          </Card>
-        )}
-
-        <Card>
-          <SectionTitle>Chi nhiều nhất</SectionTitle>
-          {s.top.length === 0 ? (
-            <p className="text-[14px] text-muted">Chưa có khoản chi.</p>
-          ) : (
-            <ol className="space-y-2">
-              {s.top.map((t, i) => {
-                const c = cats.get(t.categoryId);
-                return (
-                  <li key={t.categoryId} className="flex items-center justify-between text-[15px]">
-                    <span>
-                      {i + 1}. {c?.name ?? 'Khác'}
-                    </span>
-                    <span className="tabular">
-                      {formatVND(t.amount)} <span className="text-[13px] text-muted">{s.expense > 0 ? formatPercent(t.amount / s.expense) : ''}</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </Card>
-
-        <Card>
-          <SectionTitle>So với {formatMonthShort(addMonths(month, -1))}</SectionTitle>
-          <p className="text-[15px]">
-            {s.expenseChange === null
-              ? `Chưa có số liệu chi ${formatMonthShort(addMonths(month, -1))} để so sánh.`
-              : `Chi ${s.expenseChange >= 0 ? 'nhiều' : 'ít'} hơn ${formatPercent(Math.abs(s.expenseChange))} (${formatCompact(s.prevExpense)} → ${formatCompact(s.expense)}).`}
-          </p>
-        </Card>
+      {ongoing && <p className="chu-thich m-0 mb-2 text-chu-phu">Tháng chưa kết thúc, số liệu tính đến hôm nay.</p>}
+      <div className="grid grid-cols-2 gap-3 border-y-2 border-muc py-3">
+        <Big label="Tổng thu" value={s.income} tone="thu" testId="summary-income" />
+        <Big label="Tổng chi" value={s.expense} testId="summary-expense" />
       </div>
+
+      {s.plan && s.flexMonth !== null && s.flexSpent !== null && (
+        <section className="mt-6 flex flex-col">
+          <SectionTitle>So với kế hoạch</SectionTitle>
+          <Line
+            label="Chi linh hoạt"
+            value={`${formatNumber(s.flexSpent)} / ${formatNumber(s.flexMonth)}${s.flexMonth > 0 ? ` (${formatPercent(s.flexSpent / s.flexMonth)})` : ''}`}
+          />
+          {s.flexMonth > 0 && (
+            <div className="py-2">
+              <ProgressBar value={s.flexSpent / s.flexMonth} tone={s.flexSpent > s.flexMonth ? 'bad' : 'ink'} label="Chi linh hoạt so với kế hoạch" />
+            </div>
+          )}
+          <Line label="Thu so với dự kiến" value={`${formatNumber(s.income)} / ${formatNumber(s.plan.expectedIncome)}`} />
+          {!ongoing && s.leftover !== null && (
+            <Line label={s.leftover >= 0 ? 'Tiền dư' : 'Vượt kế hoạch'} value={`${formatNumber(Math.abs(s.leftover))} ₫`} strong tone={s.leftover >= 0 ? 'thu' : 'vuot'} />
+          )}
+        </section>
+      )}
+
+      <section className="mt-6 flex flex-col">
+        <SectionTitle>Chi nhiều nhất</SectionTitle>
+        {s.top.length === 0 ? (
+          <p className="m-0 py-3 text-[14px] text-chu-phu">Chưa có khoản chi.</p>
+        ) : (
+          s.top.map((t, i) => (
+            <Line key={t.categoryId} label={`${i + 1}. ${name(t.categoryId)}`} value={`${formatNumber(t.amount)}${s.expense > 0 ? ` · ${formatPercent(t.amount / s.expense)}` : ''}`} />
+          ))
+        )}
+      </section>
+
+      <section className="mt-6 flex flex-col">
+        <SectionTitle>So với {formatMonthShort(prevMonth)}</SectionTitle>
+        <p className="m-0 py-2 text-[15px] leading-[22px]">
+          {s.expenseChange === null
+            ? `Chưa có số liệu chi ${formatMonthShort(prevMonth)} để so sánh.`
+            : `Chi ${s.expenseChange >= 0 ? 'nhiều' : 'ít'} hơn ${formatPercent(Math.abs(s.expenseChange))} (${formatCompact(s.prevExpense)} → ${formatCompact(s.expense)}).`}
+        </p>
+      </section>
+
+      <AiReview kind="month" lines={lines} />
     </Page>
   );
 }
+
+const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: () => void }) {
   const cats = useCategoryMap();
@@ -126,45 +138,53 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
   const r = weeklyReview(weekStart, data.txs, data.marks, plan ?? undefined, usePlanCompare);
   const logged = new Set([...data.txs.filter((t) => t.date >= weekStart).map((t) => t.date), ...data.marks.map((m) => m.date)]);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const labels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  const increase = r.topIncrease ? { name: cats.get(r.topIncrease.categoryId)?.name ?? 'Khác', delta: r.topIncrease.delta } : null;
+  const lines = weekReviewLines({
+    label: title,
+    expense: r.expense,
+    prevExpense: r.prevExpense,
+    topIncrease: increase,
+    daysLogged: r.daysLogged,
+    planWeekly: usePlanCompare ? r.planWeekly : null,
+  });
 
   return (
     <Page title={title} onBack={onBack}>
-      <div className="space-y-3">
-        <Card>
-          <Stat label="Tổng chi trong tuần" value={formatVND(r.expense)} />
-          <p className="mt-2 text-[15px]">
-            {usePlanCompare && r.planWeekly
-              ? `Kế hoạch cho 7 ngày khoảng ${formatCompact(r.planWeekly)} → ${r.expense <= r.planWeekly ? 'trong kế hoạch' : `vượt ${formatCompact(r.expense - r.planWeekly)}`}.`
-              : r.change === null
-                ? 'Tuần trước chưa có khoản chi để so sánh.'
-                : `${r.change >= 0 ? 'Nhiều' : 'Ít'} hơn tuần trước ${formatPercent(Math.abs(r.change))} (${formatCompact(r.prevExpense)}).`}
-          </p>
-          {usePlanCompare && <p className="mt-1 text-[12px] text-muted">Chưa đủ 3 tuần lịch sử nên so với kế hoạch tháng.</p>}
-        </Card>
-        <Card>
-          <SectionTitle>Tăng mạnh nhất</SectionTitle>
-          <p className="text-[15px]">
-            {r.topIncrease
-              ? `${cats.get(r.topIncrease.categoryId)?.name ?? 'Khác'}: +${formatVND(r.topIncrease.delta)} so với tuần trước`
-              : 'Không danh mục nào tăng.'}
-          </p>
-        </Card>
-        <Card>
-          <SectionTitle>Đã ghi {r.daysLogged}/7 ngày</SectionTitle>
-          <div className="flex justify-between">
-            {days.map((d, i) => (
-              <div key={d} className="flex flex-col items-center gap-1">
-                <span className={`flex h-9 w-9 items-center justify-center rounded-full text-[13px] font-semibold ${logged.has(d) ? 'bg-muc text-vang' : 'border border-dashed border-vien-dut text-chu-phu'}`}>
-                  {logged.has(d) ? '✓' : ''}
-                </span>
-                <span className="text-[12px] text-muted">{labels[i]}</span>
-              </div>
-            ))}
-          </div>
-          <p className="mt-2 text-[13px] text-muted">Ngày có giao dịch hoặc đánh dấu "không tiêu gì" được tính là đã ghi.</p>
-        </Card>
+      <div className="border-y-2 border-muc py-3">
+        <Big label="Tổng chi trong tuần" value={r.expense} testId="week-expense" />
+        <p className="m-0 mt-1 text-[15px] leading-[22px]">
+          {usePlanCompare && r.planWeekly
+            ? `Kế hoạch cho 7 ngày khoảng ${formatCompact(r.planWeekly)}: ${r.expense <= r.planWeekly ? 'trong kế hoạch' : `vượt ${formatCompact(r.expense - r.planWeekly)}`}.`
+            : r.change === null
+              ? 'Tuần trước chưa có khoản chi để so sánh.'
+              : `${r.change >= 0 ? 'Nhiều' : 'Ít'} hơn tuần trước ${formatPercent(Math.abs(r.change))} (${formatCompact(r.prevExpense)}).`}
+        </p>
+        {usePlanCompare && <p className="chu-thich m-0 mt-1 text-chu-phu">Chưa đủ 3 tuần lịch sử nên so với kế hoạch tháng.</p>}
       </div>
+
+      <section className="mt-6 flex flex-col">
+        <SectionTitle>Tăng mạnh nhất</SectionTitle>
+        <p className="m-0 py-2 text-[15px] leading-[22px]">{increase ? `${increase.name}: +${formatNumber(increase.delta)} ₫ so với tuần trước` : 'Không danh mục nào tăng.'}</p>
+      </section>
+
+      <section className="mt-6 flex flex-col">
+        <SectionTitle>Đã ghi {r.daysLogged}/7 ngày</SectionTitle>
+        <div className="mt-3 flex justify-between">
+          {days.map((d, i) => (
+            <div key={d} className="flex flex-col items-center gap-1">
+              <span
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-[13px] font-semibold ${logged.has(d) ? 'bg-muc text-vang' : 'border border-dashed border-vien-dut text-chu-phu'}`}
+              >
+                {logged.has(d) ? '✓' : ''}
+              </span>
+              <span className="text-[12px] text-chu-phu">{WEEKDAYS[i]}</span>
+            </div>
+          ))}
+        </div>
+        <p className="chu-thich m-0 mt-2 text-chu-phu">Ngày có giao dịch hoặc đánh dấu "không tiêu gì" được tính là đã ghi.</p>
+      </section>
+
+      <AiReview kind="week" lines={lines} />
     </Page>
   );
 }

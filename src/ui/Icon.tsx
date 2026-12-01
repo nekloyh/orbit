@@ -25,6 +25,14 @@ const PATHS = {
   up: 'M18 15l-6-6-6 6',
   down: 'M6 9l6 6 6-6',
   drag: 'M8 6h.01M8 12h.01M8 18h.01M16 6h.01M16 12h.01M16 18h.01',
+  /** Nhập bằng câu: ba dòng chữ và dấu nháy. */
+  sentence: 'M4 6h16M4 12h11M4 18h7M18 14v6M16 14h4M16 20h4',
+  /** AI: ngôi sao bốn cánh. */
+  sparkle: 'M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z',
+  /** Hỏi đáp: bong bóng thoại. */
+  chat: 'M20 12a8 8 0 0 1-11.7 7.1L4 20l1-4.2A8 8 0 1 1 20 12z',
+  /** Chuỗi ngày: ngọn lửa. */
+  flame: 'M12 3c.5 3 4.5 5 4.5 10a4.5 4.5 0 0 1-9 0c0-2.2 1-3.6 2.2-4.6.1 1.6.9 2.6 2 3 0-3.2-.6-5.6.3-8.4z',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -43,10 +43,13 @@ export const FAIL_TEXT: Record<AiFailReason, string> = {
   invalid: 'AI trả kết quả không đọc được, đã dùng cách trên máy.',
 };
 
-/** Mức suy luận: model gpt-5 dùng "minimal" cho việc nhỏ; gpt-5.x dùng "none"; việc lớn dùng "low". Model khác không gửi. */
-export function reasoningEffort(model: string, tier: AiTier): string | undefined {
-  if (/^gpt-5\.\d/.test(model)) return tier === 'small' ? 'none' : 'low';
-  if (/^gpt-5(-|$)/.test(model)) return tier === 'small' ? 'minimal' : 'low';
+/**
+ * Mức suy luận thấp nhất cho mọi việc: họ gpt-5 "minimal", họ gpt-5.x "none"; model khác không gửi.
+ * Đo thật (D-20): nhận xét tháng với gpt-5 mức "low" mất 13–15 giây, sát hạn 20 giây; mức "minimal" 3 giây, chất lượng tương đương.
+ */
+export function reasoningEffort(model: string): string | undefined {
+  if (/^gpt-5\.\d/.test(model)) return 'none';
+  if (/^gpt-5(-|$)/.test(model)) return 'minimal';
   return undefined;
 }
 
@@ -72,7 +75,7 @@ export function chatBody(r: ChatRequest): Record<string, unknown> {
     max_completion_tokens: r.maxTokens,
     store: false,
   };
-  const effort = reasoningEffort(r.model, r.tier);
+  const effort = reasoningEffort(r.model);
   if (effort) body.reasoning_effort = effort;
   return body;
 }

@@ -198,3 +198,21 @@ describe('B-02, B-03 ví trong kho dữ liệu', () => {
     expect((await db.transactions.get(move.id))?.toWalletId).toBe('cash');
   });
 });
+
+describe('A-03 lưu nhiều khoản', () => {
+  it('lưu theo đúng thứ tự trong câu, hoàn tác xóa đủ', async () => {
+    await repo.ensureSeed(NOW);
+    const saved = await repo.addTransactions(
+      [
+        { kind: 'expense', amount: 45_000, categoryId: 'an-uong', date: '2026-12-01', note: 'phở' },
+        { kind: 'expense', amount: 60_000, categoryId: 'di-lai', date: '2026-12-01', note: 'grab' },
+        { kind: 'income', amount: 2_000_000, categoryId: 'thuong', date: '2026-11-30', note: 'thưởng' },
+      ],
+      NOW,
+    );
+    expect(saved.map((t) => t.createdAt)).toEqual([NOW, NOW + 1, NOW + 2]);
+    expect(await db.transactions.count()).toBe(3);
+    await repo.deleteTransactions(saved.map((t) => t.id));
+    expect(await db.transactions.count()).toBe(0);
+  });
+});

@@ -36,7 +36,8 @@ function toAmount(numberPart: string, unit: string | undefined): number {
 function parseAmountAt(tokens: string[], i: number): { amount: number; used: number } | null {
   const t = normalizeText(tokens[i]!);
   const split = SPLIT_UNIT_TOKEN.exec(t);
-  if (split) return { amount: toAmount(`${split[1]}.${split[3]}`, split[2]), used: 1 };
+  // "1tr200", "2k5": phần sau đơn vị là phần thập phân (1,2 triệu; 2,5 nghìn), không phải nhóm nghìn.
+  if (split) return { amount: Math.round(Number(`${split[1]}.${split[3]}`) * UNIT_MULTIPLIER[split[2]!]!), used: 1 };
   const m = AMOUNT_TOKEN.exec(t);
   if (!m) return null;
   let unit = m[2];
@@ -45,6 +46,15 @@ function parseAmountAt(tokens: string[], i: number): { amount: number; used: num
   if (!unit && next !== undefined && next in UNIT_MULTIPLIER) {
     unit = next;
     used = 2;
+  }
+  // Kiểu nói "1 triệu 2", "1 củ 250" (= 1,2 triệu; 1,25 triệu), "1 triệu 200 nghìn".
+  const tail = tokens[i + used] !== undefined ? normalizeText(tokens[i + used]!) : undefined;
+  if (unit && UNIT_MULTIPLIER[unit] === 1_000_000 && /^\d+$/.test(m[1]!) && tail !== undefined && /^\d{1,3}$/.test(tail)) {
+    const after = tokens[i + used + 1] !== undefined ? normalizeText(tokens[i + used + 1]!) : undefined;
+    if (after !== undefined && UNIT_MULTIPLIER[after] === 1_000) {
+      return { amount: Number(m[1]) * 1_000_000 + Number(tail) * 1_000, used: used + 2 };
+    }
+    return { amount: Math.round(Number(`${m[1]}.${tail}`) * 1_000_000), used: used + 1 };
   }
   const amount = toAmount(m[1]!, unit);
   return amount > 0 ? { amount, used } : null;
@@ -128,7 +138,7 @@ export function parseLine(line: string, categories: Category[], history: Transac
   for (let i = 0; i < tokens.length; i++) {
     const hit = parseAmountAt(tokens, i);
     if (!hit) continue;
-    const withUnit = hit.used === 2 || !/^[\d.,]+$/.test(tokens[i]!);
+    const withUnit = hit.used >= 2 || !/^[\d.,]+$/.test(tokens[i]!);
     chosen = { i, ...hit };
     if (withUnit) break;
   }

@@ -6,7 +6,6 @@ import { useEffect, useRef } from 'react';
 import { todayISO } from '../domain/dates';
 import { openInsight } from '../domain/insights/engine';
 import { dueOccurrences } from '../domain/recurring';
-import { pruneAi } from '../ai/client';
 import { getSettings, loadInsightContext, logInsight, pruneInsightLogs, updateSettings } from '../db/repo';
 import { usePwa } from './pwa';
 import { type Card, useUI } from './ui';
@@ -57,7 +56,7 @@ export function useAppLifecycle(): void {
         if (reason === 'day') u.setMonth(today.slice(0, 7));
         if (reason === 'start') {
           await pruneInsightLogs(now);
-          await pruneAi(now);
+          await import('../ai/client').then((m) => m.pruneAi(now)).catch(() => undefined);
           void ensurePersisted();
         }
         p.checkForUpdate();

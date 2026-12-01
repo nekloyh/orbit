@@ -113,6 +113,16 @@ export async function aiAvailable(feature: AiFeature): Promise<boolean> {
   return !!key && s.features[feature];
 }
 
+/** Kết quả đã lưu đệm (để hiện ngay khi mở trang), không gọi mạng. */
+export async function cachedAI<T>(feature: AiFeature, cacheKey: string, accept: (data: unknown) => T | null): Promise<AiResult<T> | null> {
+  const [key, s, hit] = await Promise.all([getKey(), getAiSettings(), db.aiCache.get(cacheKey)]);
+  if (!key || !s.features[feature] || !hit) return null;
+  const model = FEATURE_TIER[feature] === 'small' ? s.smallModel : s.largeModel;
+  if (hit.model !== model) return null;
+  const data = accept(hit.value);
+  return data === null ? null : { ok: true, data, model, tokens: hit.tokens, cached: true };
+}
+
 // ---------- Gọi ----------
 
 export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {

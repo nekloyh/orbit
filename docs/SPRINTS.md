@@ -103,9 +103,14 @@ Phạm vi theo [SPEC-v0.2](SPEC-v0.2.md), kế hoạch ở [PLAN mục 10](PLAN.
 |---|---|---|---|
 | 11 | Vùng mờ trên cùng, thanh điều hướng 78pt; số lẻ dưới 10.000; số dư ví, chuyển ví; Thống kê mở Giao dịch đã lọc; tách gói trang ít dùng | UI-01, UI-02, B-01–B-05 | Xong |
 | 12 | Nền tảng AI: IndexedDB version 2 (`secrets`, `aiUsage`, `aiCache`), cổng gọi AI duy nhất `src/ai/client.ts`, bộ đếm và hạn mức token, Cài đặt → AI | A-01, A-02 (A-06 phần cổng) | Xong |
+| 13 | Nhập bằng câu (tách trên máy và bằng AI, bảng xem lại, lưu nhiều khoản, hoàn tác), AI đoán danh mục, nhận xét tổng kết tháng/tuần có "Vì sao?", dự phòng khi không có AI; smoke test API thật | A-03–A-06 | Xong |
 
 Số đo B-05 (`pnpm build`): gói JS chính 155,36 kB gzip, v0.1 là 191,55 kB, giảm 18,9% (mục tiêu ≥ 15%). Gói Sao lưu (có Zod) 28,6 kB gzip chỉ tải khi mở trang Sao lưu.
 
 Rà soát đối kháng Sprint 11 (4 hướng, mỗi phát hiện 2 người phản biện): 9 phát hiện, 8 đứng vững, gộp thành 4 lỗi đã sửa trước khi commit: vay người mới bỏ qua ví đang chọn; các đường ghi không có ô chọn ví luôn ghi Tiền mặt (D-17); bộ lọc từ Thống kê quay lại sau khi xóa dữ liệu; gói trang tải lỗi làm trắng app (D-18).
 
 Rà soát đối kháng Sprint 12 (bảo mật key, cổng AI, trang AI): 7 phát hiện, 6 đứng vững, đã sửa: khôi phục sao lưu làm tắt tính năng AI, đổi hạn mức trước khi có key làm lần lưu key đầu không bật tính năng, quá giờ không cộng token (D-21), đọc phần thân không có hạn giờ, kết quả kiểm tra key cũ hiện dưới key mới, xóa key không hoàn tác được (D-22).
+
+Rà soát đối kháng Sprint 13 (tách câu, đoán danh mục, nhận xét, test và gói): 19 phát hiện, 15 đứng vững, đã sửa: dấu phẩy thập phân bị tách thành hai khoản, "1tr200" thành 1,2 tỷ, "tối qua"/"sáng nay"/"hôm qua" giữa phần sai ngày (D-28); nhận biết vay nợ nhầm "váy", "muốn", bỏ sót khi liền dấu câu, AI đoán danh mục vẫn gửi ghi chú có vay nợ (D-26); khoản vay nợ lưu thành khoản chi (D-27); chạm hai lần "Lưu N khoản" lưu trùng; ghi chú AI mất số lượng; bấm "Điền" làm lời gọi AI bị bỏ phí; nhãn "AI đoán" còn sau khi đổi ghi chú; "Vì sao?" hiện số mới cho nhận xét cũ; bảng Nhập bằng câu tải lỗi làm trắng app; thêm test: nội dung gửi đi khớp chính xác, nhận xét tuần, AI lỗi ở màn Thêm và ở Tổng kết.
+
+Kiểm tra Sprint 13: typecheck, 205 unit test, build (gói chính 157,07 kB gzip), 44 e2e, e2e lặp 2 lần 88/88 đạt. Smoke test API thật (`pnpm ai:smoke`): 3 lời gọi, 1.580 token, đạt cả 6 điểm kiểm tra.

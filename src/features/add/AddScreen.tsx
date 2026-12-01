@@ -4,7 +4,7 @@
  * Loại khác (góp quỹ, vay nợ, hoàn tiền, chuyển ví) là chip có mũi tên: chạm để chọn quỹ / người / khoản nợ / ví đến.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
 import { useCategories, useDebts, useGoals, useLinkedTxs, useQuickAdds, useSettings, useTxsSince } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
@@ -23,11 +23,14 @@ import { WALLETS, addTransaction, addTransfer, createDebt, deleteDebt, recordDeb
 import { db } from '../../db/schema';
 import { AltAmountButton, amountSize, useAmountInput } from '../../ui/AmountField';
 import { Button, Chip, Segmented } from '../../ui/controls';
+import { ChunkBoundary } from '../../ui/ChunkBoundary';
 import { Icon } from '../../ui/Icon';
 import { Keypad } from '../../ui/Keypad';
 import { Sheet } from '../../ui/Sheet';
 import { NewDebtSheet } from '../debts/NewDebtSheet';
 import { NewGoalSheet } from '../goals/NewGoalSheet';
+// Phần AI và bảng nhập bằng câu tải khi cần, không nằm trong gói chính (B-05).
+const SentenceSheet = lazy(() => import('./SentenceSheet').then((m) => ({ default: m.SentenceSheet })));
 
 type Side = 'expense' | 'income';
 type Extra = 'save' | 'lend' | 'repay' | 'transfer' | 'refund' | 'borrow' | 'collect';
@@ -58,7 +61,7 @@ const SAVE_LABEL: Record<TxKind, string> = {
   transfer: 'Lưu chuyển tiền',
 };
 
-type LocalSheet = null | 'wallet' | 'new-debt' | 'new-goal';
+type LocalSheet = null | 'wallet' | 'new-debt' | 'new-goal' | 'sentence';
 
 export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => void }) {
   const ui = useUI();
@@ -84,6 +87,8 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const [walletId, setWalletId] = useState<string | null>(null);
   const [fromGoal, setFromGoal] = useState<string | null>(null);
   const [sheet, setSheet] = useState<LocalSheet>(null);
+  const [aiGuess, setAiGuess] = useState<string | null>(null); // A-04: danh mục do AI đoán
+  const [aiNote, setAiNote] = useState<string | null>(null); // A-06: vì sao AI không đoán
   const noteRef = useRef<HTMLInputElement>(null);
   const wallet = walletId ?? settings?.lastWalletId ?? 'cash';
   const otherWallet = (from: string) => WALLETS.find((w) => w.id !== from)!.id;
@@ -133,6 +138,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const pickCategory = (c: Category) => {
     setCategoryId(c.id);
     setPicked(true);
+    setAiGuess(null);
   };
 
   const canSave =
@@ -197,10 +203,47 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const canSuggest = noteFocus && (kind === 'expense' || kind === 'income') && note.trim() !== '';
   const suggestions = canSuggest ? noteSuggestions(note, history, categories, 3).filter((s) => s.kind === kind) : [];
   const parsed = canSuggest && amount === 0 ? parseLine(note, categories, history) : null;
+  const now = useRef({ picked, note, kind });
+  now.current = { picked, note, kind };
   const applyNote = () => {
     if (picked || !note.trim() || (kind !== 'expense' && kind !== 'income')) return;
     const g = guessCategory(note, categories.filter((c) => c.type === kind), history);
-    if (g) setCategoryId(g);
+    if (g) {
+      setCategoryId(g);
+      setAiGuess(null);
+      return;
+    }
+    void guessWithAI(note.trim(), kind);
+  };
+  // Ô ghi chú mất tiêu điểm ngay trong lúc bấm "Điền"/gợi ý, trước khi React cập nhật ghi chú mới:
+  // đoán sau khi cập nhật xong, bằng applyNote của lần vẽ mới nhất.
+  const applyNoteRef = useRef(applyNote);
+  applyNoteRef.current = applyNote;
+  const people = useMemo(() => debts.map((d) => d.person), [debts]);
+  // A-04: lịch sử và từ khóa không đoán được thì hỏi model nhỏ (chỉ gửi ghi chú và tên danh mục).
+  const guessWithAI = async (n: string, k: 'expense' | 'income') => {
+    const mods = await Promise.all([import('../../ai/client'), import('../../ai/features'), import('../../ai/openai')]).catch(() => null);
+    if (!mods) return; // gói AI không tải được (mất mạng lần đầu): giữ cách đoán trên máy
+    const [{ aiAvailable, askAI }, { acceptCategory, categorizeRequest, mentionsDebt }, { FAIL_TEXT }] = mods;
+    if (mentionsDebt(n, people)) {
+      // D-23: ghi chú có vay nợ hoặc tên người trong sổ nợ không gửi lên AI.
+      if (now.current.note.trim() === n && (await aiAvailable('categorize'))) setAiNote('Ghi chú có vay nợ nên chỉ đoán trên máy.');
+      return;
+    }
+    const r = await askAI({
+      feature: 'categorize',
+      ...categorizeRequest(n, k, categories),
+      accept: (d: unknown) => (typeof (d as { category?: unknown })?.category === 'string' ? { id: acceptCategory(d, k, categories) } : null),
+    });
+    const cur = now.current;
+    if (cur.picked || cur.note.trim() !== n || cur.kind !== k) return;
+    if (r.ok && r.data.id) {
+      setCategoryId(r.data.id);
+      setAiGuess(r.data.id);
+      setAiNote(null);
+    } else if (!r.ok && r.reason !== 'no-key' && r.reason !== 'off') {
+      setAiNote(FAIL_TEXT[r.reason]);
+    }
   };
 
   const amountText = formatNumber(amount);
@@ -222,7 +265,15 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               { value: 'income', label: 'Thu nhập' },
             ]}
           />
-          <div className="w-[34px]" />
+          <button
+            type="button"
+            aria-label="Nhập bằng câu"
+            onClick={() => setSheet('sentence')}
+            className="press -mr-2.5 flex h-11 w-11 items-center justify-center text-muc"
+            data-testid="open-sentence"
+          >
+            <Icon name="sentence" size={24} />
+          </button>
         </header>
         <div className="mt-3 flex items-baseline justify-center gap-1.5 whitespace-nowrap" aria-live="polite">
           <span
@@ -267,6 +318,11 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                 {orderedCats.map((c) => (
                   <Chip key={c.id} selected={c.id === categoryId} onClick={() => pickCategory(c)}>
                     {c.name}
+                    {aiGuess === c.id && c.id === categoryId && (
+                      <span className="ml-1 font-medium opacity-80" data-testid="ai-guess">
+                        · AI đoán
+                      </span>
+                    )}
                   </Chip>
                 ))}
                 <Chip dashed onClick={() => ui.openSheet({ name: 'category-edit', type: side })}>
@@ -301,6 +357,11 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               />
             )}
           </div>
+          {aiNote && (
+            <p className="chu-thich mt-2 mb-0 text-chu-phu" role="status" data-testid="ai-note">
+              {aiNote}
+            </p>
+          )}
         </div>
 
         <div className="relative shrink-0">
@@ -356,11 +417,15 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
             <input
               ref={noteRef}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => {
+                setNote(e.target.value);
+                setAiNote(null);
+                setAiGuess(null); // nhãn "AI đoán" chỉ đúng cho ghi chú đã gửi
+              }}
               onFocus={() => setNoteFocus(true)}
               onBlur={() => {
                 window.setTimeout(() => setNoteFocus(false), 150);
-                applyNote();
+                window.setTimeout(() => applyNoteRef.current(), 0);
               }}
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               enterKeyHint="done"
@@ -463,6 +528,20 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
             onClose();
           }}
         />
+      )}
+      {sheet === 'sentence' && (
+        <ChunkBoundary onClose={() => setSheet(null)}>
+          <Suspense fallback={null}>
+            <SentenceSheet
+              categories={categories}
+              history={history}
+              people={people}
+              walletId={wallet}
+              onClose={() => setSheet(null)}
+              onSaved={onClose}
+            />
+          </Suspense>
+        </ChunkBoundary>
       )}
       {sheet === 'new-goal' && <NewGoalSheet initialSave={amount > 0 ? amount : undefined} onClose={() => setSheet(null)} onCreated={onClose} />}
     </div>

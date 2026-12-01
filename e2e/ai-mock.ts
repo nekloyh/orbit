@@ -5,18 +5,27 @@ import { expect, openSettings } from './fixtures';
 /** Key giả đúng dạng; không phải key thật. */
 export const FAKE_KEY = 'sk-test-0000000000000000000000000000abcd';
 
-export async function mockOpenAI(page: Page, opts: { models?: number; chat?: (body: Record<string, unknown>) => unknown; status?: number } = {}) {
+/** Tên schema của yêu cầu (tach_cau, doan_danh_muc, nhan_xet) để giả lập trả lời theo tính năng. */
+export function schemaName(body: Record<string, unknown>): string {
+  return ((body.response_format as { json_schema?: { name?: string } } | undefined)?.json_schema?.name ?? '') as string;
+}
+
+export async function mockOpenAI(
+  page: Page,
+  opts: { models?: number; chat?: (body: Record<string, unknown>) => unknown; status?: number | (() => number | undefined); tokens?: number } = {},
+) {
   const calls: { url: string; body: Record<string, unknown> | null; auth: string | null }[] = [];
   await page.route('https://api.openai.com/**', async (route) => {
     const req = route.request();
     const body = req.postData() ? (JSON.parse(req.postData()!) as Record<string, unknown>) : null;
     calls.push({ url: req.url(), body, auth: req.headers().authorization ?? null });
-    if (opts.status) return route.fulfill({ status: opts.status, json: { error: { message: 'mock error' } } });
+    const status = typeof opts.status === 'function' ? opts.status() : opts.status;
+    if (status) return route.fulfill({ status, json: { error: { message: 'mock error' } } });
     if (req.url().endsWith('/v1/models')) {
       return route.fulfill({ json: { data: Array.from({ length: opts.models ?? 3 }, (_, i) => ({ id: `gpt-mock-${i}` })) } });
     }
     const content = opts.chat ? opts.chat(body ?? {}) : {};
-    return route.fulfill({ json: { choices: [{ message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 300, completion_tokens: 120, total_tokens: 420 } } });
+    return route.fulfill({ json: { choices: [{ message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 300, completion_tokens: 120, total_tokens: opts.tokens ?? 420 } } });
   });
   return calls;
 }

@@ -108,6 +108,21 @@ export async function addTransaction(input: NewTx, now = Date.now()): Promise<Tr
   });
 }
 
+/** A-03: lưu nhiều khoản trong một giao dịch Dexie (lỗi thì không lưu khoản nào). */
+export async function addTransactions(inputs: NewTx[], now = Date.now()): Promise<Transaction[]> {
+  return db.transaction('rw', db.transactions, db.dayMarks, db.settings, async () => {
+    const out: Transaction[] = [];
+    // createdAt tăng dần để danh sách giữ đúng thứ tự trong câu.
+    for (const [i, input] of inputs.entries()) out.push(await addTransaction(input, now + i));
+    return out;
+  });
+}
+
+/** Hoàn tác "Lưu N khoản". */
+export async function deleteTransactions(ids: string[]): Promise<void> {
+  await db.transactions.bulkDelete(ids);
+}
+
 /** Sửa mọi trường (F-11). Truyền undefined để bỏ một trường tùy chọn. */
 export async function updateTransaction(id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>, now = Date.now()) {
   await db.transaction('rw', db.transactions, async () => {

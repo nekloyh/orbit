@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AI, FEATURE_TIER, chatBody, estimateTokens, failFromStatus, looksLikeKey, maskKey, readChat, reasoningEffort, withinLimit } from './openai';
 
 describe('A-02 dựng yêu cầu', () => {
-  it('mức suy luận theo họ model và loại việc', () => {
-    expect(reasoningEffort('gpt-5-mini', 'small')).toBe('minimal');
-    expect(reasoningEffort('gpt-5-nano', 'small')).toBe('minimal');
-    expect(reasoningEffort('gpt-5', 'large')).toBe('low');
-    expect(reasoningEffort('gpt-5.4-mini', 'small')).toBe('none');
-    expect(reasoningEffort('gpt-5.1', 'large')).toBe('low');
-    expect(reasoningEffort('gpt-4.1-mini', 'small')).toBeUndefined();
-    expect(reasoningEffort('gpt-4.1', 'large')).toBeUndefined();
+  it('mức suy luận thấp nhất theo họ model', () => {
+    expect(reasoningEffort('gpt-5-mini')).toBe('minimal');
+    expect(reasoningEffort('gpt-5-nano')).toBe('minimal');
+    expect(reasoningEffort('gpt-5')).toBe('minimal');
+    expect(reasoningEffort('gpt-5.4-mini')).toBe('none');
+    expect(reasoningEffort('gpt-5.1')).toBe('none');
+    expect(reasoningEffort('gpt-4.1-mini')).toBeUndefined();
+    expect(reasoningEffort('gpt-4.1')).toBeUndefined();
   });
 
   it('thân yêu cầu có JSON Schema chặt, giới hạn token ra, không lưu phía OpenAI', () => {
