@@ -289,6 +289,47 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
   );
 }
 
+// Trạng thái mở/gập của các mục gập, giữ trong phiên để chuyển tab rồi quay lại không bị gập lại.
+const foldState = new Map<string, boolean>();
+
+/**
+ * Mục gập (D-60): chỉ hiện tên và một dòng tóm tắt; chạm mới xổ nội dung. `open` ép mở (có việc cần làm);
+ * người dùng chạm thì theo lựa chọn của họ.
+ */
+export function Fold({ id, title, summary, open, action, testId, children }: { id: string; title: string; summary?: ReactNode; open?: boolean; action?: ReactNode; testId?: string; children: ReactNode }) {
+  const [, force] = useState(0);
+  const chosen = foldState.get(id);
+  const shown = chosen ?? open ?? false;
+  return (
+    <section className="mt-3 flex flex-col" data-testid={testId}>
+      {/* Giữ tiêu đề mục là heading để VoiceOver nhảy theo mục được; nút gập nằm trong heading. */}
+      <h2 className="m-0 font-[inherit]">
+        <button
+          type="button"
+          aria-expanded={shown}
+          onClick={() => {
+            foldState.set(id, !shown);
+            force((n) => n + 1);
+          }}
+          className="press flex h-11 w-full shrink-0 items-center justify-between gap-3 border-b border-muc text-left"
+        >
+          <span className="ten-muc">{title}</span>
+          <span className="flex min-w-0 items-center gap-1 text-[13px] text-chu-phu tabular">
+            <span className="truncate">{summary}</span>
+            <Icon name={shown ? 'up' : 'down'} size={16} className="shrink-0 text-muc" />
+          </span>
+        </button>
+      </h2>
+      {shown && (
+        <div className="flex flex-col">
+          {children}
+          {action && <div className="flex justify-end">{action}</div>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Nút văn bản nhỏ đặt cạnh tên mục ("Sửa", "+ Quỹ"). */
 export function TextAction({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (

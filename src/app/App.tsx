@@ -24,15 +24,17 @@ export function App() {
   );
   if (gate === 'install') {
     return (
-      <Suspense fallback={<div className="h-full bg-giay" aria-busy="true" />}>
-        <InstallGuide
-          ios={isIOS()}
-          onTrial={() => {
-            allowBrowserTrial();
-            setGate('app');
-          }}
-        />
-      </Suspense>
+      <ChunkBoundary onClose={() => location.reload()}>
+        <Suspense fallback={<div className="h-full bg-giay" aria-busy="true" />}>
+          <InstallGuide
+            ios={isIOS()}
+            onTrial={() => {
+              allowBrowserTrial();
+              setGate('app');
+            }}
+          />
+        </Suspense>
+      </ChunkBoundary>
     );
   }
   return (
@@ -68,9 +70,11 @@ function Shell() {
   if (!settings.onboardingDone) {
     return (
       <>
-        <Suspense fallback={<div className="h-full bg-giay" aria-busy="true" />}>
-          <Onboarding />
-        </Suspense>
+        <ChunkBoundary onClose={() => location.reload()}>
+          <Suspense fallback={<div className="h-full bg-giay" aria-busy="true" />}>
+            <Onboarding />
+          </Suspense>
+        </ChunkBoundary>
         <Overlays />
       </>
     );

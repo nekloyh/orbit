@@ -33,6 +33,31 @@ export function openDebts(statuses: DebtStatus[]): DebtStatus[] {
 }
 
 /** Tổng đang cho vay / đang nợ (phần còn lại). */
+/** So tên người: giữ dấu (Minh khác mình), không phân biệt hoa thường và khoảng trắng thừa. */
+export function personKey(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+}
+
+/**
+ * Tổng cho vay / đang nợ dùng chung cho Ngân sách và trang Vay nợ (D-60): khoản vay thường tính từng khoản;
+ * khoản chia tiền bù trừ theo người, kể cả tiền trả dư, nên ra đúng số của trang Chia tiền (splitTotals ∘ splitNets).
+ */
+export function debtNetTotals(debts: Debt[], txs: Transaction[], today: string): { lent: number; borrowed: number } {
+  const statuses = debtStatuses(debts, txs, today);
+  const totals = debtTotals(statuses.filter((s) => !s.debt.split));
+  const net = new Map<string, number>();
+  for (const s of statuses) {
+    if (!s.debt.split) continue;
+    const key = personKey(s.debt.person);
+    net.set(key, (net.get(key) ?? 0) + (s.debt.direction === 'lent' ? 1 : -1) * (s.principal - s.paid));
+  }
+  for (const v of net.values()) {
+    if (v > 0) totals.lent += v;
+    else totals.borrowed -= v;
+  }
+  return totals;
+}
+
 export function debtTotals(statuses: DebtStatus[]): { lent: number; borrowed: number } {
   let lent = 0;
   let borrowed = 0;

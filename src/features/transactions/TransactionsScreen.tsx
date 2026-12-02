@@ -18,7 +18,7 @@ import { db } from '../../db/schema';
 import { Button, Chip, IconButton } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
-import { INFLOW_KINDS, type TxLookup, txDetail, txName, txSign, txTime } from '../ledger/txDisplay';
+import { GAIN_KINDS, type TxLookup, txDetail, txName, txSign, txTime } from '../ledger/txDisplay';
 
 type Row = { type: 'day'; date: string; net: number; noSpend: boolean; first: boolean } | { type: 'tx'; tx: Transaction; last: boolean };
 type Filter = 'all' | 'expense' | 'income' | string;
@@ -275,7 +275,6 @@ export function TransactionsScreen() {
 }
 
 function TxRow({ tx, lookup, last }: { tx: Transaction; lookup: TxLookup; last: boolean }) {
-  const inflow = INFLOW_KINDS.has(tx.kind);
   const detail = txDetail(tx, lookup);
   return (
     <div className={`flex h-full items-center justify-between gap-3 ${last ? '' : 'border-b border-ke-nhat'}`}>
@@ -283,7 +282,7 @@ function TxRow({ tx, lookup, last }: { tx: Transaction; lookup: TxLookup; last: 
         <div className="truncate text-[15px] leading-[22px] font-semibold">{txName(tx, lookup)}</div>
         <div className="truncate text-[12px] leading-4 text-chu-phu">{[detail, txTime(tx)].filter(Boolean).join(', ')}</div>
       </div>
-      <span className={`shrink-0 text-[15px] font-semibold tabular ${inflow ? 'text-thu' : ''}`}>
+      <span className={`shrink-0 text-[15px] font-semibold tabular ${GAIN_KINDS.has(tx.kind) ? 'text-thu' : ''}`}>
         {txSign(tx)}
         {formatNumber(tx.amount)}
       </span>

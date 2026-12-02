@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from './defaults';
-import { type Query, parseQuestion, previousPeriod, resolvePeriod, runQuery, unsupportedReason } from './query';
+import { type Query, mentionsOwnWallet, parseQuestion, previousPeriod, resolvePeriod, runQuery, unsupportedReason } from './query';
+import { setWalletRegistry } from './wallets';
 import { tx } from './testing';
 
 const cats = DEFAULT_CATEGORIES;
@@ -245,5 +246,44 @@ describe('Q-02 hiểu câu hỏi trên máy', () => {
     expect(unsupportedReason('Lương tháng này so với tháng trước thế nào', cats)).toContain('khoản thu');
     expect(unsupportedReason('tháng này ăn uống bao nhiêu', cats)).toBeNull();
     expect(unsupportedReason('thời tiết hôm nay', cats)).toBeNull();
+  });
+});
+
+describe('D-60 tên ví người dùng đặt', () => {
+  const list = [
+    { id: 'cash', name: 'Tiền mặt' },
+    { id: 'bank', name: 'Techcombank' },
+    { id: 'ewallet', name: 'Ví điện tử' },
+    { id: 'w-1', name: 'MoMo' },
+  ];
+
+  it('số liệu gửi AI dùng tên gốc của ví có sẵn và "Ví n" cho ví tự thêm, không có tên tự đặt', () => {
+    setWalletRegistry(list);
+    try {
+      const one = run({ fn: 'wallet_balance', period: 'today', walletId: 'bank' });
+      expect(one.headline).toMatch(/^Techcombank còn/); // trên máy vẫn hiện tên thật
+      expect(JSON.stringify(one.facts)).not.toMatch(/Techcombank/);
+      expect(one.facts[0]!.label).toBe('Số dư Ngân hàng');
+      const all = JSON.stringify(run({ fn: 'wallet_balance', period: 'today' }).facts);
+      expect(all).not.toMatch(/Techcombank|MoMo/);
+    } finally {
+      setWalletRegistry(undefined);
+    }
+  });
+
+  it('câu hỏi nêu tên ví tự thêm khớp đúng ví đó và chỉ trả lời trên máy; tên gọi chung vẫn như cũ', () => {
+    expect(parseQuestion('MoMo còn bao nhiêu', cats, TODAY)).toMatchObject({ walletId: 'ewallet' });
+    expect(mentionsOwnWallet('MoMo còn bao nhiêu')).toBe(false);
+    setWalletRegistry(list);
+    try {
+      expect(parseQuestion('MoMo còn bao nhiêu', cats, TODAY)).toMatchObject({ fn: 'wallet_balance', walletId: 'w-1' });
+      expect(parseQuestion('techcombank còn bao nhiêu tiền', cats, TODAY)).toMatchObject({ walletId: 'bank' });
+      expect(mentionsOwnWallet('MoMo còn bao nhiêu')).toBe(true);
+      expect(mentionsOwnWallet('Techcombank còn bao nhiêu')).toBe(true);
+      expect(mentionsOwnWallet('Tiền mặt còn bao nhiêu')).toBe(false);
+      expect(mentionsOwnWallet('Tháng này ăn uống bao nhiêu')).toBe(false);
+    } finally {
+      setWalletRegistry(undefined);
+    }
   });
 });

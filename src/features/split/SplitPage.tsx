@@ -57,7 +57,7 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
           </div>
         </div>
       </section>
-      <p className="chu-thich mt-2 mb-4 text-chu-phu">Chia một khoản: ở màn Thêm, nhập số tiền rồi bấm Chia. Số dưới đây đã bù trừ hai chiều.</p>
+      <p className="chu-thich mt-2 mb-4 text-chu-phu">Đã bù trừ hai chiều.</p>
 
       {nets.length === 0 ? (
         <EmptyState title="Không ai nợ ai" text={splits.length ? 'Các khoản chia đã trả đủ.' : 'Chưa có lần chia nào.'} />

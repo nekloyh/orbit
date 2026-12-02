@@ -5,7 +5,7 @@ import { useDebts, useLinkedTxs } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { formatDM, formatDMY } from '../../domain/dates';
 import { KIND_LABELS } from '../../domain/exportFormats';
-import { debtStatuses, debtTotals } from '../../domain/ledgers';
+import { debtNetTotals, debtStatuses } from '../../domain/ledgers';
 import { formatCompact, formatVND } from '../../domain/money';
 import { updateDebt } from '../../db/repo';
 import { db } from '../../db/schema';
@@ -17,7 +17,7 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
   const debts = useDebts();
   const linked = useLinkedTxs();
   const statuses = debtStatuses(debts, linked, ui.today).sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0) || b.debt.createdAt - a.debt.createdAt);
-  const totals = debtTotals(statuses);
+  const totals = debtNetTotals(debts, linked, ui.today);
   return (
     <Page title="Vay nợ" onBack={onBack}>
       <Card className="mb-3 grid grid-cols-2 gap-3 border-y border-muc py-3">
@@ -30,7 +30,7 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
           <div className="ten-bang tabular">{formatVND(totals.borrowed)}</div>
         </div>
       </Card>
-      <p className="mb-3 text-[13px] text-muted">Tạo khoản mới: chạm nút + rồi chọn Cho vay (ở Chi tiêu) hoặc Đi vay (ở Thu nhập).</p>
+      <p className="mb-3 text-[13px] text-muted">Ghi khoản mới: nút + → Vay nợ.</p>
       {debts.some((d) => d.split) && <LinkRow label="Chia tiền: số ròng theo từng người" onClick={() => ui.push({ name: 'splits' })} testId="debts-open-splits" />}
       {statuses.length === 0 ? (
         <Empty>Chưa có khoản vay nào.</Empty>

@@ -9,7 +9,7 @@ import { askAI } from '../../ai/client';
 import { acceptAnswer, acceptRoute, askAnswerRequest, askRouteRequest, mentionsDebt, mentionsSplit } from '../../ai/features';
 import { type AiFailReason, FAIL_TEXT } from '../../ai/openai';
 import { formatNumber } from '../../domain/money';
-import { QUERY_FN_INFO, type Query, type QueryAnswer, SAMPLE_QUESTIONS, parseQuestion, runQuery, unsupportedReason } from '../../domain/query';
+import { QUERY_FN_INFO, type Query, type QueryAnswer, SAMPLE_QUESTIONS, mentionsOwnWallet, parseQuestion, runQuery, unsupportedReason } from '../../domain/query';
 import { walletName } from '../../domain/wallets';
 import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
@@ -87,6 +87,8 @@ export function AskPage({ onBack }: { onBack: () => void }) {
 
     if (mentionsDebt(question, people) || mentionsSplit(question)) {
       note = 'Câu hỏi có tên người trong sổ vay nợ nên chỉ trả lời trên máy (không gửi lên AI).';
+    } else if (mentionsOwnWallet(question)) {
+      note = 'Câu hỏi có tên ví bạn đặt nên chỉ trả lời trên máy (không gửi lên AI).';
     } else {
       const route = askRouteRequest(question, categories, today);
       const r = await askAI({ feature: 'ask', ...route, accept: (d) => acceptRoute(d, categories) });

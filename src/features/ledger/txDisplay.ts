@@ -4,6 +4,11 @@ import { walletName } from '../../domain/wallets';
 
 /** Loại làm tăng tiền trong tay (hiện dấu +). */
 export const INFLOW_KINDS = new Set<TxKind>(['income', 'refund', 'borrow', 'collect']);
+/**
+ * Loại là tiền kiếm được thật (màu xanh). Đi vay, thu nợ cũng cộng vào ví nhưng không phải tiền của mình thêm ra,
+ * nên giữ màu chữ thường để không đọc nhầm thành thu nhập (D-60).
+ */
+export const GAIN_KINDS = new Set<TxKind>(['income', 'refund']);
 
 /** Dấu trước số tiền ở danh sách: chuyển ví không có dấu vì tổng tiền không đổi (B-03). */
 export function txSign(t: Transaction): '+' | '−' | '' {

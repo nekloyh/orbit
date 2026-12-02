@@ -288,9 +288,9 @@ export function runQuery(
       const list = allWallets();
       const wallet = list.find((w) => w.id === q.walletId);
       const fmt = (v: number) => `${v < 0 ? '−' : ''}${formatNumber(Math.abs(v))} ₫`;
-      // Số liệu gửi cho AI diễn đạt chỉ nêu tên ba ví có sẵn; ví người dùng tự đặt tên gọi chung "Ví n" (D-59, không gửi tên tự đặt).
+      // Số liệu gửi cho AI chỉ nêu tên gốc của ba ví có sẵn (kể cả khi đã đổi tên); ví tự thêm gọi chung "Ví n" (D-59, D-60).
       const factName = (w: { id: string; name: string }) =>
-        DEFAULT_WALLETS.some((d) => d.id === w.id) ? w.name : `Ví ${list.findIndex((x) => x.id === w.id) + 1}`;
+        DEFAULT_WALLETS.find((d) => d.id === w.id)?.name ?? `Ví ${list.findIndex((x) => x.id === w.id) + 1}`;
       if (wallet) {
         const v = balances[wallet.id] ?? 0;
         return { ...base, headline: `${wallet.name} còn ${fmt(v)}.`, big: v, rows: [], facts: [{ label: `Số dư ${factName(wallet)}`, value: fmt(v) }] };
@@ -470,12 +470,14 @@ function understand(text: string, categories: Category[], today?: string): Under
   const month = main?.month;
   const withPeriod = (q: Omit<Query, 'period'>): Understood => ({ query: { ...q, period, ...(month ? { month } : {}) }, unsupported: null });
 
-  // Số dư ví.
-  const wallet = [
-    { id: 'cash', re: / tien mat / },
-    { id: 'bank', re: / (?:ngan hang|tai khoan) / },
-    { id: 'ewallet', re: / (?:vi dien tu|momo|zalopay|vi momo) / },
-  ].find((w) => w.re.test(k));
+  // Số dư ví. Tên ví người dùng đặt khớp trước ("MoMo" là ví MoMo tự thêm, không phải Ví điện tử), rồi mới tới tên gọi chung.
+  const wallet =
+    walletNamedIn(text) ??
+    [
+      { id: 'cash', re: / tien mat / },
+      { id: 'bank', re: / (?:ngan hang|tai khoan) / },
+      { id: 'ewallet', re: / (?:vi dien tu|momo|zalopay|vi momo) / },
+    ].find((w) => w.re.test(k));
   if (wallet && / (?:con|so du|du|bao nhieu) /.test(k)) return { query: { fn: 'wallet_balance', period: 'today', walletId: wallet.id }, unsupported: null };
   if (/ so du /.test(k) || / (?:cac|tat ca|moi) vi /.test(k)) return { query: { fn: 'wallet_balance', period: 'today' }, unsupported: null };
 
@@ -527,6 +529,23 @@ function understand(text: string, categories: Category[], today?: string): Under
 }
 
 /** Q-02: chọn hàm và tham số bằng quy tắc; null nếu chưa hiểu. `today` giúp kiểm tra "tháng N so với tháng M". */
+const plainKey = (s: string) => ` ${normalizeText(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `.replace(/\s+/g, ' ');
+
+/** Ví (kể cả đã ẩn) có tên nằm trong câu; tên dài khớp trước để "MoMo 2" thắng "MoMo". */
+export function walletNamedIn(text: string): { id: string; name: string } | undefined {
+  const k = plainKey(text);
+  return allWallets()
+    .map((w) => ({ w, key: plainKey(w.name) }))
+    .filter((x) => x.key.trim().length >= 2 && k.includes(x.key))
+    .sort((a, b) => b.key.length - a.key.length)[0]?.w;
+}
+
+/** Câu có tên ví do người dùng tự đặt (ví tự thêm, hoặc ví có sẵn đã đổi tên): chỉ trả lời trên máy, không gửi AI (D-60). */
+export function mentionsOwnWallet(text: string): boolean {
+  const w = walletNamedIn(text);
+  return !!w && !DEFAULT_WALLETS.some((d) => d.id === w.id && d.name === w.name);
+}
+
 export function parseQuestion(text: string, categories: Category[], today?: string): Query | null {
   return understand(text, categories, today).query;
 }

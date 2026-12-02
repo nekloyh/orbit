@@ -4,7 +4,7 @@ import { addScreen, addTab, expect, finishOnboarding, openAdd, openTab, test, ty
 
 async function openWallets(page: Page) {
   await openTab(page, 'Ngân sách');
-  await page.getByRole('button', { name: 'Sửa', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Sửa ví', exact: true }).click();
   await expect(page.getByTestId('wallet-row-cash')).toBeVisible();
 }
 

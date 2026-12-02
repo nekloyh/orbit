@@ -14,6 +14,7 @@ import {
   suggestedGroups,
 } from './split';
 import { extractSplits, mentionsSplitWord, parseSplitSentence } from './splitSentence';
+import { debtNetTotals } from './ledgers';
 import { tx } from './testing';
 import type { Debt, Split, SplitGroup } from './types';
 
@@ -355,5 +356,35 @@ describe('G-10 tách câu chia tiền trên máy (D-48)', () => {
     expect(extractSplits('hôm qua phở 45, lẩu 600 chia 4')).toEqual({ rest: 'hôm qua phở 45', clauses: [{ text: 'lẩu 600 chia 4', dayOffset: -1 }], skipped: [] });
     expect(extractSplits('sáng phở 45 và bánh mì 20, grab 60')).toEqual({ rest: 'sáng phở 45 và bánh mì 20, grab 60', clauses: [], skipped: [] });
     expect(parseSplitSentence(extractSplits('grab 90 chia với Minh và Lan').clauses[0]!.text)).toMatchObject({ people: ['Minh', 'Lan'], count: 3 });
+  });
+});
+
+describe('D-60 tổng vay nợ dùng chung', () => {
+  const debt = (id: string, person: string, direction: Debt['direction'], split: boolean): Debt => ({ id, person, direction, note: '', createdAt: 1, split });
+  it('khoản vay thường tính từng khoản; chia tiền tính số ròng theo người như trang Chia tiền', () => {
+    const debts = [debt('mL', 'Minh', 'lent', true), debt('mB', 'Minh', 'borrowed', true), debt('mo', 'MoMo', 'borrowed', false)];
+    const txs = [
+      tx({ kind: 'lend', amount: 85_000, date: '2026-12-01', debtId: 'mL' }),
+      tx({ kind: 'borrow', amount: 50_000, date: '2026-12-02', debtId: 'mB' }),
+      tx({ kind: 'borrow', amount: 20_000_000, date: '2026-12-02', debtId: 'mo' }),
+    ];
+    // Minh: cho 85k, nợ 50k → Minh còn nợ mình 35k; mình không nợ Minh. MoMo: nợ 20tr.
+    expect(debtNetTotals(debts, txs, '2026-12-02')).toEqual({ lent: 35_000, borrowed: 20_000_000 });
+  });
+
+  it('khớp số của trang Chia tiền, cả khi trả dư thành nợ ngược', () => {
+    const debts = [debt('a', 'Minh', 'lent', true), debt('b', ' minh ', 'borrowed', true), debt('c', 'Lan', 'borrowed', true), debt('d', 'Hà', 'lent', true)];
+    const txs = [
+      tx({ kind: 'lend', amount: 40_000, date: '2026-12-01', debtId: 'a' }),
+      tx({ kind: 'borrow', amount: 70_000, date: '2026-12-01', debtId: 'b' }),
+      tx({ kind: 'repay', amount: 10_000, date: '2026-12-02', debtId: 'b' }),
+      tx({ kind: 'borrow', amount: 20_000, date: '2026-12-01', debtId: 'c' }),
+      tx({ kind: 'repay', amount: 25_000, date: '2026-12-02', debtId: 'c' }),
+      tx({ kind: 'lend', amount: 30_000, date: '2026-12-01', debtId: 'd' }),
+      tx({ kind: 'collect', amount: 30_000, date: '2026-12-02', debtId: 'd' }),
+    ];
+    const page = splitTotals(splitNets(debts, txs));
+    expect(debtNetTotals(debts, txs, '2026-12-02')).toEqual({ lent: page.owedToMe, borrowed: page.iOwe });
+    expect(page).toEqual({ owedToMe: 5_000, iOwe: 20_000 });
   });
 });

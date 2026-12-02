@@ -19,7 +19,7 @@ import { amountSize } from '../../ui/AmountField';
 import { Button, DropButton } from '../../ui/controls';
 import { HeatCalendar, HeatLegend } from '../../ui/HeatCalendar';
 import { TrackerHeader } from '../common/TrackerHeader';
-import { INFLOW_KINDS, txName, txTitle } from '../ledger/txDisplay';
+import { GAIN_KINDS, INFLOW_KINDS, txName, txTitle } from '../ledger/txDisplay';
 
 
 export function OverviewScreen() {
@@ -110,13 +110,13 @@ export function OverviewScreen() {
           <span className="ml-2.5 h-[7px] w-[7px] rounded-full bg-thu" />
           <span>Có thu nhập</span>
         </HeatLegend>
-        <DaySection date={day} txs={(monthTxs ?? []).filter((t) => t.date === day)} monthEmpty={empty} firstRun={(recent?.length ?? 0) === 0 && empty} />
+        <DaySection date={day} txs={(monthTxs ?? []).filter((t) => t.date === day)} firstRun={(recent?.length ?? 0) === 0 && empty} />
       </div>
     </div>
   );
 }
 
-function DaySection({ date, txs, monthEmpty, firstRun }: { date: string; txs: Transaction[]; monthEmpty: boolean; firstRun: boolean }) {
+function DaySection({ date, txs, firstRun }: { date: string; txs: Transaction[]; firstRun: boolean }) {
   const ui = useUI();
   const { today } = ui;
   const lookup = useTxLookup();
@@ -146,7 +146,7 @@ function DaySection({ date, txs, monthEmpty, firstRun }: { date: string; txs: Tr
       <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-muc pt-4" data-testid="day-section">
         <h2 className="ten-bang m-0">{marked ? `${dayName} không tiêu gì` : `${dayName} chưa có khoản nào`}</h2>
         <p className="m-0 text-[14px] leading-5 text-chu-phu">
-          {firstRun ? 'Ghi khoản đầu tiên, ô lịch sẽ đổi màu theo số tiền.' : monthEmpty && !marked ? 'Tháng mới chưa có khoản nào. Ghi khoản đầu tiên hoặc đánh dấu hôm nay không chi.' : marked ? 'Đã đánh dấu là ngày không chi tiêu.' : 'Ghi bù nếu bạn quên, hoặc đánh dấu là ngày không chi.'}
+          {firstRun ? 'Ghi khoản đầu tiên bằng nút +.' : marked ? 'Đã đánh dấu.' : 'Ghi bù, hoặc đánh dấu không chi.'}
         </p>
         <div className="flex items-center gap-4">
           <Button variant="secondary" size="md" onClick={() => ui.openAdd({ date })}>
@@ -181,7 +181,7 @@ function DaySection({ date, txs, monthEmpty, firstRun }: { date: string; txs: Tr
             <span className="min-w-0 truncate">
               {name} {cat && <span className="text-[12px] text-chu-phu">{cat}</span>}
             </span>
-            <span className={`shrink-0 font-semibold tabular ${inflow ? 'text-thu' : ''}`}>
+            <span className={`shrink-0 font-semibold tabular ${GAIN_KINDS.has(t.kind) ? 'text-thu' : ''}`}>
               {inflow ? '+' : ''}
               {formatNumber(t.amount)}
             </span>

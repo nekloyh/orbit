@@ -285,6 +285,22 @@ describe('D-59 danh sách ví', () => {
     await importBackup(parseBackupText(JSON.stringify(before)));
     expect(await exportBackup(NOW)).toStrictEqual(before);
   });
+
+  it('D-60: ví đã ẩn không nhận khoản mới qua ví lần trước hay Nhân bản; hiện lại ví vẫn giữ giới hạn số ví', async () => {
+    await repo.ensureSeed(NOW);
+    const momo = await repo.addWallet('MoMo');
+    await repo.updateSettings({ lastWalletId: momo });
+    const kept = await repo.addTransaction({ kind: 'expense', amount: 30_000, categoryId: 'an-uong', date: '2026-12-01', walletId: momo });
+    await repo.addTransaction({ kind: 'income', amount: 30_000, categoryId: 'thuong', date: '2026-12-01', walletId: momo });
+    await repo.setWalletArchived(momo, true);
+    const auto = await repo.addTransaction({ kind: 'expense', amount: 100_000, categoryId: 'an-uong', date: '2026-12-02' });
+    expect(auto.walletId).toBe('cash');
+    const copy = await repo.duplicateTransaction(kept.id, '2026-12-02');
+    expect(copy?.walletId).toBe('cash');
+
+    for (let i = (await repo.getSettings()).wallets!.filter((w) => !w.archived).length; i < 12; i++) await repo.addWallet(`Ví ${i}`);
+    await expect(repo.setWalletArchived(momo, false)).rejects.toThrow('Tối đa 12 ví');
+  });
 });
 
 describe('A-03 lưu nhiều khoản', () => {

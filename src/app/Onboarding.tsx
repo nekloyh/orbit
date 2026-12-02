@@ -46,7 +46,7 @@ export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => vo
   useThemeColor(SURFACE_TOP);
   return (
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none">
-      <Hero title="Cài Orbit vào màn hình chính" text="Orbit chạy như một app, kể cả khi không có mạng. Dữ liệu chỉ nằm trên máy này, không có tài khoản, không gửi đi đâu." />
+      <Hero title={ios ? 'Cài Orbit vào màn hình chính' : 'Dùng Orbit'} text="Chạy cả khi không có mạng. Dữ liệu chỉ nằm trên máy này." />
       <div className="flex-1 bg-giay px-4 pt-4 pb-8">
         {ios ? (
           <ol className="m-0 list-none border-t border-muc p-0">
@@ -62,17 +62,21 @@ export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => vo
           </ol>
         ) : (
           <div className="flex flex-col gap-3 border-t border-muc pt-3">
-            <p className="m-0 text-[15px] leading-[22px]">
-              Orbit được làm cho iPhone. Mở địa chỉ này bằng <b>Safari trên iPhone</b> để cài. Trên máy tính có thể dùng thử; dữ liệu dùng thử nằm riêng trong trình duyệt này.
-            </p>
+            {/* D-60: Android và máy tính dùng thẳng trong trình duyệt; cài như app qua menu của trình duyệt. */}
             <Button block onClick={onTrial}>
-              Dùng thử trên trình duyệt này
+              Bắt đầu dùng
             </Button>
+            <p className="m-0 text-[14px] leading-5 text-chu-phu">
+              Muốn mở như app: menu trình duyệt → <b className="text-muc">Cài đặt ứng dụng</b> hoặc <b className="text-muc">Thêm vào màn hình chính</b>.
+            </p>
+            <p className="m-0 text-[13px] leading-[19px] text-chu-phu" data-testid="install-data-note">
+              Nên cài trước khi ghi: vài trình duyệt (Safari trên Mac) cất dữ liệu của app đã cài riêng với tab. Chuyển máy: Cài đặt → Sao lưu.
+            </p>
           </div>
         )}
-        <p className="m-0 mt-5 text-[13px] leading-[19px] text-chu-phu">
-          Vì sao phải cài? Trên iPhone, tab Safari và app đã cài dùng hai kho dữ liệu riêng: ghi trong tab Safari thì app đã cài không thấy.
-        </p>
+        {ios && (
+          <p className="m-0 mt-5 text-[13px] leading-[19px] text-chu-phu">Trên iPhone, tab Safari và app đã cài dùng hai kho dữ liệu riêng, nên cần cài trước.</p>
+        )}
       </div>
     </div>
   );

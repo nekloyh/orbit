@@ -116,8 +116,18 @@ export async function record(page: Page, keys: string, category: string, opts: {
 
 export type TabName = 'Tổng quan' | 'Giao dịch' | 'Thống kê' | 'Ngân sách';
 
-export async function openTab(page: Page, name: TabName) {
+export async function openTab(page: Page, name: TabName, opts: { keepFolded?: boolean } = {}) {
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+  // Ngân sách gập các mục (D-60). Test các tính năng khác mở hết để thấy nội dung; trạng thái mở giữ trong phiên.
+  if (name === 'Ngân sách' && !opts.keepFolded) await expandFolds(page);
+}
+
+/** Mở mọi mục gập đang đóng ở tab Ngân sách. */
+export async function expandFolds(page: Page) {
+  const scroll = page.getByTestId('budget-scroll');
+  await expect(scroll.getByTestId('wallets-section')).toBeVisible();
+  const closed = scroll.locator('button[aria-expanded="false"]');
+  for (let i = 0; i < 12 && (await closed.count()) > 0; i++) await closed.first().click();
 }
 
 /** Nút Quay lại của trang trên cùng (các trang xếp chồng đều còn trong DOM). */

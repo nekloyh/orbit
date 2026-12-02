@@ -90,8 +90,8 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
             </div>
             <p className="chu-thich m-0 text-chu-phu" data-testid="plan-income-hint">
               {draft.incomeDay
-                ? `Ngày ${draft.incomeDay}, Orbit nhắc bấm "Đã nhận" để ghi số thực nhận vào ví này. Orbit không tự cộng tiền vào ví.`
-                : 'Đặt ngày nhận để Orbit nhắc ghi khoản thu. Orbit không tự cộng tiền vào ví.'}
+                ? `Ngày ${draft.incomeDay}, Orbit nhắc bấm "Đã nhận".`
+                : 'Đặt ngày nhận để được nhắc.'}
             </p>
           </div>
         )}

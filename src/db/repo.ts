@@ -5,7 +5,7 @@ import { DEFAULT_CATEGORIES, SALARY_CATEGORY_ID } from '../domain/defaults';
 import type { Insight, InsightContext } from '../domain/insights/types';
 import { advanceRecurring } from '../domain/recurring';
 import { newId } from '../domain/text';
-import { DEFAULT_WALLET_ID, MAX_WALLETS, type Wallet, openingFromActual, walletListOf, walletNameProblem } from '../domain/wallets';
+import { DEFAULT_WALLET_ID, MAX_WALLETS, type Wallet, openingFromActual, usableWallet, walletListOf, walletNameProblem } from '../domain/wallets';
 import type {
   Category,
   CategoryType,
@@ -95,7 +95,9 @@ export interface NewTx {
  */
 export async function addTransaction(input: NewTx, now = Date.now()): Promise<Transaction> {
   return db.transaction('rw', db.transactions, db.dayMarks, db.settings, async () => {
-    const walletId = input.walletId ?? (await db.settings.get('app'))?.lastWalletId ?? WALLET_ID;
+    // Ví lần trước đã bị ẩn thì về Tiền mặt, như màn Thêm (D-60).
+    const s = input.walletId ? undefined : await db.settings.get('app');
+    const walletId = input.walletId ?? usableWallet(s?.lastWalletId, walletListOf(s?.wallets));
     const t: Transaction = clean({
       ...input,
       id: newId(),
@@ -152,6 +154,11 @@ export async function restoreTransaction(t: Transaction): Promise<void> {
 export async function duplicateTransaction(id: string, date: string, now = Date.now()): Promise<Transaction | undefined> {
   const t = await db.transactions.get(id);
   if (!t) return undefined;
+  // Bản sao là khoản mới: ví đã ẩn đổi thành Tiền mặt (D-60); chuyển ví mà hai đầu thành một ví thì giữ nguyên.
+  const list = walletListOf((await db.settings.get('app'))?.wallets);
+  const from = t.walletId ? usableWallet(t.walletId, list) : undefined;
+  const to = t.toWalletId ? usableWallet(t.toWalletId, list) : undefined;
+  const same = t.kind === 'transfer' && from === to;
   return addTransaction(
     {
       kind: t.kind,
@@ -161,8 +168,8 @@ export async function duplicateTransaction(id: string, date: string, now = Date.
       date,
       goalId: t.goalId,
       debtId: t.debtId,
-      walletId: t.walletId,
-      toWalletId: t.toWalletId,
+      walletId: same ? t.walletId : from,
+      toWalletId: same ? t.toWalletId : to,
     },
     now,
   );
@@ -593,6 +600,7 @@ export async function setWalletArchived(id: string, archived: boolean): Promise<
       const w = list.find((x) => x.id === id);
       const problem = w ? walletNameProblem(w.name, list, id) : null;
       if (problem) throw new Error(problem);
+      if (w?.archived && list.filter((x) => !x.archived).length >= MAX_WALLETS) throw new Error(`Tối đa ${MAX_WALLETS} ví`);
     }
     return list.map((w) => (w.id === id ? { ...w, archived: archived || undefined } : w));
   });

@@ -335,3 +335,38 @@ Người dùng thêm, đổi tên, ẩn ví (D-59). Kiểm tra: typecheck, 381 u
 6. Ví MoMo số dư 0 → bút → "Ẩn ví"; ví còn tiền thì nút Ẩn bị khóa.
 7. Cài đặt → Sao lưu: tải file mới, danh sách ví nằm trong đó.
 
+
+
+# Orbit v0.6 — Nhật ký sprint
+
+Phạm vi theo [SPEC-v0.6](SPEC-v0.6.md): góp ý của người thử sau v0.5.2. Quyết định D-60.
+
+| Sprint | Nội dung | Trạng thái |
+|---|---|---|
+| 24 | Gập mục ở Ngân sách (`Fold` trong `src/ui/controls.tsx`, khối có việc tự mở, nhớ trong phiên, tiêu đề vẫn là heading); cắt chú thích ở Ngân sách, Kế hoạch, Ví, Chia tiền, Tổng quan, màn Thêm, Vay nợ; đi vay không tô xanh (`GAIN_KINDS`), khối Ví có "Đang nợ" và "Thực có", tổng vay nợ tính chia tiền theo số ròng (`debtNetTotals`); màn đầu cho Android và máy tính; sửa 11 lỗi rà soát D-59 | Xong |
+
+Rà soát đối kháng Sprint 23 + 24 (nhiều ví và gập mục, 3 hướng đọc mã, mỗi phát hiện có người kiểm lại): 15 phát hiện, cả 15 đứng vững (11 khác nhau), đã sửa cả 11. Nặng nhất: khoản mới vẫn rơi vào ví đã ẩn (theo danh mục, theo ví nhận lương, qua khoản định kỳ và Nhân bản), làm ví đã ẩn âm tiền; tên ví có sẵn đã đổi (ví dụ Techcombank) vẫn được gửi lên OpenAI trong số liệu hỏi đáp; "Đang nợ" ở khối Ví cộng thô các khoản chia tiền nên lệch trang Chia tiền.
+
+Kiểm tra Sprint 24: typecheck, 386 unit test, build (gói chính 162,03 kB gzip, giới hạn 162,8 kB), 75 e2e, e2e lặp 2 lần 150/150 đạt. Lượt đầu (trước khi sửa lỗi rà soát) cũng đạt 75 và 150/150; bản sửa đầu kéo cả `split.ts` vào gói chính (163,72 kB, vượt trần), đã viết lại phép bù trừ gọn trong `ledgers.ts` và có test đối chiếu với trang Chia tiền.
+
+## Phát hành v0.6.0 (02/12/2026): gọn hơn, xổ ra khi cần
+
+App: https://nekloyh.github.io/orbit/
+
+| Bộ test | Số ca | Kết quả |
+|---|---|---|
+| Unit (Vitest) | 386 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812; OpenAI giả lập bằng `page.route`) | 75 | Đạt |
+| Giao diện lặp 2 lần (`--repeat-each 2`) | 150 | Đạt |
+| Gói JS chính | 162,03 kB gzip (v0.5.2: 161,56 kB; giới hạn 162,8 kB) | Đạt |
+
+Không đổi cách gọi OpenAI; số liệu gửi đi chỉ bớt tên ví nên không chạy lại smoke test API thật.
+
+### Cần thử trên iPhone (v0.6.0)
+
+1. Mở app, nhận bản cập nhật. Cài đặt → Phiên bản là 0.6.0.
+2. Ngân sách: mỗi khối chỉ còn một dòng (Hạn mức, Thu nhập, Hóa đơn, Ví, Quỹ, Vay nợ, Kế hoạch). Chạm để xổ ra; sang tab khác rồi quay lại, khối vẫn mở.
+3. Có hóa đơn tới hạn trong 3 ngày, hoặc lương chưa ghi: khối đó tự mở sẵn.
+4. Nút + → Vay nợ → Đi vay → 20.000.000 → người "MoMo" → Lưu. Dòng ở Tổng quan có dấu + nhưng không xanh; Ngân sách → Ví: "Đang nợ −20.000.000" và "Thực có".
+5. Ẩn một ví (số dư 0) rồi ghi khoản chi cùng danh mục từng dùng ví đó: ví mặc định là Tiền mặt, không phải ví đã ẩn.
+6. Trên Android hoặc máy tính: mở link, màn đầu có nút "Bắt đầu dùng".

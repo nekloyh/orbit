@@ -6,13 +6,11 @@
  * Tách câu "trà sữa 120 chia 3" nằm ở splitSentence.ts để gói chính không phải mang bộ tách câu.
  */
 import { formatDM } from './dates';
+import { personKey } from './ledgers';
 import { formatVND } from './money';
 import type { Debt, DebtDirection, Split, SplitGroup, SplitMode, Transaction } from './types';
 
-/** So tên người: giữ dấu (Minh khác mình), không phân biệt hoa thường và khoảng trắng thừa. */
-export function personKey(name: string): string {
-  return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
-}
+export { personKey };
 
 export function samePerson(a: string, b: string): boolean {
   return personKey(a) === personKey(b);

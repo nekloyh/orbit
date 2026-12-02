@@ -172,11 +172,12 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   // còn lại theo ví lần trước.
   const walletFor = (cat: string | null, k: TxKind): string => {
     // Thu nhập dự kiến vào đúng ví nhận đã đặt trong kế hoạch.
-    if (k === 'income' && incomeFor) return plan?.incomeWalletId ?? INCOME_WALLET_ID;
+    if (k === 'income' && incomeFor) return usableWallet(plan?.incomeWalletId ?? INCOME_WALLET_ID, wallets.all);
     if ((k === 'expense' || k === 'income' || k === 'refund') && cat && recent) {
       let best: Transaction | undefined;
       for (const t of recent) {
-        if (t.categoryId !== cat || t.kind !== k || !t.walletId) continue;
+        // Ví đã ẩn không còn là ví mặc định cho khoản mới (D-60): bỏ qua, xét khoản kế tiếp.
+        if (t.categoryId !== cat || t.kind !== k || !t.walletId || usableWallet(t.walletId, wallets.all) !== t.walletId) continue;
         if (!best || t.date > best.date || (t.date === best.date && t.createdAt > best.createdAt)) best = t;
       }
       if (best?.walletId) return best.walletId;
@@ -233,6 +234,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
     }
     if (k !== 'income') setIncomeFor(null);
     if (k !== 'expense') setBill(null);
+    setWalletMenu(false);
     setKind(k);
   };
   const switchTab = (t: AddTab) => {
@@ -764,7 +766,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               {kind === 'expense' && (
                 <>
                   <p className="chu-thich mt-2 mb-1.5 text-chu-phu">
-                    {shownGoals.length ? 'Chi từ quỹ không trừ vào tiền tiêu tháng này.' : 'Chưa có quỹ nào. Góp vào quỹ trước rồi mới chi từ quỹ.'}
+                    {shownGoals.length ? 'Không trừ vào tiền tiêu tháng này.' : 'Chưa có quỹ.'}
                   </p>
                   <div className="flex flex-wrap gap-2" role="group" aria-label="Danh mục">
                     {orderedCats.map(catChip)}
@@ -783,7 +785,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
             <>
               {openList.length > 0 && (
                 <>
-                  {caption('Đang mở: chạm để ghi trả hoặc thu')}
+                  {caption('Đang mở')}
                   <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Khoản đang mở">
                     {openList.map((st) => (
                       <Chip key={st.debt.id} selected={st.debt.id === target} onClick={() => pickOpenDebt(st)}>
@@ -840,7 +842,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           {editTx?.fixedItemId && <p className="chu-thich mt-2 mb-0 text-chu-phu">Khoản cố định của kế hoạch tháng.</p>}
           {editTx?.splitId && (
             <div className="mt-2 flex flex-wrap items-center gap-x-3" data-testid="edit-split">
-              <p className="chu-thich m-0 text-chu-phu">Thuộc một lần chia tiền. Nút Xóa chỉ xóa riêng khoản này.</p>
+              <p className="chu-thich m-0 text-chu-phu">Thuộc một lần chia tiền.</p>
               <Button variant="ghost" className="text-vuot" disabled={removingSplit} onClick={() => void removeSplit()}>
                 Xóa cả lần chia
               </Button>

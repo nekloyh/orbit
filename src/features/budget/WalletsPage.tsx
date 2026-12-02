@@ -99,6 +99,7 @@ export function WalletsPage({ onBack }: { onBack: () => void }) {
   // Ví đã ẩn chỉ hiện khi còn số dư khác 0, và ở mục riêng bên dưới.
   const shown = wallets.all.filter((w) => !w.archived);
   const hidden = wallets.all.filter((w) => w.archived);
+  const listed = [...shown, ...hidden.filter((w) => (balances?.[w.id] ?? 0) !== 0)];
   const total = balances ? wallets.all.reduce((s, w) => s + (balances[w.id] ?? 0), 0) : 0;
   const current = wallets.all.find((w) => w.id === editing);
   const sheetWallet = sheet && sheet !== 'new' ? (wallets.all.find((w) => w.id === sheet) ?? null) : null;
@@ -107,7 +108,7 @@ export function WalletsPage({ onBack }: { onBack: () => void }) {
     <Page title="Ví" onBack={onBack}>
       <section className="flex flex-col">
         <SectionTitle>Số dư</SectionTitle>
-        {[...shown, ...hidden.filter((w) => (balances?.[w.id] ?? 0) !== 0)].map((w) => (
+        {listed.map((w) => (
           <div key={w.id} className="flex items-stretch border-b border-ke-nhat">
             <button
               type="button"
@@ -130,7 +131,7 @@ export function WalletsPage({ onBack }: { onBack: () => void }) {
           </div>
         ))}
         <div className="flex h-11 items-center justify-between text-[15px] font-bold">
-          <span>Tổng {shown.length} ví</span>
+          <span>Tổng {listed.length} ví</span>
           <Balance value={total} />
         </div>
       </section>
@@ -152,10 +153,7 @@ export function WalletsPage({ onBack }: { onBack: () => void }) {
         </section>
       )}
 
-      <p className="chu-thich mt-2 mb-0 text-chu-phu">
-        Số dư = số dư đầu + tiền vào − tiền ra. Góp quỹ không trừ ví vì tiền quỹ vẫn nằm trong ví; chi từ quỹ thì trừ. Chạm một ví để nhập số tiền đang có
-        thật, Orbit tự tính lại số dư đầu.
-      </p>
+      <p className="chu-thich mt-2 mb-0 text-chu-phu">Chạm một ví để nhập số tiền đang có thật.</p>
 
       <Button variant="secondary" block className="mt-5" onClick={() => ui.openAdd({ kind: 'transfer' })}>
         Chuyển tiền giữa ví
@@ -182,7 +180,6 @@ export function WalletsPage({ onBack }: { onBack: () => void }) {
             });
           }}
         >
-          <p className="chu-thich mt-0 mb-3 text-chu-phu">Nhập số tiền đang có thật trong {current.name.toLowerCase()}.</p>
         </AmountSheet>
       )}
     </Page>
