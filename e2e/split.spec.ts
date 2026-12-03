@@ -1,7 +1,7 @@
 /** G-10 Chia tiền nhanh: chia 3, người khác trả, gộp ròng, nhắc qua Web Share, trả hết, hoàn tác; làm tròn; nhóm. */
 import type { Page } from '@playwright/test';
 import { mockOpenAI, saveFakeKey } from './ai-mock';
-import { addScreen, back, expect, finishOnboarding, openAdd, openTab, settle, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, back, expect, finishOnboarding, openAdd, openTab, pickCategory, rowValue, settle, tapSplit, test, typeKeys } from './fixtures';
 
 const splitSheet = (page: Page) => page.getByRole('dialog', { name: 'Chia tiền' });
 
@@ -9,10 +9,10 @@ const splitSheet = (page: Page) => page.getByRole('dialog', { name: 'Chia tiền
 async function openSplit(page: Page, keys: string, category: string, note: string) {
   const add = await openAdd(page);
   await typeKeys(add, keys);
-  await add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: category, exact: true }).click();
+  await pickCategory(add, category);
   await add.getByLabel('Ghi chú').fill(note);
   await add.getByLabel('Ghi chú').blur();
-  await add.getByTestId('open-split').click();
+  await tapSplit(add);
   await expect(splitSheet(page)).toBeVisible();
   return splitSheet(page);
 }
@@ -228,7 +228,7 @@ test('G-10 riêng tư: ghi chú hay câu có chia tiền không gửi lên AI; "
   await expect(add.getByTestId('note-suggestions')).toHaveCount(0);
   await add.getByLabel('Ghi chú').blur();
   await expect(add.getByTestId('ai-note')).toHaveText('Ghi chú có chia tiền nên chỉ đoán trên máy.');
-  await add.getByTestId('open-split').click();
+  await tapSplit(add);
   const sheet = splitSheet(page);
   await expect(sheet.getByTestId('split-total')).toHaveText('400.000');
   await expect(sheet.getByLabel('Ghi chú')).toHaveValue('vé bowling');

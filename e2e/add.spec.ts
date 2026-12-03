@@ -1,4 +1,4 @@
-import { addTab, addScreen, expect, fab, finishOnboarding, onboardWithPlan, openAdd, openTab, record, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, expect, fab, finishOnboarding, onboardWithPlan, openAdd, openTab, pickType, record, rowValue, test, typeKeys } from './fixtures';
 
 test('N-05: mở bằng tab Safari chỉ hiện hướng dẫn cài, không cho ghi', async ({ page }) => {
   await page.goto('./');
@@ -21,7 +21,7 @@ test('N-07 + F-20: onboarding 4 bước với ngân sách 1 phút', async ({ app
 test('F-01/F-02/F-05/F-06: nút + → gõ số → Lưu, hoàn tác được', async ({ app: page }) => {
   await finishOnboarding(page);
   const add = await openAdd(page);
-  await expect(addTab(add, 'Chi')).toHaveAttribute('aria-checked', 'true');
+  await expect(add.getByTestId('add-type')).toHaveText('Chi');
   // Danh mục dùng nhiều nhất được chọn sẵn, như thiết kế.
   await expect(add.getByRole('button', { name: 'Ăn uống', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(add.getByRole('button', { name: 'Lưu khoản chi' })).toBeDisabled();
@@ -85,6 +85,7 @@ test('F-08: ghi bù từ lịch: chọn ngày cũ → Thêm giao dịch → ô l
 test('N-08: đánh dấu ngày không tiêu gì', async ({ app: page }) => {
   await finishOnboarding(page);
   const add = await openAdd(page);
+  await add.getByRole('button', { name: /^Ngày: / }).click(); // D-71: thẻ ngày có "Ngày khác"
   await add.getByLabel('Chọn ngày').fill('2026-11-30');
   await typeKeys(add, '20');
   await add.getByRole('button', { name: 'Lưu khoản chi' }).click();
@@ -99,7 +100,7 @@ test('F-07/F-24: khoản thu, hoàn tiền; tổng chi trừ hoàn tiền', asyn
   await finishOnboarding(page);
   await record(page, '400', 'Mua sắm');
   const add = await openAdd(page);
-  await addTab(add, 'Thu').click();
+  await pickType(add, 'Thu');
   await add.getByRole('radio', { name: 'Hoàn tiền' }).click();
   await typeKeys(add, '100');
   await add.getByRole('button', { name: 'Mua sắm', exact: true }).click();
@@ -118,14 +119,14 @@ test('F-44: mở màn thêm luôn bắt đầu ở Chi', async ({ app: page }) =
   await finishOnboarding(page);
   await record(page, '2KK', 'Thưởng', { side: 'Thu nhập' });
   const add = await openAdd(page);
-  await expect(addTab(add, 'Chi')).toHaveAttribute('aria-checked', 'true');
+  await expect(add.getByTestId('add-type')).toHaveText('Chi');
   await expect(add.getByRole('button', { name: 'Ăn uống', exact: true })).toBeVisible();
 });
 
 test('Cho vay người mới từ màn thêm: gõ tên ngay trong hàng chip, không mở bảng (D-55)', async ({ app: page }) => {
   await finishOnboarding(page);
   const add = await openAdd(page);
-  await addTab(add, 'Vay nợ').click();
+  await pickType(add, 'Vay nợ');
   await expect(add.getByRole('radio', { name: 'Cho vay' })).toHaveAttribute('aria-checked', 'true');
   await typeKeys(add, '500');
   await add.getByRole('button', { name: '+ Người mới' }).click();

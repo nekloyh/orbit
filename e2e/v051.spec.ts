@@ -1,6 +1,6 @@
 /** v0.5.1: một màn ghi cho mọi khoản tiền (D-58): Cần làm ở Tổng quan, hóa đơn, thu nợ, quỹ, sửa giao dịch, dòng lưu trên bàn phím iOS. */
 import type { Page } from '@playwright/test';
-import { addScreen, addTab, back, editScreen, expect, fab, fillAmount, finishOnboarding, openAdd, openTab, record, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, back, editScreen, expect, fab, fillAmount, finishOnboarding, openAdd, openTab, pickDay, pickType, record, rowValue, test, typeKeys } from './fixtures';
 
 /** Kế hoạch: thu nhập 15tr, Tiền nhà 5tr đến hạn ngày 2 (trong 3 ngày tới, nên hiện ở "Cần làm"). */
 async function onboardWithRentDue(page: Page) {
@@ -50,14 +50,18 @@ test('D-58: Tổng quan có "Còn để tiêu" và "Cần làm"; trả hóa đơ
   await openTab(page, 'Tổng quan');
   await record(page, '50', 'Ăn uống');
   await expect(page.getByTestId('overview-left')).toHaveText('9.950.000');
+  // D-71: hóa đơn chưa trả nằm trong "Tất cả danh mục".
   const again = await openAdd(page);
-  await expect(again.getByRole('group', { name: 'Hóa đơn chưa trả' })).toHaveCount(0);
+  await again.getByRole('button', { name: 'Tất cả danh mục' }).click();
+  const cats = page.getByRole('dialog', { name: 'Chọn danh mục' });
+  await expect(cats.getByRole('group', { name: 'Tất cả danh mục' })).toBeVisible();
+  await expect(cats.getByRole('group', { name: 'Hóa đơn chưa trả' })).toHaveCount(0);
 });
 
 test('D-58: thu nợ từ "Cần làm" và trang khoản vay; sửa khoản thu nợ giữ người, chỉ đổi số', async ({ app: page }) => {
   await finishOnboarding(page);
   let add = await openAdd(page);
-  await addTab(add, 'Vay nợ').click();
+  await pickType(add, 'Vay nợ');
   await typeKeys(add, '500');
   await add.getByRole('button', { name: '+ Người mới' }).click();
   await add.getByLabel('Tên người').fill('Lan');
@@ -82,7 +86,9 @@ test('D-58: thu nợ từ "Cần làm" và trang khoản vay; sửa khoản thu 
   await openTab(page, 'Giao dịch');
   await page.getByTestId('tx-row').filter({ hasText: 'Thu nợ' }).click();
   const edit = editScreen(page);
-  await expect(edit.getByRole('radiogroup', { name: 'Loại giao dịch' }).getByRole('radio')).toHaveText(['Vay nợ']);
+  // D-71: chỉ một loại đổi được thì loại khoản là chữ, không có thẻ chọn.
+  await expect(edit.getByTestId('add-type')).toHaveText('Vay nợ');
+  await expect(edit.getByRole('button', { name: /^Loại khoản/ })).toHaveCount(0);
   await expect(edit.getByTestId('edit-debt')).toHaveText('Thu nợ · Lan');
   await typeKeys(edit, '250');
   await edit.getByRole('button', { name: 'Lưu thay đổi' }).click();
@@ -123,13 +129,14 @@ test('D-58: góp và chi từ quỹ mở màn Thêm; sửa giao dịch: nhân b�
   await back(page);
   await openTab(page, 'Tổng quan');
   add = await openAdd(page);
-  await addTab(add, 'Chuyển ví').click();
+  await pickType(add, 'Chuyển ví');
   await typeKeys(add, '1KK');
   await add.getByRole('button', { name: 'Lưu chuyển tiền' }).click();
   await openTab(page, 'Giao dịch');
   await page.getByTestId('tx-row').filter({ hasText: '→' }).click();
   const edit = editScreen(page);
-  await expect(edit.getByRole('radiogroup', { name: 'Loại giao dịch' }).getByRole('radio')).toHaveText(['Chuyển ví']);
+  await expect(edit.getByTestId('add-type')).toHaveText('Chuyển ví');
+  await expect(edit.getByRole('button', { name: /^Loại khoản/ })).toHaveCount(0);
   await expect(edit.getByRole('group', { name: 'Đến ví' }).getByRole('button', { pressed: true })).toHaveText('Ngân hàng');
   await edit.getByRole('button', { name: 'Nhân bản sang hôm nay' }).click();
   await expect(page.getByTestId('toast')).toContainText('Đã nhân bản');
@@ -178,17 +185,21 @@ test('D-58 rà soát: sửa giao dịch không để gợi ý ghi chú thay số
   await page.getByTestId('todo-row').click();
   const add = addScreen(page);
   await expect(add.getByTestId('add-save')).toHaveText('Lưu đã trả');
-  await add.getByRole('button', { name: 'Hôm qua', exact: true }).click();
+  await pickDay(add, 'Hôm qua');
   await expect(add.getByTestId('add-save')).toHaveText('Lưu khoản chi');
-  // Về hôm nay: chip hóa đơn của tháng 12 hiện lại, chưa chọn.
-  await add.getByRole('button', { name: 'Hôm nay', exact: true }).click();
-  await expect(add.getByRole('group', { name: 'Hóa đơn chưa trả' }).getByRole('button', { name: /Tiền nhà/ })).toHaveAttribute('aria-pressed', 'false');
+  // Về hôm nay: chip hóa đơn của tháng 12 hiện lại trong "Tất cả danh mục", chưa chọn.
+  await pickDay(add, 'Hôm nay');
+  await expect(add.getByRole('group', { name: 'Hóa đơn chưa trả' })).toHaveCount(0);
+  await add.getByRole('button', { name: 'Tất cả danh mục' }).click();
+  const cats = page.getByRole('dialog', { name: 'Chọn danh mục' });
+  await expect(cats.getByRole('group', { name: 'Hóa đơn chưa trả' }).getByRole('button', { name: /Tiền nhà/ })).toHaveAttribute('aria-pressed', 'false');
+  await cats.getByRole('button', { name: 'Đóng' }).click();
   await add.getByRole('button', { name: 'Đóng' }).click();
 
   // Đã gõ tay 5tr lương: chip thu nhập dự kiến vẫn có (chưa đủ 80%), nhưng nói rõ đã ghi thu để không ghi trùng.
   await record(page, '5KK', 'Lương', { side: 'Thu nhập' });
   const thu = await openAdd(page);
-  await addTab(thu, 'Thu').click();
+  await pickType(thu, 'Thu');
   await thu.getByRole('group', { name: 'Thu nhập dự kiến' }).getByRole('button').click();
   await expect(thu.getByTestId('income-already')).toContainText('Tháng 12 đã ghi thu 5.000.000 ₫');
   await expect(thu.getByTestId('add-save')).toHaveText('Lưu thu thêm');

@@ -1,7 +1,8 @@
 /**
- * Thêm giao dịch (thiết kế "AddTransaction"): khối kem với số tiền; 5 loại giao dịch luôn thấy (D-55):
- * Chi · Thu · Chuyển ví · Quỹ · Vay nợ, mỗi loại một nhóm chip; ghi chú, ngày (Hôm qua một chạm) và ví (chạm để đổi),
- * bàn phím số, nút lưu. Thay màn Nhập cũ (F-01…F-08, F-40…F-44, N-03).
+ * Màn Ghi v0.8 (D-71): màn một việc — gõ số, chạm danh mục, Lưu.
+ * Khối Trăng: đóng, nhập bằng câu; loại khoản "Chi ⌄" (5 loại và Chia tiền trong một thẻ chọn); số 64 căn trái, không ₫;
+ * dòng "Hôm nay · Tiền mặt" luôn hiện và chạm được (ngày, ví); ghi chú. Nền đất: bốn núm danh mục hay dùng và "Khác"
+ * (mọi danh mục, hóa đơn chưa trả, ghi nhanh), bàn phím v0.7, nút Lưu Đêm. Thay màn Nhập cũ (F-01…F-08, F-40…F-44, N-03).
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,15 +39,17 @@ import {
   walletName,
 } from '../../db/repo';
 import { db } from '../../db/schema';
-import { glyphOf } from '../ledger/txDisplay';
 import { AltAmountButton, amountSize, FRESH_TINT, FreshCaption, useAmountInput } from '../../ui/AmountField';
 import { Button, Chip, DateChip, InlineNameChip, Segmented } from '../../ui/controls';
 import { ChunkBoundary } from '../../ui/ChunkBoundary';
 import { Icon } from '../../ui/Icon';
 import { Keypad } from '../../ui/Keypad';
+import { Popover, PopoverItem } from '../../ui/Popover';
+import { CategoryKnobs } from './CategoryKnobs';
 // Phần AI và bảng nhập bằng câu tải khi cần, không nằm trong gói chính (B-05).
 const SentenceSheet = lazy(() => import('./SentenceSheet').then((m) => ({ default: m.SentenceSheet })));
 const SplitSheet = lazy(() => import('../split/SplitSheet').then((m) => ({ default: m.SplitSheet })));
+const CategorySheet = lazy(() => import('./CategorySheet').then((m) => ({ default: m.CategorySheet })));
 
 type AddTab = 'chi' | 'thu' | 'chuyen' | 'quy' | 'no';
 
@@ -82,7 +85,7 @@ const SAVE_LABEL: Record<TxKind, string> = {
 /** Quỹ mới gõ tên ngay trong màn Thêm; quỹ chỉ được tạo khi lưu (D-55). */
 const NEW_GOAL = 'new-goal';
 
-type LocalSheet = null | 'sentence' | 'split';
+type LocalSheet = null | 'sentence' | 'split' | 'cats';
 
 const DEBT_KINDS = new Set<TxKind>(['lend', 'borrow', 'repay', 'collect']);
 
@@ -158,6 +161,9 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   };
   const [walletId, setWalletId] = useState<string | null>(null); // null: ví tự chọn theo D-55
   const [sheet, setSheet] = useState<LocalSheet>(null);
+  // D-71: thẻ chọn loại khoản ("Chi ⌄") và thẻ chọn ngày, mở ngay dưới chỗ chạm.
+  const [typeMenu, setTypeMenu] = useState(false);
+  const [dateMenu, setDateMenu] = useState(false);
   const [aiGuess, setAiGuess] = useState<string | null>(null); // A-04: danh mục do AI đoán
   const [aiNote, setAiNote] = useState<string | null>(null); // A-06: vì sao AI không đoán
   const noteRef = useRef<HTMLInputElement>(null);
@@ -455,7 +461,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const latest = useRef({ save, onClose });
   latest.current = { save, onClose };
   useEffect(() => {
-    if (sheet || ui.sheet) return;
+    if (sheet || ui.sheet || typeMenu || dateMenu) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
@@ -468,7 +474,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, ui.sheet]);
+  }, [sheet, ui.sheet, typeMenu, dateMenu]);
 
   // Gợi ý khi gõ ghi chú (F-43) và nhập một dòng "phở 45k" (F-63).
   const history = allTxs ?? recent ?? [];
@@ -536,20 +542,6 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   // Khoản cố định đang chọn: bảng Chia không giữ liên kết khoản cố định, nên không chia (bỏ chọn chip để chia).
   const canSplit = !bill && (amount > 0 || splitNote);
 
-  const catChip = (c: Category) => (
-    <Chip key={c.id} selected={c.id === categoryId} onClick={() => pickCategory(c)}>
-      {/* D-67: chip danh mục có emoji như hình đầu dòng (D-62); emoji ẩn với VoiceOver, tên đọc như cũ. */}
-      <span aria-hidden="true" className="mr-1">
-        {glyphOf(c.icon, c.name)}
-      </span>
-      {c.name}
-      {aiGuess === c.id && c.id === categoryId && (
-        <span className="ml-1 opacity-80" data-testid="ai-guess">
-          · AI đoán
-        </span>
-      )}
-    </Chip>
-  );
   const caption = (text: string) => <p className="chu-thich m-0 mb-1.5 text-chu-phu">{text}</p>;
 
   const tabOptions = editTx ? TABS.filter((t) => editTabs(editTx).includes(t.value)) : TABS;
@@ -570,21 +562,32 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const barCat = categories.find((c) => c.id === (barGuess ?? categoryId));
 
   if (!ready) return null;
+  const typeLabel = TABS.find((t) => t.value === tab)!.label;
+  const yesterday = addDays(today, -1);
+  const billItem = bill ? plan?.fixedItems.find((f) => f.id === bill.fixedItemId) : undefined;
+  const pickDate = (d: string) => {
+    setDate(d);
+    setDateMenu(false);
+  };
+  const knobs = <CategoryKnobs cats={orderedCats} selected={categoryId} onPick={pickCategory} onMore={() => setSheet('cats')} aiGuess={aiGuess} />;
   return (
     <div
-      className="anim-sheet-in fixed inset-0 z-[35] flex flex-col bg-vang"
+      className="anim-sheet-in fixed inset-0 z-[35] flex flex-col bg-nen"
       role="dialog"
       aria-modal="true"
       aria-label={editing ? 'Sửa giao dịch' : 'Thêm giao dịch'}
     >
-      <section className="pt-safe shrink-0 bg-vang px-4 pb-10">
+      {/* Khối Trăng (D-71): con số là tiêu điểm; ngày, ví và ghi chú luôn thấy để không lưu sai mà không ai biết. */}
+      <section className="hero pt-safe relative z-[2] shrink-0 px-4 pb-4" data-testid="add-hero">
         <header className="flex h-11 items-center justify-between gap-2">
           <button type="button" aria-label="Đóng" onClick={onClose} className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
             <Icon name="close" size={24} />
           </button>
-          <span className="min-w-0 truncate text-[13px] font-semibold" data-testid="add-context">
-            {editing ? 'Sửa giao dịch' : date !== today ? `Ghi bù · ${formatDayShort(date, today)}` : ''}
-          </span>
+          {editing && (
+            <span className="min-w-0 truncate text-[13px] font-semibold" data-testid="add-context">
+              Sửa giao dịch
+            </span>
+          )}
           {editing ? (
             <button
               type="button"
@@ -599,84 +602,282 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               type="button"
               aria-label="Nhập bằng câu"
               onClick={() => setSheet('sentence')}
-              className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc"
+              className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-chu-phu"
               data-testid="open-sentence"
             >
               <Icon name="sentence" size={24} />
             </button>
           )}
         </header>
-        <div className="mt-1 flex items-baseline justify-center gap-1.5 whitespace-nowrap" aria-live="polite">
+
+        <div className="relative">
+          {tabOptions.length > 1 || !editing ? (
+            <button
+              type="button"
+              onClick={() => setTypeMenu((v) => !v)}
+              aria-expanded={typeMenu}
+              aria-label={`Loại khoản: ${typeLabel}, chạm để đổi`}
+              className="press -mb-1.5 -ml-1 flex h-11 items-center gap-1 px-1 text-[15px] font-semibold"
+              data-testid="add-type"
+            >
+              {typeLabel}
+              <Icon name="down" size={18} stroke={2.5} className={typeMenu ? 'rotate-180 text-muc' : 'text-chu-phu'} />
+            </button>
+          ) : (
+            <div className="-mb-1.5 flex h-11 items-center text-[15px] font-semibold" data-testid="add-type">
+              {typeLabel}
+            </div>
+          )}
+          {typeMenu && (
+            <Popover onClose={() => setTypeMenu(false)} className="top-full left-0" testId="type-menu">
+              <div role="radiogroup" aria-label="Loại giao dịch">
+                {tabOptions.map((o) => (
+                  <PopoverItem
+                    key={o.value}
+                    role="radio"
+                    checked={o.value === tab}
+                    onClick={() => {
+                      switchTab(o.value);
+                      setTypeMenu(false);
+                    }}
+                  >
+                    {o.label}
+                  </PopoverItem>
+                ))}
+              </div>
+              {/* Chia tiền là một cách ghi khoản chi: đọc số đã gõ và ghi chú (câu "trà sữa 120 chia 3" cũng được). */}
+              {!editing && tab === 'chi' && (
+                <>
+                  <div className="mx-3 my-1 h-px bg-ke-nhat" />
+                  <PopoverItem
+                    onClick={() => {
+                      if (!canSplit) return;
+                      setTypeMenu(false);
+                      setSheet('split');
+                    }}
+                    testId="open-split"
+                  >
+                    <span className={canSplit ? '' : 'text-chu-phu'}>{canSplit ? 'Chia tiền' : 'Chia tiền (gõ số trước)'}</span>
+                  </PopoverItem>
+                </>
+              )}
+            </Popover>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 whitespace-nowrap" aria-live="polite">
           <span
             className={`font-so font-extrabold tracking-[-1px] tabular ${amount ? '' : 'text-muc/35'} ${fresh ? FRESH_TINT : ''}`}
-            style={{ fontSize: amountSize(amountText), lineHeight: '56px' }}
+            style={{ fontSize: amountSize(amountText), lineHeight: 1 }}
             data-testid="amount-preview"
             data-fresh={fresh || undefined}
           >
             {amountText}
           </span>
-          <span className="don-vi">₫</span>
+          {/* Con trỏ: số gõ trên bàn phím vào đây. Đứng yên, không nhấp nháy. */}
+          {!noteFocus && <span aria-hidden="true" className="h-[46px] w-[2.5px] shrink-0 rounded-sm bg-muc" />}
         </div>
-        <div className="flex justify-center">
-          <AltAmountButton alt={alt} />
-          {!alt && fresh && <FreshCaption />}
+        {(alt || fresh) && (
+          <div className="flex">
+            <AltAmountButton alt={alt} />
+            {!alt && fresh && <FreshCaption />}
+          </div>
+        )}
+
+        {/* Ngày · ví: luôn hiện và chạm được. Ngày mở thẻ Hôm nay / Hôm qua / Ngày khác; ví chạm là đổi (D-55, D-59). */}
+        <div className="relative flex h-11 min-w-0 items-center gap-1.5 text-[15px]">
+          <button
+            type="button"
+            onClick={() => setDateMenu((v) => !v)}
+            aria-expanded={dateMenu}
+            aria-label={`Ngày: ${formatDayShort(date, today)}, chạm để đổi`}
+            className="press flex h-11 shrink-0 items-center font-semibold"
+          >
+            <span className="underline decoration-muc/45 decoration-dotted decoration-[1.5px] underline-offset-[5px]" data-testid="add-date">
+              {formatDayShort(date, today)}
+            </span>
+          </button>
+          {dateMenu && (
+            <Popover onClose={() => setDateMenu(false)} className="top-full left-0" testId="date-menu">
+              <PopoverItem checked={date === today} onClick={() => pickDate(today)}>
+                Hôm nay
+              </PopoverItem>
+              <PopoverItem checked={date === yesterday} onClick={() => pickDate(yesterday)}>
+                Hôm qua
+              </PopoverItem>
+              <label className="press relative flex h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-[15px] active:bg-muc/[0.05]">
+                <span className={date !== today && date !== yesterday ? 'font-semibold' : ''}>Ngày khác</span>
+                {date !== today && date !== yesterday && <Icon name="check" size={18} stroke={2.4} className="shrink-0" />}
+                <input
+                  type="date"
+                  aria-label="Chọn ngày"
+                  value={date}
+                  max={today}
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker();
+                    } catch {
+                      /* Safari cũ: chạm vào ô là mở */
+                    }
+                  }}
+                  onChange={(e) => pickDate(e.target.value)}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+              </label>
+            </Popover>
+          )}
+          {kind !== 'transfer' && (
+            <>
+              <span aria-hidden="true" className="text-chu-phu">
+                ·
+              </span>
+              <div className="relative flex min-w-0 shrink">
+                {walletMenu && WALLETS.length > 3 && (
+                  <div
+                    className="absolute top-full left-0 z-30 mt-1 flex w-[calc(100vw-32px)] max-w-[343px] flex-wrap gap-2 rounded-[18px] bg-giay p-2 shadow-[0_0_0_0.5px_rgba(74,62,30,0.08),0_16px_32px_-12px_rgba(74,62,30,0.4)]"
+                    role="group"
+                    aria-label="Chọn ví"
+                    data-testid="wallet-menu"
+                  >
+                    {WALLETS.map((w) => (
+                      <Chip
+                        key={w.id}
+                        selected={w.id === wallet}
+                        onClick={() => {
+                          setWalletId(w.id);
+                          setWalletMenu(false);
+                        }}
+                      >
+                        {w.name}
+                      </Chip>
+                    ))}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={cycleWallet}
+                  aria-label={`Ví: ${walletName(wallet)}, chạm để đổi ví`}
+                  className="press flex h-11 min-w-0 shrink items-center font-semibold whitespace-nowrap"
+                  data-testid="add-wallet"
+                >
+                  <span className="truncate underline decoration-muc/45 decoration-dotted decoration-[1.5px] underline-offset-[5px]">{walletName(wallet)}</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Ghi chú: một dòng chữ trên khối Trăng. Đang gõ thì nút lưu nằm ngay trong dòng này (N9: bàn phím iOS che nút Lưu). */}
+        <div className="relative -mt-1.5">
+          <div className="flex h-11 items-center gap-2">
+            <Icon name="pen" size={16} stroke={1.9} className="shrink-0 text-chu-phu" />
+            <input
+              ref={noteRef}
+              value={note}
+              onChange={(e) => {
+                setNote(e.target.value);
+                setAiNote(null);
+                setAiGuess(null); // nhãn "AI đoán" chỉ đúng cho ghi chú đã gửi
+              }}
+              onFocus={() => {
+                if (noteBlurTimer.current !== null) window.clearTimeout(noteBlurTimer.current);
+                noteBlurTimer.current = null;
+                setNoteFocus(true);
+              }}
+              onBlur={() => {
+                noteBlurTimer.current = window.setTimeout(() => {
+                  noteBlurTimer.current = null;
+                  setNoteFocus(false);
+                }, 150);
+                window.setTimeout(() => applyNoteRef.current(), 0);
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              enterKeyHint="done"
+              placeholder="Ghi chú"
+              aria-label="Ghi chú"
+              className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-muc outline-none placeholder:text-chu-phu"
+            />
+            {noteFocus && (
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => (canSave ? void save(barGuess) : noteRef.current?.blur())}
+                className="press ink relative h-9 max-w-[60%] shrink-0 truncate rounded-full px-3 text-[13px] font-semibold before:absolute before:inset-x-0 before:-inset-y-[4px]"
+                data-testid="keyboard-save"
+              >
+                {canSave ? `Lưu ${formatCompact(amount)}${withCategory && barCat ? ` · ${barCat.name}` : ''}` : 'Xong'}
+              </button>
+            )}
+          </div>
+          {noteFocus && (parsed || suggestions.length > 0) && (
+            <div
+              className="absolute inset-x-0 top-full z-30 rounded-[18px] bg-giay p-1 shadow-[0_0_0_0.5px_rgba(74,62,30,0.08),0_16px_32px_-12px_rgba(74,62,30,0.4)]"
+              data-testid="note-suggestions"
+            >
+              {parsed && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    prefill(parsed.amount);
+                    setNote(parsed.note);
+                    if (parsed.kind !== kind) switchTab(parsed.kind === 'income' ? 'thu' : 'chi');
+                    if (parsed.categoryId) {
+                      setCategoryId(parsed.categoryId);
+                      setPicked(true);
+                    }
+                    noteRef.current?.blur();
+                  }}
+                  className="flex h-12 w-full items-center gap-2 rounded-xl px-3 text-left active:bg-muc/[0.05]"
+                >
+                  <span className="text-[13px] font-semibold">Điền</span>
+                  <span className="min-w-0 flex-1 truncate text-[15px]">
+                    {parsed.note || 'Không ghi chú'}
+                    {parsed.categoryId && <span className="text-chu-phu"> {categories.find((c) => c.id === parsed.categoryId)?.name}</span>}
+                  </span>
+                  <span className="text-[15px] font-semibold tabular">{formatNumber(parsed.amount)}</span>
+                </button>
+              )}
+              {suggestions.map((s) => (
+                <button
+                  key={s.note + s.categoryId}
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setNote(s.note);
+                    setCategoryId(s.categoryId);
+                    setPicked(true);
+                    if (amount === 0 || appFilled) prefill(s.amount);
+                    noteRef.current?.blur();
+                  }}
+                  className="flex h-12 w-full items-center gap-2 rounded-xl px-3 text-left active:bg-muc/[0.05]"
+                >
+                  <span className="min-w-0 flex-1 truncate text-[15px]">
+                    {s.note} <span className="text-[13px] text-chu-phu">{categories.find((c) => c.id === s.categoryId)?.name}</span>
+                  </span>
+                  <span className="text-[15px] font-semibold tabular">{formatNumber(s.amount)}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* D-67: tờ giấy gối 28 pt lên dải Trăng như các tab (bản final: màn Ghi toàn trang). */}
-      <div
-        className="relative -mt-7 flex min-h-0 flex-1 flex-col gap-2 rounded-t-[28px] bg-giay px-4 pt-4 shadow-[0_-0.5px_0_rgba(23,23,43,0.06)]"
-        style={{ paddingBottom: 'max(12px, var(--home))' }}
-        data-testid="add-paper"
-      >
-        <Segmented fit label="Loại giao dịch" value={tab} onChange={switchTab} options={tabOptions} />
-        <div className="min-h-[52px] flex-1 overflow-y-auto overscroll-contain pt-1.5" data-testid="add-chips">
+      {/* Nền đất chạy lên sau khối Trăng 36 pt (như các tab, D-69). */}
+      <div className="-mt-9 flex min-h-0 flex-1 flex-col gap-3 bg-nen px-4 pt-12" style={{ paddingBottom: 'max(12px, var(--home))' }} data-testid="add-paper">
+        <div className="-mx-4 min-h-[80px] flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-2" data-testid="add-chips">
           {tab === 'chi' && (
             <>
-              {!editing && quickAdds.length > 0 && (
-                <div className="-mx-4 -mt-1 mb-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]" aria-label="Ghi nhanh">
-                  {quickAdds.map((q) => (
-                    <Chip
-                      key={q.id}
-                      action
-                      className="inline-flex items-center gap-1 bg-vang/70!"
-                      onClick={() => {
-                        onClose();
-                        void record(
-                          () =>
-                            addTransaction({
-                              kind: 'expense',
-                              amount: q.amount,
-                              categoryId: q.categoryId,
-                              note: q.note,
-                              date,
-                              walletId: walletId ?? walletFor(q.categoryId, 'expense'),
-                            }),
-                          q.label,
-                        );
-                      }}
-                    >
-                      {q.label} {formatCompact(q.amount)}
-                    </Chip>
-                  ))}
+              {billItem && (
+                // Đang trả một khoản cố định (mở từ "Cần làm" hoặc chọn trong "Khác"): chạm để bỏ liên kết.
+                <div className="mb-3 flex items-center gap-2" role="group" aria-label="Hóa đơn chưa trả">
+                  <span className="shrink-0 text-[13px] font-semibold">Đang trả</span>
+                  <Chip selected onClick={() => setBill(null)}>
+                    {billItem.name} <span className="opacity-70">{formatCompact(billItem.amount)}</span>
+                  </Chip>
                 </div>
               )}
-              {unpaidBills.length > 0 && (
-                <div className="-mx-4 mb-2 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none]" role="group" aria-label="Hóa đơn chưa trả">
-                  <span className="shrink-0 text-[13px] font-semibold">Chưa trả</span>
-                  {unpaidBills.map((b) => (
-                    <Chip key={b.item.id} selected={bill?.fixedItemId === b.item.id} onClick={() => pickBill(b.item, plan!.month)} className="shrink-0">
-                      {b.item.name} <span className=" opacity-70">{formatCompact(b.item.amount)}</span>
-                    </Chip>
-                  ))}
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Danh mục">
-                {orderedCats.map(catChip)}
-                <Chip dashed onClick={() => ui.openSheet({ name: 'category-edit', type: 'expense' })}>
-                  Thêm danh mục
-                </Chip>
-              </div>
+              {knobs}
             </>
           )}
           {tab === 'thu' && (
@@ -692,27 +893,20 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                 className="mb-2.5"
               />
               {kind === 'income' && showIncomeChip && (
-                <div className="mb-2 flex items-center gap-2" role="group" aria-label="Thu nhập dự kiến">
+                <div className="mb-2.5 flex items-center gap-2" role="group" aria-label="Thu nhập dự kiến">
                   <span className="shrink-0 text-[13px] font-semibold">Kế hoạch</span>
                   <Chip selected={incomeFor !== null} onClick={() => pickIncome(plan!.month, plan!.expectedIncome)}>
-                    Thu nhập tháng {Number(plan!.month.slice(5, 7))} <span className=" opacity-70">{formatCompact(plan!.expectedIncome)}</span>
+                    Thu nhập tháng {Number(plan!.month.slice(5, 7))} <span className="opacity-70">{formatCompact(plan!.expectedIncome)}</span>
                   </Chip>
                 </div>
               )}
               {incomeAlready && (
-                <p className="chu-thich m-0 mb-2 font-semibold" role="status" data-testid="income-already">
+                <p className="chu-thich m-0 mb-3 font-semibold" role="status" data-testid="income-already">
                   Tháng {Number(incomeFor!.slice(5, 7))} đã ghi thu {formatVND(incomeAlready.recorded)}
                   {incomeAlready.received !== null ? `, trong đó "Đã nhận" ${formatVND(incomeAlready.received)}` : ''}. Chỉ lưu nếu đây là khoản khác.
                 </p>
               )}
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Danh mục">
-                {orderedCats.map(catChip)}
-                {kind === 'income' && (
-                  <Chip dashed onClick={() => ui.openSheet({ name: 'category-edit', type: 'income' })}>
-                    Thêm nguồn thu
-                  </Chip>
-                )}
-              </div>
+              {knobs}
             </>
           )}
           {tab === 'chuyen' && (
@@ -759,12 +953,12 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               <div className="flex flex-wrap gap-2" role="group" aria-label="Quỹ">
                 {shownGoals.map((g) => (
                   <Chip key={g.id} selected={g.id === target} onClick={() => setTarget(g.id)}>
-                    {g.name} <span className=" opacity-70">{formatCompact(goalBalance(g.id, linked))}</span>
+                    {g.name} <span className="opacity-70">{formatCompact(goalBalance(g.id, linked))}</span>
                   </Chip>
                 ))}
                 {!editing && kind === 'save' && newGoal && (
                   <Chip selected={target === NEW_GOAL} onClick={() => setTarget(NEW_GOAL)}>
-                    {newGoal} <span className=" opacity-70">quỹ mới</span>
+                    {newGoal} <span className="opacity-70">quỹ mới</span>
                   </Chip>
                 )}
                 {!editing && kind === 'save' && (
@@ -780,12 +974,8 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               </div>
               {kind === 'expense' && (
                 <>
-                  <p className="chu-thich mt-2 mb-1.5 text-chu-phu">
-                    {shownGoals.length ? 'Không trừ vào tiền tiêu tháng này.' : 'Chưa có quỹ.'}
-                  </p>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Danh mục">
-                    {orderedCats.map(catChip)}
-                  </div>
+                  <p className="chu-thich mt-2 mb-2 text-chu-phu">{shownGoals.length ? 'Không trừ vào tiền tiêu tháng này.' : 'Chưa có quỹ.'}</p>
+                  {knobs}
                 </>
               )}
             </>
@@ -805,7 +995,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                     {openList.map((st) => (
                       <Chip key={st.debt.id} selected={st.debt.id === target} onClick={() => pickOpenDebt(st)}>
                         {st.debt.direction === 'lent' ? 'Thu' : 'Trả'} · {st.debt.person}{' '}
-                        <span className=" opacity-70">
+                        <span className="opacity-70">
                           còn {formatCompact(st.remaining)}
                           {st.debt.split ? ' · chia tiền' : ''}
                         </span>
@@ -865,157 +1055,14 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           )}
         </div>
 
-        <div className="relative shrink-0">
-          {noteFocus && (parsed || suggestions.length > 0) && (
-            <div className="absolute inset-x-0 bottom-full z-10 border-t border-ke-nhat bg-giay" data-testid="note-suggestions">
-              {parsed && (
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    prefill(parsed.amount);
-                    setNote(parsed.note);
-                    if (parsed.kind !== kind) switchTab(parsed.kind === 'income' ? 'thu' : 'chi');
-                    if (parsed.categoryId) {
-                      setCategoryId(parsed.categoryId);
-                      setPicked(true);
-                    }
-                    noteRef.current?.blur();
-                  }}
-                  className="flex h-12 w-full items-center gap-2 border-b border-ke-nhat text-left"
-                >
-                  <span className="text-[13px] font-semibold">Điền</span>
-                  <span className="min-w-0 flex-1 truncate text-[15px]">
-                    {parsed.note || 'Không ghi chú'}
-                    {parsed.categoryId && <span className="text-chu-phu"> {categories.find((c) => c.id === parsed.categoryId)?.name}</span>}
-                  </span>
-                  <span className="text-[15px] font-semibold tabular">{formatNumber(parsed.amount)}</span>
-                </button>
-              )}
-              {suggestions.map((s) => (
-                <button
-                  key={s.note + s.categoryId}
-                  type="button"
-                  onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setNote(s.note);
-                    setCategoryId(s.categoryId);
-                    setPicked(true);
-                    if (amount === 0 || appFilled) prefill(s.amount);
-                    noteRef.current?.blur();
-                  }}
-                  className="flex h-12 w-full items-center gap-2 border-b border-ke-nhat text-left last:border-b-0 active:bg-nen-phim"
-                >
-                  <span className="min-w-0 flex-1 truncate text-[15px]">
-                    {s.note} <span className="text-[13px] text-chu-phu">{categories.find((c) => c.id === s.categoryId)?.name}</span>
-                  </span>
-                  <span className="text-[15px] font-semibold tabular">{formatNumber(s.amount)}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="flex h-11 items-center border-b border-ke-nhat">
-            <input
-              ref={noteRef}
-              value={note}
-              onChange={(e) => {
-                setNote(e.target.value);
-                setAiNote(null);
-                setAiGuess(null); // nhãn "AI đoán" chỉ đúng cho ghi chú đã gửi
-              }}
-              onFocus={() => {
-                if (noteBlurTimer.current !== null) window.clearTimeout(noteBlurTimer.current);
-                noteBlurTimer.current = null;
-                setNoteFocus(true);
-              }}
-              onBlur={() => {
-                noteBlurTimer.current = window.setTimeout(() => {
-                  noteBlurTimer.current = null;
-                  setNoteFocus(false);
-                }, 150);
-                window.setTimeout(() => applyNoteRef.current(), 0);
-              }}
-              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-              enterKeyHint="done"
-              placeholder="Ghi chú"
-              aria-label="Ghi chú"
-              className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-muc outline-none placeholder:text-chu-phu"
-            />
-            {noteFocus && (
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => (canSave ? void save(barGuess) : noteRef.current?.blur())}
-                className="press relative h-9 max-w-[60%] shrink-0 truncate rounded-full bg-muc px-3 text-[13px] font-semibold text-giay before:absolute before:inset-x-0 before:-inset-y-[4px]"
-                data-testid="keyboard-save"
-              >
-                {canSave ? `Lưu ${formatCompact(amount)}${withCategory && barCat ? ` · ${barCat.name}` : ''}` : 'Xong'}
-              </button>
-            )}
-          </div>
-          <div className="flex h-11 items-center justify-between gap-2 border-b border-ke-nhat">
-            <div className="flex min-w-0 items-center gap-2">
-              <DateChip value={date} max={today} onChange={setDate} label="Chọn ngày">
-                <Icon name="calendar" size={16} stroke={1.8} />
-                <span data-testid="add-date">{formatDayShort(date, today)}</span>
-              </DateChip>
-              {date === today ? (
-                <Chip action onClick={() => setDate(addDays(today, -1))}>
-                  Hôm qua
-                </Chip>
-              ) : (
-                <Chip action onClick={() => setDate(today)}>
-                  Hôm nay
-                </Chip>
-              )}
-            </div>
-            {kind !== 'transfer' && (
-              <div className="relative flex min-w-0 shrink">
-                {walletMenu && WALLETS.length > 3 && (
-                  <div className="absolute right-0 bottom-full z-10 mb-1 flex w-[calc(100vw-32px)] max-w-[343px] flex-wrap justify-end gap-2 rounded-[18px] bg-giay p-2 shadow-[0_0_0_0.5px_rgba(23,23,43,0.08),0_10px_28px_-12px_rgba(23,23,43,0.35)]" role="group" aria-label="Chọn ví" data-testid="wallet-menu">
-                    {WALLETS.map((w) => (
-                      <Chip
-                        key={w.id}
-                        selected={w.id === wallet}
-                        onClick={() => {
-                          setWalletId(w.id);
-                          setWalletMenu(false);
-                        }}
-                      >
-                        {w.name}
-                      </Chip>
-                    ))}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={cycleWallet}
-                  aria-label={`Ví: ${walletName(wallet)}, chạm để đổi ví`}
-                  className="press flex h-11 min-w-0 shrink items-center gap-1.5 text-[15px] font-semibold whitespace-nowrap"
-                  data-testid="add-wallet"
-                >
-                  <Icon name="wallet" size={18} stroke={1.8} className="shrink-0" />
-                  <span className="truncate">{walletName(wallet)}</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
         <div className="shrink-0">
-          <Keypad onKey={press} />
+          <Keypad onKey={press} ground />
         </div>
         <div className="flex shrink-0 gap-2">
-          {editing ? (
+          {editing && (
             <Button variant="secondary" onClick={() => void remove()} className="w-24 shrink-0 text-vuot">
               Xóa
             </Button>
-          ) : (
-            tab === 'chi' && (
-              <Button variant="secondary" disabled={!canSplit} onClick={() => setSheet('split')} className="w-24 shrink-0" data-testid="open-split">
-                Chia
-              </Button>
-            )
           )}
           <Button block disabled={!canSave} onClick={() => void save()} data-testid="add-save">
             {editing ? 'Lưu thay đổi' : bill && kind === 'expense' ? 'Lưu đã trả' : incomeFor && kind === 'income' ? (incomeAlready ? 'Lưu thu thêm' : 'Lưu đã nhận') : SAVE_LABEL[kind]}
@@ -1023,6 +1070,53 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
         </div>
       </div>
 
+      {/* "Tất cả danh mục" (tải khi mở): với khoản chi mới thì có cả hóa đơn chưa trả và ghi nhanh (D-71). */}
+      {sheet === 'cats' && (
+        <ChunkBoundary onClose={() => setSheet(null)}>
+          <Suspense fallback={null}>
+            <CategorySheet
+              cats={orderedCats}
+              selected={categoryId}
+              onPick={(c) => {
+                pickCategory(c);
+                setSheet(null);
+              }}
+              bills={tab === 'chi' && !editing ? unpaidBills.map((b) => ({ id: b.item.id, name: b.item.name, amount: b.item.amount })) : []}
+              billId={bill?.fixedItemId ?? null}
+              onBill={(id) => {
+                const b = unpaidBills.find((x) => x.item.id === id);
+                if (b) pickBill(b.item, plan!.month);
+                setSheet(null);
+              }}
+              quick={tab === 'chi' && !editing ? quickAdds.map((q) => ({ id: q.id, name: q.label, amount: q.amount })) : []}
+              onQuick={(id) => {
+                const q = quickAdds.find((x) => x.id === id);
+                setSheet(null);
+                if (!q) return;
+                onClose();
+                void record(
+                  () =>
+                    addTransaction({
+                      kind: 'expense',
+                      amount: q.amount,
+                      categoryId: q.categoryId,
+                      note: q.note,
+                      date,
+                      walletId: walletId ?? walletFor(q.categoryId, 'expense'),
+                    }),
+                  q.label,
+                );
+              }}
+              addLabel={kind === 'income' ? 'Thêm nguồn thu' : kind === 'expense' ? 'Thêm danh mục' : null}
+              onAdd={() => {
+                setSheet(null);
+                ui.openSheet({ name: 'category-edit', type: kind === 'income' ? 'income' : 'expense' });
+              }}
+              onClose={() => setSheet(null)}
+            />
+          </Suspense>
+        </ChunkBoundary>
+      )}
       {sheet === 'sentence' && (
         <ChunkBoundary onClose={() => setSheet(null)}>
           <Suspense fallback={null}>

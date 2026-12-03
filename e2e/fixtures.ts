@@ -115,21 +115,54 @@ export async function openAdd(page: Page) {
 
 export type AddTabName = 'Chi' | 'Thu' | 'Chuyển ví' | 'Quỹ' | 'Vay nợ';
 
-/** D-55: chọn một trong 5 loại giao dịch luôn thấy ở màn Thêm. */
-export function addTab(add: Locator, name: AddTabName) {
-  return add.getByRole('radiogroup', { name: 'Loại giao dịch' }).getByRole('radio', { name, exact: true });
+/** D-71: loại khoản nằm trong thẻ "Chi ⌄" ở đầu màn Ghi: mở thẻ rồi chọn một trong 5 loại. */
+export async function pickType(add: Locator, name: AddTabName) {
+  await add.getByTestId('add-type').click();
+  await add.getByRole('radiogroup', { name: 'Loại giao dịch' }).getByRole('radio', { name, exact: true }).click();
+  await expect(add.getByTestId('add-type')).toHaveText(name);
+}
+
+/** D-71: ngày ở dòng "Hôm nay · Tiền mặt": chạm để mở thẻ Hôm nay / Hôm qua / Ngày khác. */
+export async function pickDay(add: Locator, name: 'Hôm nay' | 'Hôm qua') {
+  await add.getByRole('button', { name: /^Ngày: / }).click();
+  await add.getByTestId('date-menu').getByRole('button', { name, exact: true }).click();
+  await expect(add.getByTestId('date-menu')).toHaveCount(0);
+}
+
+/** D-71: chạm "Chia tiền" trong thẻ loại khoản. */
+export async function tapSplit(add: Locator) {
+  await add.getByTestId('add-type').click();
+  await add.getByTestId('open-split').click();
+}
+
+/**
+ * D-71: chọn danh mục ở màn Ghi. Bốn danh mục hay dùng (và danh mục đang chọn ngoài bốn núm) là núm;
+ * danh mục khác chọn qua núm "Tất cả".
+ */
+export async function pickCategory(add: Locator, name: string) {
+  const group = add.getByRole('group', { name: 'Danh mục' });
+  await expect(group.getByRole('button').first()).toBeVisible();
+  const knob = group.getByRole('button', { name, exact: true });
+  if ((await knob.count()) > 0) {
+    if ((await knob.getAttribute('aria-pressed')) !== 'true') await knob.click();
+    return;
+  }
+  await group.getByRole('button', { name: 'Tất cả danh mục' }).click();
+  const sheet = add.page().getByRole('dialog', { name: 'Chọn danh mục' });
+  await sheet.getByRole('group', { name: 'Tất cả danh mục' }).getByRole('button', { name, exact: true }).click();
+  await expect(sheet).toHaveCount(0);
 }
 
 /** Ghi một khoản qua nút +: gõ số, chọn chip, (tùy chọn) ghi chú, rồi Lưu. `side: 'Thu nhập'` là tab Thu. */
 export async function record(page: Page, keys: string, category: string, opts: { side?: 'Thu nhập'; note?: string } = {}) {
   const add = await openAdd(page);
-  if (opts.side) await addTab(add, 'Thu').click();
+  if (opts.side) await pickType(add, 'Thu');
   await typeKeys(add, keys);
   if (opts.note) {
     await add.getByLabel('Ghi chú').fill(opts.note);
     await add.getByLabel('Ghi chú').blur();
   }
-  await add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: category, exact: true }).click();
+  await pickCategory(add, category);
   await add.getByTestId('add-save').click();
   await expect(addScreen(page)).toHaveCount(0);
   await expect(page.getByTestId('toast')).toContainText('Đã lưu');

@@ -1,4 +1,4 @@
-import { back, editScreen, expect, finishOnboarding, openBackupPage, openTab, record, test, typeKeys } from './fixtures';
+import { back, editScreen, expect, finishOnboarding, openBackupPage, openTab, pickCategory, record, test, typeKeys } from './fixtures';
 
 test('F-11: sửa số tiền; xóa có hoàn tác', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -27,7 +27,7 @@ test('Sửa giao dịch: đổi danh mục bằng chip và đổi ví', async ({
   const sheet = editScreen(page);
   await expect(sheet.getByTestId('add-context')).toHaveText('Sửa giao dịch');
   await expect(sheet.getByTestId('amount-preview')).toHaveText('35.000');
-  await sheet.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Mua sắm', exact: true }).click();
+  await pickCategory(sheet, 'Mua sắm');
   await sheet.getByTestId('add-wallet').click();
   await expect(sheet.getByTestId('add-wallet')).toHaveText('Ngân hàng');
   await sheet.getByRole('button', { name: 'Lưu thay đổi' }).click();

@@ -186,7 +186,7 @@ test('A-04: ghi chú lạ thì AI đoán danh mục, có nhãn "AI đoán", khô
     await add.getByLabel('Ghi chú').fill('lego');
     await add.getByLabel('Ghi chú').blur();
     await expect(add.getByRole('button', { name: /^Mua sắm/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(add.getByTestId('ai-guess')).toHaveText('· AI đoán');
+    await expect(add.getByTestId('ai-guess')).toHaveText('AI đoán');
     if (round === 0) await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-ai-doan.png' });
     await add.getByRole('button', { name: 'Đóng' }).click();
   }

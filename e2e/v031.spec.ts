@@ -186,7 +186,7 @@ test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, 
 
   await fab(page).click();
   const add = page.getByRole('dialog', { name: 'Thêm giao dịch' });
-  await expect(add).toHaveCSS('background-color', VANG);
+  await expect(add.getByTestId('add-hero')).toHaveCSS('background-color', VANG); // D-71: khối Trăng ở đầu, nền đất bên dưới
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await add.getByRole('button', { name: 'Đóng' }).click();
   await expect(add).toHaveCount(0);

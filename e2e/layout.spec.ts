@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { addScreen, addTab, back, editScreen, expect, onboardWithPlan, openAdd, openSettings, openTab, openTrackerSheet, record, settle, test, typeKeys } from './fixtures';
+import { addScreen, back, editScreen, expect, onboardWithPlan, openAdd, openSettings, openTab, openTrackerSheet, pickType, record, settle, test, typeKeys } from './fixtures';
 
 const VH = 812;
 const BOTTOM = 20; // UI-02: nút và nhãn cách mép dưới 20pt (thanh Home 34pt, phần dưới 14pt là vùng vuốt)
@@ -27,7 +27,7 @@ async function topClear(first: Locator) {
   expect(y).toBeGreaterThanOrEqual(TOP);
 }
 
-/** Màn Thêm giao dịch: chip, ghi chú, bàn phím và nút Lưu nằm trọn trên thanh Home, không chồng nhau. */
+/** Màn Ghi (D-71): ghi chú trên khối Trăng, rồi danh mục, bàn phím và nút Lưu nằm trọn trên thanh Home, không chồng nhau. */
 async function addFits(page: Page, add: Locator = addScreen(page)) {
   await expect(add).toBeVisible();
   await add.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
@@ -37,10 +37,10 @@ async function addFits(page: Page, add: Locator = addScreen(page)) {
   const save = (await add.getByTestId('add-save').boundingBox())!;
   const close = (await add.getByRole('button', { name: 'Đóng' }).boundingBox())!;
   expect(close.y).toBeGreaterThanOrEqual(TOP); // UI-01: hàng nút đầu tiên dưới vùng mờ
-  expect(chips.y).toBeGreaterThanOrEqual(TOP); // dưới tai thỏ và khối Vàng
-  expect(chips.height).toBeGreaterThanOrEqual(52); // ít nhất một hàng chip
-  expect(chips.y + chips.height).toBeLessThanOrEqual(note.y + 1);
-  expect(note.y + note.height).toBeLessThanOrEqual(pad.y);
+  expect(note.y).toBeGreaterThanOrEqual(TOP); // dưới tai thỏ
+  expect(note.y + note.height).toBeLessThanOrEqual(chips.y + 1);
+  expect(chips.height).toBeGreaterThanOrEqual(76); // một hàng núm danh mục có tên
+  expect(chips.y + chips.height).toBeLessThanOrEqual(pad.y);
   expect(pad.height).toBeGreaterThanOrEqual(4 * 44);
   expect(pad.y + pad.height).toBeLessThanOrEqual(save.y);
   expect(Math.round(save.height)).toBe(48);
@@ -83,7 +83,7 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await addFits(page);
   await shot('them');
   await add.getByLabel('Ghi chú').fill('cà');
-  await addTab(add, 'Thu').click();
+  await pickType(add, 'Thu');
   await shot('them-thu');
   await add.getByRole('button', { name: 'Đóng' }).click();
 

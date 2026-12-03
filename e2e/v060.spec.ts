@@ -1,5 +1,5 @@
 /** v0.6.0: ít chữ, đi vay không đọc nhầm thành thu nhập (D-60). v0.7: Ngân sách bỏ mục gập, nhóm luôn mở (D-66). */
-import { addTab, expect, finishOnboarding, openAdd, openTab, record, test, typeKeys } from './fixtures';
+import { expect, finishOnboarding, openAdd, openTab, pickType, record, test, typeKeys } from './fixtures';
 
 test('D-66: Ngân sách không còn mục gập: nhóm Ví luôn mở, tiêu đề nhóm có tổng và là heading cho VoiceOver', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -16,7 +16,7 @@ test('D-66: Ngân sách không còn mục gập: nhóm Ví luôn mở, tiêu đ�
 test('D-60: đi vay cộng vào ví nhưng không tô xanh như thu nhập; Ví cho thấy đang nợ và số thực có', async ({ app: page }) => {
   await finishOnboarding(page);
   const add = await openAdd(page);
-  await addTab(add, 'Vay nợ').click();
+  await pickType(add, 'Vay nợ');
   await add.getByRole('radio', { name: 'Đi vay' }).click();
   await typeKeys(add, '20KK');
   await add.getByRole('button', { name: '+ Người mới' }).click();

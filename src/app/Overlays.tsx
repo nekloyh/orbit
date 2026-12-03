@@ -6,7 +6,6 @@
 import { type ComponentType, Suspense, lazy, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AddScreen } from '../features/add/AddScreen';
-import { MonthSheet } from '../features/common/MonthSheet';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
 import { type PageRoute, type SheetRoute, useUI } from './ui';
 
@@ -32,6 +31,10 @@ const LOADERS = {
   profile: () => import('../features/settings/ProfileSheets'),
   // Bảng Chia của màn Thêm (G-10), tải sẵn như phần AI.
   splitSheet: () => import('../features/split/SplitSheet'),
+  // v0.8 (D-70, D-71): Tổng quan đổi tháng ngay trên lịch nên bảng chọn tháng chỉ còn ở Thống kê, Ngân sách, Thói quen;
+  // bảng "Tất cả danh mục" của màn Ghi. Cả hai tải sẵn khi app rảnh.
+  month: () => import('../features/common/MonthSheet'),
+  categorySheet: () => import('../features/add/CategorySheet'),
   // Không phải trang: phần AI của màn Thêm, tải sẵn để AI đoán danh mục không phải chờ tải gói.
   aiCore: () => Promise.all([import('../ai/client'), import('../ai/features'), import('../features/add/SentenceSheet')]),
 };
@@ -68,6 +71,7 @@ const NewGoalSheet = named(LOADERS.newGoal, 'NewGoalSheet');
 const NewDebtSheet = named(LOADERS.newDebt, 'NewDebtSheet');
 const ProfileSheet = named(LOADERS.profile, 'ProfileSheet');
 const TrackerSheet = named(LOADERS.profile, 'TrackerSheet');
+const MonthSheet = named(LOADERS.month, 'MonthSheet');
 
 /**
  * Tải sẵn các gói trang nhỏ khi app rảnh (sau lần vẽ đầu) để lần mở đầu không chờ; lỗi thì bỏ qua, mở trang sẽ tải lại.

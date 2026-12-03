@@ -1,6 +1,6 @@
 /** v0.7 chặng Nền: thang chữ sáu bậc (D-61), màu ấm và không viền đen (D-62). Chặng Khung: thanh tab kính, dải Trăng, thông báo nổi (D-63). */
 import type { Page } from '@playwright/test';
-import { addScreen, expect, fab, fillAmount, finishOnboarding, onboardWithPlan, openAdd, openTab, record, rowValue, settle, test, typeKeys } from './fixtures';
+import { addScreen, expect, fab, fillAmount, finishOnboarding, onboardWithPlan, openAdd, openTab, pickCategory, pickDay, record, rowValue, settle, test, typeKeys } from './fixtures';
 
 test('D-61/D-62/D-66/D-69: tiêu đề nhóm là chữ 13 đậm; nút phụ ở trang Ví là núm nổi, không viền', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -23,12 +23,12 @@ test('D-61/D-62/D-66/D-69: tiêu đề nhóm là chữ 13 đậm; nút phụ ở
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-vi-v070.png' });
 });
 
-test('D-62: màn Thêm có chip xám ấm, ô ghi chú kẻ nhạt; Tổng quan dùng chữ đúng thang', async ({ app: page }) => {
+test('D-62/D-71: màn Ghi có ô ghi chú cỡ 16 trên khối Trăng, không kẻ; Tổng quan dùng chữ đúng thang', async ({ app: page }) => {
   await finishOnboarding(page);
   const add = await openAdd(page);
-  const note = add.getByLabel('Ghi chú');
-  const row = note.locator('xpath=..');
-  await expect(row).toHaveCSS('border-bottom-color', 'rgb(230, 228, 221)');
+  const note = add.getByTestId('add-hero').getByLabel('Ghi chú');
+  await expect(note).toHaveCSS('font-size', '16px'); // dưới 16 Safari iOS tự phóng to
+  await expect(note.locator('xpath=..')).toHaveCSS('border-bottom-width', '0px');
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-them-v070.png' });
   await add.getByRole('button', { name: 'Đóng' }).click();
   // Không còn cỡ chữ ngoài thang trên Tổng quan.
@@ -260,9 +260,9 @@ test('D-66: lọc ra cùng số dòng mà khác thứ tự tiêu đề ngày và
   await record(page, '30', 'Ăn uống');
   for (const k of ['40', '41', '42']) await record(page, k, 'Đi lại');
   const add = await openAdd(page);
-  await add.getByRole('button', { name: 'Hôm qua', exact: true }).click();
+  await pickDay(add, 'Hôm qua');
   await typeKeys(add, '50');
-  await add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Ăn uống', exact: true }).click();
+  await pickCategory(add, 'Ăn uống');
   await add.getByTestId('add-save').click();
   await openTab(page, 'Giao dịch');
   const chips = page.getByRole('group', { name: 'Lọc giao dịch' });
@@ -288,10 +288,9 @@ async function novemberRound(page: Page) {
   await page.getByTestId('plan-save').click();
   for (const [k, c] of [['420', 'Ăn uống'], ['2900', 'Mua sắm'], ['240', 'Đi lại']] as const) {
     const add = await openAdd(page);
-    const yesterday = add.getByRole('button', { name: 'Hôm qua', exact: true });
-    if (await yesterday.isVisible()) await yesterday.click();
+    await pickDay(add, 'Hôm qua');
     await typeKeys(add, k);
-    await add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: c, exact: true }).click();
+    await pickCategory(add, c);
     await add.getByTestId('add-save').click();
     await expect(addScreen(page)).toHaveCount(0);
   }
@@ -336,7 +335,7 @@ test('D-67: máy bật Giảm chuyển động thì vòng lớn chỉ hiện m�
   expect(await track.evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration])).toEqual(['orbit-fade-in', '0.15s']);
 });
 
-test('D-67: lần mở đầu có vòng trống, chấm Nắng ở vạch xuất phát; màn Ghi có tờ giấy bo 28 và chip danh mục có emoji', async ({ app: page }) => {
+test('D-67: lần mở đầu có vòng trống, chấm Nắng ở vạch xuất phát; màn Ghi có khối Trăng bo đáy 36 và núm danh mục có icon nét vẽ', async ({ app: page }) => {
   await page.goto('./');
   const orbit = page.getByTestId('big-orbit');
   await expect(orbit).toBeVisible();
@@ -351,12 +350,10 @@ test('D-67: lần mở đầu có vòng trống, chấm Nắng ở vạch xuất
 
   await page.getByTestId('onboarding-start').click();
   const add = await openAdd(page);
-  const paper = add.getByTestId('add-paper');
-  await expect(paper).toHaveCSS('border-top-left-radius', '28px');
-  // Tờ giấy gối lên dải Trăng: mép trên tờ nằm trên mép dưới khối số tiền + 28.
-  const amountBottom = await add.getByTestId('amount-preview').evaluate((el) => el.getBoundingClientRect().bottom);
-  expect((await paper.boundingBox())!.y).toBeLessThan(amountBottom + 28);
-  const chip = add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Ăn uống', exact: true });
-  await expect(chip).toContainText('🍜');
-  await expect(chip.locator('span[aria-hidden="true"]')).toHaveText('🍜');
+  // D-71: khối Trăng bo đáy 36 như các tab; phần dưới là nền đất, danh mục là núm có icon nét vẽ.
+  await expect(add.getByTestId('add-hero')).toHaveCSS('border-bottom-left-radius', '36px');
+  await expect(add.getByTestId('add-paper')).toHaveCSS('background-color', 'rgb(236, 234, 228)');
+  const knob = add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Ăn uống', exact: true });
+  await expect(knob.locator('svg[data-icon="bowl"]')).toHaveCount(1);
+  await expect(knob).toContainText('Ăn uống');
 });

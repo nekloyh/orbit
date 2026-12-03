@@ -1,6 +1,6 @@
 /** v0.5.2: thêm, đổi tên, ẩn ví; nhiều ngân hàng, nhiều ví điện tử (D-59). */
 import type { Page } from '@playwright/test';
-import { addScreen, addTab, expect, finishOnboarding, openAdd, openTab, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, expect, finishOnboarding, openAdd, openTab, pickType, rowValue, test, typeKeys } from './fixtures';
 
 async function openWallets(page: Page) {
   await openTab(page, 'Ngân sách');
@@ -69,7 +69,7 @@ test('D-59: màn Thêm chọn được ví mới (danh sách chip khi hơn 3 ví
 
   // Chuyển ví: các ví mới nằm trong hai hàng Từ / Đến.
   add = await openAdd(page);
-  await addTab(add, 'Chuyển ví').click();
+  await pickType(add, 'Chuyển ví');
   await expect(add.getByRole('group', { name: 'Từ ví' }).getByRole('button')).toHaveCount(5);
   await add.getByRole('group', { name: 'Đến ví' }).getByRole('button', { name: 'MoMo' }).click();
   await typeKeys(add, '1KK');
@@ -89,6 +89,6 @@ test('D-59: màn Thêm chọn được ví mới (danh sách chip khi hơn 3 ví
   await page.getByRole('dialog', { name: 'Sửa ví' }).getByRole('button', { name: 'Đóng' }).click();
   await page.getByRole('button', { name: 'Quay lại' }).last().click();
   add = await openAdd(page);
-  await addTab(add, 'Chuyển ví').click();
+  await pickType(add, 'Chuyển ví');
   await expect(addScreen(page).getByRole('group', { name: 'Từ ví' }).getByRole('button', { name: 'MoMo' })).toHaveCount(0);
 });

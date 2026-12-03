@@ -1,5 +1,5 @@
 /** v0.8 (SPEC-v0.8): Tổng quan soft (D-70). Khung nền đất, núm, hốc kiểm ở v070.spec.ts (D-69). */
-import { addScreen, expect, fillAmount, record, test, typeKeys } from './fixtures';
+import { addScreen, expect, fillAmount, pickCategory, record, test, typeKeys } from './fixtures';
 
 const TRONG = 'rgb(248, 227, 160)';
 const VUOT = 'rgb(246, 189, 138)';
@@ -103,7 +103,7 @@ test('D-70: Tổng quan — vòng lớn phẳng, số ở giữa vòng, một d�
   await section.getByRole('button', { name: 'Thêm giao dịch' }).click();
   const add = addScreen(page);
   await typeKeys(add, '50');
-  await add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Đi lại', exact: true }).click();
+  await pickCategory(add, 'Đi lại');
   await add.getByTestId('add-save').click();
   await expect(nov30).not.toHaveAttribute('data-level', '0');
   const level = await nov30.getAttribute('data-level');
