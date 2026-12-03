@@ -113,7 +113,7 @@ function Main({ tracker }: { tracker: TrackerId }) {
   const habits = tracker === 'habits';
   return (
     // relative: thanh tab nổi, mép cuộn mờ và tên khi giữ ngón tay đặt tuyệt đối theo khung này (D-63).
-    <div className="relative flex h-full flex-col bg-giay">
+    <div className="relative flex h-full flex-col bg-nen">
       {habits ? (
         <ChunkBoundary onClose={() => void setActiveTracker('finance')}>
           <Suspense fallback={<div className="min-h-0 flex-1" aria-busy="true" />}>

@@ -21,7 +21,7 @@ function ShareGlyph() {
 
 function Hero({ title, text, orbit }: { title: string; text: string; orbit?: boolean }) {
   return (
-    <section className={`shrink-0 bg-vang px-4 ${orbit ? 'pb-10' : 'pb-5'}`}>
+    <section className={`hero relative z-[1] shrink-0 px-4 ${orbit ? 'pb-10' : 'pb-6'}`}>
       <div className="flex h-11 items-center text-[15px] font-semibold">Orbit</div>
       <h1 className="m-0 mt-1 ten-man">{title}</h1>
       <p className="m-0 mt-3 text-[15px] leading-5">{text}</p>
@@ -51,7 +51,8 @@ export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => vo
   return (
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none">
       <Hero title={ios ? 'Cài Orbit vào màn hình chính' : 'Dùng Orbit'} text="Chạy cả khi không có mạng. Dữ liệu chỉ nằm trên máy này." />
-      <div className="flex-1 bg-giay px-4 pt-4 pb-8">
+      {/* D-69: nền đất chạy lên sau khối Trăng 36 pt, để sau hai góc bo là nền đất. */}
+      <div className="-mt-9 flex-1 bg-nen px-4 pt-13 pb-8">
         {ios ? (
           <ol className="m-0 list-none border-t border-ke-nhat p-0">
             <StepRow n={1} title="Mở nút Chia sẻ">
@@ -101,6 +102,7 @@ export function Onboarding() {
   return (
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none" data-testid="onboarding-scroll">
       <Hero title="Chào mừng đến Orbit" text="4 bước, khoảng 1 phút." orbit />
+      <div className="-mt-9 flex flex-1 flex-col bg-nen pt-9">
       <Paper className="px-4 pt-4 pb-8">
         {/* Cài lại app (máy mới, xóa app cũ) thì kho dữ liệu trống: khôi phục ngay từ đây, không phải đi hết các bước. */}
         <div className="flex items-center justify-between gap-3 border-b border-ke-nhat pb-3">
@@ -151,6 +153,7 @@ export function Onboarding() {
           </StepRow>
         </ol>
       </Paper>
+      </div>
     </div>
   );
 }

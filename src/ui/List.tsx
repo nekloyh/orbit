@@ -1,13 +1,14 @@
 /**
- * Khối danh sách v0.7 (D-62, trang "Orbit v0.7 bản final" mục 7): mỗi tab có một tờ giấy trắng liền gối lên dải Trăng;
- * nội dung chia bằng tiêu đề nhóm và khoảng trắng, không chia thành nhiều khối nổi.
+ * Khối danh sách v0.8 (D-69, nối tiếp D-62): nội dung nằm thẳng trên nền đất dưới khối Trăng; dòng tách bằng khoảng trống,
+ * không kẻ. Hình đầu dòng là một núm tròn 40 có hình nét (danh mục mặc định) hoặc emoji người dùng chọn.
  */
 import type { ReactNode } from 'react';
+import { Icon, type IconName } from './Icon';
 
-/** Tờ giấy: trắng, bo 28 hai góc trên, gối 28 pt lên dải Trăng phía trên và kéo tới đáy vùng cuộn. */
+/** Phần nội dung dưới khối Trăng: nền đất, kéo tới đáy vùng cuộn. */
 export function Paper({ children, className = '', testId }: { children: ReactNode; className?: string; testId?: string }) {
   return (
-    <div className={`relative -mt-7 flex flex-1 flex-col rounded-t-[28px] bg-giay pt-2 shadow-[0_-0.5px_0_rgba(23,23,43,0.06)] ${className}`} data-testid={testId}>
+    <div className={`relative flex flex-1 flex-col pt-2 ${className}`} data-testid={testId}>
       {children}
     </div>
   );
@@ -43,20 +44,54 @@ export function ListGroup({ children, label }: { children: ReactNode; label?: st
   );
 }
 
-/** Hình đầu dòng: emoji danh mục trong vòng 36 nền ấm; tiền kiếm được có vòng xanh nhạt. */
+/**
+ * D-69: emoji của danh mục mặc định và loại giao dịch vẽ bằng hình nét cùng bộ với icon của app. Emoji khác (người dùng tự chọn)
+ * và chữ cái đầu vẫn hiện như chữ, trong cùng cái núm, nên hai kiểu vẫn chung một khuôn.
+ */
+const GLYPH_ICON: Record<string, IconName> = {
+  '🍜': 'bowl',
+  '☕': 'cup',
+  '🛵': 'scooter',
+  '🛍': 'bag',
+  '🏠': 'home',
+  '💊': 'pill',
+  '🎮': 'game',
+  '📚': 'book',
+  '🎁': 'gift',
+  '📦': 'box',
+  '💼': 'briefcase',
+  '🏆': 'trophy',
+  '💰': 'coins',
+  '🤝': 'people',
+  '✨': 'sparkle',
+  '🎯': 'target',
+  '⇄': 'transfer',
+  '🧾': 'receipt',
+};
+
+/** Hình nét cho một emoji, nếu có trong bộ (bỏ ký tự chọn kiểu U+FE0F). */
+export function glyphIcon(char: string): IconName | undefined {
+  return GLYPH_ICON[char.replace(/\uFE0F/g, '')];
+}
+
+/** Hình trong núm: hình nét nếu có, không thì emoji hoặc chữ cái. Tiền kiếm được thì hình màu Cực quang. */
+export function GlyphMark({ char, size = 22, tone = 'plain' }: { char: string; size?: number; tone?: 'in' | 'plain' }) {
+  const icon = glyphIcon(char);
+  if (icon) return <Icon name={icon} size={size} stroke={1.9} className={tone === 'in' ? 'text-thu' : undefined} />;
+  return <span className="text-[18px] leading-none">{char}</span>;
+}
+
+/** Hình đầu dòng: núm tròn 40 (nổi nhẹ trên nền đất). */
 export function Glyph({ char, tone = 'plain' }: { char: string; tone?: 'in' | 'plain' }) {
   return (
-    <span
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[18px] leading-none ${tone === 'in' ? 'bg-thu-nhat' : 'bg-nen-phim'}`}
-      aria-hidden="true"
-    >
-      {char}
+    <span className="knob flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muc" aria-hidden="true">
+      <GlyphMark char={char} tone={tone} />
     </span>
   );
 }
 
 export interface RowContent {
-  /** Emoji trong vòng 36, hoặc một dấu nhỏ (hình thoi hóa đơn, chấm tiền vào) đứng giữa ô 36 không nền. */
+  /** Hình trong núm 40, hoặc một dấu nhỏ (hình thoi hóa đơn, chấm tiền vào) đứng giữa ô 40 không nền. */
   glyph?: { char: string; tone?: 'in' | 'plain' } | { mark: ReactNode };
   title: ReactNode;
   /** Chữ chỉ cho VoiceOver, đọc sau dòng chính (vd. tên danh mục khi hình đã thay cho chữ). */
@@ -72,7 +107,7 @@ export function RowBody({ glyph, title, label, sub, value, valueTone = 'plain' }
     <>
       {glyph &&
         ('mark' in glyph ? (
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden="true">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
             {glyph.mark}
           </span>
         ) : (
@@ -89,17 +124,12 @@ export function RowBody({ glyph, title, label, sub, value, valueTone = 'plain' }
   );
 }
 
-/** Kẻ 0,5 pt trên dòng, bắt đầu từ mép chữ (sau hình 36 là 68). Bản `not-first` cho nhóm thường; bản luôn có cho danh sách cuộn ảo. */
-const RULE_BASE = 'before:absolute before:top-0 before:right-5 before:h-px before:origin-top before:scale-y-50 before:bg-ke-nhat';
-export const ROW_RULE = { glyph: `${RULE_BASE} before:left-[68px]`, plain: `${RULE_BASE} before:left-5` } as const;
-const RULE_NOT_FIRST = {
-  glyph: 'not-first:before:absolute not-first:before:top-0 not-first:before:right-5 not-first:before:h-px not-first:before:origin-top not-first:before:scale-y-50 not-first:before:bg-ke-nhat not-first:before:left-[68px]',
-  plain: 'not-first:before:absolute not-first:before:top-0 not-first:before:right-5 not-first:before:h-px not-first:before:origin-top not-first:before:scale-y-50 not-first:before:bg-ke-nhat not-first:before:left-5',
-} as const;
+/** D-69: dòng không còn kẻ (tách bằng khoảng trống). Giữ tên để dòng vuốt ở Giao dịch dùng chung một chỗ. */
+export const ROW_RULE = { glyph: '', plain: '' } as const;
 
 /**
- * Dòng danh sách: cao 56 (48 khi `compact`), lề 20. Hình 36, chữ 15, số tiền 15, cùng độ đậm 400; tiền vào màu Cực quang.
- * Kẻ 0,5 pt bắt đầu từ mép chữ. `trailing` thay cho số tiền khi dòng có nút ("Đã trả"); nút đó nằm ngoài nút của dòng.
+ * Dòng danh sách: cao 56 (48 khi `compact`), lề 20. Núm 40, chữ 15, số tiền 15; tiền vào màu Cực quang. Không kẻ.
+ * `trailing` thay cho số tiền khi dòng có nút ("Đã trả"); nút đó nằm ngoài nút của dòng.
  */
 export function ListRow({
   trailing,
@@ -115,16 +145,15 @@ export function ListRow({
   testId?: string;
   ariaLabel?: string;
 }) {
-  const line = RULE_NOT_FIRST[content.glyph ? 'glyph' : 'plain'];
   const height = compact ? 'h-12' : 'h-14';
   return (
-    <div role="listitem" className={`relative flex w-full items-center text-muc ${height} ${line}`} data-testid={onClick ? undefined : testId}>
+    <div role="listitem" className={`relative flex w-full items-center text-muc ${height}`} data-testid={onClick ? undefined : testId}>
       {onClick ? (
         <button
           type="button"
           onClick={onClick}
           aria-label={ariaLabel}
-          className={`flex h-full min-w-0 flex-1 items-center gap-3 pl-5 text-left active:bg-nen-phim ${trailing ? 'pr-3' : 'pr-5'}`}
+          className={`flex h-full min-w-0 flex-1 items-center gap-3 pl-5 text-left active:bg-muc/[0.04] ${trailing ? 'pr-3' : 'pr-5'}`}
           data-testid={testId}
         >
           <RowBody {...content} />

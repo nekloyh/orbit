@@ -1,7 +1,7 @@
 /**
- * Khung một tab v0.7 (D-63, bản final mục 6): dải Trăng phẳng ở đầu (tên màn, số chính), rồi một tờ giấy trắng liền
- * bo 28 gối lên dải và kéo tới đáy. Cả hai cùng cuộn; cuối tờ có khoảng đệm để dòng cuối dừng trên thanh tab nổi.
- * Nền vùng cuộn nửa trên Trăng, nửa dưới trắng (D-52), nên kéo quá mép trên thấy Trăng, mép dưới thấy trắng.
+ * Khung một tab v0.8 (D-69): khối Trăng bo đáy 36 ở đầu (tên màn, số chính), nội dung nằm trên nền đất bên dưới.
+ * Cả hai cùng cuộn; cuối nội dung có khoảng đệm để dòng cuối dừng trên thanh tab nổi.
+ * Nền vùng cuộn nửa trên Trăng, nửa dưới nền đất (D-52), nên kéo quá mép trên thấy Trăng, mép dưới thấy nền đất.
  */
 import type { ReactNode } from 'react';
 import { NavSpacer } from './BottomNav';
@@ -12,26 +12,32 @@ export function TabScroll({
   children,
   testId,
   paperClassName = '',
+  bandClassName = '',
   flush = false,
 }: {
-  /** Phần trên dải Trăng. */
+  /** Phần trong khối Trăng. */
   band: ReactNode;
-  /** Phần trên tờ giấy. */
+  /** Phần trên nền đất. */
   children: ReactNode;
   testId: string;
   paperClassName?: string;
-  /** Tờ giấy không có lề ngang: các khối bên trong tự đặt lề (dòng danh sách lề 20, lịch lề 12). */
+  /** Lớp thêm cho khối Trăng (đổi khoảng đệm dưới). */
+  bandClassName?: string;
+  /** Phần nền đất không có lề ngang: các khối bên trong tự đặt lề (dòng danh sách lề 20). */
   flush?: boolean;
 }) {
   return (
     <div className="band-top-vang nen-vang-tren scroll-pb-nav flex h-full flex-col overflow-y-auto overscroll-none" data-testid={testId}>
-      <div className="flex shrink-0 flex-col bg-vang px-4 pb-10" data-testid="tab-band">
+      <div className={`hero relative z-[1] flex shrink-0 flex-col px-4 pb-6 ${bandClassName}`} data-testid="tab-band">
         {band}
       </div>
-      <Paper className={`${flush ? '' : 'px-4'} ${paperClassName}`} testId="tab-paper">
-        {children}
-        <NavSpacer />
-      </Paper>
+      {/* Nền đất chạy lên dưới khối Trăng 36 pt, để sau hai góc bo là nền đất chứ không phải nền vùng cuộn. */}
+      <div className="-mt-9 flex flex-1 flex-col bg-nen pt-9">
+        <Paper className={`${flush ? '' : 'px-4'} ${paperClassName}`} testId="tab-paper">
+          {children}
+          <NavSpacer />
+        </Paper>
+      </div>
     </div>
   );
 }

@@ -128,6 +128,8 @@ test('D-39: mọi tab có dải trên cùng đứng yên 94pt; cuộn thì nội
 
 const VANG = 'rgb(255, 240, 191)';
 const TRANG = 'rgb(255, 255, 255)';
+/** D-69: nền đất ấm dưới khối Trăng ở các tab và khung app. */
+const NEN = 'rgb(236, 234, 228)';
 
 /** D-52: màu nền trang (iOS 26 lấy màu vùng thanh trạng thái từ đây) và theme-color. */
 async function pageColor(page: Page) {
@@ -139,8 +141,8 @@ async function pageColor(page: Page) {
   });
 }
 
-/** Vùng cuộn có khối Vàng trên cùng: nền dự phòng Vàng/trắng, khối Vàng rồi phần trắng phủ kín tới đáy kể cả khi nội dung ngắn. */
-async function yellowScrollerCovered(scroll: ReturnType<Page['getByTestId']>) {
+/** Vùng cuộn có khối Vàng trên cùng: nền dự phòng Vàng/nền dưới, khối Vàng rồi phần nền dưới (nền đất ở các tab) phủ kín tới đáy kể cả khi nội dung ngắn. */
+async function yellowScrollerCovered(scroll: ReturnType<Page['getByTestId']>, ground = NEN) {
   const r = await scroll.evaluate((el) => {
     const kids = [...el.children].map((c) => ({ bg: getComputedStyle(c).backgroundColor, bottom: c.getBoundingClientRect().bottom }));
     const box = el.getBoundingClientRect();
@@ -154,11 +156,11 @@ async function yellowScrollerCovered(scroll: ReturnType<Page['getByTestId']>) {
   });
   expect(r.image).toContain('linear-gradient');
   expect(r.first).toBe('rgb(255, 240, 191)');
-  expect(r.rest).toEqual(['rgb(255, 255, 255)']);
+  expect(r.rest).toEqual([ground]);
   expect(r.gap).toBeLessThanOrEqual(0);
 }
 
-test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, Thêm, Chào mừng; trắng ở trang chồng), khung app luôn nền trắng', async ({
+test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, Thêm, Chào mừng; trắng ở trang chồng), khung app luôn nền đất', async ({
   app: page,
 }) => {
   await page.goto('./');
@@ -176,7 +178,7 @@ test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, 
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
 
   await onboardWithPlan(page, { income: '15KK' });
-  await expect(page.locator('#root > div').first()).toHaveCSS('background-color', TRANG);
+  await expect(page.locator('#root > div').first()).toHaveCSS('background-color', NEN);
   await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none'); // cả trang không nảy để lộ nền Vàng
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await yellowScrollerCovered(page.getByTestId('overview-scroll')); // chưa có giao dịch: nội dung ngắn

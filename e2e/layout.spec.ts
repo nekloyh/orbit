@@ -57,9 +57,9 @@ function shooter(page: Page, prefix: string) {
   };
 }
 
-/** Thiết kế chỉ có giao diện sáng (D-52): khung app trắng, nền trang Vàng theo dải trên ở Tổng quan, điều khiển của trình duyệt cũng sáng. */
+/** Thiết kế chỉ có giao diện sáng (D-52): khung app nền đất ấm (D-69), nền trang Vàng theo dải trên ở Tổng quan, điều khiển của trình duyệt cũng sáng. */
 async function lightOnly(page: Page) {
-  await expect(page.locator('#root > div').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.locator('#root > div').first()).toHaveCSS('background-color', 'rgb(236, 234, 228)');
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 240, 191)');
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
 }

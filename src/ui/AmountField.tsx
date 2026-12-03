@@ -4,9 +4,8 @@ import { Button } from './controls';
 import { Keypad } from './Keypad';
 import { Sheet } from './Sheet';
 
-/** Cỡ chữ số lớn co theo độ dài để không tràn màn 375px. */
-/** Cỡ số chính của mọi màn (D-61): so-lon 56; số dài thì nhỏ lại để vừa một dòng. */
-export const HERO = 56;
+/** Cỡ số chính của mọi màn (D-61, D-69): so-lon 64; số dài thì nhỏ lại để vừa một dòng trên màn 375. */
+export const HERO = 64;
 
 export function amountSize(text: string, base = HERO): number {
   const len = text.length;

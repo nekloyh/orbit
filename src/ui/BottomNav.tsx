@@ -1,6 +1,7 @@
 /**
- * Thanh tab v0.7 (D-63, bản final mục 7): một thanh kính mờ nổi, cao 56, bo 28, cách mép màn 16 và cách đáy 22.
- * Năm ô chỉ có icon: hai tab, nút Ghi (ô vuông Nắng 46×38) ở giữa, hai tab. Tab đang chọn là icon đặc màu Đêm.
+ * Thanh tab v0.8 (D-69, nối tiếp D-63): một thẻ trắng nổi, cao 56, bo 28, cách mép màn 16 và cách đáy 22.
+ * Năm ô chỉ có icon: hai tab, nút Ghi (ô Nắng phẳng 48×40) ở giữa, hai tab. Tab đang chọn nằm trong một rãnh lõm tròn 42,
+ * icon nét màu Đêm (lõm là "đang ở đây", nổi là "bấm được").
  * Tên của mỗi ô đọc được bằng VoiceOver; giữ ngón tay 0,5 giây thì hiện tên to phía trên thanh, thả ra không chuyển tab.
  * Nội dung tan dần ở 128 pt cuối màn trước khi chạm thanh (EdgeFade). Dùng cho mọi tracker.
  */
@@ -88,7 +89,7 @@ export function BottomNav<T extends string>({
     <>
       <div aria-hidden="true" className="edge-fade pointer-events-none absolute inset-x-0 bottom-0 z-[19]" data-testid="edge-fade" />
       <nav className="pointer-events-none absolute inset-x-0 bottom-nav z-20 px-4" aria-label="Điều hướng chính">
-        <div className="glass pointer-events-auto mx-auto grid h-14 max-w-lg grid-cols-5 rounded-[28px]" data-testid="tab-bar">
+        <div className="tab-bar pointer-events-auto mx-auto grid h-14 max-w-lg grid-cols-5 rounded-[28px]" data-testid="tab-bar">
           {tabs.slice(0, half).map(cell)}
           <button
             type="button"
@@ -97,8 +98,8 @@ export function BottomNav<T extends string>({
             data-testid={fab.testId}
             {...bind({ label: fab.label, icon: 'plus' }, fab.onClick)}
           >
-            <span className="flex h-[38px] w-[46px] items-center justify-center rounded-[13px] bg-vang-dam text-muc shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.6),0_4px_10px_-4px_rgba(168,116,0,0.55)] transition-transform duration-75 group-active:scale-95">
-              <Icon name="plus" size={22} stroke={2.2} />
+            <span className="flex h-10 w-12 items-center justify-center rounded-[14px] bg-vang-dam text-muc shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_4px_8px_-4px_rgba(168,116,0,0.6)] transition-transform duration-75 group-active:scale-95">
+              <Icon name="plus" size={24} stroke={2.4} />
             </span>
           </button>
           {tabs.slice(half).map(cell)}
@@ -129,9 +130,9 @@ function TabButton<T extends string>({ t, active, hold }: { t: NavTab<T>; active
       className={`no-select flex h-14 min-w-0 items-center justify-center rounded-[28px] outline-none transition-transform duration-75 focus-visible:shadow-[inset_0_0_0_2px_#17172b] active:scale-95 ${active ? 'text-muc' : 'text-chu-phu'}`}
       {...hold}
     >
-      <span className="relative flex">
-        <TabIcon name={t.icon} on={active} />
-        {t.dot && <span className="absolute -top-0.5 -right-1 h-[9px] w-[9px] rounded-full bg-cham-bao shadow-[0_0_0_2px_#ffffff]" data-testid={`${t.id}-dot`} />}
+      <span className={`relative flex h-[42px] w-[42px] items-center justify-center rounded-full ${active ? 'well' : ''}`} data-active={active || undefined}>
+        <TabIcon name={t.icon} on={false} size={24} />
+        {t.dot && <span className="absolute top-1 right-1 h-[9px] w-[9px] rounded-full bg-cham-bao shadow-[0_0_0_2px_#ffffff]" data-testid={`${t.id}-dot`} />}
       </span>
     </button>
   );

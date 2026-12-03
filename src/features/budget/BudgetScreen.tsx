@@ -94,7 +94,7 @@ function RealMoney() {
     <>
       <div className="mt-3 text-[15px] leading-5">Thực có</div>
       <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-        <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text), lineHeight: '56px' }} data-testid="budget-real">
+        <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text), lineHeight: 1 }} data-testid="budget-real">
           {text}
         </span>
         <span className="don-vi">₫</span>

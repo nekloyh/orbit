@@ -65,7 +65,7 @@ export function RoundScreen({ month, onDone }: { month: string; onDone: () => vo
           <div className="absolute inset-x-0 top-[34%] flex flex-col items-center" aria-hidden="true">
             <span className="text-[13px] leading-[18px] text-chu-phu">{over ? 'Chi vượt' : 'Còn dư'}</span>
             <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-              <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text), lineHeight: '56px' }} data-testid="round-left">
+              <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text), lineHeight: 1 }} data-testid="round-left">
                 {text}
               </span>
               <span className="don-vi">₫</span>

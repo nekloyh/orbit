@@ -55,8 +55,8 @@ test('D-54: số điền sẵn đang được chọn: gõ số là thay, ⌫ là
 test('D-53: màu dịu và thanh điều hướng sáng; chữ tiêu đề và chip gọn', async ({ app: page }) => {
   await finishOnboarding(page);
   const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
-  // D-63: thanh tab là kính trắng mờ 74%.
-  await expect(nav.getByTestId('tab-bar')).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.74)');
+  // D-69: thanh tab là một khối trắng nổi trên nền đất (chuyển trắng sang trắng ấm), không còn kính mờ.
+  expect(await nav.getByTestId('tab-bar').evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('linear-gradient(rgb(255, 255, 255), rgb(247, 246, 242))');
   // D-63: ô Ghi là ô vuông Nắng bên trong vùng chạm của nút.
   await expect(page.getByTestId('fab-add').locator('span').first()).toHaveCSS('background-color', 'rgb(242, 201, 76)');
   await expect(nav.getByRole('button', { name: /^Tổng quan/ })).toHaveCSS('color', 'rgb(23, 23, 43)');

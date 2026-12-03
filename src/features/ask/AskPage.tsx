@@ -184,7 +184,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
           </p>
           {bigText && (
             <div className="mt-2 flex items-baseline gap-1.5 whitespace-nowrap">
-              <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(bigText), lineHeight: '56px' }} data-testid="ask-big">
+              <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(bigText), lineHeight: 1 }} data-testid="ask-big">
                 {bigText}
               </span>
               <span className="don-vi">₫</span>

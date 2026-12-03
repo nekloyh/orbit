@@ -47,7 +47,8 @@ test('A-03 không có AI: câu mẫu ra 3 khoản, sửa, bỏ, "Lưu N khoản"
   await expect(page.getByTestId('toast')).toContainText('Đã lưu 2 khoản, chi 395.000 ₫');
   await openTab(page, 'Giao dịch');
   await expect(page.getByTestId('tx-row')).toHaveCount(2);
-  await expect(page.getByTestId('tx-row').filter({ hasText: 'phở' })).toContainText('🛍️'); // D-62: hình danh mục thay cho tên danh mục
+  // D-62/D-69: hình danh mục thay cho tên danh mục; Mua sắm vẽ bằng icon nét túi trong núm.
+  await expect(page.getByTestId('tx-row').filter({ hasText: 'phở' }).locator('svg[data-icon="bag"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
   await expect(page.getByTestId('tx-row')).toHaveCount(0);
   expect(calls).toHaveLength(0); // chưa có key: không gọi mạng

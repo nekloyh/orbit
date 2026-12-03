@@ -102,7 +102,7 @@ export function StatsScreen() {
           />
           <div className="mt-3.5 text-[15px] leading-5">{income ? 'Đã thu' : 'Đã chi'}</div>
           <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${income ? 'text-thu' : ''}`}>
-            <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: '56px' }} data-testid="stats-total">
+            <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: 1 }} data-testid="stats-total">
               {totalText}
             </span>
             <span className="don-vi">₫</span>

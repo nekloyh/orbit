@@ -440,3 +440,20 @@ Không đổi cách gọi OpenAI nên không chạy lại smoke test API thật.
 ## Phát hành v0.7.1 (03/12/2026): khôi phục ngay ở màn chào (D-68)
 
 Sau v0.7.0, người dùng xóa app để cài lại lấy icon mới (theo danh sách thử ở trên). App mới mở vào màn chào 4 bước, không có chỗ đưa file sao lưu vào, nên dữ liệu như mất hết dù file vẫn còn. Đã thêm "Khôi phục từ file" ngay đầu tờ giấy của màn chào; e2e F-32 giờ khôi phục từ màn chào sau khi xóa sạch.
+
+
+
+# Orbit v0.8 — Nhật ký sprint
+
+Phạm vi theo [SPEC-v0.8](SPEC-v0.8.md): hướng soft đã duyệt ngày 03/12/2026 (nổi là chạm được, lõm là đang ở đây). Quyết định từ D-69.
+
+| Sprint | Nội dung | Trạng thái |
+|---|---|---|
+| 30 | Nền và khung (D-69): nền đất thay tờ giấy trắng ở mọi tab và màn chào; khối Trăng bo đáy 36; năm lớp `hero`, `card`, `knob`, `well`, `ink`; nút chính Đêm, nút phụ là núm; hình danh mục là núm 40 với icon nét vẽ, dòng không kẻ; thanh tab trắng nổi, tab đang chọn trong hốc; số chính 64; bàn phím có kiểu nền đất | Xong |
+| 31 | Tổng quan: vòng lớn phẳng trong khối Trăng, số ở giữa vòng; dải tuần, chạm tên tháng để mở cả tháng | Chưa làm |
+| 32 | Ghi: màn một việc | Chưa làm |
+| 33 | Màn chào, Hết vòng; phát hành v0.8.0 | Chưa làm |
+
+Sprint 30: lượt e2e đầu có 11 test hỏng, đều vì đúng thay đổi chủ đích (nền đất thay trắng, số 64, hình danh mục 40 thay 36, dòng không kẻ, nút phụ là núm, tab đang chọn là hốc thay icon đặc, thanh tab trắng thay kính 74%, Mua sắm là icon túi thay emoji); đã sửa test theo D-69. Lượt cổng đầu bắt được một lỗi thật: màn chào dùng `Paper`, mà `Paper` đã bỏ nền trắng, nên phần dưới màn chào trong suốt và lộ nền vùng cuộn. Đã đặt màn chào và trang hướng dẫn cài lên khối Trăng và nền đất như các tab.
+
+Kiểm tra Sprint 30 (`pnpm gate`, 3,8 phút e2e): 453 unit test, build (gói chính 161,51 kB gzip, giới hạn 162,8 kB), e2e lặp 2 lần 176/176 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.

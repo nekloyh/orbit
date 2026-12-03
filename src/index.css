@@ -1,8 +1,9 @@
 @import 'tailwindcss';
 
 /*
- * Hệ thống thiết kế v0.7 "Quỹ đạo" (D-62), nối tiếp v0.5 (D-53) và thang chữ D-61.
- * Bộ mặt của app: dải kem (Trăng) ở đầu mỗi tab, một tờ giấy trắng liền gối lên dải đó, chữ số nén đậm.
+ * Hệ thống thiết kế v0.8 "Soft" (D-69), nối tiếp v0.7 "Quỹ đạo" (D-62) và thang chữ D-61.
+ * Bộ mặt của app: khối Trăng bo đáy ở đầu mỗi tab, nội dung nằm trên nền xám ấm (Nền đất), chữ số nén đậm.
+ * Chỉ thứ bấm được mới nổi (núm, nút Đêm, thanh tab); dòng danh sách và lịch phẳng; chỗ "đang ở đây" là rãnh lõm.
  * Tên thương hiệu của màu (chỉ dùng trong tài liệu và mã): vang = Trăng, vang-dam = Nắng, muc = Đêm, nhiet-4 = Hoàng hôn,
  * vuot = Sao Hỏa, thu = Cực quang, chu-phu = Bụi sao, nen-phim = Nền (xám ấm).
  * Mỗi màu một nghĩa: Nắng là tiền đã tiêu đang ổn và nút Ghi; Hoàng hôn là tiêu nhanh hơn ngày; Sao Hỏa là vượt và xóa;
@@ -32,6 +33,10 @@
   --color-lich-3: #f9c08a;
   /* Vòng hình danh mục của khoản tiền vào. */
   --color-thu-nhat: #e6f1ec;
+  /* D-69: nền đất dưới khối Trăng, đậm hơn Nền phím một bậc để thẻ trắng và núm có mép. */
+  --color-nen: #eceae4;
+  /* Rãnh lõm: tab đang chọn, phím xóa, nút "Khác". */
+  --color-ranh: #dfdcd4;
 
   /* Tên cũ, trỏ sang bảng màu mới (các trang phụ dùng). */
   --color-bg: #ffffff;
@@ -153,13 +158,13 @@
 
 /*
  * Thang chữ D-61 (premium tối giản): sáu bậc, mỗi bậc một việc. Cổng kiểm ở src/ui/typeScale.test.ts.
- * so-lon 56: số chính, mỗi màn đúng một. ten-man 28: tên màn. ten-muc 20: số phụ (tổng ngày, tổng nợ, phím số) và tên bảng trượt.
+ * so-lon 64 (D-69, trước là 56): số chính, mỗi màn đúng một. ten-man 28: tên màn. ten-muc 20: số phụ (tổng ngày, tổng nợ, phím số) và tên bảng trượt.
  * chu 15: chữ thường (400, nhấn 600). phu 13: chữ phụ, chip, nút nhỏ. o-lich 11: lịch, trục biểu đồ, thanh điều hướng.
  */
 @utility so-lon {
   font-family: var(--font-so);
-  font-size: 56px;
-  line-height: 56px;
+  font-size: 64px;
+  line-height: 64px;
   font-weight: 800;
   letter-spacing: -1px;
 }
@@ -217,11 +222,65 @@
   border-top: var(--top) solid var(--color-vang);
 }
 /*
+ * D-69: khối Trăng của mỗi tab và màn Ghi: bo đáy 36, sáng dần về phía trên trái, bóng ngả vàng đổ xuống nền đất.
+ * Mép trên đúng màu Trăng phẳng để liền với dải đứng yên --top phía trên (không có vệt sáng ở chỗ nối).
+ */
+@utility hero {
+  background:
+    radial-gradient(70% 60% at 28% 30%, rgb(255 250 234 / 0.85), rgb(255 250 234 / 0) 70%),
+    linear-gradient(180deg, #fff0bf 0%, #fbe6a8 100%);
+  background-color: var(--color-vang);
+  border-radius: 0 0 36px 36px;
+  box-shadow:
+    inset 0 -1.5px 0 rgb(255 255 255 / 0.6),
+    0 2px 4px rgb(140 98 0 / 0.08),
+    0 18px 28px -18px rgb(140 98 0 / 0.45);
+}
+/* Thẻ trắng nổi trên nền đất: vành sáng, bóng bốn lớp ngả màu nền (một hướng sáng từ trên). */
+@utility card {
+  background-color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 0 0.5px rgb(74 62 30 / 0.06),
+    0 1px 1px rgb(74 62 30 / 0.07),
+    0 2px 4px rgb(74 62 30 / 0.06),
+    0 6px 10px rgb(74 62 30 / 0.05),
+    0 16px 24px -8px rgb(74 62 30 / 0.1);
+}
+/* Núm: thứ bấm được (nút tròn, hình danh mục, phím). Nổi nhẹ, mặt trắng hơi ngả xuống dưới. */
+@utility knob {
+  background: linear-gradient(180deg, #ffffff, #f6f5f1);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 0 0.5px rgb(74 62 30 / 0.08),
+    0 1px 1px rgb(74 62 30 / 0.07),
+    0 2px 4px rgb(74 62 30 / 0.06),
+    0 6px 10px -2px rgb(74 62 30 / 0.08);
+}
+/* Rãnh lõm: chỗ "đang ở đây" (tab đang chọn) và nút mở thêm. */
+@utility well {
+  background-color: var(--color-ranh);
+  box-shadow:
+    inset 0 1px 2px rgb(74 62 30 / 0.22),
+    inset 0 2px 5px rgb(74 62 30 / 0.08),
+    0 1px 0 rgb(255 255 255 / 0.9);
+}
+/* Nút Đêm: nút chính, mỗi màn một cái. Ánh sáng tỏa từ mép trên, không có vệt cứng. */
+@utility ink {
+  color: #ffffff;
+  background: radial-gradient(140% 130% at 50% -25%, #5c5c82 0%, #272742 40%, #0f0f1e 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 1px 2px rgb(23 23 43 / 0.3),
+    0 4px 8px rgb(23 23 43 / 0.22),
+    0 14px 20px -8px rgb(23 23 43 / 0.45);
+}
+/*
  * D-52: nền của vùng cuộn có khối Vàng trên cùng: nửa trên Vàng, nửa dưới trắng. Nội dung bên dưới khối Vàng có nền trắng riêng
  * và luôn lấp đầy phần còn lại, nên nền này chỉ lộ ra nếu iOS vẫn nảy khi kéo quá mép: kéo ở trên thấy Vàng, ở dưới thấy trắng.
  */
 @utility nen-vang-tren {
-  background-image: linear-gradient(var(--color-vang) 50%, var(--color-giay) 50%);
+  background-image: linear-gradient(var(--color-vang) 50%, var(--color-nen) 50%);
 }
 @utility pb-safe {
   padding-bottom: var(--safe-bottom);
@@ -243,20 +302,20 @@
 @utility scroll-pb-nav {
   scroll-padding-bottom: calc(var(--nav-bottom) + 80px);
 }
-/* Kính mờ của thanh tab: trắng 74%, làm mờ và tăng bão hòa phần nội dung phía sau, viền sáng 0,5 pt, bóng mềm. */
-@utility glass {
-  background-color: rgb(255 255 255 / 0.74);
-  -webkit-backdrop-filter: blur(20px) saturate(1.8);
-  backdrop-filter: blur(20px) saturate(1.8);
+/* D-69: thanh tab là một thẻ trắng nổi (không còn kính mờ): vành sáng, bóng nhiều lớp ngả màu nền đất. */
+@utility tab-bar {
+  background: linear-gradient(180deg, #ffffff, #f7f6f2);
   box-shadow:
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.95),
-    0 0 0 0.5px rgb(23 23 43 / 0.06),
-    0 8px 24px -12px rgb(23 23 43 / 0.24);
+    inset 0 1px 0 #ffffff,
+    0 0 0 0.5px rgb(74 62 30 / 0.08),
+    0 2px 4px rgb(74 62 30 / 0.08),
+    0 8px 14px rgb(74 62 30 / 0.08),
+    0 22px 30px -12px rgb(74 62 30 / 0.35);
 }
-/* Mép cuộn mờ: 128 pt cuối màn, nội dung tan dần vào nền Giấy trước khi chạm thanh tab. */
+/* Mép cuộn mờ: 128 pt cuối màn, nội dung tan dần vào nền đất trước khi chạm thanh tab. */
 @utility edge-fade {
   height: calc(var(--nav-bottom) + 106px);
-  background: linear-gradient(180deg, rgb(255 255 255 / 0) 0%, rgb(255 255 255 / 0.88) 62%, rgb(255 255 255 / 0.97) 100%);
+  background: linear-gradient(180deg, rgb(236 234 228 / 0) 0%, rgb(236 234 228 / 0.9) 62%, rgb(236 234 228 / 0.98) 100%);
 }
 @utility tabular {
   font-variant-numeric: tabular-nums;

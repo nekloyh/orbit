@@ -8,13 +8,14 @@ import { Icon } from './Icon';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-muc text-giay active:bg-black disabled:bg-ke-nhat disabled:text-chu-phu',
-  secondary: 'bg-muc/[0.06] text-muc active:bg-muc/10 disabled:opacity-40',
+  // D-69: nút chính là nút Đêm (ánh sáng tỏa từ mép trên), nút phụ là núm trắng nổi nhẹ.
+  primary: 'ink active:brightness-90 disabled:bg-none disabled:bg-ke-nhat disabled:text-chu-phu disabled:shadow-none',
+  secondary: 'knob text-muc active:brightness-95 disabled:opacity-40',
   ghost: 'bg-transparent text-muc underline decoration-1 underline-offset-4 disabled:text-chu-phu',
   danger: 'bg-vuot text-giay active:opacity-90 disabled:bg-ke-nhat disabled:text-chu-phu',
 };
 
-/** Nút chính (Mực), phụ (nền Đêm 6%, không viền, D-62). Chưa bấm được: nút chính nền Kẻ nhạt, nút phụ mờ 40%. Cỡ lg cao 48, md cao 40 với vùng chạm 44 (D-53). */
+/** Nút chính (nút Đêm), phụ (núm trắng, không viền, D-69). Chưa bấm được: nút chính nền Kẻ nhạt, nút phụ mờ 40%. Cỡ lg cao 48, md cao 40 với vùng chạm 44 (D-53). */
 export function Button({
   variant = 'primary',
   size = 'lg',

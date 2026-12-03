@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { addScreen, expect, fab, fillAmount, finishOnboarding, onboardWithPlan, openAdd, openTab, record, rowValue, settle, test, typeKeys } from './fixtures';
 
-test('D-61/D-62/D-66: tiêu đề nhóm là chữ 13 đậm; nút phụ ở trang Ví nền nhạt, không viền', async ({ app: page }) => {
+test('D-61/D-62/D-66/D-69: tiêu đề nhóm là chữ 13 đậm; nút phụ ở trang Ví là núm nổi, không viền', async ({ app: page }) => {
   await finishOnboarding(page);
   await record(page, '45', 'Ăn uống');
   await openTab(page, 'Ngân sách');
@@ -16,8 +16,9 @@ test('D-61/D-62/D-66: tiêu đề nhóm là chữ 13 đậm; nút phụ ở tran
   const addWallet = page.getByTestId('wallet-add');
   await expect(addWallet).toBeVisible();
   await expect(addWallet).toHaveCSS('border-top-width', '0px');
-  // Tailwind 4 trộn màu trong oklab: Đêm với độ đục 6%.
-  expect(await addWallet.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/[\s/,]0\.06\)$/);
+  // D-69: nút phụ là núm (nổi = chạm được): nền trắng chuyển nhẹ và bóng nhiều lớp.
+  expect(await addWallet.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^linear-gradient/);
+  expect(await addWallet.evaluate((el) => getComputedStyle(el).boxShadow.split('rgba').length - 1)).toBeGreaterThanOrEqual(4);
   expect(Math.round((await addWallet.boundingBox())!.height)).toBeGreaterThanOrEqual(40);
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-vi-v070.png' });
 });
@@ -41,7 +42,7 @@ test('D-62: màn Thêm có chip xám ấm, ô ghi chú kẻ nhạt; Tổng quan 
     return [...out].sort();
   });
   // 18 là ký hiệu ₫ cạnh số chính (đơn vị), không phải một bậc chữ.
-  expect(sizes.filter((x) => !['11px', '13px', '15px', '16px', '18px', '20px', '28px', '56px'].includes(x))).toEqual([]);
+  expect(sizes.filter((x) => !['11px', '13px', '15px', '16px', '18px', '20px', '28px', '64px'].includes(x))).toEqual([]);
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-tong-quan-v070.png' });
 });
 
@@ -63,7 +64,7 @@ test('Rời ô ghi chú rồi quay lại ngay: nút lưu trong hàng ghi chú kh
 const VH = 812;
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Điều hướng chính' });
 
-test('D-63: thanh tab kính chỉ có icon, năm ô đều có tên cho VoiceOver và vùng chạm từ 44 pt; tab đang chọn là icon đặc', async ({ app: page }) => {
+test('D-63/D-69: thanh tab chỉ có icon, năm ô đều có tên cho VoiceOver và vùng chạm từ 44 pt; tab đang chọn nằm trong hốc lõm', async ({ app: page }) => {
   await finishOnboarding(page);
   const bar = page.getByTestId('tab-bar');
   const box = (await bar.boundingBox())!;
@@ -83,22 +84,26 @@ test('D-63: thanh tab kính chỉ có icon, năm ô đều có tên cho VoiceOve
     expect(b.width).toBeGreaterThanOrEqual(44);
     expect(b.height).toBeGreaterThanOrEqual(44);
   }
-  // Ô Ghi: ô vuông Nắng 46 × 38 bo 13 ở giữa.
+  // Ô Ghi: ô Nắng 48 × 40 bo 14 ở giữa.
   const honey = page.getByTestId('fab-add').locator('span').first();
   const hb = (await honey.boundingBox())!;
-  expect([Math.round(hb.width), Math.round(hb.height)]).toEqual([46, 38]);
+  expect([Math.round(hb.width), Math.round(hb.height)]).toEqual([48, 40]);
   await expect(honey).toHaveCSS('background-color', 'rgb(242, 201, 76)');
-  // Đang ở Tổng quan: icon lịch đặc màu Đêm, các tab khác dạng nét màu Bụi sao.
+  // D-69: mọi icon tab là nét; tab đang chọn màu Đêm trong hốc lõm tròn 42 (lõm = đang ở đây), tab khác màu Bụi sao.
   const overview = nav(page).getByRole('button', { name: 'Tổng quan' });
   await expect(overview).toHaveAttribute('aria-current', 'page');
-  await expect(overview.locator('svg')).toHaveAttribute('data-on', 'true');
+  await expect(bar.locator('svg[data-on="true"]')).toHaveCount(0);
+  const well = overview.locator('[data-active]');
+  await expect(well).toHaveCSS('background-color', 'rgb(223, 220, 212)');
+  expect(await well.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset');
+  expect(Math.round((await well.boundingBox())!.width)).toBe(42);
   await expect(overview).toHaveCSS('color', 'rgb(23, 23, 43)');
   const stats = nav(page).getByRole('button', { name: 'Thống kê' });
-  await expect(stats.locator('svg')).toHaveAttribute('data-on', 'false');
+  await expect(stats.locator('[data-active]')).toHaveCount(0);
   await expect(stats).toHaveCSS('color', 'rgb(85, 86, 107)');
   await openTab(page, 'Thống kê');
-  await expect(stats.locator('svg')).toHaveAttribute('data-on', 'true');
-  await expect(overview.locator('svg')).toHaveAttribute('data-on', 'false');
+  await expect(stats.locator('[data-active]')).toHaveCount(1);
+  await expect(overview.locator('[data-active]')).toHaveCount(0);
   // Mép cuộn mờ cao 128 pt ở đáy màn, không bắt chạm.
   const fade = page.getByTestId('edge-fade');
   const fb = (await fade.boundingBox())!;
@@ -166,7 +171,7 @@ test('D-63: thông báo là viên Đêm một dòng, nổi cách thanh tab 10 pt
   await expect(toast).toBeVisible();
 });
 
-test('D-63: mọi tab mở đầu bằng dải Trăng và một tờ giấy bo 28; cuộn hết thì nội dung cuối dừng trên thanh tab 24 pt', async ({ app: page }) => {
+test('D-63/D-69: mọi tab mở đầu bằng khối Trăng bo đáy 36 trên nền đất; cuộn hết thì nội dung cuối dừng trên thanh tab 24 pt', async ({ app: page }) => {
   test.setTimeout(60_000);
   await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
   for (let i = 0; i < 8; i++) await record(page, String(30 + i), i % 2 ? 'Ăn uống' : 'Đi lại');
@@ -186,9 +191,11 @@ test('D-63: mọi tab mở đầu bằng dải Trăng và một tờ giấy bo 2
     await expect(scroll).toHaveCSS('scroll-padding-bottom', '102px');
     // Thanh trạng thái và nền trang theo dải Trăng ở mọi tab.
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 240, 191)');
-    const paper = page.locator('[data-testid="tab-paper"]:visible');
-    await expect(paper).toHaveCSS('border-top-left-radius', '28px');
-    await expect(paper).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    const band = page.locator('[data-testid="tab-band"]:visible');
+    await expect(band).toHaveCSS('border-bottom-left-radius', '36px');
+    await expect(band).toHaveCSS('border-top-left-radius', '0px');
+    // Nội dung nằm trên nền đất ấm, không còn tờ giấy trắng.
+    await expect(page.locator('[data-testid="tab-paper"]:visible').locator('..')).toHaveCSS('background-color', 'rgb(236, 234, 228)');
     await page.screenshot({ path: `test-results/screens/iphone-12-mini-light-${tab.shot}-v070.png` });
     await scroll.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
     await page.waitForTimeout(100);
@@ -248,13 +255,13 @@ test('D-64: Tổng quan — lịch ba mức theo mức ngày, hôm nay nền Đ�
   await record(page, '500', 'Lương', { side: 'Thu nhập' });
   await expect(todayCell.locator('[data-mark="income"]')).toHaveCount(1);
 
-  // Danh sách của ngày: tiêu đề trong tờ giấy, dòng cao 56 có hình danh mục 36, số tiền chữ thường.
+  // Danh sách của ngày: tiêu đề trên nền đất, dòng cao 56 có núm danh mục 40, số tiền chữ thường.
   const section = page.getByTestId('day-section');
   await expect(section.getByRole('heading', { level: 2 })).toContainText('Hôm nay');
   await expect(page.getByTestId('day-total')).toHaveText('+260.000');
   const row = page.getByTestId('day-row').first();
   expect(Math.round((await row.boundingBox())!.height)).toBe(56);
-  await expect(row.locator('span[aria-hidden="true"]').first()).toHaveCSS('width', '36px');
+  await expect(row.locator('span[aria-hidden="true"]').first()).toHaveCSS('width', '40px');
   await expect(page.getByTestId('day-row').filter({ hasText: 'Đi lại' })).toContainText('−60.000');
   await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-tong-quan-s27.png' });
@@ -275,7 +282,7 @@ test('D-66: Giao dịch, Thống kê, Ngân sách trên tờ giấy — tiêu đ
   await record(page, '55', 'Ăn uống', { note: 'Ăn trưa' });
   await record(page, '40', 'Đi lại');
 
-  // Giao dịch: tiêu đề ngày như Tổng quan; dòng 56, hình 36; dòng đầu của ngày không có kẻ, dòng sau kẻ từ mép chữ (68).
+  // Giao dịch: tiêu đề ngày như Tổng quan; dòng 56, núm 40; các dòng tách nhau bằng khoảng trống, không kẻ ngang (D-69).
   await openTab(page, 'Giao dịch');
   const header = page.getByTestId('day-header').first();
   await expect(header).toContainText('Hôm nay · thứ Ba 1/12');
@@ -284,9 +291,8 @@ test('D-66: Giao dịch, Thống kê, Ngân sách trên tờ giấy — tiêu đ
   const rows = page.getByTestId('tx-row');
   await expect(rows).toHaveCount(2);
   expect(Math.round((await rows.first().boundingBox())!.height)).toBe(56);
-  await expect(rows.first().locator('span[aria-hidden="true"]').first()).toHaveCSS('width', '36px');
-  expect(await rows.nth(0).evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none');
-  expect(await rows.nth(1).evaluate((el) => [getComputedStyle(el, '::before').content, getComputedStyle(el, '::before').left])).toEqual(['""', '68px']);
+  await expect(rows.first().locator('span[aria-hidden="true"]').first()).toHaveCSS('width', '40px');
+  expect(await rows.evaluateAll((els) => els.map((el) => getComputedStyle(el, '::before').content))).toEqual(['none', 'none']);
   await expect(rowValue(rows.filter({ hasText: 'Ăn trưa' }))).toHaveText('−55.000');
 
   // Thống kê: cột bo 7, tháng đang xem màu Nắng và chỉ cột đó có số; danh mục là dòng 56 có hình, rãnh thanh dài bằng nhau.

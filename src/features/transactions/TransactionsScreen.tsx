@@ -132,9 +132,10 @@ export function TransactionsScreen() {
   };
 
   return (
-    // D-63: tên màn và nhãn lọc nằm trên dải Trăng; danh sách cuộn trong tờ giấy bên dưới.
-    <div className="band-top-vang flex h-full flex-col bg-vang">
-      <div className="shrink-0 px-4">
+    // D-69: tên màn và nhãn lọc nằm trong khối Trăng bo đáy; danh sách cuộn trên nền đất bên dưới.
+    <div className="band-top-vang flex h-full flex-col bg-nen">
+      <div className="hero relative z-[1] shrink-0" data-testid="tab-band">
+      <div className="px-4">
         <header className="flex h-11 items-center justify-between gap-2">
           {searching ? (
             <>
@@ -172,7 +173,7 @@ export function TransactionsScreen() {
           )}
         </header>
       </div>
-      <div ref={chipsRef} className="mt-1 flex shrink-0 gap-2 overflow-x-auto px-4 pt-1 pb-10 [scrollbar-width:none]" role="group" aria-label="Lọc giao dịch">
+      <div ref={chipsRef} className="mt-1 flex gap-2 overflow-x-auto px-4 pt-1 pb-6 [scrollbar-width:none]" role="group" aria-label="Lọc giao dịch">
         {[
           { id: 'all', name: 'Tất cả' },
           { id: 'expense', name: 'Chi tiêu' },
@@ -187,6 +188,7 @@ export function TransactionsScreen() {
             {c.name}
           </Chip>
         ))}
+      </div>
       </div>
       <Paper className="min-h-0 overflow-hidden" testId="tab-paper">
         {month && (
@@ -398,7 +400,7 @@ function SwipeRow({
           else if (openId) setOpenId(null);
           else onTap();
         }}
-        className={`relative flex h-full touch-pan-y items-center gap-3 bg-giay px-5 text-muc active:bg-nen-phim ${first ? '' : ROW_RULE.glyph}`}
+        className={`relative flex h-full touch-pan-y items-center gap-3 bg-nen px-5 text-muc active:bg-ranh/50 ${first ? '' : ROW_RULE.glyph}`}
         style={{ transform: `translateX(${open && !dragging ? -ACTION_W : dx}px)`, transition: dragging ? 'none' : 'transform 180ms ease-out' }}
       >
         {children}

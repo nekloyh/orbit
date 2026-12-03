@@ -2,7 +2,7 @@
  * Cổng thiết kế D-61: app chỉ dùng một thang chữ nhỏ, để mắt biết ngay đâu là chính, đâu là phụ.
  * - Be Vietnam Pro: 15 (chữ), 13 (phụ, chip, nút nhỏ); 16 chỉ cho ô nhập (dưới 16 Safari iOS tự phóng to);
  *   11 chỉ cho lịch, trục biểu đồ, thanh điều hướng. 18 chỉ cho emoji trong vòng hình đầu dòng (ui/List.tsx).
- * - Big Shoulders qua lớp có sẵn: so-lon 56, ten-man 28, ten-muc 20 (định nghĩa trong index.css).
+ * - Big Shoulders qua lớp có sẵn: so-lon 64 (D-69), ten-man 28, ten-muc 20 (định nghĩa trong index.css).
  * - Hai độ đậm cho Be Vietnam Pro: 400 và 600 (font-semibold). Không font-medium, không font-bold.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
