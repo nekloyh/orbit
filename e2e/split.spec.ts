@@ -1,7 +1,7 @@
 /** G-10 Chia tiền nhanh: chia 3, người khác trả, gộp ròng, nhắc qua Web Share, trả hết, hoàn tác; làm tròn; nhóm. */
 import type { Page } from '@playwright/test';
 import { mockOpenAI, saveFakeKey } from './ai-mock';
-import { addScreen, back, expect, finishOnboarding, openAdd, openTab, settle, test, typeKeys } from './fixtures';
+import { addScreen, back, expect, finishOnboarding, openAdd, openTab, settle, rowValue, test, typeKeys } from './fixtures';
 
 const splitSheet = (page: Page) => page.getByRole('dialog', { name: 'Chia tiền' });
 
@@ -51,7 +51,7 @@ test('G-10 chia 3, mình trả: chỉ phần mình vào chi tiêu và thống k�
   await openTab(page, 'Thống kê');
   await expect(page.getByTestId('stats-total')).toContainText('40.000');
   const wallets = await cashTotals(page);
-  await expect(wallets.nth(0)).toContainText('−120.000 ₫');
+  await expect(rowValue(wallets.nth(0))).toHaveText('−120.000');
   await page.getByTestId('open-splits').click();
   const people = page.getByTestId('split-person');
   await expect(people).toHaveCount(2);
@@ -65,7 +65,7 @@ test('G-10 chia 3, mình trả: chỉ phần mình vào chi tiêu và thống k�
   });
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
   await expect(page.getByTestId('toast')).toHaveText('Đã hoàn tác');
-  await expect(wallets.nth(0)).toContainText('−120.000 ₫');
+  await expect(rowValue(wallets.nth(0))).toHaveText('−120.000');
   await page.getByTestId('open-splits').click();
   await expect(page.getByTestId('split-owed-to-me')).toHaveText('80.000 ₫');
   await expect(page.getByRole('region', { name: 'Chia tiền' }).getByTestId('split-item')).toHaveCount(2);
@@ -123,7 +123,7 @@ test('G-10 người khác trả (gõ câu), gộp ròng hai chiều, nhắc qua 
 
   // Trang Chia tiền: Minh nợ mình 40k; với Lan bù trừ còn mình nợ 10k.
   const wallets = await cashTotals(page);
-  await expect(wallets.nth(1)).toContainText('0 ₫');
+  await expect(rowValue(wallets.nth(1))).toHaveText('0');
   await page.getByTestId('open-splits').click();
   const minh = page.getByRole('region', { name: 'Minh' });
   const lan = page.getByRole('region', { name: 'Lan' });
@@ -159,12 +159,11 @@ test('G-10 người khác trả (gõ câu), gộp ròng hai chiều, nhắc qua 
   await expect(page.getByRole('region', { name: 'Lan' })).toHaveCount(0);
   await expect(page.getByTestId('split-i-owe')).toHaveText('0 ₫');
   await back(page);
-  await expect(wallets.nth(1)).toContainText('−10.000 ₫');
+  await expect(rowValue(wallets.nth(1))).toHaveText('−10.000');
 
   // Hoàn tác: Lan quay lại, ví về như cũ.
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
-  await expect(wallets.nth(1)).toContainText('0 ₫');
-  await expect(wallets.nth(1)).not.toContainText('−');
+  await expect(rowValue(wallets.nth(1))).toHaveText('0');
   await page.getByTestId('open-splits').click();
   await expect(page.getByRole('region', { name: 'Lan' }).getByTestId('split-net')).toHaveText('mình nợ 10.000 ₫');
 });

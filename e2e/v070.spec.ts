@@ -1,19 +1,17 @@
 /** v0.7 chặng Nền: thang chữ sáu bậc (D-61), màu ấm và không viền đen (D-62). Chặng Khung: thanh tab kính, dải Trăng, thông báo nổi (D-63). */
 import type { Page } from '@playwright/test';
-import { addScreen, expect, fillAmount, finishOnboarding, onboardWithPlan, openAdd, openTab, record, test } from './fixtures';
+import { addScreen, expect, fillAmount, finishOnboarding, onboardWithPlan, openAdd, openTab, record, rowValue, test, typeKeys } from './fixtures';
 
-test('D-61/D-62: tên mục gập là chữ thường 15 đậm; nút phụ ở trang Ví nền nhạt, không viền', async ({ app: page }) => {
+test('D-61/D-62/D-66: tiêu đề nhóm là chữ 13 đậm; nút phụ ở trang Ví nền nhạt, không viền', async ({ app: page }) => {
   await finishOnboarding(page);
   await record(page, '45', 'Ăn uống');
-  await openTab(page, 'Ngân sách', { keepFolded: true });
-  const head = page.getByTestId('wallets-section').getByRole('button', { name: /^Ví/ });
-  // Big Shoulders chỉ cho số và tên màn; tên mục là Be Vietnam Pro 15/600.
-  const title = head.locator('span').first();
-  await expect(title).toHaveCSS('font-size', '15px');
+  await openTab(page, 'Ngân sách');
+  // Big Shoulders chỉ cho số và tên màn; tiêu đề nhóm trong tờ giấy là Be Vietnam Pro 13/600.
+  const title = page.getByTestId('wallets-section').getByRole('heading', { name: 'Ví', exact: true }).locator('span').first();
+  await expect(title).toHaveCSS('font-size', '13px');
   await expect(title).toHaveCSS('font-weight', '600');
   expect(await title.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Be Vietnam Pro/);
 
-  await head.click();
   await page.getByRole('button', { name: 'Sửa ví', exact: true }).click();
   const addWallet = page.getByTestId('wallet-add');
   await expect(addWallet).toBeVisible();
@@ -269,4 +267,75 @@ test('D-64: Tổng quan — lịch ba mức theo mức ngày, hôm nay nền Đ�
   await expect(nov).toHaveAttribute('aria-pressed', 'true');
   expect(await nov.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('1.5px');
   await expect(section).toContainText('Thứ Hai 30/11 chưa có khoản nào');
+});
+
+test('D-66: Giao dịch, Thống kê, Ngân sách trên tờ giấy — tiêu đề nhóm, dòng 56 có hình, cột Nắng, Thực có và Sắp tới', async ({ app: page }) => {
+  test.setTimeout(60_000);
+  await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
+  await record(page, '55', 'Ăn uống', { note: 'Ăn trưa' });
+  await record(page, '40', 'Đi lại');
+
+  // Giao dịch: tiêu đề ngày như Tổng quan; dòng 56, hình 36; dòng đầu của ngày không có kẻ, dòng sau kẻ từ mép chữ (68).
+  await openTab(page, 'Giao dịch');
+  const header = page.getByTestId('day-header').first();
+  await expect(header).toContainText('Hôm nay · thứ Ba 1/12');
+  await expect(header).toContainText('−95.000');
+  await expect(header.getByRole('heading').locator('span').first()).toHaveCSS('font-size', '13px');
+  const rows = page.getByTestId('tx-row');
+  await expect(rows).toHaveCount(2);
+  expect(Math.round((await rows.first().boundingBox())!.height)).toBe(56);
+  await expect(rows.first().locator('span[aria-hidden="true"]').first()).toHaveCSS('width', '36px');
+  expect(await rows.nth(0).evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none');
+  expect(await rows.nth(1).evaluate((el) => [getComputedStyle(el, '::before').content, getComputedStyle(el, '::before').left])).toEqual(['""', '68px']);
+  await expect(rowValue(rows.filter({ hasText: 'Ăn trưa' }))).toHaveText('−55.000');
+
+  // Thống kê: cột bo 7, tháng đang xem màu Nắng và chỉ cột đó có số; danh mục là dòng 56 có hình, rãnh thanh dài bằng nhau.
+  await openTab(page, 'Thống kê');
+  const bars = page.getByTestId('stats-bars');
+  const now = bars.locator('[data-current]');
+  await expect(now).toHaveCSS('background-color', 'rgb(242, 201, 76)');
+  await expect(now).toHaveCSS('border-top-left-radius', '7px');
+  await expect(bars.locator('span.font-semibold.tabular')).toHaveText(['95k']);
+  const shares = page.getByTestId('share-row');
+  await expect(shares).toHaveCount(2);
+  expect(Math.round((await shares.first().boundingBox())!.height)).toBe(56);
+  await expect(shares.first()).toHaveAccessibleName('Ăn uống 55.000 ₫, 58%, xem giao dịch');
+  const tracks = await shares.locator('[role="progressbar"]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+  expect(new Set(tracks).size).toBe(1);
+  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-thong-ke-s28.png' });
+
+  // Ngân sách: dải Trăng là Thực có; Sắp tới có hình thoi như ô lịch và nút "Đã trả" mở màn Thêm điền sẵn.
+  await openTab(page, 'Ngân sách');
+  await expect(page.getByTestId('budget-real')).toHaveText('−95.000');
+  const bill = page.getByTestId('bill-row').filter({ hasText: 'Tiền nhà' });
+  await expect(bill.locator('[data-mark="bill"]')).toHaveAttribute('width', '12');
+  await expect(page.getByTestId('wallets-section').getByRole('heading', { name: 'Ví', exact: true }).locator('..')).toContainText('−95.000');
+  const plan = page.getByTestId('plan-section');
+  await expect(rowValue(plan.getByRole('button', { name: /^Để tiêu/ }))).toHaveText('4.200.000');
+  await expect(plan.getByTestId('budget-left')).toHaveText('4.105.000');
+  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-ngan-sach-s28.png' });
+  await bill.getByRole('button', { name: 'Đã trả' }).click();
+  await expect(addScreen(page).getByRole('button', { name: 'Lưu đã trả' })).toBeVisible();
+});
+
+test('D-66: lọc ra cùng số dòng mà khác thứ tự tiêu đề ngày và dòng: dòng vẫn cao 56, tiêu đề 42 (cuộn ảo khóa theo dòng)', async ({ app: page }) => {
+  await finishOnboarding(page);
+  await record(page, '30', 'Ăn uống');
+  for (const k of ['40', '41', '42']) await record(page, k, 'Đi lại');
+  const add = await openAdd(page);
+  await add.getByRole('button', { name: 'Hôm qua', exact: true }).click();
+  await typeKeys(add, '50');
+  await add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Ăn uống', exact: true }).click();
+  await add.getByTestId('add-save').click();
+  await openTab(page, 'Giao dịch');
+  const chips = page.getByRole('group', { name: 'Lọc giao dịch' });
+  const heights = async (id: string) => (await page.getByTestId(id).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height))));
+  // Ăn uống: hai ngày, mỗi ngày một khoản (ngày, dòng, ngày, dòng). Đi lại: một ngày ba khoản (ngày, dòng, dòng, dòng).
+  await chips.getByRole('button', { name: 'Ăn uống', exact: true }).click();
+  await expect(page.getByTestId('day-header')).toHaveCount(2);
+  await chips.getByRole('button', { name: 'Đi lại', exact: true }).click();
+  await expect(page.getByTestId('day-header')).toHaveCount(1);
+  await expect(page.getByTestId('tx-row')).toHaveCount(3);
+  expect(await heights('tx-row')).toEqual([56, 56, 56]);
+  expect(await heights('day-header')).toEqual([42]);
 });

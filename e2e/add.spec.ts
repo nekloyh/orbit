@@ -1,4 +1,4 @@
-import { addTab, addScreen, expect, fab, finishOnboarding, onboardWithPlan, openAdd, openTab, record, test, typeKeys } from './fixtures';
+import { addTab, addScreen, expect, fab, finishOnboarding, onboardWithPlan, openAdd, openTab, record, rowValue, test, typeKeys } from './fixtures';
 
 test('N-05: mở bằng tab Safari chỉ hiện hướng dẫn cài, không cho ghi', async ({ page }) => {
   await page.goto('./');
@@ -14,7 +14,8 @@ test('N-07 + F-20: onboarding 4 bước với ngân sách 1 phút', async ({ app
   // 8.000.000 ÷ 31 ngày = 258.064 → 250.000; × 0,9 = 225.000 → 220.000
   await expect(page.getByTestId('daily-range')).toContainText('220k–250k');
   await expect(page.getByText('Tiền nhà')).toBeVisible();
-  await expect(page.getByText('Tiền để tiêu', { exact: true })).toBeVisible();
+  // D-66: kế hoạch tháng nằm cuối tab Ngân sách: để tiêu = thu nhập − cố định − tiết kiệm.
+  await expect(rowValue(page.getByTestId('plan-section').getByRole('button', { name: /^Để tiêu/ }))).toHaveText('8.000.000');
 });
 
 test('F-01/F-02/F-05/F-06: nút + → gõ số → Lưu, hoàn tác được', async ({ app: page }) => {
@@ -74,7 +75,7 @@ test('F-08: ghi bù từ lịch: chọn ngày cũ → Thêm giao dịch → ô l
   await expect(page.locator('[data-date="2026-11-28"]')).toContainText('50k');
   await expect(page.getByTestId('day-total')).toHaveText('−50.000');
   await openTab(page, 'Giao dịch');
-  await expect(page.getByTestId('day-header')).toContainText('Thứ Bảy 28/11');
+  await expect(page.getByTestId('day-header')).toContainText('Thứ Bảy · 28/11');
 });
 
 test('N-08: đánh dấu ngày không tiêu gì', async ({ app: page }) => {
@@ -156,11 +157,11 @@ test('F-40: chip danh mục xếp theo số lần dùng khi mở màn thêm', as
   await finishOnboarding(page);
   const chips = () => addScreen(page).getByRole('group', { name: 'Danh mục' }).getByRole('button');
   await openAdd(page);
-  await expect(chips().first()).toHaveText('Ăn uống');
+  await expect(chips().first()).toHaveAccessibleName('Ăn uống');
   await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
   await record(page, '30', 'Cà phê/Đồ uống');
   await record(page, '25', 'Cà phê/Đồ uống');
   await openAdd(page);
-  await expect(chips().first()).toHaveText('Cà phê/Đồ uống');
+  await expect(chips().first()).toHaveAccessibleName('Cà phê/Đồ uống');
   await expect(chips().first()).toHaveAttribute('aria-pressed', 'true');
 });

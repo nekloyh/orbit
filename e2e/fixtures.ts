@@ -64,6 +64,11 @@ export async function settle(page: Page) {
   });
 }
 
+/** Ô số bên phải của một dòng danh sách (ListRow, dòng chạm được hoặc không): kiểm đúng số, không lẫn với tên dòng. */
+export function rowValue(row: Locator) {
+  return row.locator('span.text-right').last();
+}
+
 export function fab(page: Page) {
   return page.getByTestId('fab-add');
 }
@@ -142,18 +147,8 @@ export async function openTrackerSheet(page: Page) {
   return sheet;
 }
 
-export async function openTab(page: Page, name: TabName, opts: { keepFolded?: boolean } = {}) {
+export async function openTab(page: Page, name: TabName) {
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
-  // Ngân sách gập các mục (D-60). Test các tính năng khác mở hết để thấy nội dung; trạng thái mở giữ trong phiên.
-  if (name === 'Ngân sách' && !opts.keepFolded) await expandFolds(page);
-}
-
-/** Mở mọi mục gập đang đóng ở tab Ngân sách. */
-export async function expandFolds(page: Page) {
-  const scroll = page.getByTestId('budget-scroll');
-  await expect(scroll.getByTestId('wallets-section')).toBeVisible();
-  const closed = scroll.locator('button[aria-expanded="false"]');
-  for (let i = 0; i < 12 && (await closed.count()) > 0; i++) await closed.first().click();
 }
 
 /** Nút Quay lại của trang trên cùng (các trang xếp chồng đều còn trong DOM). */

@@ -1,6 +1,8 @@
 /**
  * Thống kê (thiết kế "Stats", "StatsIncome"): tổng chi hoặc thu của tháng, câu so sánh với tháng trước,
  * cột 6 tháng gần nhất (đơn vị triệu ₫), và tỷ trọng theo danh mục.
+ * D-66 (bản final v0.7): cột bo tròn trên tờ giấy, tháng đang xem màu Nắng và chỉ cột đó có số; danh mục là dòng 56
+ * có emoji, thanh mảnh dưới tên, số tiền và phần trăm bên phải.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
@@ -11,11 +13,13 @@ import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { type StatType, categoryShares, elapsedDays, monthSeries, monthTotal } from '../../domain/stats';
 import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
-import { DropButton, Segmented } from '../../ui/controls';
+import { DropButton, ProgressBar, Segmented } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
+import { GroupHeader, ListGroup, ListRow } from '../../ui/List';
 import { TabScroll } from '../../ui/TabFrame';
+import { glyphOf } from '../ledger/txDisplay';
 
-const BAR_MAX = 64;
+const BAR_MAX = 88;
 
 /** 10.200.000 → "10,2"; dưới 50.000 → "0". */
 function millions(n: number): string {
@@ -65,6 +69,7 @@ export function StatsScreen() {
   return (
     <TabScroll
       testId="stats-scroll"
+      flush
       band={
         <>
           <header className="flex h-11 items-center justify-between">
@@ -95,7 +100,7 @@ export function StatsScreen() {
               { value: 'income', label: 'Thu nhập' },
             ]}
           />
-          <div className="mt-3.5 text-[15px] leading-5">{income ? 'Đã thu trong tháng' : 'Đã chi trong tháng'}</div>
+          <div className="mt-3.5 text-[15px] leading-5">{income ? 'Đã thu' : 'Đã chi'}</div>
           <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${income ? 'text-thu' : ''}`}>
             <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: '56px' }} data-testid="stats-total">
               {totalText}
@@ -113,23 +118,25 @@ export function StatsScreen() {
       <div
         role="img"
         aria-label={`${income ? 'Thu nhập' : 'Chi tiêu'} 6 tháng gần nhất, đơn vị triệu đồng: ${series.map((s) => `tháng ${Number(s.month.slice(5, 7))} ${millions(s.total)}`).join('; ')}`}
-        className="mt-4 flex flex-col"
+        className="flex flex-col px-5 pt-3.5"
+        data-testid="stats-bars"
       >
-        <div className="grid grid-cols-6 items-end gap-2.5 border-b border-ke-nhat">
+        <div className="grid h-[110px] grid-cols-6 items-end gap-2.5">
           {series.map((s) => {
             const current = s.month === month;
             return (
-              <div key={s.month} className="flex flex-col items-center gap-[3px]">
-                <span className={`text-[11px] leading-[14px] tabular ${current ? 'font-semibold' : 'text-chu-phu'}`}>{s.total > 0 ? millions(s.total) : '\u00a0'}</span>
+              <div key={s.month} className="flex h-full flex-col items-center justify-end gap-1">
+                {current && s.total > 0 && <span className="text-[11px] leading-[14px] font-semibold tabular">{formatCompact(s.total)}</span>}
                 <div
-                  className={`w-full ${current ? 'bg-vang-dam shadow-[inset_0_0_0_1.5px_#17172b]' : 'bg-[#d5d6e0]'}`}
-                  style={{ height: Math.max(current ? 4 : 2, Math.round((s.total / maxBar) * BAR_MAX)) }}
+                  className={`w-full rounded-[7px] ${current ? 'bg-vang-dam' : 'bg-muc/10'}`}
+                  style={{ height: Math.max(current ? 6 : 4, Math.round((s.total / maxBar) * BAR_MAX)) }}
+                  data-current={current || undefined}
                 />
               </div>
             );
           })}
         </div>
-        <div className="mt-1 grid grid-cols-6 gap-2.5 text-center text-[11px] leading-4 text-chu-phu">
+        <div className="mt-1.5 grid grid-cols-6 gap-2.5 text-center text-[11px] leading-[14px] text-chu-phu">
           {series.map((s) => (
             <span key={s.month} className={s.month === month ? 'font-semibold text-muc' : ''}>
               T{Number(s.month.slice(5, 7))}
@@ -138,28 +145,36 @@ export function StatsScreen() {
         </div>
       </div>
 
-      <section className="mt-3.5 flex flex-col">
-        <h2 className="m-0 flex h-9 items-center border-b border-ke-nhat text-[13px] leading-[18px] font-semibold">{income ? 'Thu từ đâu' : 'Chi vào đâu'}</h2>
+      <section className="mt-2 flex flex-col">
+        <GroupHeader title={income ? 'Thu từ đâu' : 'Chi vào đâu'} />
         {shares.length === 0 ? (
-          <p className="m-0 py-4 text-[13px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
+          <p className="m-0 px-5 py-3 text-[13px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
         ) : (
-          shares.map((s) => (
-            <button
-              key={s.categoryId}
-              type="button"
-              onClick={() => ui.openLedger(s.categoryId, month)}
-              aria-label={`${cats.get(s.categoryId)?.name ?? 'Khác'} ${formatNumber(s.amount)} ₫, xem giao dịch`}
-              className="flex h-9 w-full items-center gap-2.5 border-b border-ke-nhat text-left text-[15px] last:border-b-0 active:bg-nen-phim"
-              data-testid="share-row"
-            >
-              <span className="w-[78px] flex-none truncate font-semibold">{cats.get(s.categoryId)?.name ?? 'Khác'}</span>
-              <span className="h-2.5 flex-1 bg-nen-phim">
-                <span className="block h-2.5 bg-muc" style={{ width: `${(s.amount / topShare) * 100}%` }} />
-              </span>
-              <span className="w-[34px] flex-none text-right text-[13px] text-chu-phu tabular">{formatPercent(s.share)}</span>
-              <span className="w-[76px] flex-none text-right font-semibold tabular">{formatNumber(s.amount)}</span>
-            </button>
-          ))
+          <ListGroup>
+            {shares.map((s) => {
+              const c = cats.get(s.categoryId);
+              const name = c?.name ?? 'Khác';
+              return (
+                <ListRow
+                  key={s.categoryId}
+                  glyph={{ char: c ? glyphOf(c.icon, c.name) : '•', tone: income ? 'in' : 'plain' }}
+                  title={name}
+                  sub={<ProgressBar value={s.amount / topShare} />}
+                  valueTone={income ? 'in' : 'plain'}
+                  value={
+                    // Cột số rộng ít nhất 88 để rãnh thanh tỷ trọng dài bằng nhau; số từ 1 tỷ thì cột tự rộng ra, không đè lên thanh.
+                    <span className="flex min-w-[88px] flex-col items-end">
+                      <span>{formatNumber(s.amount)}</span>
+                      <span className="text-[13px] leading-[17px] text-chu-phu">{formatPercent(s.share)}</span>
+                    </span>
+                  }
+                  onClick={() => ui.openLedger(s.categoryId, month)}
+                  ariaLabel={`${name} ${formatNumber(s.amount)} ₫, ${formatPercent(s.share)}, xem giao dịch`}
+                  testId="share-row"
+                />
+              );
+            })}
+          </ListGroup>
         )}
       </section>
     </TabScroll>

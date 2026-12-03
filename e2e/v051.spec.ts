@@ -1,6 +1,6 @@
 /** v0.5.1: một màn ghi cho mọi khoản tiền (D-58): Cần làm ở Tổng quan, hóa đơn, thu nợ, quỹ, sửa giao dịch, dòng lưu trên bàn phím iOS. */
 import type { Page } from '@playwright/test';
-import { addScreen, addTab, back, editScreen, expect, fab, fillAmount, finishOnboarding, openAdd, openTab, record, test, typeKeys } from './fixtures';
+import { addScreen, addTab, back, editScreen, expect, fab, fillAmount, finishOnboarding, openAdd, openTab, record, rowValue, test, typeKeys } from './fixtures';
 
 /** Kế hoạch: thu nhập 15tr, Tiền nhà 5tr đến hạn ngày 2 (trong 3 ngày tới, nên hiện ở "Cần làm"). */
 async function onboardWithRentDue(page: Page) {
@@ -35,7 +35,7 @@ test('D-58: Tổng quan có "Còn để tiêu" và "Cần làm"; trả hóa đơ
   await expect(add.getByRole('group', { name: 'Hóa đơn chưa trả' }).getByRole('button', { name: /Tiền nhà/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(add.getByTestId('amount-preview')).toHaveText('5.000.000');
   await expect(add.getByTestId('amount-preview')).toHaveAttribute('data-fresh', 'true');
-  await expect(add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { pressed: true })).toHaveText('Hóa đơn & Nhà ở');
+  await expect(add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { pressed: true })).toHaveAccessibleName('Hóa đơn & Nhà ở');
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-tra-hoa-don.png' });
   await add.getByRole('button', { name: 'Lưu đã trả' }).click();
   await expect(page.getByTestId('toast')).toContainText('Đã lưu 5.000.000 ₫ · Tiền nhà');
@@ -43,7 +43,8 @@ test('D-58: Tổng quan có "Còn để tiêu" và "Cần làm"; trả hóa đơ
   // Khoản cố định đã nằm trong kế hoạch: trả đúng số thì "Còn lại để tiêu" không đổi.
   await expect(page.getByTestId('overview-left')).toHaveText('10.000.000');
   await openTab(page, 'Ngân sách');
-  await expect(page.getByText('đã trả 1/1')).toBeVisible();
+  // D-66: hóa đơn đã trả nằm cuối nhóm Sắp tới, kèm số đã trả.
+  await expect(rowValue(page.getByTestId('bill-paid').filter({ hasText: 'Tiền nhà' }))).toHaveText('5.000.000');
 
   // Khoản chi thường vẫn trừ; hóa đơn đã trả không còn chip "Chưa trả".
   await openTab(page, 'Tổng quan');

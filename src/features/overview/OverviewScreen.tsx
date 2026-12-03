@@ -24,7 +24,8 @@ import { Icon } from '../../ui/Icon';
 import { GroupHeader, ListGroup, ListRow } from '../../ui/List';
 import { OrbitRing } from '../../ui/OrbitRing';
 import { TabScroll } from '../../ui/TabFrame';
-import { GAIN_KINDS, txGlyph, txName, txSign, txSub } from '../ledger/txDisplay';
+import { BillMark, IncomeMark } from '../../ui/Marks';
+import { GAIN_KINDS, txGlyph, txHiddenLabel, txName, txSign, txSub } from '../ledger/txDisplay';
 
 export function OverviewScreen() {
   const ui = useUI();
@@ -212,24 +213,6 @@ function cellLabel(c: CalendarCell, byPlan: boolean): string {
   return `${parts[0]}: ${parts.slice(1).join(', ')}`;
 }
 
-/** Dấu có tiền vào: chấm Cực quang. */
-function IncomeMark() {
-  return (
-    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" data-mark="income">
-      <circle cx="4" cy="4" r="2.6" fill="var(--color-thu)" />
-    </svg>
-  );
-}
-
-/** Dấu hóa đơn tới hạn: hình thoi trắng viền Đêm. */
-function BillMark() {
-  return (
-    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" data-mark="bill">
-      <rect x="1.7" y="1.7" width="4.6" height="4.6" rx="0.8" transform="rotate(45 4 4)" fill="#fff" stroke="var(--color-muc)" strokeWidth="1" />
-    </svg>
-  );
-}
-
 function DaySection({ date, txs, firstRun }: { date: string; txs: Transaction[]; firstRun: boolean }) {
   const ui = useUI();
   const { today } = ui;
@@ -284,6 +267,7 @@ function DaySection({ date, txs, firstRun }: { date: string; txs: Transaction[];
             <ListRow
               key={t.id}
               glyph={g}
+              label={txHiddenLabel(t, lookup)}
               title={txName(t, lookup)}
               sub={txSub(t, lookup) || undefined}
               value={`${txSign(t)}${formatNumber(t.amount)}`}

@@ -1,5 +1,5 @@
 /** v0.5: gõ là thay (D-54), giao diện gọn và màu dịu (D-53). */
-import { addScreen, addTab, editScreen, expect, finishOnboarding, openAdd, openTab, record, test, typeKeys } from './fixtures';
+import { addScreen, addTab, editScreen, expect, finishOnboarding, openAdd, openTab, record, rowValue, test, typeKeys } from './fixtures';
 
 test('D-54: số điền sẵn đang được chọn: gõ số là thay, ⌫ là xóa hết, phím sau gõ tiếp như thường', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -110,7 +110,7 @@ test('D-55: 5 loại luôn thấy; "Hôm qua" một chạm và nhớ ngày ghi b
   await third.getByRole('button', { name: 'Đóng' }).click();
   await record(page, '15KK', 'Lương', { side: 'Thu nhập' });
   await openTab(page, 'Ngân sách');
-  await expect(page.getByTestId('wallet-balance').nth(1)).toContainText('14.500.000 ₫');
+  await expect(rowValue(page.getByTestId('wallet-balance').nth(1))).toHaveText('14.500.000');
 });
 
 test('D-55: Quỹ mới gõ tên ngay tại chỗ, hoàn tác xóa cả quỹ; Vay nợ: chip khoản đang mở có động từ, đổi người thì thay số điền sẵn', async ({ app: page }) => {
@@ -127,7 +127,8 @@ test('D-55: Quỹ mới gõ tên ngay tại chỗ, hoàn tác xóa cả quỹ; V
   await add.getByRole('button', { name: 'Lưu khoản góp quỹ' }).click();
   await expect(page.getByTestId('toast')).toContainText('Góp Quỹ du lịch (quỹ mới)');
   await openTab(page, 'Ngân sách');
-  await expect(page.getByRole('button', { name: /Quỹ du lịch/ })).toContainText('2.000.000 · chưa đặt mục tiêu');
+  await expect(page.getByRole('button', { name: /Quỹ du lịch/ })).toHaveAccessibleName('Quỹ du lịch: 2.000.000 ₫, chưa đặt mục tiêu');
+  await expect(page.getByRole('button', { name: /Quỹ du lịch/ })).toContainText('chưa đặt mục tiêu');
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
   await expect(page.getByRole('button', { name: /Quỹ du lịch/ })).toHaveCount(0);
 
@@ -179,7 +180,8 @@ test('D-56: tạo quỹ ở Ngân sách: số mục tiêu không bắt buộc; c
   await amount.getByRole('button', { name: 'Xong', exact: true }).click();
   await sheet.getByRole('button', { name: 'Tạo quỹ' }).click();
   await expect(page.getByTestId('toast')).toContainText('Đã tạo Mua laptop');
-  await expect(page.getByRole('button', { name: /Mua laptop/ })).toContainText('0 trên 20.000.000');
+  await expect(page.getByRole('button', { name: /Mua laptop/ })).toHaveAccessibleName('Mua laptop: 0 trên 20.000.000 ₫, 0%');
+  await expect(rowValue(page.getByRole('button', { name: /Mua laptop/ }))).toHaveText('0 / 20tr');
 
   // Quỹ không đặt số mục tiêu.
   await page.getByRole('button', { name: '+ Quỹ' }).click();

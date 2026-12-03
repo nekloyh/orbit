@@ -1,14 +1,15 @@
 /**
  * Giao dịch (thiết kế "Transactions"; F-10, F-11, F-12, F-42, N-01): mọi tháng, nhóm theo ngày, cuộn ảo,
  * chip lọc (Tất cả, Chi tiêu, Thu nhập, danh mục), tìm theo ghi chú, lọc theo tháng, vuốt để nhân bản/xóa.
+ * D-66 (bản final v0.7): tiêu đề ngày như Tổng quan (tên ngày đậm, ngày tháng và tổng chữ 13 phụ), dòng 56 có emoji danh mục.
  */
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCategories, useTxLookup } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { dayNet } from '../../domain/calendar';
-import { addDays, formatDayHeading, formatMonthLabel, monthOf } from '../../domain/dates';
+import { addDays, dayHeadingParts, formatMonthLabel, monthOf } from '../../domain/dates';
 import { formatNumber, formatSigned, formatVND } from '../../domain/money';
 import { categoriesByUsage } from '../../domain/suggest';
 import { normalizeText } from '../../domain/text';
@@ -18,17 +19,16 @@ import { db } from '../../db/schema';
 import { Button, Chip, IconButton } from '../../ui/controls';
 import { NavSpacer } from '../../ui/BottomNav';
 import { Icon } from '../../ui/Icon';
-import { Paper } from '../../ui/List';
+import { GroupHeader, Paper, ROW_RULE, RowBody } from '../../ui/List';
 import { Sheet } from '../../ui/Sheet';
-import { GAIN_KINDS, type TxLookup, txDetail, txName, txSign } from '../ledger/txDisplay';
+import { GAIN_KINDS, type TxLookup, txGlyph, txHiddenLabel, txName, txSign, txSub } from '../ledger/txDisplay';
 
-type Row = { type: 'day'; date: string; net: number; noSpend: boolean; first: boolean } | { type: 'tx'; tx: Transaction; last: boolean };
+type Row = { type: 'day'; date: string; net: number; noSpend: boolean } | { type: 'tx'; tx: Transaction; first: boolean };
 type Filter = 'all' | 'expense' | 'income' | string;
 
-const DAY_H = 36;
-const GAP_FIRST = 8;
-const GAP = 12;
-const TX_H = 48;
+/** Tiêu đề nhóm (GroupHeader): 18 trên + 18 chữ + 6 dưới. Dòng: 56 như mọi danh sách v0.7. */
+const DAY_H = 42;
+const TX_H = 56;
 const ACTION_W = 168;
 
 function buildRows(txs: Transaction[], noSpendDays: string[]): Row[] {
@@ -42,8 +42,8 @@ function buildRows(txs: Transaction[], noSpendDays: string[]): Row[] {
   const rows: Row[] = [];
   for (const date of [...byDay.keys()].sort().reverse()) {
     const list = byDay.get(date)!.sort((a, b) => b.createdAt - a.createdAt);
-    rows.push({ type: 'day', date, net: dayNet(list, date), noSpend: list.length === 0, first: rows.length === 0 });
-    list.forEach((tx, i) => rows.push({ type: 'tx', tx, last: i === list.length - 1 }));
+    rows.push({ type: 'day', date, net: dayNet(list, date), noSpend: list.length === 0 });
+    list.forEach((tx, i) => rows.push({ type: 'tx', tx, first: i === 0 }));
   }
   return rows;
 }
@@ -105,13 +105,17 @@ export function TransactionsScreen() {
   const months = useMemo(() => [...new Set((data?.txs ?? []).map((t) => monthOf(t.date)))].sort().reverse(), [data]);
 
   const parentRef = useRef<HTMLDivElement>(null);
+  // Khóa theo danh tính dòng: tiêu đề ngày (42) và dòng giao dịch (56) cao khác nhau, nên khi lọc hay sửa ngày mà số dòng
+  // giữ nguyên, bộ cuộn ảo phải tính lại chiều cao theo dòng mới thay vì giữ kích thước cũ theo chỉ số.
+  const getItemKey = useCallback((i: number) => {
+    const r = rows[i];
+    return r ? (r.type === 'day' ? `d${r.date}` : r.tx.id) : i;
+  }, [rows]);
   const virtualizer = useVirtualizer({
     count: rows.length,
+    getItemKey,
     getScrollElement: () => parentRef.current,
-    estimateSize: (i) => {
-      const r = rows[i];
-      return r?.type === 'day' ? DAY_H + (r.first ? GAP_FIRST : GAP) : TX_H;
-    },
+    estimateSize: (i) => (rows[i]?.type === 'day' ? DAY_H : TX_H),
     overscan: 12,
   });
   useEffect(() => {
@@ -186,7 +190,7 @@ export function TransactionsScreen() {
       </div>
       <Paper className="min-h-0 overflow-hidden" testId="tab-paper">
         {month && (
-          <div className="flex shrink-0 items-center justify-between px-4 pt-2 text-[13px]">
+          <div className="flex shrink-0 items-center justify-between px-5 pt-2 text-[13px]">
             <span className="font-semibold">{formatMonthLabel(month)}</span>
             <button type="button" className="press h-9 font-semibold underline underline-offset-4" onClick={() => setMonth(null)}>
               Xem mọi tháng
@@ -194,9 +198,9 @@ export function TransactionsScreen() {
           </div>
         )}
 
-        <div ref={parentRef} className="scroll-pb-nav min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-testid="ledger-list">
+        <div ref={parentRef} className="scroll-pb-nav min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="ledger-list">
           {data && rows.length === 0 && (
-            <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-ke-nhat pt-4">
+            <section className="mt-3 flex flex-col items-start gap-2.5 px-5 pt-3">
               <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{narrowed ? 'Không có giao dịch khớp' : 'Chưa có giao dịch nào'}</h2>
               <p className="m-0 text-[13px] leading-5 text-chu-phu">{narrowed ? 'Thử bỏ bớt bộ lọc hoặc từ tìm kiếm.' : 'Khoản đầu tiên bạn ghi sẽ hiện ở đây, nhóm theo ngày.'}</p>
               {!narrowed && (
@@ -216,19 +220,11 @@ export function TransactionsScreen() {
                   style={{ height: v.size, transform: `translateY(${v.start}px)` }}
                 >
                   {row.type === 'day' ? (
-                    <div className="flex h-full items-end">
-                      <div className="flex h-9 w-full items-center justify-between border-b border-ke-nhat" data-testid="day-header">
-                        <h2 className="chu m-0 font-semibold">{formatDayHeading(row.date, today)}</h2>
-                        {row.noSpend ? (
-                          <span className="text-[13px] font-semibold text-chu-phu">Không tiêu gì</span>
-                        ) : (
-                          <span className={`ten-muc tabular ${row.net > 0 ? 'text-thu' : ''}`}>{row.net === 0 ? '0' : formatSigned(row.net)}</span>
-                        )}
-                      </div>
-                    </div>
+                    <DayHeader date={row.date} today={today} net={row.net} noSpend={row.noSpend} />
                   ) : (
                     <SwipeRow
                       id={row.tx.id}
+                      first={row.first}
                       openId={openRow}
                       setOpenId={setOpenRow}
                       onTap={() => ui.openAdd({ edit: row.tx.id })}
@@ -237,7 +233,7 @@ export function TransactionsScreen() {
                         { label: 'Xóa', tone: 'bad', run: () => void remove(row.tx) },
                       ]}
                     >
-                      <TxRow tx={row.tx} lookup={lookup} last={row.last} />
+                      <TxRow tx={row.tx} lookup={lookup} />
                     </SwipeRow>
                   )}
                 </div>
@@ -279,20 +275,27 @@ export function TransactionsScreen() {
   );
 }
 
-function TxRow({ tx, lookup, last }: { tx: Transaction; lookup: TxLookup; last: boolean }) {
-  const detail = txDetail(tx, lookup);
+/** Tiêu đề ngày (bản final): tên ngày đậm màu Đêm, ngày tháng và tổng là chữ 13 màu phụ; ngày đánh dấu thì "Không tiêu gì". */
+function DayHeader({ date, today, net, noSpend }: { date: string; today: string; net: number; noSpend: boolean }) {
+  const { title, detail } = dayHeadingParts(date, today);
   return (
-    <div className={`flex h-full items-center justify-between gap-3 ${last ? '' : 'border-b border-ke-nhat'}`}>
-      <div className="min-w-0">
-        <div className="truncate text-[15px] leading-[22px] font-semibold">{txName(tx, lookup)}</div>
-        {/* D-61: giờ ghi không cần cho việc đọc sổ; dòng phụ chỉ còn khi có ghi chú, quỹ, định kỳ, chia tiền. */}
-        {detail && <div className="truncate text-[13px] leading-4 text-chu-phu">{detail}</div>}
-      </div>
-      <span className={`shrink-0 text-[15px] font-semibold tabular ${GAIN_KINDS.has(tx.kind) ? 'text-thu' : ''}`}>
-        {txSign(tx)}
-        {formatNumber(tx.amount)}
-      </span>
+    <div className="flex h-full flex-col justify-end" data-testid="day-header">
+      <GroupHeader title={title} detail={detail} total={noSpend ? 'Không tiêu gì' : net === 0 ? '0' : formatSigned(net)} />
     </div>
+  );
+}
+
+function TxRow({ tx, lookup }: { tx: Transaction; lookup: TxLookup }) {
+  // D-61: giờ ghi không cần cho việc đọc sổ; dòng phụ chỉ còn khi có quỹ, định kỳ, chia tiền, hoàn tiền.
+  return (
+    <RowBody
+      glyph={txGlyph(tx, lookup)}
+      label={txHiddenLabel(tx, lookup)}
+      title={txName(tx, lookup)}
+      sub={txSub(tx, lookup) || undefined}
+      value={`${txSign(tx)}${formatNumber(tx.amount)}`}
+      valueTone={GAIN_KINDS.has(tx.kind) ? 'in' : 'plain'}
+    />
   );
 }
 
@@ -305,6 +308,7 @@ interface SwipeAction {
 /** Vuốt trái để hiện Nhân bản (F-42) và Xóa (F-11); chạm để sửa. */
 function SwipeRow({
   id,
+  first,
   openId,
   setOpenId,
   onTap,
@@ -312,6 +316,8 @@ function SwipeRow({
   children,
 }: {
   id: string;
+  /** Dòng đầu của ngày: không có kẻ trên. */
+  first: boolean;
   openId: string | null;
   setOpenId: (id: string | null) => void;
   onTap: () => void;
@@ -329,7 +335,7 @@ function SwipeRow({
   }, [open]);
 
   return (
-    <div className="relative -mx-4 h-full overflow-hidden">
+    <div className="relative h-full overflow-hidden">
       <div className="absolute inset-y-0 right-0 flex" style={{ width: ACTION_W }} aria-hidden={!open}>
         {actions.map((a) => (
           <button
@@ -392,7 +398,7 @@ function SwipeRow({
           else if (openId) setOpenId(null);
           else onTap();
         }}
-        className="relative h-full touch-pan-y bg-giay px-4 active:bg-nen-phim"
+        className={`relative flex h-full touch-pan-y items-center gap-3 bg-giay px-5 text-muc active:bg-nen-phim ${first ? '' : ROW_RULE.glyph}`}
         style={{ transform: `translateX(${open && !dragging ? -ACTION_W : dx}px)`, transition: dragging ? 'none' : 'transform 180ms ease-out' }}
       >
         {children}

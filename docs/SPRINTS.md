@@ -382,7 +382,7 @@ Phạm vi theo [SPEC-v0.7](SPEC-v0.7.md): hệ thiết kế "Quỹ đạo" đã 
 | 25 | Chặng Nền: thang chữ sáu bậc và cắt chữ thừa (D-61); nền xám ấm, Kẻ nhạt ấm, không viền đen ở nút phụ, bộ đếm, nhãn, thanh tiến độ, ô nhập (D-62); khối `Paper`, `GroupHeader`, `ListGroup`, `ListRow`, `Glyph` trong `src/ui/List.tsx`, `txGlyph`/`txSub` cho hình đầu dòng; cổng kiểm thang chữ và viền đen; luật chữ trên nút vào layer base | Xong |
 | 26 | Chặng Khung: thanh tab kính chỉ icon (icon nét và đặc trong `src/ui/TabIcon.tsx`), giữ 0,5 giây để xem tên; dải Trăng và tờ giấy cho mọi tab (`TabScroll`), cả bốn tab Thói quen; mép cuộn mờ 128 pt và khoảng đệm cuối vùng cuộn; thông báo viên Đêm một dòng nổi trên thanh; lời khuyên sau giao dịch vào mục Lưu ý và dòng lưu ý ở Tổng quan; bộ máy insight tải sau (D-63) | Xong |
 | 27 | Chặng Tổng quan: lịch ba mức theo mức ngày (khoản cố định và chi từ quỹ không đẩy ô lên), hai dấu (có tiền vào, hóa đơn tới hạn), ô hôm nay nền Đêm; vòng nhịp tiêu 84 pt (`src/domain/orbit.ts`, `src/ui/OrbitRing.tsx`) với "Đúng quỹ đạo" / "Lệch quỹ đạo" khi chạm; dải Trăng theo bản final (tên tháng, hồ sơ, "Còn để tiêu"); Cần làm và danh sách ngày bằng `ListRow`; đổi tracker vào Cài đặt (D-64) | Xong |
-| 28 | Ba tab còn lại trên tờ giấy | Chưa làm |
+| 28 | Ba tab còn lại trên tờ giấy (D-66): Giao dịch tiêu đề ngày như Tổng quan và dòng 56 có emoji (dòng vuốt dùng chung `RowBody`); Thống kê cột bo tròn, tháng đang xem màu Nắng, danh mục là dòng có thanh mảnh; Ngân sách dải Trăng là số Thực có, tờ giấy chia Sắp tới (dấu hình thoi và chấm như lịch), Ví, Quỹ, Vay nợ, Hạn mức, Kế hoạch tháng; bỏ mục gập (D-60). Trước đó tinh gọn test (D-65): `pnpm gate`, 8 luồng ở máy, 3 trên CI, bỏ chờ cứng | Xong |
 | 29 | Ghi và khoảnh khắc, phát hành v0.7.0 | Chưa làm |
 
 Rà soát đối kháng Sprint 25 (3 hướng đọc mã: logic, trợ năng, cổng thiết kế; mỗi phát hiện có người kiểm lại): 19 phát hiện, 6 đứng vững, đã sửa cả 6. Sửa thêm 3 điểm bị bác vì có từ trước hoặc chưa ai dùng, nhưng vẫn đáng sửa: luật chữ trên nút ngoài layer, nút lồng trong nút ở `ListRow`, `DropButton` đặt độ đậm 500/700.
@@ -401,3 +401,9 @@ Rà soát đối kháng Sprint 27 (3 hướng đọc mã: logic và số liệu,
 
 Kiểm tra Sprint 27: typecheck, 430 unit test, build (gói chính 160,34 kB gzip, giới hạn 162,8 kB), 83 e2e, e2e lặp 2 lần 166/166 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
 
+
+Tinh gọn test (D-65, trước Sprint 28): cổng cuối chặng từ khoảng 10,5 phút còn 5 phút 10 giây (`pnpm gate`: unit → build gồm typecheck → một lượt e2e lặp 2 lần); CI từ 357 s còn 267 s (e2e 294 → 189 s). Không bỏ khẳng định nào; lượt chế độ tối đi mọi màn thay bằng cổng tĩnh `lightOnly.test.ts` và lượt tối ba màn.
+
+Rà soát đối kháng Sprint 28 (5 hướng: logic Ngân sách, Giao dịch và cuộn ảo, Thống kê, trợ năng và iOS, chất lượng test D-65/D-66; mỗi phát hiện có người cố bác): 13 phát hiện, 8 đứng vững, đã sửa cả 8 (xem D-66). Bác 5: quỹ đã đủ chỉ còn "Đã đủ", ba dòng Kế hoạch trừ không khớp khi để tiêu âm, số VoiceOver đọc ở cột khác số hiện, vùng chạm nút chữ trong tiêu đề nhóm, cổng tĩnh chế độ tối bỏ sót cách viết hiếm.
+
+Kiểm tra Sprint 28 (`pnpm gate`, 5 phút 5 giây): 436 unit test, build (gói chính 159,90 kB gzip, giới hạn 162,8 kB), e2e lặp 2 lần 170/170 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.

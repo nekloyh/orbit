@@ -233,10 +233,12 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
   );
 }
 
-type Tone = 'primary' | 'ink' | 'warn' | 'bad' | 'good' | 'muted';
+type Tone = 'primary' | 'ink' | 'sun' | 'warn' | 'bad' | 'good' | 'muted';
 const BAR: Record<Tone, string> = {
   primary: 'bg-muc',
   ink: 'bg-muc',
+  // Quỹ đang góp (bản final: tiến độ quỹ màu Nắng).
+  sun: 'bg-vang-dam',
   warn: 'bg-nhiet-4',
   bad: 'bg-vuot',
   good: 'bg-thu',
@@ -247,9 +249,10 @@ const BAR: Record<Tone, string> = {
 export function ProgressBar({ value, tone = 'ink', label, height = 6 }: { value: number; tone?: Tone; label?: string; height?: number }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
-    <div className="w-full overflow-hidden rounded-full bg-muc/[0.08]" style={{ height }} role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)}>
-      <div className={`h-full rounded-full ${BAR[tone]}`} style={{ width: `${pct}%` }} />
-    </div>
+    // span khối để đặt được trong dòng chữ phụ của một nút (ListRow).
+    <span className="block w-full overflow-hidden rounded-full bg-muc/[0.08]" style={{ height }} role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)}>
+      <span className={`block h-full rounded-full ${BAR[tone]}`} style={{ width: `${pct}%` }} />
+    </span>
   );
 }
 
@@ -286,47 +289,6 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
       <h2 className="m-0 text-[13px] leading-[18px] font-semibold">{children}</h2>
       {action}
     </div>
-  );
-}
-
-// Trạng thái mở/gập của các mục gập, giữ trong phiên để chuyển tab rồi quay lại không bị gập lại.
-const foldState = new Map<string, boolean>();
-
-/**
- * Mục gập (D-60): chỉ hiện tên và một dòng tóm tắt; chạm mới xổ nội dung. `open` ép mở (có việc cần làm);
- * người dùng chạm thì theo lựa chọn của họ.
- */
-export function Fold({ id, title, summary, open, action, testId, children }: { id: string; title: string; summary?: ReactNode; open?: boolean; action?: ReactNode; testId?: string; children: ReactNode }) {
-  const [, force] = useState(0);
-  const chosen = foldState.get(id);
-  const shown = chosen ?? open ?? false;
-  return (
-    <section className="mt-3 flex flex-col" data-testid={testId}>
-      {/* Giữ tiêu đề mục là heading để VoiceOver nhảy theo mục được; nút gập nằm trong heading. */}
-      <h2 className="m-0 font-[inherit]">
-        <button
-          type="button"
-          aria-expanded={shown}
-          onClick={() => {
-            foldState.set(id, !shown);
-            force((n) => n + 1);
-          }}
-          className="press flex h-11 w-full shrink-0 items-center justify-between gap-3 border-b border-ke-nhat text-left"
-        >
-          <span className="text-[15px] font-semibold">{title}</span>
-          <span className="flex min-w-0 items-center gap-1 text-[13px] text-chu-phu tabular">
-            <span className="truncate">{summary}</span>
-            <Icon name={shown ? 'up' : 'down'} size={16} className="shrink-0 text-muc" />
-          </span>
-        </button>
-      </h2>
-      {shown && (
-        <div className="flex flex-col">
-          {children}
-          {action && <div className="flex justify-end">{action}</div>}
-        </div>
-      )}
-    </section>
   );
 }
 

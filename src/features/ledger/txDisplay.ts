@@ -95,12 +95,24 @@ export function txGlyph(t: Transaction, l: TxLookup): TxGlyph {
 }
 
 /**
+ * Tên danh mục cho VoiceOver khi hình đầu dòng (ẩn với trình đọc) thay cho nó: khoản chi/thu có ghi chú thì dòng chính là
+ * ghi chú và dòng phụ không lặp tên danh mục, nên chỉ trình đọc màn hình nghe tên danh mục. Loại khác đã nói ở dòng phụ.
+ */
+export function txHiddenLabel(t: Transaction, l: TxLookup): string | undefined {
+  return t.note.trim() && (t.kind === 'expense' || t.kind === 'income') ? txTitle(t, l) || undefined : undefined;
+}
+
+/**
  * Dòng phụ khi đầu dòng đã có hình (D-62): hình nói thay tên danh mục, nên chi và thu không lặp tên danh mục;
  * loại khác (hoàn tiền, góp quỹ, chuyển ví, vay nợ) vẫn nói loại khi dòng chính là ghi chú. Kèm nhãn liên kết.
  */
 export function txSub(t: Transaction, l: TxLookup): string {
   const parts: string[] = [];
-  if (t.note.trim() && t.kind !== 'expense' && t.kind !== 'income') parts.push(t.kind === 'refund' ? 'Hoàn tiền' : txTitle(t, l));
+  const note = t.note.trim();
+  // Vay nợ: ghi chú thường chính là tên người (màn Thêm điền sẵn), khi đó dòng phụ chỉ nói loại, không lặp tên.
+  const person = t.debtId ? l.debts.get(t.debtId)?.person.trim().toLowerCase() : undefined;
+  if (note && person && note.toLowerCase() === person) parts.push(KIND_LABELS[t.kind]);
+  else if (note && t.kind !== 'expense' && t.kind !== 'income') parts.push(t.kind === 'refund' ? 'Hoàn tiền' : txTitle(t, l));
   return [...parts, ...txLinks(t, l)].join(', ');
 }
 

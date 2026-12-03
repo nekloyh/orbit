@@ -1,6 +1,6 @@
 /** v0.5.2: thêm, đổi tên, ẩn ví; nhiều ngân hàng, nhiều ví điện tử (D-59). */
 import type { Page } from '@playwright/test';
-import { addScreen, addTab, expect, finishOnboarding, openAdd, openTab, test, typeKeys } from './fixtures';
+import { addScreen, addTab, expect, finishOnboarding, openAdd, openTab, rowValue, test, typeKeys } from './fixtures';
 
 async function openWallets(page: Page) {
   await openTab(page, 'Ngân sách');
@@ -65,7 +65,7 @@ test('D-59: màn Thêm chọn được ví mới (danh sách chip khi hơn 3 ví
   await expect(page.getByTestId('toast')).toContainText('Đã lưu 45.000 ₫');
   await openTab(page, 'Ngân sách');
   await expect(page.getByTestId('wallets-section')).toContainText('Vietcombank');
-  await expect(page.getByTestId('wallets-section')).toContainText('4.955.000 ₫');
+  await expect(rowValue(page.getByTestId('wallet-balance').filter({ hasText: 'Vietcombank' }))).toHaveText('4.955.000');
 
   // Chuyển ví: các ví mới nằm trong hai hàng Từ / Đến.
   add = await openAdd(page);

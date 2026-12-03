@@ -1,23 +1,16 @@
-/** v0.6.0: ít chữ, gập mục ở Ngân sách, đi vay không đọc nhầm thành thu nhập (D-60). */
+/** v0.6.0: ít chữ, đi vay không đọc nhầm thành thu nhập (D-60). v0.7: Ngân sách bỏ mục gập, nhóm luôn mở (D-66). */
 import { addTab, expect, finishOnboarding, openAdd, openTab, record, test, typeKeys } from './fixtures';
 
-test('D-60: Ngân sách gập mục thành một dòng tóm tắt, chạm mới xổ ra; mở rồi thì giữ khi quay lại', async ({ app: page }) => {
+test('D-66: Ngân sách không còn mục gập: nhóm Ví luôn mở, tiêu đề nhóm có tổng và là heading cho VoiceOver', async ({ app: page }) => {
   await finishOnboarding(page);
   await record(page, '45', 'Ăn uống');
-  await openTab(page, 'Ngân sách', { keepFolded: true });
+  await openTab(page, 'Ngân sách');
   const wallets = page.getByTestId('wallets-section');
-  const head = wallets.getByRole('button', { name: /^Ví/ });
-  await expect(head).toHaveAttribute('aria-expanded', 'false');
-  // Tiêu đề mục vẫn là heading để VoiceOver nhảy theo mục.
-  await expect(wallets.getByRole('heading', { name: /^Ví/ })).toBeVisible();
-  await expect(head).toContainText('−45k');
-  await expect(page.getByTestId('wallet-balance')).toHaveCount(0);
-  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-ngan-sach-gap.png' });
-  await head.click();
+  await expect(wallets.getByRole('heading', { name: 'Ví', exact: true })).toBeVisible();
+  await expect(page.getByTestId('budget-scroll').locator('button[aria-expanded]')).toHaveCount(0);
+  await expect(wallets.getByRole('heading', { name: 'Ví', exact: true }).locator('..')).toContainText('−45.000');
   await expect(page.getByTestId('wallet-balance')).toHaveCount(3);
-  await openTab(page, 'Tổng quan');
-  await openTab(page, 'Ngân sách', { keepFolded: true });
-  await expect(page.getByTestId('wallet-balance')).toHaveCount(3);
+  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-ngan-sach-v070.png' });
 });
 
 test('D-60: đi vay cộng vào ví nhưng không tô xanh như thu nhập; Ví cho thấy đang nợ và số thực có', async ({ app: page }) => {
@@ -38,7 +31,7 @@ test('D-60: đi vay cộng vào ví nhưng không tô xanh như thu nhập; Ví 
   await expect(page.getByTestId('day-total')).toHaveText('0');
 
   await openTab(page, 'Ngân sách');
-  await expect(page.getByTestId('wallets-owe')).toContainText('20.000.000');
-  await expect(page.getByTestId('wallets-section')).toContainText('Thực có');
-  await expect(page.getByTestId('wallets-section').getByText('Thực có').locator('..')).toContainText('0 ₫');
+  // D-66: số Thực có ở dải Trăng = tiền trong ví trừ tiền đang nợ.
+  await expect(page.getByTestId('wallets-owe')).toHaveText('Trong ví 20tr · đang nợ 20tr');
+  await expect(page.getByTestId('budget-real')).toHaveText('0');
 });
