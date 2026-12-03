@@ -3,6 +3,7 @@ import { DEFAULT_CATEGORIES } from '../defaults';
 import { plan, tx } from '../testing';
 import type { Goal, InsightLog } from '../types';
 import { afterTxInsight, openInsight, pick } from './engine';
+import { outranks } from './rules';
 import { n12, s02, s03, s08, w01, w02, w03, w05 } from './afterTx';
 import { n13, s01, s04, s05, s07, s09, w04, w06, w07, w08, w09, w10 } from './onOpen';
 import type { InsightContext } from './types';
@@ -283,5 +284,20 @@ describe('quy tắc khi mở app', () => {
     const shown = { ...c, logs: [log('W-08', 'backup', c.now - HOUR)] };
     expect(openInsight(shown)?.ruleId).toBe('W-07');
     expect(pick([], c)).toBeNull();
+  });
+});
+
+describe('D-63: thông điệp mới không thay thông điệp đang chờ quan trọng hơn', () => {
+  it('lỗi nhập (W-03) không bị vượt hạn mức hôm nay (W-05) thay; ngược lại thì thay', () => {
+    expect(outranks('W-03', 'W-05')).toBe(true);
+    expect(outranks('W-05', 'W-03')).toBe(false);
+  });
+  it('cùng mức ưu tiên thì thông điệp mới thay', () => {
+    expect(outranks('W-05', 'W-05')).toBe(false);
+    expect(outranks('W-04', 'W-10')).toBe(false);
+  });
+  it('gợi ý (S-…) không thay cảnh báo (W-…) đang chờ', () => {
+    expect(outranks('W-01', 'S-08')).toBe(true);
+    expect(outranks('S-08', 'W-01')).toBe(false);
   });
 });

@@ -375,12 +375,12 @@ Không đổi cách gọi OpenAI; số liệu gửi đi chỉ bớt tên ví nê
 
 # Orbit v0.7 — Nhật ký sprint
 
-Phạm vi theo [SPEC-v0.7](SPEC-v0.7.md): hệ thiết kế "Quỹ đạo" đã duyệt ngày 03/12/2026. Quyết định D-61, D-62.
+Phạm vi theo [SPEC-v0.7](SPEC-v0.7.md): hệ thiết kế "Quỹ đạo" đã duyệt ngày 03/12/2026. Quyết định D-61, D-62, D-63.
 
 | Sprint | Nội dung | Trạng thái |
 |---|---|---|
 | 25 | Chặng Nền: thang chữ sáu bậc và cắt chữ thừa (D-61); nền xám ấm, Kẻ nhạt ấm, không viền đen ở nút phụ, bộ đếm, nhãn, thanh tiến độ, ô nhập (D-62); khối `Paper`, `GroupHeader`, `ListGroup`, `ListRow`, `Glyph` trong `src/ui/List.tsx`, `txGlyph`/`txSub` cho hình đầu dòng; cổng kiểm thang chữ và viền đen; luật chữ trên nút vào layer base | Xong |
-| 26 | Chặng Khung: thanh tab chỉ icon, giữ để xem tên, dải Trăng, mép cuộn mờ, thông báo nổi trên thanh | Chưa làm |
+| 26 | Chặng Khung: thanh tab kính chỉ icon (icon nét và đặc trong `src/ui/TabIcon.tsx`), giữ 0,5 giây để xem tên; dải Trăng và tờ giấy cho mọi tab (`TabScroll`), cả bốn tab Thói quen; mép cuộn mờ 128 pt và khoảng đệm cuối vùng cuộn; thông báo viên Đêm một dòng nổi trên thanh; lời khuyên sau giao dịch vào mục Lưu ý và dòng lưu ý ở Tổng quan; bộ máy insight tải sau (D-63) | Xong |
 | 27 | Chặng Tổng quan: lịch ba mức, ô hôm nay, vòng nhịp tiêu, danh sách theo ngày trên tờ giấy | Chưa làm |
 | 28 | Ba tab còn lại trên tờ giấy | Chưa làm |
 | 29 | Ghi và khoảnh khắc, phát hành v0.7.0 | Chưa làm |
@@ -390,4 +390,10 @@ Rà soát đối kháng Sprint 25 (3 hướng đọc mã: logic, trợ năng, c�
 Lần push đầu (6b70664) hỏng trên CI ở test D-58 N9, cả hai lượt: nút lưu trong hàng ghi chú biến mất dù ô đang gõ. Nguyên nhân là lỗi tranh thời gian có từ D-58. Bấm "Xong" thì hẹn 150 ms sau mới ẩn nút. Quay lại ô trước hạn thì hẹn cũ vẫn chạy và tắt nút. Máy CI chạy nhanh hơn nên lần nào cũng gặp. Đã sửa: hủy hẹn khi ô được chọn lại. Thêm e2e tái hiện lỗi; test này hỏng khi bỏ bản sửa.
 
 Kiểm tra Sprint 25 (sau bản sửa): typecheck, 409 unit test, build (gói chính 161,84 kB gzip, giới hạn 162,8 kB), 78 e2e, e2e lặp 2 lần 156/156 đạt.
+
+Sprint 26: thanh mới và bộ icon làm gói chính lên 163,0 kB, quá trần B-05. Bộ máy insight (`engine`, `afterTx`, `onOpen`) tách thành gói tải sau, gói chính còn 158,1 kB. Lượt e2e đầu có 3 test cũ hỏng vì đúng thay đổi chủ đích: nền trang giờ màu Trăng ở mọi tab, ô Ghi là ô vuông bên trong vùng chạm, và một dòng ở Ngân sách nằm sau thanh tab nổi nên test chạm nhầm dòng đó thay vì dòng trong trang Vay nợ. Đã sửa các test cho khớp D-63.
+
+Rà soát đối kháng Sprint 26 (3 hướng đọc mã: logic, trợ năng và iOS, đúng thiết kế; mỗi phát hiện có người kiểm lại): 8 phát hiện, 7 đứng vững, gộp trùng còn 4, đã sửa cả 4. (1) Lời khuyên sau giao dịch bị ghi là đã hiện nhưng có thể bị lời khuyên sau thay mất trước khi người dùng mở Ngân sách. (2) Thông báo che tên khi giữ ngón tay. (3) Icon đặc trong khung tên mất chi tiết. (4) Tiêu điểm VoiceOver có thể rơi vào dòng sau thanh. Bác 1: chạm hai bên thanh tới nội dung bên dưới là đúng thiết kế thanh nổi.
+
+Kiểm tra Sprint 26: typecheck, 423 unit test, build (gói chính 158,08 kB gzip, giới hạn 162,8 kB; gói `engine` 5,68 kB tải sau), 82 e2e, e2e lặp 2 lần 164/164 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
 

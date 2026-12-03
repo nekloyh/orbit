@@ -10,6 +10,7 @@ import type { Habit, HabitLog } from '../../domain/types';
 import { DropButton, Empty, SectionTitle } from '../../ui/controls';
 import { HeatCalendar, HeatLegend } from '../../ui/HeatCalendar';
 import { HabitRow } from './HabitRow';
+import { TabScroll } from '../../ui/TabFrame';
 
 export function HabitCalendarScreen({ habits, logs }: { habits: Habit[]; logs: HabitLog[] }) {
   const ui = useUI();
@@ -23,64 +24,68 @@ export function HabitCalendarScreen({ habits, logs }: { habits: Habit[]; logs: H
   const dayHabits = day ? habits.filter((h) => !h.archived || activeOn(h, day)) : [];
 
   return (
-    <div className="band-top h-full overflow-y-auto overscroll-contain" data-testid="habit-calendar-scroll">
-      <div className="flex flex-col px-4 pb-6">
-        <header className="flex h-11 items-center justify-between">
-          <h1 className="ten-man m-0">Lịch</h1>
-          <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month, tracker: 'habits' })}>
-            {formatMonthName(month, today)}
-          </DropButton>
-        </header>
-        <div className="mt-3">
-          <HeatCalendar
-            testId="habit-calendar"
-            label={`Lịch thói quen tháng ${monthNo}: ô càng đậm là ngày làm được càng nhiều thói quen, ô viền đứt là ngày chưa có thói quen`}
-            leading={cal.lead}
-            selected={day}
-            onPick={setPicked}
-            onSwipe={(dir) => {
-              const next = addMonths(month, dir);
-              if (next <= monthOf(today)) {
-                ui.setHabitMonth(next);
-                setPicked(null);
-              }
-            }}
-            cells={cal.days.map((d) => {
-              const on = d.future || d.none ? 0 : habitsOn(habits, d.date).length;
-              const doneCount = on ? Math.round((dayRatio(habits, logs, d.date) ?? 0) * on) : 0;
-              return {
-                date: d.date,
-                day: d.day,
-                level: d.level,
-                isToday: d.date === today,
-                disabled: d.future,
-                outline: d.none || d.future ? 'dashed' : 'solid',
-                label: `${formatDMShort(d.date)}: ${d.future ? 'chưa tới' : d.none ? 'chưa có thói quen' : `xong ${doneCount}/${on}`}`,
-                bottom: on > 0 && doneCount > 0 ? <span className="font-semibold">{doneCount}/{on}</span> : undefined,
-              };
-            })}
-          />
-          <HeatLegend low="Ít" high="Đủ hết">
-            <span className="ml-2.5 h-2.5 w-3.5 rounded-[3px] border border-dashed border-vien-dut" />
-            <span>Chưa có thói quen</span>
-          </HeatLegend>
-        </div>
-
-        {day && (
-          <section className="mt-5 flex flex-col">
-            <SectionTitle>{formatDayHeading(day, today)}</SectionTitle>
-            {dayHabits.length === 0 ? (
-              <Empty>Ngày này chưa có thói quen nào.</Empty>
-            ) : (
-              <ul className="m-0 list-none p-0" data-testid="habit-day-list">
-                {dayHabits.map((h) => (
-                  <HabitRow key={h.id} habit={h} logs={logs} date={day} />
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
+    <TabScroll
+      testId="habit-calendar-scroll"
+      band={
+        <>
+          <header className="flex h-11 items-center justify-between">
+            <h1 className="ten-man m-0">Lịch</h1>
+            <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month, tracker: 'habits' })}>
+              {formatMonthName(month, today)}
+            </DropButton>
+          </header>
+        </>
+      }
+    >
+      <div className="mt-3">
+        <HeatCalendar
+          testId="habit-calendar"
+          label={`Lịch thói quen tháng ${monthNo}: ô càng đậm là ngày làm được càng nhiều thói quen, ô viền đứt là ngày chưa có thói quen`}
+          leading={cal.lead}
+          selected={day}
+          onPick={setPicked}
+          onSwipe={(dir) => {
+            const next = addMonths(month, dir);
+            if (next <= monthOf(today)) {
+              ui.setHabitMonth(next);
+              setPicked(null);
+            }
+          }}
+          cells={cal.days.map((d) => {
+            const on = d.future || d.none ? 0 : habitsOn(habits, d.date).length;
+            const doneCount = on ? Math.round((dayRatio(habits, logs, d.date) ?? 0) * on) : 0;
+            return {
+              date: d.date,
+              day: d.day,
+              level: d.level,
+              isToday: d.date === today,
+              disabled: d.future,
+              outline: d.none || d.future ? 'dashed' : 'solid',
+              label: `${formatDMShort(d.date)}: ${d.future ? 'chưa tới' : d.none ? 'chưa có thói quen' : `xong ${doneCount}/${on}`}`,
+              bottom: on > 0 && doneCount > 0 ? <span className="font-semibold">{doneCount}/{on}</span> : undefined,
+            };
+          })}
+        />
+        <HeatLegend low="Ít" high="Đủ hết">
+          <span className="ml-2.5 h-2.5 w-3.5 rounded-[3px] border border-dashed border-vien-dut" />
+          <span>Chưa có thói quen</span>
+        </HeatLegend>
       </div>
-    </div>
+
+      {day && (
+        <section className="mt-5 flex flex-col">
+          <SectionTitle>{formatDayHeading(day, today)}</SectionTitle>
+          {dayHabits.length === 0 ? (
+            <Empty>Ngày này chưa có thói quen nào.</Empty>
+          ) : (
+            <ul className="m-0 list-none p-0" data-testid="habit-day-list">
+              {dayHabits.map((h) => (
+                <HabitRow key={h.id} habit={h} logs={logs} date={day} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </TabScroll>
   );
 }

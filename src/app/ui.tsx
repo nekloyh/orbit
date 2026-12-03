@@ -78,8 +78,8 @@ export interface Toast {
   id: number;
   text: string;
   undo?: () => Promise<unknown> | void;
-  /** Thông điệp sau giao dịch (E-01 quy tắc 1) hiện ngay trong thanh thông báo. */
-  insight?: InsightCard;
+  /** Có thông điệp mới ở mục Lưu ý (D-63): VoiceOver đọc thêm một câu, vì thông báo không còn chứa thông điệp. */
+  notice?: boolean;
   /** Vẫn hiện khi màn Thêm đang mở (lỗi lưu trong bảng con của màn Thêm). */
   keep?: boolean;
 }

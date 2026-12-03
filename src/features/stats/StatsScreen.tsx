@@ -13,6 +13,7 @@ import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
 import { DropButton, Segmented } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
+import { TabScroll } from '../../ui/TabFrame';
 
 const BAR_MAX = 64;
 
@@ -62,102 +63,105 @@ export function StatsScreen() {
   }
 
   return (
-    <div className="band-top h-full overflow-y-auto overscroll-contain" data-testid="stats-scroll">
-      <div className="flex flex-col px-4 pb-6">
-        <header className="flex h-11 items-center justify-between">
-          <h1 className="ten-man m-0">Thống kê</h1>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => ui.push({ name: 'ask' })}
-              aria-label="Hỏi Orbit về chi tiêu"
-              className="press flex h-11 items-center gap-1 text-[15px] font-semibold text-muc"
-              data-testid="open-ask"
-            >
-              <Icon name="chat" size={20} stroke={2.2} />
-              Hỏi
-            </button>
-            <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
-              {formatMonthName(month, today)}
-            </DropButton>
-          </div>
-        </header>
-        <Segmented
-          className="mt-3"
-          label="Loại số liệu"
-          value={type}
-          onChange={setType}
-          options={[
-            { value: 'expense', label: 'Chi tiêu' },
-            { value: 'income', label: 'Thu nhập' },
-          ]}
-        />
-        <div className="mt-3.5 text-[15px] leading-5">{income ? 'Đã thu trong tháng' : 'Đã chi trong tháng'}</div>
-        <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${income ? 'text-thu' : ''}`}>
-          <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: '56px' }} data-testid="stats-total">
-            {totalText}
-          </span>
-          <span className="don-vi">₫</span>
-        </div>
-        {compare.length > 0 && (
-          <p className="m-0 mt-1.5 text-[13px] leading-[18px] text-chu-phu tabular" data-testid="stats-compare">
-            {compare.join(' · ')}
-          </p>
-        )}
-
-        <div
-          role="img"
-          aria-label={`${income ? 'Thu nhập' : 'Chi tiêu'} 6 tháng gần nhất, đơn vị triệu đồng: ${series.map((s) => `tháng ${Number(s.month.slice(5, 7))} ${millions(s.total)}`).join('; ')}`}
-          className="mt-4 flex flex-col"
-        >
-          <div className="grid grid-cols-6 items-end gap-2.5 border-b border-ke-nhat">
-            {series.map((s) => {
-              const current = s.month === month;
-              return (
-                <div key={s.month} className="flex flex-col items-center gap-[3px]">
-                  <span className={`text-[11px] leading-[14px] tabular ${current ? 'font-semibold' : 'text-chu-phu'}`}>{s.total > 0 ? millions(s.total) : '\u00a0'}</span>
-                  <div
-                    className={`w-full ${current ? 'bg-vang-dam shadow-[inset_0_0_0_1.5px_#17172b]' : 'bg-[#d5d6e0]'}`}
-                    style={{ height: Math.max(current ? 4 : 2, Math.round((s.total / maxBar) * BAR_MAX)) }}
-                  />
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-1 grid grid-cols-6 gap-2.5 text-center text-[11px] leading-4 text-chu-phu">
-            {series.map((s) => (
-              <span key={s.month} className={s.month === month ? 'font-semibold text-muc' : ''}>
-                T{Number(s.month.slice(5, 7))}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <section className="mt-3.5 flex flex-col">
-          <h2 className="m-0 flex h-9 items-center border-b border-ke-nhat text-[13px] leading-[18px] font-semibold">{income ? 'Thu từ đâu' : 'Chi vào đâu'}</h2>
-          {shares.length === 0 ? (
-            <p className="m-0 py-4 text-[13px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
-          ) : (
-            shares.map((s) => (
+    <TabScroll
+      testId="stats-scroll"
+      band={
+        <>
+          <header className="flex h-11 items-center justify-between">
+            <h1 className="ten-man m-0">Thống kê</h1>
+            <div className="flex items-center gap-3">
               <button
-                key={s.categoryId}
                 type="button"
-                onClick={() => ui.openLedger(s.categoryId, month)}
-                aria-label={`${cats.get(s.categoryId)?.name ?? 'Khác'} ${formatNumber(s.amount)} ₫, xem giao dịch`}
-                className="flex h-9 w-full items-center gap-2.5 border-b border-ke-nhat text-left text-[15px] last:border-b-0 active:bg-nen-phim"
-                data-testid="share-row"
+                onClick={() => ui.push({ name: 'ask' })}
+                aria-label="Hỏi Orbit về chi tiêu"
+                className="press flex h-11 items-center gap-1 text-[15px] font-semibold text-muc"
+                data-testid="open-ask"
               >
-                <span className="w-[78px] flex-none truncate font-semibold">{cats.get(s.categoryId)?.name ?? 'Khác'}</span>
-                <span className="h-2.5 flex-1 bg-nen-phim">
-                  <span className="block h-2.5 bg-muc" style={{ width: `${(s.amount / topShare) * 100}%` }} />
-                </span>
-                <span className="w-[34px] flex-none text-right text-[13px] text-chu-phu tabular">{formatPercent(s.share)}</span>
-                <span className="w-[76px] flex-none text-right font-semibold tabular">{formatNumber(s.amount)}</span>
+                <Icon name="chat" size={20} stroke={2.2} />
+                Hỏi
               </button>
-            ))
+              <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
+                {formatMonthName(month, today)}
+              </DropButton>
+            </div>
+          </header>
+          <Segmented
+            className="mt-3"
+            label="Loại số liệu"
+            value={type}
+            onChange={setType}
+            options={[
+              { value: 'expense', label: 'Chi tiêu' },
+              { value: 'income', label: 'Thu nhập' },
+            ]}
+          />
+          <div className="mt-3.5 text-[15px] leading-5">{income ? 'Đã thu trong tháng' : 'Đã chi trong tháng'}</div>
+          <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${income ? 'text-thu' : ''}`}>
+            <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: '56px' }} data-testid="stats-total">
+              {totalText}
+            </span>
+            <span className="don-vi">₫</span>
+          </div>
+          {compare.length > 0 && (
+            <p className="m-0 mt-1.5 text-[13px] leading-[18px] text-chu-phu tabular" data-testid="stats-compare">
+              {compare.join(' · ')}
+            </p>
           )}
-        </section>
+        </>
+      }
+    >
+      <div
+        role="img"
+        aria-label={`${income ? 'Thu nhập' : 'Chi tiêu'} 6 tháng gần nhất, đơn vị triệu đồng: ${series.map((s) => `tháng ${Number(s.month.slice(5, 7))} ${millions(s.total)}`).join('; ')}`}
+        className="mt-4 flex flex-col"
+      >
+        <div className="grid grid-cols-6 items-end gap-2.5 border-b border-ke-nhat">
+          {series.map((s) => {
+            const current = s.month === month;
+            return (
+              <div key={s.month} className="flex flex-col items-center gap-[3px]">
+                <span className={`text-[11px] leading-[14px] tabular ${current ? 'font-semibold' : 'text-chu-phu'}`}>{s.total > 0 ? millions(s.total) : '\u00a0'}</span>
+                <div
+                  className={`w-full ${current ? 'bg-vang-dam shadow-[inset_0_0_0_1.5px_#17172b]' : 'bg-[#d5d6e0]'}`}
+                  style={{ height: Math.max(current ? 4 : 2, Math.round((s.total / maxBar) * BAR_MAX)) }}
+                />
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-1 grid grid-cols-6 gap-2.5 text-center text-[11px] leading-4 text-chu-phu">
+          {series.map((s) => (
+            <span key={s.month} className={s.month === month ? 'font-semibold text-muc' : ''}>
+              T{Number(s.month.slice(5, 7))}
+            </span>
+          ))}
+        </div>
       </div>
-    </div>
+
+      <section className="mt-3.5 flex flex-col">
+        <h2 className="m-0 flex h-9 items-center border-b border-ke-nhat text-[13px] leading-[18px] font-semibold">{income ? 'Thu từ đâu' : 'Chi vào đâu'}</h2>
+        {shares.length === 0 ? (
+          <p className="m-0 py-4 text-[13px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
+        ) : (
+          shares.map((s) => (
+            <button
+              key={s.categoryId}
+              type="button"
+              onClick={() => ui.openLedger(s.categoryId, month)}
+              aria-label={`${cats.get(s.categoryId)?.name ?? 'Khác'} ${formatNumber(s.amount)} ₫, xem giao dịch`}
+              className="flex h-9 w-full items-center gap-2.5 border-b border-ke-nhat text-left text-[15px] last:border-b-0 active:bg-nen-phim"
+              data-testid="share-row"
+            >
+              <span className="w-[78px] flex-none truncate font-semibold">{cats.get(s.categoryId)?.name ?? 'Khác'}</span>
+              <span className="h-2.5 flex-1 bg-nen-phim">
+                <span className="block h-2.5 bg-muc" style={{ width: `${(s.amount / topShare) * 100}%` }} />
+              </span>
+              <span className="w-[34px] flex-none text-right text-[13px] text-chu-phu tabular">{formatPercent(s.share)}</span>
+              <span className="w-[76px] flex-none text-right font-semibold tabular">{formatNumber(s.amount)}</span>
+            </button>
+          ))
+        )}
+      </section>
+    </TabScroll>
   );
 }

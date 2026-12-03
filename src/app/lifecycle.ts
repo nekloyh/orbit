@@ -4,7 +4,6 @@
  */
 import { useEffect, useRef } from 'react';
 import { todayISO } from '../domain/dates';
-import { openInsight } from '../domain/insights/engine';
 import { dueOccurrences } from '../domain/recurring';
 import { getSettings, loadInsightContext, logInsight, pruneInsightLogs, updateSettings } from '../db/repo';
 import type { TrackerId } from '../domain/types';
@@ -34,6 +33,8 @@ async function nextCard(now: number, current: Card | null): Promise<Card | null>
   if (ctx.settings.activeTracker === 'habits') return null;
   if (ctx.recurrings.some((r) => dueOccurrences(r, ctx.today, 1).length > 0)) return { type: 'recurring' };
   if (current?.type === 'insight') return current;
+  // D-63: bộ máy insight là gói riêng (tải sau gói chính), lần mở đầu tải nó ở đây.
+  const { openInsight } = await import('../domain/insights/engine');
   const insight = openInsight(ctx);
   if (!insight) return null;
   return { type: 'insight', insight, logId: await logInsight(insight, now) };

@@ -5,7 +5,7 @@ import { useCategories, useCategoryMap, useQuickAdds, useRecurrings, useSettings
 import { useUI } from '../../app/ui';
 import { formatDM } from '../../domain/dates';
 import { KIND_LABELS } from '../../domain/exportFormats';
-import { RULES } from '../../domain/insights/engine';
+import { RULES } from '../../domain/insights/rules';
 import type { RuleId } from '../../domain/insights/types';
 import { formatCompact } from '../../domain/money';
 import { RULE_LABELS, anchorFor } from '../../domain/recurring';

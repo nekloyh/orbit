@@ -43,9 +43,10 @@ test('H-01: chọn tracker Thói quen, nhớ khi mở lại app, quay lại Tài
   await expect(fab(page)).toHaveCount(0);
   const top = (await page.getByRole('button', { name: /^Đổi tracker, đang chọn Thói quen/ }).boundingBox())!;
   expect(top.y).toBeGreaterThanOrEqual(TOP);
-  const nav = (await habitNav(page).boundingBox())!;
-  expect(Math.round(nav.height)).toBe(78);
-  expect(Math.round(nav.y + nav.height)).toBe(VH);
+  // D-63: thanh tab kính nổi cao 56, đáy cách đáy màn 22.
+  const nav = (await habitNav(page).getByTestId('tab-bar').boundingBox())!;
+  expect(Math.round(nav.height)).toBe(56);
+  expect(Math.round(nav.y + nav.height)).toBe(VH - 22);
 
   // Mở lại app: vào thẳng Thói quen, không vẽ màn Tài chính trước (theo dõi DOM từ lúc trang bắt đầu tải).
   await page.addInitScript(() => {

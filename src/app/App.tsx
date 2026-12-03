@@ -84,9 +84,9 @@ function Shell() {
 
 const TABS: NavTab<Tab>[] = [
   { id: 'overview', label: 'Tổng quan', icon: 'calendar' },
-  { id: 'transactions', label: 'Giao dịch', icon: 'list' },
-  { id: 'stats', label: 'Thống kê', icon: 'chart' },
-  { id: 'budget', label: 'Ngân sách', icon: 'budget' },
+  { id: 'transactions', label: 'Giao dịch', icon: 'ledger' },
+  { id: 'stats', label: 'Thống kê', icon: 'stats' },
+  { id: 'budget', label: 'Ngân sách', icon: 'wallet' },
 ];
 
 /** Tracker Thói quen tải sau (gói riêng), chỉ khi đang dùng. */
@@ -112,7 +112,8 @@ function Main({ tracker }: { tracker: TrackerId }) {
   useWallets(); // cập nhật bảng tên ví dùng chung cho cả app (D-59)
   const habits = tracker === 'habits';
   return (
-    <div className="flex h-full flex-col bg-giay">
+    // relative: thanh tab nổi, mép cuộn mờ và tên khi giữ ngón tay đặt tuyệt đối theo khung này (D-63).
+    <div className="relative flex h-full flex-col bg-giay">
       {habits ? (
         <ChunkBoundary onClose={() => void setActiveTracker('finance')}>
           <Suspense fallback={<div className="min-h-0 flex-1" aria-busy="true" />}>
@@ -132,7 +133,8 @@ function FinanceShell() {
   const ui = useUI();
   const { tab, setTab } = ui;
   const alert = useBudgetAlert();
-  const yellowTop = ui.add !== null || (tab === 'overview' && ui.pages.length === 0);
+  // D-63: tab nào cũng mở đầu bằng dải Trăng; chỉ trang chồng (nền trắng) mới đổi thanh trạng thái sang trắng.
+  const yellowTop = ui.add !== null || ui.pages.length === 0;
   useThemeColor(yellowTop ? SURFACE_TOP : PAPER);
   const tabs = TABS.map((t) => (t.id === 'budget' && alert ? { ...t, dot: 'có điều cần lưu ý' } : t));
 

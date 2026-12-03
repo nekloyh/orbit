@@ -16,7 +16,9 @@ import type { Transaction } from '../../domain/types';
 import { deleteTransaction, duplicateTransaction, restoreTransaction } from '../../db/repo';
 import { db } from '../../db/schema';
 import { Button, Chip, IconButton } from '../../ui/controls';
+import { NavSpacer } from '../../ui/BottomNav';
 import { Icon } from '../../ui/Icon';
+import { Paper } from '../../ui/List';
 import { Sheet } from '../../ui/Sheet';
 import { GAIN_KINDS, type TxLookup, txDetail, txName, txSign } from '../ledger/txDisplay';
 
@@ -126,7 +128,8 @@ export function TransactionsScreen() {
   };
 
   return (
-    <div className="pt-safe flex h-full flex-col">
+    // D-63: tên màn và nhãn lọc nằm trên dải Trăng; danh sách cuộn trong tờ giấy bên dưới.
+    <div className="band-top-vang flex h-full flex-col bg-vang">
       <div className="shrink-0 px-4">
         <header className="flex h-11 items-center justify-between gap-2">
           {searching ? (
@@ -165,7 +168,7 @@ export function TransactionsScreen() {
           )}
         </header>
       </div>
-      <div ref={chipsRef} className="mt-2 -mb-1 flex shrink-0 gap-2 overflow-x-auto py-1 pr-4 pl-4 [scrollbar-width:none]" role="group" aria-label="Lọc giao dịch">
+      <div ref={chipsRef} className="mt-1 flex shrink-0 gap-2 overflow-x-auto px-4 pt-1 pb-10 [scrollbar-width:none]" role="group" aria-label="Lọc giao dịch">
         {[
           { id: 'all', name: 'Tất cả' },
           { id: 'expense', name: 'Chi tiêu' },
@@ -176,72 +179,74 @@ export function TransactionsScreen() {
             ? [{ id: filter, name: categories.find((c) => c.id === filter)?.name ?? 'Danh mục đã xóa' }]
             : []),
         ].map((c) => (
-          <Chip key={c.id} selected={filter === c.id} onClick={() => setFilter(filter === c.id && c.id !== 'all' ? 'all' : c.id)} className="!px-4">
+          <Chip key={c.id} selected={filter === c.id} onClick={() => setFilter(filter === c.id && c.id !== 'all' ? 'all' : c.id)} className={`!px-4 ${filter === c.id ? '' : 'bg-giay/70!'}`}>
             {c.name}
           </Chip>
         ))}
       </div>
-      {month && (
-        <div className="flex shrink-0 items-center justify-between px-4 pt-2 text-[13px]">
-          <span className="font-semibold">{formatMonthLabel(month)}</span>
-          <button type="button" className="press h-9 font-semibold underline underline-offset-4" onClick={() => setMonth(null)}>
-            Xem mọi tháng
-          </button>
-        </div>
-      )}
-
-      <div ref={parentRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-testid="ledger-list">
-        {data && rows.length === 0 && (
-          <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-ke-nhat pt-4">
-            <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{narrowed ? 'Không có giao dịch khớp' : 'Chưa có giao dịch nào'}</h2>
-            <p className="m-0 text-[13px] leading-5 text-chu-phu">{narrowed ? 'Thử bỏ bớt bộ lọc hoặc từ tìm kiếm.' : 'Khoản đầu tiên bạn ghi sẽ hiện ở đây, nhóm theo ngày.'}</p>
-            {!narrowed && (
-              <Button variant="secondary" size="md" onClick={() => ui.openAdd()}>
-                Thêm giao dịch
-              </Button>
-            )}
-          </section>
+      <Paper className="min-h-0 overflow-hidden" testId="tab-paper">
+        {month && (
+          <div className="flex shrink-0 items-center justify-between px-4 pt-2 text-[13px]">
+            <span className="font-semibold">{formatMonthLabel(month)}</span>
+            <button type="button" className="press h-9 font-semibold underline underline-offset-4" onClick={() => setMonth(null)}>
+              Xem mọi tháng
+            </button>
+          </div>
         )}
-        <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-          {virtualizer.getVirtualItems().map((v) => {
-            const row = rows[v.index]!;
-            return (
-              <div
-                key={row.type === 'day' ? `d${row.date}` : row.tx.id}
-                className="absolute top-0 left-0 w-full"
-                style={{ height: v.size, transform: `translateY(${v.start}px)` }}
-              >
-                {row.type === 'day' ? (
-                  <div className="flex h-full items-end">
-                    <div className="flex h-9 w-full items-center justify-between border-b border-ke-nhat" data-testid="day-header">
-                      <h2 className="chu m-0 font-semibold">{formatDayHeading(row.date, today)}</h2>
-                      {row.noSpend ? (
-                        <span className="text-[13px] font-semibold text-chu-phu">Không tiêu gì</span>
-                      ) : (
-                        <span className={`ten-muc tabular ${row.net > 0 ? 'text-thu' : ''}`}>{row.net === 0 ? '0' : formatSigned(row.net)}</span>
-                      )}
+
+        <div ref={parentRef} className="scroll-pb-nav min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-testid="ledger-list">
+          {data && rows.length === 0 && (
+            <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-ke-nhat pt-4">
+              <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{narrowed ? 'Không có giao dịch khớp' : 'Chưa có giao dịch nào'}</h2>
+              <p className="m-0 text-[13px] leading-5 text-chu-phu">{narrowed ? 'Thử bỏ bớt bộ lọc hoặc từ tìm kiếm.' : 'Khoản đầu tiên bạn ghi sẽ hiện ở đây, nhóm theo ngày.'}</p>
+              {!narrowed && (
+                <Button variant="secondary" size="md" onClick={() => ui.openAdd()}>
+                  Thêm giao dịch
+                </Button>
+              )}
+            </section>
+          )}
+          <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+            {virtualizer.getVirtualItems().map((v) => {
+              const row = rows[v.index]!;
+              return (
+                <div
+                  key={row.type === 'day' ? `d${row.date}` : row.tx.id}
+                  className="absolute top-0 left-0 w-full"
+                  style={{ height: v.size, transform: `translateY(${v.start}px)` }}
+                >
+                  {row.type === 'day' ? (
+                    <div className="flex h-full items-end">
+                      <div className="flex h-9 w-full items-center justify-between border-b border-ke-nhat" data-testid="day-header">
+                        <h2 className="chu m-0 font-semibold">{formatDayHeading(row.date, today)}</h2>
+                        {row.noSpend ? (
+                          <span className="text-[13px] font-semibold text-chu-phu">Không tiêu gì</span>
+                        ) : (
+                          <span className={`ten-muc tabular ${row.net > 0 ? 'text-thu' : ''}`}>{row.net === 0 ? '0' : formatSigned(row.net)}</span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <SwipeRow
-                    id={row.tx.id}
-                    openId={openRow}
-                    setOpenId={setOpenRow}
-                    onTap={() => ui.openAdd({ edit: row.tx.id })}
-                    actions={[
-                      { label: 'Nhân bản', tone: 'ink', run: () => void duplicate(row.tx) },
-                      { label: 'Xóa', tone: 'bad', run: () => void remove(row.tx) },
-                    ]}
-                  >
-                    <TxRow tx={row.tx} lookup={lookup} last={row.last} />
-                  </SwipeRow>
-                )}
-              </div>
-            );
-          })}
+                  ) : (
+                    <SwipeRow
+                      id={row.tx.id}
+                      openId={openRow}
+                      setOpenId={setOpenRow}
+                      onTap={() => ui.openAdd({ edit: row.tx.id })}
+                      actions={[
+                        { label: 'Nhân bản', tone: 'ink', run: () => void duplicate(row.tx) },
+                        { label: 'Xóa', tone: 'bad', run: () => void remove(row.tx) },
+                      ]}
+                    >
+                      <TxRow tx={row.tx} lookup={lookup} last={row.last} />
+                    </SwipeRow>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <NavSpacer />
         </div>
-        <div className="h-6" />
-      </div>
+      </Paper>
 
       {filterSheet && (
         <Sheet title="Bộ lọc" onClose={() => setFilterSheet(false)}>

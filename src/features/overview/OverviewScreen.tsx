@@ -17,9 +17,31 @@ import { markNoSpend, unmarkNoSpend } from '../../db/repo';
 import { amountSize } from '../../ui/AmountField';
 import { Button, DropButton } from '../../ui/controls';
 import { HeatCalendar } from '../../ui/HeatCalendar';
+import { Icon } from '../../ui/Icon';
+import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { GAIN_KINDS, INFLOW_KINDS, txName, txTitle } from '../ledger/txDisplay';
 
+
+/**
+ * D-63: thông báo chỉ một dòng, nên lời khuyên đang chờ hiện ở đây, trên dải Trăng, chạm để mở mục Lưu ý ở Ngân sách
+ * (có nút hành động và "Vì sao?"). Chặng Tổng quan sẽ gộp dòng này vào dòng "Hôm nay nên tiêu".
+ */
+function NoticeLine({ text, onOpen }: { text: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Lưu ý: ${text}. Xem ở Ngân sách`}
+      className="press mt-2.5 flex min-h-11 w-full items-center gap-2.5 rounded-[14px] bg-giay/70 py-2 pr-2 pl-3 text-left"
+      data-testid="overview-notice"
+    >
+      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-cham-bao" />
+      <span className="min-w-0 flex-1 text-[13px] leading-[18px]">{text}</span>
+      <Icon name="forward" size={16} className="shrink-0 text-chu-phu" />
+    </button>
+  );
+}
 
 export function OverviewScreen() {
   const ui = useUI();
@@ -48,66 +70,69 @@ export function OverviewScreen() {
   const heading = budget ? (left < 0 ? 'Chi vượt kế hoạch tháng' : 'Còn lại để tiêu tháng') : 'Còn lại tháng';
 
   return (
-    <div className="band-top-vang nen-vang-tren flex h-full flex-col overflow-y-auto overscroll-none" data-testid="overview-scroll">
-      <section className="flex shrink-0 flex-col bg-vang px-4 pb-3">
-        <TrackerHeader name="Tài chính" />
-        <div className="-mt-1.5 -mb-3 self-start">
-          <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} weight={400} onClick={() => ui.openSheet({ name: 'month', current: month })}>
-            {heading} {monthNo}
-            {yearSuffix}
-          </DropButton>
-        </div>
-        <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-          <span
-            className={`font-so leading-none font-extrabold tracking-[-1px] tabular ${left < 0 ? 'text-vuot' : ''}`}
-            style={{ fontSize: amountSize(leftText), lineHeight: '56px' }}
-            data-testid="overview-left"
-          >
-            {leftText}
-          </span>
-          <span className="don-vi">₫</span>
-        </div>
-        <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold tabular" data-testid="overview-sub">
-          {budget
-            ? budget.daily
-              ? `Hôm nay nên tiêu ${dailyRangeLabel(budget)}`
-              : `Đã chi ${formatNumber(budget.flexSpent)} trong ${formatNumber(budget.flexMonth)} ₫ để tiêu`
-            : empty
-            ? 'Tháng này chưa có khoản thu hay chi nào'
-            : totals.income > 0
-              ? `Đã chi ${formatNumber(totals.expense)} trong ${formatNumber(totals.income)} ₫ thu nhập`
-              : `Đã chi ${formatNumber(totals.expense)} ₫, chưa ghi thu nhập tháng này`}
-        </p>
-      </section>
-
-      <div className="flex flex-1 flex-col bg-giay px-4 pt-3 pb-6">
-        {month === monthOf(today) && <TodoSection />}
-        <HeatCalendar
-          cells={cal.cells.map((c) => ({
-            date: c.date,
-            day: c.day,
-            level: c.level,
-            isToday: c.isToday,
-            disabled: c.isFuture,
-            label: `${formatDMShort(c.date)}: ${c.spend > 0 ? `chi ${formatNumber(c.spend)} ₫` : c.isFuture ? 'chưa tới' : 'không chi'}${c.income > 0 ? ', có thu nhập' : ''}`,
-            corner: c.income > 0 && <span className={`h-[7px] w-[7px] shrink-0 rounded-full bg-thu ${c.level >= 3 ? 'shadow-[0_0_0_1.5px_#fff]' : ''}`} />,
-            bottom: c.level > 0 && <span className="font-semibold">{formatCell(c.spend)}</span>,
-          }))}
-          leading={cal.leading}
-          selected={day}
-          onPick={setPicked}
-          onSwipe={(dir) => {
-            const next = addMonths(month, dir);
-            if (next <= monthOf(today)) {
-              ui.setMonth(next);
-              setPicked(null);
-            }
-          }}
-          label={`Lịch chi tiêu tháng ${monthNo}: ô càng đậm là ngày chi càng nhiều, ô viền đứt là ngày không chi`}
-        />
-        <DaySection date={day} txs={(monthTxs ?? []).filter((t) => t.date === day)} firstRun={(recent?.length ?? 0) === 0 && empty} />
-      </div>
-    </div>
+    <TabScroll
+      testId="overview-scroll"
+      paperClassName="pt-3"
+      band={
+        <>
+          <TrackerHeader name="Tài chính" />
+          <div className="-mt-1.5 -mb-3 self-start">
+            <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} weight={400} onClick={() => ui.openSheet({ name: 'month', current: month })}>
+              {heading} {monthNo}
+              {yearSuffix}
+            </DropButton>
+          </div>
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+            <span
+              className={`font-so leading-none font-extrabold tracking-[-1px] tabular ${left < 0 ? 'text-vuot' : ''}`}
+              style={{ fontSize: amountSize(leftText), lineHeight: '56px' }}
+              data-testid="overview-left"
+            >
+              {leftText}
+            </span>
+            <span className="don-vi">₫</span>
+          </div>
+          <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold tabular" data-testid="overview-sub">
+            {budget
+              ? budget.daily
+                ? `Hôm nay nên tiêu ${dailyRangeLabel(budget)}`
+                : `Đã chi ${formatNumber(budget.flexSpent)} trong ${formatNumber(budget.flexMonth)} ₫ để tiêu`
+              : empty
+              ? 'Tháng này chưa có khoản thu hay chi nào'
+              : totals.income > 0
+                ? `Đã chi ${formatNumber(totals.expense)} trong ${formatNumber(totals.income)} ₫ thu nhập`
+                : `Đã chi ${formatNumber(totals.expense)} ₫, chưa ghi thu nhập tháng này`}
+          </p>
+          {ui.card?.type === 'insight' && <NoticeLine text={ui.card.insight.text} onOpen={() => ui.setTab('budget')} />}
+        </>
+      }
+    >
+      {month === monthOf(today) && <TodoSection />}
+      <HeatCalendar
+        cells={cal.cells.map((c) => ({
+          date: c.date,
+          day: c.day,
+          level: c.level,
+          isToday: c.isToday,
+          disabled: c.isFuture,
+          label: `${formatDMShort(c.date)}: ${c.spend > 0 ? `chi ${formatNumber(c.spend)} ₫` : c.isFuture ? 'chưa tới' : 'không chi'}${c.income > 0 ? ', có thu nhập' : ''}`,
+          corner: c.income > 0 && <span className={`h-[7px] w-[7px] shrink-0 rounded-full bg-thu ${c.level >= 3 ? 'shadow-[0_0_0_1.5px_#fff]' : ''}`} />,
+          bottom: c.level > 0 && <span className="font-semibold">{formatCell(c.spend)}</span>,
+        }))}
+        leading={cal.leading}
+        selected={day}
+        onPick={setPicked}
+        onSwipe={(dir) => {
+          const next = addMonths(month, dir);
+          if (next <= monthOf(today)) {
+            ui.setMonth(next);
+            setPicked(null);
+          }
+        }}
+        label={`Lịch chi tiêu tháng ${monthNo}: ô càng đậm là ngày chi càng nhiều, ô viền đứt là ngày không chi`}
+      />
+      <DaySection date={day} txs={(monthTxs ?? []).filter((t) => t.date === day)} firstRun={(recent?.length ?? 0) === 0 && empty} />
+    </TabScroll>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { todayISO } from '../domain/dates';
-import { afterTxInsight } from '../domain/insights/engine';
+import { outranks } from '../domain/insights/rules';
 import type { InsightAction } from '../domain/insights/types';
 import { formatCompact, formatVND } from '../domain/money';
 import type { Transaction } from '../domain/types';
@@ -17,8 +17,10 @@ import {
 import { type InsightCard, useUI } from './ui';
 
 /**
- * Ghi một giao dịch rồi chạy quy tắc sau giao dịch. Thanh thông báo hiện "Đã lưu · Hoàn tác" (F-06)
- * kèm tối đa 1 thông điệp (E-01 quy tắc 1); thông điệp cũng nằm lại ở mục "Lưu ý" của Ngân sách.
+ * Ghi một giao dịch rồi chạy quy tắc sau giao dịch. Thanh thông báo hiện "Đã lưu · Hoàn tác" (F-06).
+ * Tối đa 1 thông điệp (E-01 quy tắc 1). D-63: thông báo chỉ một dòng, nên thông điệp nằm ở mục "Lưu ý" của Ngân sách
+ * và dòng lưu ý trên dải Trăng của Tổng quan, kèm chấm đỏ trên tab; VoiceOver đọc "Có lưu ý mới" cùng thông báo.
+ * Thông điệp đã ghi là đã hiện, nên thông điệp mới không thay thông điệp đang chờ quan trọng hơn (số ưu tiên nhỏ hơn).
  */
 export function useRecorder() {
   const { showToast, setCard } = useUI();
@@ -29,15 +31,19 @@ export function useRecorder() {
       let card: InsightCard | undefined;
       try {
         const ctx = await loadInsightContext(now);
+        const { afterTxInsight } = await import('../domain/insights/engine');
         const insight = afterTxInsight(ctx, t);
         if (insight) card = { type: 'insight', insight, logId: await logInsight(insight, now) };
       } catch (e) {
         console.error('Lỗi khi chạy quy tắc sau giao dịch', e);
       }
-      if (card) setCard(card);
+      if (card) {
+        const next = card;
+        setCard((c) => (c?.type === 'insight' && outranks(c.insight.ruleId, next.insight.ruleId) ? c : next));
+      }
       showToast({
         text: text ?? `Đã lưu ${formatVND(t.amount)} · ${label}`,
-        insight: card,
+        notice: card !== undefined,
         keep,
         undo: async () => {
           if (undo) await undo(t);

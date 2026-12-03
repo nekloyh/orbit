@@ -8,7 +8,7 @@ import { useInsightActions } from '../../app/actions';
 import { useCategoryMap } from '../../app/hooks';
 import { type InsightCard, useUI } from '../../app/ui';
 import { formatDMShort } from '../../domain/dates';
-import { RULES } from '../../domain/insights/engine';
+import { RULES } from '../../domain/insights/rules';
 import { formatNumber } from '../../domain/money';
 import { dueOccurrences } from '../../domain/recurring';
 import { answerRecurring, dismissInsight, toggleMutedRule } from '../../db/repo';

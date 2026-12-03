@@ -157,7 +157,7 @@ async function yellowScrollerCovered(scroll: ReturnType<Page['getByTestId']>) {
   expect(r.gap).toBeLessThanOrEqual(0);
 }
 
-test('D-52: nền trang đổi theo màu dải trên (Vàng ở Tổng quan, Hôm nay, Thêm, Chào mừng; trắng ở chỗ khác), khung app luôn nền trắng', async ({
+test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, Thêm, Chào mừng; trắng ở trang chồng), khung app luôn nền trắng', async ({
   app: page,
 }) => {
   await page.goto('./');
@@ -188,13 +188,18 @@ test('D-52: nền trang đổi theo màu dải trên (Vàng ở Tổng quan, Hô
   await add.getByRole('button', { name: 'Đóng' }).click();
   await expect(add).toHaveCount(0);
 
+  // D-63: tab nào cũng mở đầu bằng dải Trăng; chỉ trang chồng (nền trắng) đổi thanh trạng thái sang trắng.
   await openTab(page, 'Ngân sách');
-  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
-  await fab(page).click(); // mở Thêm từ tab trắng
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
+  await yellowScrollerCovered(page.getByTestId('budget-scroll'));
+  await fab(page).click();
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await add.getByRole('button', { name: 'Đóng' }).click();
-  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await openTab(page, 'Tổng quan');
+  await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
+  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
 
   await page.getByRole('button', { name: /^Đổi tracker/ }).click();
@@ -203,5 +208,6 @@ test('D-52: nền trang đổi theo màu dải trên (Vàng ở Tổng quan, Hô
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await yellowScrollerCovered(page.getByTestId('habit-today-scroll'));
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Lịch/ }).click();
-  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+  await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
+  await yellowScrollerCovered(page.getByTestId('habit-calendar-scroll'));
 });

@@ -14,6 +14,7 @@ import { Balance, Button, DropButton, EmptyState, Fold, IconButton, ProgressBar,
 import { Icon } from '../../ui/Icon';
 import { walletName } from '../../domain/wallets';
 import { NoticeSection } from '../insights/CardSlot';
+import { TabScroll } from '../../ui/TabFrame';
 
 /** Số tiền chi linh hoạt hôm nay vượt cận trên hạn mức ngày (0 nếu chưa vượt). */
 export function todayOver(b: Budget): number {
@@ -29,49 +30,53 @@ export function BudgetScreen() {
   const current = monthOf(today);
 
   return (
-    <div className="band-top h-full overflow-y-auto overscroll-contain" data-testid="budget-scroll">
-      <div className="flex flex-col px-4 pb-6">
-        <header className="flex h-11 items-center justify-between">
-          <h1 className="ten-man m-0">Ngân sách</h1>
-          <div className="flex items-center gap-1">
-            <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
-              {formatMonthName(month, today)}
-            </DropButton>
-            <IconButton icon="plus" label="Sửa ngân sách" className="-mr-2.5" onClick={() => ui.push({ name: 'plan', month })} />
-          </div>
-        </header>
+    <TabScroll
+      testId="budget-scroll"
+      band={
+        <>
+          <header className="flex h-11 items-center justify-between">
+            <h1 className="ten-man m-0">Ngân sách</h1>
+            <div className="flex items-center gap-1">
+              <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
+                {formatMonthName(month, today)}
+              </DropButton>
+              <IconButton icon="plus" label="Sửa ngân sách" className="-mr-2.5" onClick={() => ui.push({ name: 'plan', month })} />
+            </div>
+          </header>
+          {plan && txs && <Totals plan={plan} txs={txs} today={today} />}
+        </>
+      }
+    >
+      {plan === null && (
+        <div className="mt-3">
+          <EmptyState
+            title={`Chưa có ngân sách tháng ${monthNo}`}
+            text="Thu nhập, khoản cố định, hạn mức. Khoảng 1 phút."
+            action={<Button onClick={() => ui.push({ name: 'plan', month })}>Lập ngân sách tháng {monthNo}</Button>}
+          />
+        </div>
+      )}
+      {plan && txs && monthOf(today) === plan.month && <TodayLimit plan={plan} txs={txs} today={today} />}
 
-        {plan === null && (
-          <div className="mt-3">
-            <EmptyState
-              title={`Chưa có ngân sách tháng ${monthNo}`}
-              text="Thu nhập, khoản cố định, hạn mức. Khoảng 1 phút."
-              action={<Button onClick={() => ui.push({ name: 'plan', month })}>Lập ngân sách tháng {monthNo}</Button>}
-            />
-          </div>
-        )}
-        {plan && txs && <Totals plan={plan} txs={txs} today={today} />}
+      <NoticeSection />
 
-        <NoticeSection />
+      {plan && txs && <Limits plan={plan} txs={txs} />}
+      {plan && txs && plan.expectedIncome > 0 && <Income plan={plan} txs={txs} today={today} />}
+      {plan && txs && plan.fixedItems.length > 0 && <Bills plan={plan} txs={txs} today={today} />}
+      <Wallets />
+      <Goals />
+      <Debts today={today} />
+      {plan && <PlanLines plan={plan} />}
 
-        {plan && txs && <Limits plan={plan} txs={txs} />}
-        {plan && txs && plan.expectedIncome > 0 && <Income plan={plan} txs={txs} today={today} />}
-        {plan && txs && plan.fixedItems.length > 0 && <Bills plan={plan} txs={txs} today={today} />}
-        <Wallets />
-        <Goals />
-        <Debts today={today} />
-        {plan && <PlanLines plan={plan} />}
-
-        <button
-          type="button"
-          onClick={() => ui.push({ name: 'summary', month: month < current ? month : addMonths(current, -1) })}
-          className="mt-5 flex h-12 w-full items-center justify-between border-y border-ke-nhat text-[15px] font-semibold"
-        >
-          Tổng kết tháng {Number((month < current ? month : addMonths(current, -1)).slice(5, 7))}
-          <Icon name="forward" size={18} />
-        </button>
-      </div>
-    </div>
+      <button
+        type="button"
+        onClick={() => ui.push({ name: 'summary', month: month < current ? month : addMonths(current, -1) })}
+        className="mt-5 flex h-12 w-full items-center justify-between border-y border-ke-nhat text-[15px] font-semibold"
+      >
+        Tổng kết tháng {Number((month < current ? month : addMonths(current, -1)).slice(5, 7))}
+        <Icon name="forward" size={18} />
+      </button>
+    </TabScroll>
   );
 }
 
@@ -80,8 +85,6 @@ function Totals({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
   const over = b.flexLeft < 0;
   const text = formatNumber(Math.abs(b.flexLeft));
   const ratio = b.flexMonth > 0 ? b.flexSpent / b.flexMonth : b.flexSpent > 0 ? 2 : 0;
-  const inMonth = monthOf(today) === plan.month;
-  const overToday = todayOver(b);
   return (
     <>
       <div className="mt-3 text-[15px] leading-5">{over ? 'Đã chi vượt kế hoạch' : 'Còn lại để tiêu'}</div>
@@ -103,23 +106,29 @@ function Totals({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
       {b.flexMonth <= 0 && (
         <p className="m-0 mt-1 text-[13px] leading-[18px] font-semibold text-vuot">Khoản cố định và tiết kiệm đã vượt thu nhập dự kiến, không còn tiền để tiêu linh hoạt.</p>
       )}
-      {inMonth && (
-        <div className="mt-4 flex items-center justify-between border-y border-ke-nhat py-2.5">
-          <div className="min-w-0">
-            <div className="text-[13px] leading-[18px] font-semibold">Hôm nay có thể chi</div>
-            <div className="text-[13px] leading-4 text-chu-phu tabular">
-              {b.overspent
-                ? `Vượt ${formatNumber(-b.flexLeft)} ₫ so với kế hoạch`
-                : `Đã chi ${formatNumber(b.todayFlexSpent)} ₫, còn ${b.daysLeft} ngày tính cả hôm nay`}
-            </div>
-          </div>
-          <div className={`shrink-0 text-right text-[15px] font-semibold whitespace-nowrap tabular ${b.overspent || overToday > 0 ? 'text-vuot' : ''}`} data-testid="daily-range">
-            {dailyRangeLabel(b)}
-            {overToday > 0 && <div className="text-[13px] leading-4">vượt {formatNumber(overToday)} ₫</div>}
-          </div>
-        </div>
-      )}
     </>
+  );
+}
+
+/** Hạn mức hôm nay (chỉ ở tháng đang sống), dòng đầu của tờ giấy. */
+function TodayLimit({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; today: string }) {
+  const b = computeBudget(plan, txs, today);
+  const overToday = todayOver(b);
+  return (
+    <div className="mt-3 flex items-center justify-between border-b border-ke-nhat pb-2.5">
+      <div className="min-w-0">
+        <div className="text-[13px] leading-[18px] font-semibold">Hôm nay có thể chi</div>
+        <div className="text-[13px] leading-4 text-chu-phu tabular">
+          {b.overspent
+            ? `Vượt ${formatNumber(-b.flexLeft)} ₫ so với kế hoạch`
+            : `Đã chi ${formatNumber(b.todayFlexSpent)} ₫, còn ${b.daysLeft} ngày tính cả hôm nay`}
+        </div>
+      </div>
+      <div className={`shrink-0 text-right text-[15px] font-semibold whitespace-nowrap tabular ${b.overspent || overToday > 0 ? 'text-vuot' : ''}`} data-testid="daily-range">
+        {dailyRangeLabel(b)}
+        {overToday > 0 && <div className="text-[13px] leading-4">vượt {formatNumber(overToday)} ₫</div>}
+      </div>
+    </div>
   );
 }
 

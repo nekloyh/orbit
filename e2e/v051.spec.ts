@@ -90,7 +90,8 @@ test('D-58: thu nợ từ "Cần làm" và trang khoản vay; sửa khoản thu 
   // Trang khoản vay: "Ghi khoản thu nợ" mở màn Thêm với số còn lại.
   await openTab(page, 'Ngân sách');
   await page.getByRole('button', { name: 'Tất cả' }).last().click();
-  await page.getByRole('button', { name: /Lan/ }).first().click();
+  // Dòng của Lan trong trang Vay nợ (dòng cùng tên ở Ngân sách nằm sau trang, và sau thanh tab nổi).
+  await page.getByRole('region', { name: 'Vay nợ' }).getByRole('button', { name: /Lan/ }).first().click();
   await page.getByRole('button', { name: 'Ghi khoản thu nợ' }).click();
   await expect(addScreen(page).getByTestId('amount-preview')).toHaveText('250.000');
 });

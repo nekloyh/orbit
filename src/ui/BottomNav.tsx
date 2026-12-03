@@ -1,12 +1,73 @@
-/** Thanh điều hướng dưới: nền Giấy, kẻ mảnh phía trên, 4 tab, nút + mật ong 52pt ở giữa (D-53). Dùng cho mọi tracker. */
-import { Icon, type IconName } from './Icon';
+/**
+ * Thanh tab v0.7 (D-63, bản final mục 7): một thanh kính mờ nổi, cao 56, bo 28, cách mép màn 16 và cách đáy 22.
+ * Năm ô chỉ có icon: hai tab, nút Ghi (ô vuông Nắng 46×38) ở giữa, hai tab. Tab đang chọn là icon đặc màu Đêm.
+ * Tên của mỗi ô đọc được bằng VoiceOver; giữ ngón tay 0,5 giây thì hiện tên to phía trên thanh, thả ra không chuyển tab.
+ * Nội dung tan dần ở 128 pt cuối màn trước khi chạm thanh (EdgeFade). Dùng cho mọi tracker.
+ */
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
+import { Icon } from './Icon';
+import { TabIcon, type TabIconName } from './TabIcon';
 
 export interface NavTab<T extends string> {
   id: T;
   label: string;
-  icon: IconName;
+  icon: TabIconName;
   /** Chấm báo đỏ trên biểu tượng, kèm câu đọc cho VoiceOver. */
   dot?: string;
+}
+
+/** Thời gian giữ để hiện tên ô (giống chế độ chữ lớn của iOS). */
+export const HOLD_MS = 500;
+
+type Held = { label: string; icon: TabIconName | 'plus' };
+
+/**
+ * Giữ để xem tên: sau HOLD_MS hiện tên, và lần chạm đó không còn là một cú bấm.
+ * Bấm bằng bàn phím (detail = 0) luôn là bấm.
+ */
+function useHold() {
+  const [held, setHeld] = useState<Held | null>(null);
+  const timer = useRef<number | null>(null);
+  const shown = useRef(false);
+  const stop = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => stop, []);
+  const bind = (item: Held, onPress: () => void) => ({
+    onPointerDown: (e: ReactPointerEvent) => {
+      if (e.button !== 0) return;
+      stop();
+      shown.current = false;
+      timer.current = window.setTimeout(() => {
+        timer.current = null;
+        shown.current = true;
+        setHeld(item);
+      }, HOLD_MS);
+    },
+    onPointerUp: () => {
+      stop();
+      setHeld(null);
+    },
+    onPointerLeave: () => {
+      stop();
+      setHeld(null);
+    },
+    onPointerCancel: () => {
+      stop();
+      shown.current = false;
+      setHeld(null);
+    },
+    onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+    onClick: (e: { detail: number }) => {
+      if (shown.current && e.detail !== 0) {
+        shown.current = false;
+        return;
+      }
+      onPress();
+    },
+  });
+  return { held, bind };
 }
 
 export function BottomNav<T extends string>({
@@ -20,44 +81,63 @@ export function BottomNav<T extends string>({
   onTab: (id: T) => void;
   fab: { label: string; onClick: () => void; testId?: string };
 }) {
+  const { held, bind } = useHold();
   const half = Math.ceil(tabs.length / 2);
+  const cell = (t: NavTab<T>) => <TabButton key={t.id} t={t} active={active === t.id} hold={bind({ label: t.label, icon: t.icon }, () => onTab(t.id))} />;
   return (
-    <nav className="pb-home shrink-0 border-t border-ke-nhat bg-giay px-3 pt-1" aria-label="Điều hướng chính">
-      <div className="mx-auto flex h-[53px] max-w-lg items-center">
-        {tabs.slice(0, half).map((t) => (
-          <TabButton key={t.id} t={t} active={active === t.id} onClick={() => onTab(t.id)} />
-        ))}
-        <button
-          type="button"
-          aria-label={fab.label}
-          onClick={fab.onClick}
-          className="press mx-1.5 flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-vang-dam text-muc"
-          data-testid={fab.testId}
+    <>
+      <div aria-hidden="true" className="edge-fade pointer-events-none absolute inset-x-0 bottom-0 z-[19]" data-testid="edge-fade" />
+      <nav className="pointer-events-none absolute inset-x-0 bottom-nav z-20 px-4" aria-label="Điều hướng chính">
+        <div className="glass pointer-events-auto mx-auto grid h-14 max-w-lg grid-cols-5 rounded-[28px]" data-testid="tab-bar">
+          {tabs.slice(0, half).map(cell)}
+          <button
+            type="button"
+            aria-label={fab.label}
+            className="no-select group flex h-14 items-center justify-center rounded-[28px] outline-none focus-visible:shadow-[inset_0_0_0_2px_#17172b]"
+            data-testid={fab.testId}
+            {...bind({ label: fab.label, icon: 'plus' }, fab.onClick)}
+          >
+            <span className="flex h-[38px] w-[46px] items-center justify-center rounded-[13px] bg-vang-dam text-muc shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.6),0_4px_10px_-4px_rgba(168,116,0,0.55)] transition-transform duration-75 group-active:scale-95">
+              <Icon name="plus" size={22} stroke={2.2} />
+            </span>
+          </button>
+          {tabs.slice(half).map(cell)}
+        </div>
+      </nav>
+      {held && (
+        <div
+          aria-hidden="true"
+          className="anim-fade-in pointer-events-none absolute left-1/2 z-[21] flex min-w-32 -translate-x-1/2 flex-col items-center gap-2 rounded-[22px] bg-muc/[0.86] px-4 pt-5 pb-4 text-vang"
+          // Trên cả thông báo (đáy 66 + cao 48 trên thanh), để thông báo đang hiện không che tên.
+          style={{ bottom: 'calc(var(--nav-bottom) + 122px)' }}
+          data-testid="nav-hud"
         >
-          <Icon name="plus" size={26} stroke={2.5} />
-        </button>
-        {tabs.slice(half).map((t) => (
-          <TabButton key={t.id} t={t} active={active === t.id} onClick={() => onTab(t.id)} />
-        ))}
-      </div>
-    </nav>
+          {held.icon === 'plus' ? <Icon name="plus" size={44} stroke={1.75} /> : <TabIcon name={held.icon} on size={44} cut="var(--color-muc)" />}
+          <span className="text-[15px] leading-5 font-semibold whitespace-nowrap">{held.label}</span>
+        </div>
+      )}
+    </>
   );
 }
 
-function TabButton<T extends string>({ t, active, onClick }: { t: NavTab<T>; active: boolean; onClick: () => void }) {
+function TabButton<T extends string>({ t, active, hold }: { t: NavTab<T>; active: boolean; hold: ReturnType<ReturnType<typeof useHold>['bind']> }) {
   return (
     <button
       type="button"
       aria-current={active ? 'page' : undefined}
       aria-label={t.dot ? `${t.label}, ${t.dot}` : t.label}
-      onClick={onClick}
-      className={`no-select flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[11px] ${active ? 'font-semibold text-muc' : ' text-chu-phu'}`}
+      className={`no-select flex h-14 min-w-0 items-center justify-center rounded-[28px] outline-none transition-transform duration-75 focus-visible:shadow-[inset_0_0_0_2px_#17172b] active:scale-95 ${active ? 'text-muc' : 'text-chu-phu'}`}
+      {...hold}
     >
       <span className="relative flex">
-        <Icon name={t.icon} size={22} stroke={active ? 2.3 : 1.8} />
-        {t.dot && <span className="absolute -top-0.5 -right-[5px] h-[9px] w-[9px] rounded-full bg-cham-bao shadow-[0_0_0_2px_#ffffff]" data-testid={`${t.id}-dot`} />}
+        <TabIcon name={t.icon} on={active} />
+        {t.dot && <span className="absolute -top-0.5 -right-1 h-[9px] w-[9px] rounded-full bg-cham-bao shadow-[0_0_0_2px_#ffffff]" data-testid={`${t.id}-dot`} />}
       </span>
-      <span aria-hidden="true">{t.label}</span>
     </button>
   );
+}
+
+/** Khoảng đệm cuối vùng cuộn của một tab: dòng cuối dừng trên thanh tab nổi 24 pt. */
+export function NavSpacer() {
+  return <div aria-hidden="true" className="h-nav shrink-0" data-testid="nav-spacer" />;
 }

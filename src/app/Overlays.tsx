@@ -7,9 +7,7 @@ import { type ComponentType, Suspense, lazy, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AddScreen } from '../features/add/AddScreen';
 import { MonthSheet } from '../features/common/MonthSheet';
-import { dismissInsight } from '../db/repo';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
-import { useInsightActions } from './actions';
 import { type PageRoute, type SheetRoute, useUI } from './ui';
 
 const LOADERS = {
@@ -147,12 +145,16 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
 }
 
 /** F-06: thanh Mực ngay trên thanh điều hướng, "Đã lưu · Hoàn tác"; có thông điệp thì kèm theo bên dưới. */
+/**
+ * Thông báo v0.7 (D-63): viên Đêm cao 48, chữ 13 đậm màu Trăng, "Hoàn tác" màu Nắng; nổi cách mép trên thanh tab 10 pt
+ * (22 + 56 + 10 = 88 pt từ đáy màn) nên không bao giờ chồng lên thanh. Câu dài (báo lỗi) xuống hai dòng chứ không bị cắt.
+ * Lời khuyên sau giao dịch không nằm trong thông báo: nó ở mục Lưu ý của Ngân sách và trên dải Trăng của Tổng quan.
+ */
 function ToastView() {
-  const { toast, hideToast, showToast, setCard, add } = useUI();
-  const run = useInsightActions();
+  const { toast, hideToast, showToast, add } = useUI();
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(hideToast, toast.insight ? 10_000 : 5_000);
+    const t = window.setTimeout(hideToast, 5_000);
     return () => window.clearTimeout(t);
   }, [toast, hideToast]);
   // D-55: mở màn Thêm để ghi khoản tiếp theo thì thông báo cũ đóng lại, không che bàn phím số.
@@ -162,53 +164,29 @@ function ToastView() {
   }, [adding, hideToast]);
   // Màn Thêm đang mở thì thông báo che bàn phím số: chỉ hiện thông báo lỗi của chính màn Thêm.
   if (!toast || (adding && !toast.keep)) return null;
-  const card = toast.insight;
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 z-50 px-3" style={{ bottom: 'calc(var(--home) + 66px)' }}>
+    <div className="pointer-events-none fixed inset-x-0 z-50 px-4" style={{ bottom: 'calc(var(--nav-bottom) + 66px)' }}>
       <div
         key={toast.id}
         role="status"
         data-testid="toast"
-        className="anim-toast-in pointer-events-auto mx-auto flex max-w-lg flex-col gap-1.5 bg-muc px-4 py-3 text-giay"
+        className="anim-toast-in pointer-events-auto mx-auto flex min-h-12 max-w-lg items-center gap-2 rounded-[24px] bg-muc py-[7px] pr-2 pl-[18px] text-vang shadow-[0_10px_24px_-12px_rgba(23,23,43,0.5)]"
       >
-        <div className="flex items-center gap-3">
-          <span className="flex-1 text-[15px] leading-5 font-semibold">{toast.text}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              className="press -my-2 h-11 shrink-0 text-[15px] font-semibold text-vang-dam"
-              onClick={async () => {
-                const undo = toast.undo;
-                hideToast();
-                await undo?.();
-                showToast({ text: 'Đã hoàn tác' });
-              }}
-            >
-              Hoàn tác
-            </button>
-          )}
-        </div>
-        {card && (
-          <div data-testid="insight-card" data-rule={card.insight.ruleId} className="border-t border-white/20 pt-2">
-            <p className="m-0 text-[13px] leading-[18px] text-tab-nghi">{card.insight.text}</p>
-            <div className="mt-1 flex flex-wrap gap-x-4">
-              {card.insight.actions.map((a) => (
-                <button
-                  key={a.type + a.label}
-                  type="button"
-                  className="press h-9 text-[15px] font-semibold text-vang-dam"
-                  onClick={async () => {
-                    hideToast();
-                    setCard((c) => (c?.type === 'insight' && c.logId === card.logId ? null : c));
-                    void dismissInsight(card.logId);
-                    await run(a);
-                  }}
-                >
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          </div>
+        <span className="line-clamp-2 flex-1 text-[13px] leading-[17px] font-semibold">{toast.text}</span>
+        {toast.notice && <span className="sr-only">Có lưu ý mới ở Ngân sách.</span>}
+        {toast.undo && (
+          <button
+            type="button"
+            className="press -my-[5px] h-11 shrink-0 rounded-full px-3 text-[13px] font-semibold text-vang-dam"
+            onClick={async () => {
+              const undo = toast.undo;
+              hideToast();
+              await undo?.();
+              showToast({ text: 'Đã hoàn tác' });
+            }}
+          >
+            Hoàn tác
+          </button>
         )}
       </div>
     </div>,

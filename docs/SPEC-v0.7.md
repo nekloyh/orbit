@@ -1,6 +1,6 @@
 # Orbit v0.7 — Quỹ đạo: một cuốn lịch, một vòng quỹ đạo
 
-Ngày 02–03/12/2026. Bản thiết kế đã duyệt: [Orbit v0.7 bản final](https://claude.ai/artifact/U3iVQZMPUxsZt4WooWfJ1M). Quyết định D-61, D-62.
+Ngày 02–03/12/2026. Bản thiết kế đã duyệt: [Orbit v0.7 bản final](https://claude.ai/artifact/U3iVQZMPUxsZt4WooWfJ1M). Quyết định D-61, D-62, D-63.
 
 Gốc: người thử nói "nhiều chữ, rối" (v0.6). Chủ dự án muốn app "premium, tối giản, có chiều sâu, không phải đoán". Họ thích nhìn lịch, nên lịch vẫn là màn chính. Ngày 03/12 họ còn chê hai chỗ trên bản nháp: ô hôm nay "thô", và danh sách chia thành nhiều khối nên "không liền mạch". Họ cũng muốn màn Ghi giữ dạng toàn trang như v0.6.
 

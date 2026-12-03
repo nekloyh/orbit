@@ -12,9 +12,9 @@ import { TodayScreen } from './TodayScreen';
 type HabitTab = 'today' | 'calendar' | 'stats' | 'list';
 
 const TABS: NavTab<HabitTab>[] = [
-  { id: 'today', label: 'Hôm nay', icon: 'check' },
+  { id: 'today', label: 'Hôm nay', icon: 'today' },
   { id: 'calendar', label: 'Lịch', icon: 'calendar' },
-  { id: 'stats', label: 'Thống kê', icon: 'chart' },
+  { id: 'stats', label: 'Thống kê', icon: 'stats' },
   { id: 'list', label: 'Thói quen', icon: 'flame' },
 ];
 
@@ -23,7 +23,8 @@ export function HabitShell() {
   const [tab, setTab] = useState<HabitTab>('today');
   const habits = useHabits();
   const logs = useHabitLogs();
-  useThemeColor(tab === 'today' && ui.pages.length === 0 ? SURFACE_TOP : PAPER);
+  // D-63: mọi tab mở đầu bằng dải Trăng.
+  useThemeColor(ui.pages.length === 0 ? SURFACE_TOP : PAPER);
 
   return (
     <>

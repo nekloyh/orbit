@@ -1,6 +1,6 @@
 import { expect, onboardWithPlan, openSettings, openTab, record, test } from './fixtures';
 
-test('W-05: chi vượt hạn mức ngày → 1 thông điệp trong thanh báo và ở Lưu ý, có "Vì sao?", tắt được', async ({ app: page }) => {
+test('W-05: chi vượt hạn mức ngày → 1 thông điệp ở Lưu ý (thông báo chỉ một dòng, D-63), chấm đỏ trên tab, có "Vì sao?", tắt được', async ({ app: page }) => {
   // 6.200.000 ÷ 31 ngày = 200.000 ₫/ngày
   await onboardWithPlan(page, { income: '6200' });
   await openTab(page, 'Ngân sách');
@@ -8,13 +8,13 @@ test('W-05: chi vượt hạn mức ngày → 1 thông điệp trong thanh báo 
   await expect(page.getByTestId('budget-dot')).toHaveCount(0);
   await record(page, '320', 'Ăn uống');
 
-  const inToast = page.getByTestId('toast').getByTestId('insight-card');
-  await expect(inToast).toHaveAttribute('data-rule', 'W-05');
-  await expect(inToast).toContainText('Hôm nay vượt 120k, các ngày còn lại khoảng 170k–190k/ngày');
+  await expect(page.getByTestId('toast')).toContainText('Đã lưu 320.000 ₫ · Ăn uống');
+  await expect(page.getByTestId('toast').getByTestId('insight-card')).toHaveCount(0);
   await expect(page.getByTestId('budget-dot')).toBeVisible();
 
   const notice = page.getByTestId('budget-scroll').getByTestId('insight-card');
   await expect(notice).toHaveAttribute('data-rule', 'W-05');
+  await expect(notice).toContainText('Hôm nay vượt 120k, các ngày còn lại khoảng 170k–190k/ngày');
   await expect(page.getByTestId('daily-range')).toContainText('vượt 120.000 ₫');
   await notice.getByRole('button', { name: 'Vì sao?' }).click();
   const why = page.getByRole('dialog', { name: 'Vì sao có thông báo này?' });
@@ -33,10 +33,19 @@ test('W-05: chi vượt hạn mức ngày → 1 thông điệp trong thanh báo 
 test('Thông điệp không lặp lại: ghi tiếp khoản vượt trong ngày không hiện lại W-05', async ({ app: page }) => {
   await onboardWithPlan(page, { income: '6200' });
   await record(page, '320', 'Ăn uống');
-  await expect(page.getByTestId('toast').getByTestId('insight-card')).toHaveAttribute('data-rule', 'W-05');
-  await openTab(page, 'Ngân sách');
-  await page.getByTestId('budget-scroll').getByTestId('insight-card').getByRole('button', { name: 'Đóng' }).click();
+  // D-63: thông báo một dòng; VoiceOver nghe thêm "Có lưu ý mới"; lời khuyên hiện trên dải Trăng của Tổng quan, chạm thì mở Ngân sách.
+  await expect(page.getByTestId('toast')).toContainText('Có lưu ý mới ở Ngân sách.');
+  const line = page.getByTestId('overview-notice');
+  await expect(line).toContainText('Hôm nay vượt 120k, các ngày còn lại khoảng 170k–190k/ngày');
+  await line.click();
+  await expect(page.getByTestId('budget-scroll')).toBeVisible();
+  const notice = page.getByTestId('budget-scroll').getByTestId('insight-card');
+  await expect(notice).toHaveAttribute('data-rule', 'W-05');
+  await notice.getByRole('button', { name: 'Đóng' }).click();
+  await expect(line).toHaveCount(0);
+  await expect(notice).toHaveCount(0);
   await record(page, '50', 'Đi lại');
   await expect(page.getByTestId('toast')).toContainText('Đi lại');
-  await expect(page.getByTestId('toast').getByTestId('insight-card')).toHaveCount(0);
+  await expect(page.getByTestId('toast')).not.toContainText('Có lưu ý mới');
+  await expect(notice).toHaveCount(0);
 });

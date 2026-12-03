@@ -5,22 +5,19 @@ const VH = 812;
 const BOTTOM = 20; // UI-02: nút và nhãn cách mép dưới 20pt (thanh Home 34pt, phần dưới 14pt là vùng vuốt)
 const TOP = 50 + 44; // UI-01: tai thỏ 50pt + 44pt dưới vùng mờ của thanh trạng thái
 
-async function box(page: Page, selector: string) {
-  return (await page.locator(selector).first().boundingBox())!;
-}
-
 async function noHorizontalOverflow(page: Page) {
   const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
   expect(scroll).toBeLessThanOrEqual(width);
 }
 
-/** UI-02: thanh điều hướng cao 78 (5 + 53 + 20), nút + Vàng 52px, cách mép dưới ít nhất 20. */
+/** D-63: thanh tab kính nổi cao 56, cách mép màn 16, đáy cách đáy màn 22; ô Ghi rộng một ô (vùng chạm 56 cao), cách mép dưới ít nhất 20. */
 async function navFits(page: Page) {
-  const nav = await box(page, 'nav');
-  expect(Math.round(nav.height)).toBe(78);
-  expect(Math.round(nav.y + nav.height)).toBe(VH);
+  const bar = (await page.getByTestId('tab-bar').boundingBox())!;
+  expect(Math.round(bar.height)).toBe(56);
+  expect(Math.round(bar.y + bar.height)).toBe(VH - 22);
+  expect(Math.round(bar.x)).toBe(16);
   const plus = (await page.getByTestId('fab-add').boundingBox())!;
-  expect(Math.round(plus.width)).toBe(52);
+  expect(Math.round(plus.height)).toBe(56);
   expect(plus.y + plus.height).toBeLessThanOrEqual(VH - BOTTOM);
 }
 
