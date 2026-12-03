@@ -1,4 +1,4 @@
-# Mỗi lần push lên main: kiểm tra kiểu, unit test, build, test giao diện trên WebKit (iPhone 12 mini),
+# Mỗi lần push lên main: kiểm tra kiểu, unit test, build, test giao diện trên WebKit (iPhone 12 mini) và Chromium (Galaxy S9+),
 # rồi mới phát hành lên GitHub Pages. Test hỏng thì bản đang chạy trên iPhone giữ nguyên.
 name: Kiểm tra và phát hành
 
@@ -19,7 +19,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Bình thường 7–8 phút; kho gói Ubuntu có lúc chậm làm bước cài trình duyệt mất 16 phút (03/12/2026), nên chừa rộng.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -32,7 +33,7 @@ jobs:
         run: pnpm test
       - name: Build (kèm kiểm tra kiểu)
         run: pnpm build
-      - name: Cài WebKit cho Playwright
+      - name: Cài WebKit và Chromium cho Playwright
         run: pnpm exec playwright install --with-deps webkit chromium
       - name: Test giao diện
         run: pnpm e2e
