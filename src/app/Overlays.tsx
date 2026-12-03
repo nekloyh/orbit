@@ -18,6 +18,7 @@ const LOADERS = {
   reports: () => import('../features/overview/ReportPages'),
   debts: () => import('../features/debts/DebtPages'),
   goal: () => import('../features/goals/GoalPage'),
+  goals: () => import('../features/goals/GoalsPage'),
   wallets: () => import('../features/budget/WalletsPage'),
   ai: () => import('../features/settings/AiPage'),
   // Hết vòng (D-67): mỗi tháng hiện một lần nên không nằm trong gói chính.
@@ -61,6 +62,7 @@ const ReviewPage = named(LOADERS.reports, 'ReviewPage');
 const DebtsPage = named(LOADERS.debts, 'DebtsPage');
 const DebtPage = named(LOADERS.debts, 'DebtPage');
 const GoalPage = named(LOADERS.goal, 'GoalPage');
+const GoalsPage = named(LOADERS.goals, 'GoalsPage');
 const WalletsPage = named(LOADERS.wallets, 'WalletsPage');
 const AiPage = named(LOADERS.ai, 'AiPage');
 const RoundScreen = named(LOADERS.round, 'RoundScreen');
@@ -111,6 +113,8 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
       return <GoalPage goalId={route.goalId} onBack={onBack} />;
     case 'debts':
       return <DebtsPage onBack={onBack} />;
+    case 'goals':
+      return <GoalsPage onBack={onBack} />;
     case 'wallets':
       return <WalletsPage onBack={onBack} />;
     case 'ai':

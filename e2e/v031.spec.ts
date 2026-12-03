@@ -1,6 +1,6 @@
 /** v0.3.1: dải trên cùng đứng yên thay cho vùng mờ (D-39), thu nhập dự kiến có ngày nhận và "Đã nhận" (D-40), bước tiền đang có (D-41). */
 import type { Page } from '@playwright/test';
-import { addScreen, expect, fab, fillAmount, onboardWithPlan, openTab, openTrackerSheet, record, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, expect, expectWallets, fab, fillAmount, onboardWithPlan, openTab, openTrackerSheet, record, test, typeKeys } from './fixtures';
 
 const TOP = 50 + 44;
 
@@ -64,7 +64,7 @@ test('D-41 + D-40: bắt đầu bằng tiền đang có ở các ví; thu nhập
   // D-66: số tiền ở dòng chính, dòng phụ là ngày nhận và ví nhận (không bị cắt cạnh nút "Đã nhận").
   await expect(income).toContainText('Thu nhập 15tr');
   await expect(page.getByTestId('income-when')).toHaveText('nhận hôm nay · Tiền mặt');
-  await expect(rowValue(page.getByTestId('wallet-balance').nth(0))).toHaveText('500.000');
+  await expect(page.getByTestId('tile-wallets')).toHaveAttribute('aria-label', 'Ví: 10.500.000 đồng');
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-thu-nhap-du-kien.png' });
 
   // "Đã nhận" mở màn Thêm (D-58): số dự kiến và ví nhận điền sẵn; sửa số thực nhận, chạm ví để đổi.
@@ -79,23 +79,21 @@ test('D-41 + D-40: bắt đầu bằng tiền đang có ở các ví; thu nhập
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-da-nhan-thu-nhap.png' });
   await sheet.getByRole('button', { name: 'Lưu đã nhận' }).click();
   await expect(page.getByTestId('toast')).toContainText('Thu nhập tháng 12');
-  // D-66: đã nhận thì dòng thu nhập xuống cuối nhóm Sắp tới, dấu ✓ và số thực nhận.
-  await expect(page.getByTestId('income-done')).toContainText('Đã nhận thu nhập');
-  await expect(rowValue(page.getByTestId('income-done'))).toHaveText('14.800.000');
+  // D-74: đã nhận thì thu nhập vào dòng "Đã xong" cuối nhóm Sắp tới, kèm số thực nhận.
+  await expect(page.getByTestId('upcoming-done')).toContainText('Thu nhập 14,8tr');
   await expect(income).toHaveCount(0);
-  await expect(rowValue(page.getByTestId('wallet-balance').nth(1))).toHaveText('24.800.000');
+  await expectWallets(page, { bank: '24.800.000 ₫' });
   // Thẻ nhắc của tháng này tắt, không còn nút "Đã nhận" thứ hai để ghi trùng.
   await expect(page.locator('[data-testid="insight-card"][data-rule="W-10"]')).toHaveCount(0);
 
   // Hoàn tác thì lại chưa nhận.
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
   await expect(income.getByRole('button', { name: 'Đã nhận', exact: true })).toBeVisible();
-  await expect(rowValue(page.getByTestId('wallet-balance').nth(1))).toHaveText('10.000.000');
+  await expectWallets(page, { bank: '10.000.000 ₫' });
 
   // Gõ tay khoản lương 12tr (≥ 80% dự kiến) ở màn Thêm: mục Thu nhập coi là đã ghi, không mời ghi trùng.
   await record(page, '12KK', 'Lương', { side: 'Thu nhập' });
-  await expect(page.getByTestId('income-done')).toContainText('Đã ghi thu tháng này');
-  await expect(page.getByTestId('income-done')).toContainText('12.000.000');
+  await expect(page.getByTestId('upcoming-done')).toContainText('Thu nhập 12tr');
   await expect(income.getByRole('button', { name: 'Đã nhận', exact: true })).toHaveCount(0);
 });
 
@@ -104,8 +102,8 @@ test('D-39: mọi tab có dải trên cùng đứng yên 94pt; cuộn thì nội
   const overview = await bandHolds(page, 'overview-scroll');
   expect(overview.belowIsContent).toBe(true);
   await openTab(page, 'Ngân sách');
+  // D-74: Ngân sách ngắn lại (ba núm, mục gập được) nên có thể không cần cuộn; dải trên vẫn đứng yên.
   const budget = await bandHolds(page, 'budget-scroll');
-  expect(budget.scrolled).toBeGreaterThan(0); // trang Ngân sách đủ dài để cuộn
   expect(budget.belowIsContent).toBe(true);
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-ngan-sach-cuon.png' });
   await openTab(page, 'Thống kê');

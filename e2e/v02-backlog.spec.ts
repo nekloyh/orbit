@@ -1,5 +1,5 @@
 /** v0.2 backlog không cần AI: B-01 số lẻ dưới 10.000, B-02/B-03 ví, B-04 Thống kê → Giao dịch, B-05 tách gói. */
-import { addScreen, back, expect, finishOnboarding, openAdd, openBackupPage, openTab, pickType, record, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, back, expect, expectWallets, finishOnboarding, openAdd, openBackupPage, openTab, pickType, record, test, typeKeys } from './fixtures';
 
 test('B-01: gõ 2500 → nút "Hay là 2.500 ₫?" đổi qua lại, lưu đúng số đã chọn', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -30,6 +30,7 @@ test('B-01: gõ 2500 → nút "Hay là 2.500 ₫?" đổi qua lại, lưu đúng
 test('B-01: bảng nhập số tiền cũng có nút đổi cách hiểu', async ({ app: page }) => {
   await finishOnboarding(page);
   await openTab(page, 'Ngân sách');
+  await page.getByTestId('tile-goals').click();
   await page.getByTestId('create-goal').click();
   await expect(page.getByTestId('goal-target')).toBeVisible();
   const before = await page.getByRole('dialog').count();
@@ -49,13 +50,13 @@ test('B-02 + B-03: số dư ví, chuyển ví không tính vào chi, hoàn tác 
   // Chi 45.000 từ Tiền mặt (ví mặc định).
   await record(page, '45', 'Ăn uống');
   await openTab(page, 'Ngân sách');
-  const balances = page.getByTestId('wallet-balance');
-  await expect(balances).toHaveCount(3);
-  await expect(balances.nth(0)).toContainText('Tiền mặt');
-  await expect(rowValue(balances.nth(0))).toHaveText('−45.000');
+  // D-74: núm Ví trên khối Trăng mở trang Ví, mỗi ví một dòng có số dư.
+  await page.getByTestId('tile-wallets').click();
+  await expect(page.locator('[data-testid^="wallet-row-"]')).toHaveCount(3);
+  await expect(page.getByTestId('wallet-row-cash')).toContainText('Tiền mặt');
+  await expect(page.getByTestId('wallet-row-cash')).toContainText('−45.000 ₫');
 
   // Đặt số dư Ngân hàng bằng số thực có.
-  await balances.nth(1).click();
   await page.getByTestId('wallet-row-bank').click();
   const sheet = page.getByRole('dialog', { name: 'Ngân hàng bây giờ' });
   await typeKeys(sheet, 'C5KK');
@@ -98,7 +99,7 @@ test('B-02 + B-03: số dư ví, chuyển ví không tính vào chi, hoàn tác 
   await addScreen(page).getByRole('button', { name: 'Lưu chuyển tiền' }).click();
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
   await openTab(page, 'Ngân sách');
-  await expect(rowValue(balances.nth(1))).toHaveText('3.000.000');
+  await expectWallets(page, { bank: '3.000.000 ₫' });
 });
 
 test('B-04: chạm danh mục ở Thống kê mở Giao dịch đã lọc danh mục và tháng', async ({ app: page }) => {

@@ -2,17 +2,17 @@
 import type { Page } from '@playwright/test';
 import { addScreen, expect, fab, fillAmount, finishOnboarding, onboardWithPlan, openAdd, openTab, pickCategory, pickDay, record, rowValue, settle, test, typeKeys } from './fixtures';
 
-test('D-61/D-62/D-66/D-69: tiêu đề nhóm là chữ 13 đậm; nút phụ ở trang Ví là núm nổi, không viền', async ({ app: page }) => {
-  await finishOnboarding(page);
-  await record(page, '45', 'Ăn uống');
+test('D-61/D-62/D-69/D-74: tiêu đề nhóm là chữ 13 đậm; nút phụ ở trang Ví là núm nổi, không viền', async ({ app: page }) => {
+  await onboardWithPlan(page, { income: '6200' });
   await openTab(page, 'Ngân sách');
-  // Big Shoulders chỉ cho số và tên màn; tiêu đề nhóm trong tờ giấy là Be Vietnam Pro 13/600.
-  const title = page.getByTestId('wallets-section').getByRole('heading', { name: 'Ví', exact: true }).locator('span').first();
+  // Big Shoulders chỉ cho số và tên màn; tiêu đề nhóm trên nền đất là Be Vietnam Pro 13/600.
+  const title = page.getByTestId('plan-section').getByRole('heading').locator('span').first();
+  await expect(title).toHaveText('Kế hoạch tháng 12');
   await expect(title).toHaveCSS('font-size', '13px');
   await expect(title).toHaveCSS('font-weight', '600');
   expect(await title.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Be Vietnam Pro/);
 
-  await page.getByRole('button', { name: 'Sửa ví', exact: true }).click();
+  await page.getByTestId('tile-wallets').click();
   const addWallet = page.getByTestId('wallet-add');
   await expect(addWallet).toBeVisible();
   await expect(addWallet).toHaveCSS('border-top-width', '0px');
@@ -241,15 +241,14 @@ test('D-66: Giao dịch, Thống kê, Ngân sách trên tờ giấy — tiêu đ
   expect(new Set(tracks).size).toBe(1);
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-thong-ke-s28.png' });
 
-  // Ngân sách: dải Trăng là Thực có; Sắp tới có hình thoi như ô lịch và nút "Đã trả" mở màn Thêm điền sẵn.
+  // Ngân sách (D-74): khối Trăng là Thực có và ba núm; Sắp tới có hình danh mục và nút "Đã trả" mở màn Thêm điền sẵn.
   await openTab(page, 'Ngân sách');
   await expect(page.getByTestId('budget-real')).toHaveText('−95.000');
+  await expect(page.getByTestId('tile-wallets')).toContainText('−95k');
   const bill = page.getByTestId('bill-row').filter({ hasText: 'Tiền nhà' });
-  await expect(bill.locator('[data-mark="bill"]')).toHaveAttribute('width', '12');
-  await expect(page.getByTestId('wallets-section').getByRole('heading', { name: 'Ví', exact: true }).locator('..')).toContainText('−95.000');
-  const plan = page.getByTestId('plan-section');
-  await expect(rowValue(plan.getByRole('button', { name: /^Để tiêu/ }))).toHaveText('4.200.000');
-  await expect(plan.getByTestId('budget-left')).toHaveText('4.105.000');
+  await expect(bill.locator('svg[data-icon="home"]')).toHaveCount(1);
+  await expect(page.getByTestId('budget-plan-flex')).toHaveText('4.200.000');
+  await expect(page.getByTestId('plan-row')).toContainText('Thu 6,2tr − cố định 2tr');
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-ngan-sach-s28.png' });
   await bill.getByRole('button', { name: 'Đã trả' }).click();
   await expect(addScreen(page).getByRole('button', { name: 'Lưu đã trả' })).toBeVisible();

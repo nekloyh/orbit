@@ -48,6 +48,7 @@ export type PageRoute =
   | { name: 'diagnostics' }
   | { name: 'goal'; goalId: string }
   | { name: 'debts' }
+  | { name: 'goals' }
   | { name: 'wallets' }
   | { name: 'ai' }
   | { name: 'debt'; debtId: string }

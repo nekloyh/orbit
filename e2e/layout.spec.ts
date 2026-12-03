@@ -112,7 +112,7 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await shot('ngan-sach');
   await page.getByTestId('budget-scroll').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await shot('ngan-sach-cuoi');
-  await page.getByTestId('wallet-balance').first().click();
+  await page.getByTestId('tile-wallets').click();
   await topClear(page.getByRole('region', { name: 'Ví' }).locator('h1'));
   await shot('vi');
   await page.getByTestId('wallet-row-bank').click();
@@ -124,7 +124,7 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await shot('chuyen-vi');
   await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
   await back(page);
-  await page.getByRole('button', { name: 'Sửa ngân sách' }).click();
+  await page.getByTestId('plan-row').click();
   await shot('lap-ngan-sach', page.getByRole('region', { name: 'Ngân sách tháng 12' }).locator('h1'));
   await back(page);
 

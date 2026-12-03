@@ -1,4 +1,4 @@
-import { addScreen, expect, fab, finishOnboarding, onboardWithPlan, openAdd, openTab, pickType, record, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, expect, fab, finishOnboarding, onboardWithPlan, openAdd, openTab, pickType, record, test, typeKeys } from './fixtures';
 
 test('N-05: mở bằng tab Safari chỉ hiện hướng dẫn cài, không cho ghi', async ({ page }) => {
   await page.goto('./');
@@ -9,13 +9,14 @@ test('N-05: mở bằng tab Safari chỉ hiện hướng dẫn cài, không cho 
 
 test('N-07 + F-20: onboarding 4 bước (một bước mỗi lúc, D-72) với ngân sách 1 phút', async ({ app: page }) => {
   await onboardWithPlan(page, { income: '15KK', fixed: { name: 'Tiền nhà', amount: '5KK' }, saving: '2KK' });
-  await openTab(page, 'Ngân sách');
-  await expect(page.getByTestId('budget-left')).toHaveText('8.000.000');
+  await expect(page.getByTestId('overview-left')).toHaveText('8.000.000');
   // 8.000.000 ÷ 31 ngày = 258.064 → 250.000; × 0,9 = 225.000 → 220.000
-  await expect(page.getByTestId('daily-range')).toContainText('220k–250k');
-  await expect(page.getByText('Tiền nhà')).toBeVisible();
-  // D-66: kế hoạch tháng nằm cuối tab Ngân sách: để tiêu = thu nhập − cố định − tiết kiệm.
-  await expect(rowValue(page.getByTestId('plan-section').getByRole('button', { name: /^Để tiêu/ }))).toHaveText('8.000.000');
+  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay còn tiêu được 220k–250k');
+  await openTab(page, 'Ngân sách');
+  await expect(page.getByTestId('bill-row').filter({ hasText: 'Tiền nhà' })).toBeVisible();
+  // D-74: kế hoạch tháng là một dòng "Để tiêu" (thu nhập − cố định − tiết kiệm) kèm phép tính.
+  await expect(page.getByTestId('budget-plan-flex')).toHaveText('8.000.000');
+  await expect(page.getByTestId('plan-row')).toContainText('Thu 15tr − cố định 5tr − tiết kiệm 2tr');
 });
 
 test('F-01/F-02/F-05/F-06: nút + → gõ số → Lưu, hoàn tác được', async ({ app: page }) => {
@@ -137,8 +138,10 @@ test('Cho vay người mới từ màn thêm: gõ tên ngay trong hàng chip, kh
   await add.getByRole('button', { name: 'Lưu khoản cho vay' }).click();
   await expect(page.getByTestId('toast')).toContainText('Cho vay Minh');
   await expect(addScreen(page)).toHaveCount(0);
+  // D-74: khoản vay nằm ở trang Vay nợ, mở bằng núm Đang nợ trên khối Trăng của Ngân sách.
   await openTab(page, 'Ngân sách');
-  await expect(page.getByText('Cho Minh')).toBeVisible();
+  await page.getByTestId('tile-debts').click();
+  await expect(page.getByRole('region', { name: 'Vay nợ' })).toContainText('Minh');
 });
 
 test('Ghi chú đoán danh mục; gợi ý từ lịch sử điền sẵn số và danh mục', async ({ app: page }) => {

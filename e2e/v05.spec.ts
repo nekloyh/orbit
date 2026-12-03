@@ -1,5 +1,5 @@
 /** v0.5: gõ là thay (D-54), giao diện gọn và màu dịu (D-53). */
-import { addScreen, editScreen, expect, finishOnboarding, openAdd, openTab, pickCategory, pickDay, pickType, record, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, editScreen, expect, expectWallets, finishOnboarding, openAdd, openTab, pickCategory, pickDay, pickType, record, rowValue, test, typeKeys } from './fixtures';
 
 test('D-54: số điền sẵn đang được chọn: gõ số là thay, ⌫ là xóa hết, phím sau gõ tiếp như thường', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -119,7 +119,7 @@ test('D-55/D-71: 5 loại trong thẻ "Chi ⌄"; "Hôm qua" trong thẻ ngày v�
   await third.getByRole('button', { name: 'Đóng' }).click();
   await record(page, '15KK', 'Lương', { side: 'Thu nhập' });
   await openTab(page, 'Ngân sách');
-  await expect(rowValue(page.getByTestId('wallet-balance').nth(1))).toHaveText('14.500.000');
+  await expectWallets(page, { bank: '14.500.000 ₫' });
 });
 
 test('D-55: Quỹ mới gõ tên ngay tại chỗ, hoàn tác xóa cả quỹ; Vay nợ: chip khoản đang mở có động từ, đổi người thì thay số điền sẵn', async ({ app: page }) => {
@@ -136,10 +136,13 @@ test('D-55: Quỹ mới gõ tên ngay tại chỗ, hoàn tác xóa cả quỹ; V
   await add.getByRole('button', { name: 'Lưu khoản góp quỹ' }).click();
   await expect(page.getByTestId('toast')).toContainText('Góp Quỹ du lịch (quỹ mới)');
   await openTab(page, 'Ngân sách');
+  await expect(page.getByTestId('tile-goals')).toHaveAttribute('aria-label', 'Quỹ: 2.000.000 đồng');
+  await page.getByTestId('tile-goals').click();
   await expect(page.getByRole('button', { name: /Quỹ du lịch/ })).toHaveAccessibleName('Quỹ du lịch: 2.000.000 ₫, chưa đặt mục tiêu');
   await expect(page.getByRole('button', { name: /Quỹ du lịch/ })).toContainText('chưa đặt mục tiêu');
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
   await expect(page.getByRole('button', { name: /Quỹ du lịch/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
 
   // Hai khoản cho vay, rồi thu nợ từ tab Vay nợ.
   for (const [who, keys] of [
@@ -175,6 +178,8 @@ test('D-55: Quỹ mới gõ tên ngay tại chỗ, hoàn tác xóa cả quỹ; V
 test('D-56: tạo quỹ ở Ngân sách: số mục tiêu không bắt buộc; chạm ô số tiền thì bỏ tiêu điểm ô chữ để bàn phím iOS không che bàn phím số', async ({ app: page }) => {
   await finishOnboarding(page);
   await openTab(page, 'Ngân sách');
+  // D-74: núm Quỹ trên khối Trăng mở trang Quỹ.
+  await page.getByTestId('tile-goals').click();
   await page.getByTestId('create-goal').click();
   const sheet = page.getByRole('dialog', { name: 'Quỹ mới' });
   await sheet.getByLabel('Tên quỹ').fill('Mua laptop');

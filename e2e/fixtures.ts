@@ -199,6 +199,18 @@ export async function openTab(page: Page, name: TabName) {
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 }
 
+/**
+ * D-74: số dư từng ví nằm ở trang Ví, mở bằng núm Ví trên khối Trăng của Ngân sách (tab Ngân sách đang mở).
+ * Kiểm từng ví theo id ("cash", "bank", "ewallet", "w-…") rồi quay lại tab.
+ */
+export async function expectWallets(page: Page, expected: Record<string, string>) {
+  await page.getByTestId('tile-wallets').click();
+  const region = page.getByRole('region', { name: 'Ví' });
+  for (const [id, text] of Object.entries(expected)) await expect(region.getByTestId(`wallet-row-${id}`)).toContainText(text);
+  await back(page);
+  await expect(region).toHaveCount(0);
+}
+
 /** Nút Quay lại của trang trên cùng (các trang xếp chồng đều còn trong DOM). */
 export async function back(page: Page) {
   await page.getByRole('button', { name: 'Quay lại' }).last().click();

@@ -500,3 +500,16 @@ Không đổi cách gọi OpenAI nên không chạy lại smoke test API thật.
 7. Ngày 01/01/2027, nếu đã lập ngân sách tháng 12: lần mở đầu hiện Hết vòng tháng 12 (vòng phẳng, số còn dư ở giữa, "Tiêu … trên …"), bấm "Sang tháng 1" để vào app.
 
 Kiểm tra phát hành (`pnpm gate`, 6 phút e2e): 458 unit test, build (gói chính 162,56 kB gzip), e2e lặp 2 lần 176/176 đạt. Kiểm rò rỉ key: 0.
+
+# Orbit v0.9 — Nhật ký sprint
+
+Phạm vi theo [SPEC-v0.9](SPEC-v0.9.md): Ngân sách hướng B đã duyệt ngày 03/12/2026, và Galaxy S9+ là máy thứ hai. Quyết định từ D-74.
+
+| Sprint | Nội dung | Trạng thái |
+|---|---|---|
+| 34 | Ngân sách hướng B (D-74): Thực có và ba núm Ví · Quỹ · Đang nợ; Sắp tới gồm cả hẹn trả nợ, việc xong gom một dòng; Hạn mức là vòng nhỏ; Kế hoạch một dòng; mục gập được; trang Quỹ | Xong |
+| 35 | Android (D-75): nút Quay lại, e2e Chromium 412 × 774, khổ màn ở Chẩn đoán; phát hành v0.9.0 | Đang làm |
+
+Sprint 34: 16 test cũ dựa vào nhóm Ví, Quỹ, Vay nợ và các dòng đã bỏ của Ngân sách; đã chuyển sang núm và trang chi tiết (hàm chung `expectWallets` kiểm số dư từng ví ở trang Ví). Lượt đầu bắt được một lỗi trong test mới: Ngân sách và trang Kế hoạch cùng dùng mã `plan-flex`, nên khi trang Kế hoạch mở thì có hai phần tử; mã của Ngân sách đổi thành `budget-plan-flex`. Test mới ở `e2e/v090.spec.ts`: thứ tự Sắp tới, dòng Đã xong, gập và nhớ sau khi tải lại, vòng Hạn mức đổi màu.
+
+Kiểm tra Sprint 34 (`pnpm gate`, 5,6 phút e2e): 458 unit test, build (gói chính 162,46 kB gzip, giới hạn 162,8 kB; trang Quỹ 0,88 kB tải sau), e2e lặp 2 lần 180/180 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.

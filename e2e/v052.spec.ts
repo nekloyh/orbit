@@ -1,10 +1,11 @@
 /** v0.5.2: thêm, đổi tên, ẩn ví; nhiều ngân hàng, nhiều ví điện tử (D-59). */
 import type { Page } from '@playwright/test';
-import { addScreen, expect, finishOnboarding, openAdd, openTab, pickType, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, expect, finishOnboarding, openAdd, openTab, pickType, test, typeKeys } from './fixtures';
 
 async function openWallets(page: Page) {
   await openTab(page, 'Ngân sách');
-  await page.getByRole('button', { name: 'Sửa ví', exact: true }).click();
+  // D-74: núm Ví trên khối Trăng của Ngân sách mở trang Ví.
+  await page.getByTestId('tile-wallets').click();
   await expect(page.getByTestId('wallet-row-cash')).toBeVisible();
 }
 
@@ -64,8 +65,9 @@ test('D-59: màn Thêm chọn được ví mới (danh sách chip khi hơn 3 ví
   await add.getByTestId('add-save').click();
   await expect(page.getByTestId('toast')).toContainText('Đã lưu 45.000 ₫');
   await openTab(page, 'Ngân sách');
-  await expect(page.getByTestId('wallets-section')).toContainText('Vietcombank');
-  await expect(rowValue(page.getByTestId('wallet-balance').filter({ hasText: 'Vietcombank' }))).toHaveText('4.955.000');
+  await page.getByTestId('tile-wallets').click();
+  await expect(page.locator('[data-testid^="wallet-row-w-"]').filter({ hasText: 'Vietcombank' })).toContainText('4.955.000 ₫');
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
 
   // Chuyển ví: các ví mới nằm trong hai hàng Từ / Đến.
   add = await openAdd(page);

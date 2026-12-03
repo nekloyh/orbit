@@ -1,6 +1,6 @@
 /** v0.5.1: một màn ghi cho mọi khoản tiền (D-58): Cần làm ở Tổng quan, hóa đơn, thu nợ, quỹ, sửa giao dịch, dòng lưu trên bàn phím iOS. */
 import type { Page } from '@playwright/test';
-import { addScreen, back, editScreen, expect, fab, fillAmount, finishOnboarding, onboardingStep, openAdd, openTab, pickDay, pickType, record, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, back, editScreen, expect, fab, fillAmount, finishOnboarding, onboardingStep, openAdd, openTab, pickDay, pickType, record, test, typeKeys } from './fixtures';
 
 /** Kế hoạch: thu nhập 15tr, Tiền nhà 5tr đến hạn ngày 2 (trong 3 ngày tới, nên hiện ở "Cần làm"). */
 async function onboardWithRentDue(page: Page) {
@@ -43,8 +43,8 @@ test('D-58: Tổng quan có "Còn để tiêu" và "Cần làm"; trả hóa đơ
   // Khoản cố định đã nằm trong kế hoạch: trả đúng số thì "Còn lại để tiêu" không đổi.
   await expect(page.getByTestId('overview-left')).toHaveText('10.000.000');
   await openTab(page, 'Ngân sách');
-  // D-66: hóa đơn đã trả nằm cuối nhóm Sắp tới, kèm số đã trả.
-  await expect(rowValue(page.getByTestId('bill-paid').filter({ hasText: 'Tiền nhà' }))).toHaveText('5.000.000');
+  // D-74: hóa đơn đã trả gom vào dòng "Đã xong" cuối nhóm Sắp tới, kèm số đã trả.
+  await expect(page.getByTestId('upcoming-done')).toContainText('Tiền nhà 5tr');
 
   // Khoản chi thường vẫn trừ; hóa đơn đã trả không còn chip "Chưa trả".
   await openTab(page, 'Tổng quan');
@@ -96,9 +96,9 @@ test('D-58: thu nợ từ "Cần làm" và trang khoản vay; sửa khoản thu 
   await expect(page.getByTestId('tx-row').filter({ hasText: 'Thu nợ' })).toContainText('+250.000');
 
   // Trang khoản vay: "Ghi khoản thu nợ" mở màn Thêm với số còn lại.
+  // D-74: núm Đang nợ trên khối Trăng của Ngân sách mở trang Vay nợ.
   await openTab(page, 'Ngân sách');
-  await page.getByRole('button', { name: 'Tất cả' }).last().click();
-  // Dòng của Lan trong trang Vay nợ (dòng cùng tên ở Ngân sách nằm sau trang, và sau thanh tab nổi).
+  await page.getByTestId('tile-debts').click();
   await page.getByRole('region', { name: 'Vay nợ' }).getByRole('button', { name: /Lan/ }).first().click();
   await page.getByRole('button', { name: 'Ghi khoản thu nợ' }).click();
   await expect(addScreen(page).getByTestId('amount-preview')).toHaveText('250.000');
@@ -107,6 +107,7 @@ test('D-58: thu nợ từ "Cần làm" và trang khoản vay; sửa khoản thu 
 test('D-58: góp và chi từ quỹ mở màn Thêm; sửa giao dịch: nhân bản, chuyển ví chỉ sửa trong Chuyển ví', async ({ app: page }) => {
   await finishOnboarding(page);
   await openTab(page, 'Ngân sách');
+  await page.getByTestId('tile-goals').click();
   await page.getByTestId('create-goal').click();
   await page.getByLabel('Tên quỹ').fill('Quỹ xe');
   await page.getByRole('button', { name: 'Tạo quỹ' }).last().click();
@@ -125,7 +126,8 @@ test('D-58: góp và chi từ quỹ mở màn Thêm; sửa giao dịch: nhân b�
   await add.getByRole('button', { name: 'Lưu khoản chi' }).click();
   await expect(page.getByTestId('goal-balance')).toHaveText('200.000 ₫');
 
-  // Chuyển ví rồi sửa: chỉ tab Chuyển ví; nhân bản sang hôm nay.
+  // Chuyển ví rồi sửa: chỉ tab Chuyển ví; nhân bản sang hôm nay. Quay lại hai lần: trang quỹ, trang Quỹ (D-74).
+  await back(page);
   await back(page);
   await openTab(page, 'Tổng quan');
   add = await openAdd(page);
