@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { monthOf } from '../domain/dates';
 import { updateSettings } from '../db/repo';
 import { BigOrbit } from '../ui/BigOrbit';
-import { Button } from '../ui/controls';
+import { Button, TextAction } from '../ui/controls';
 import { Paper } from '../ui/List';
 import { Icon } from '../ui/Icon';
 import { PAPER, SURFACE_TOP } from '../ui/theme';
@@ -102,6 +102,13 @@ export function Onboarding() {
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none" data-testid="onboarding-scroll">
       <Hero title="Chào mừng đến Orbit" text="4 bước, khoảng 1 phút." orbit />
       <Paper className="px-4 pt-4 pb-8">
+        {/* Cài lại app (máy mới, xóa app cũ) thì kho dữ liệu trống: khôi phục ngay từ đây, không phải đi hết các bước. */}
+        <div className="flex items-center justify-between gap-3 border-b border-ke-nhat pb-3">
+          <span className="text-[13px] leading-5 text-chu-phu">Đã có file sao lưu Orbit?</span>
+          <TextAction onClick={() => ui.push({ name: 'backup' })} data-testid="onboarding-restore">
+            Khôi phục từ file
+          </TextAction>
+        </div>
         <ol className="m-0 list-none p-0">
           <StepRow n={1} done title="Cài vào màn hình chính">
             {isStandalone() ? 'Đã xong, Orbit đang chạy như một app.' : 'Đang dùng thử trên trình duyệt.'}

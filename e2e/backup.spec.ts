@@ -52,14 +52,14 @@ test('F-32: sao lưu → xóa sạch → khôi phục lại đủ dữ liệu', 
   await page.getByTestId('wipe-confirm').click();
   await expect(page.getByTestId('onboarding-start')).toBeVisible();
 
-  await page.getByTestId('onboarding-start').click();
-  await openBackupPage(page);
+  // Cài lại app thì mở vào màn chào: khôi phục được ngay ở đó, không phải đi hết các bước.
+  await page.getByTestId('onboarding-restore').click();
   await page.getByTestId('restore-input').setInputFiles(file);
   await expect(page.getByRole('dialog')).toContainText('1 giao dịch');
   await page.getByTestId('restore-confirm').click();
   await expect(page.getByTestId('toast')).toContainText('Đã khôi phục');
   await back(page);
-  await back(page);
+  await expect(page.getByTestId('onboarding-start')).toHaveCount(0);
   await openTab(page, 'Giao dịch');
   await expect(page.getByTestId('tx-row')).toContainText('bún chả');
   await expect(page.getByTestId('tx-row')).toContainText('−45.000');

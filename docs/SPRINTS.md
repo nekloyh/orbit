@@ -430,9 +430,13 @@ Không đổi cách gọi OpenAI nên không chạy lại smoke test API thật.
 ### Cần thử trên iPhone (v0.7.0)
 
 1. Mở app, nhận bản cập nhật. Cài đặt → Phiên bản là 0.7.0.
-2. Icon nền Đêm và màn chờ nền Trăng chỉ có khi thêm lại vào màn hình chính. Xóa app cũ là mất dữ liệu, nên sao lưu trước (Cài đặt → Sao lưu), thêm lại rồi khôi phục. Không đổi icon cũng không sao, mọi thứ khác vẫn cập nhật.
+2. Không xóa app để lấy icon mới: icon và màn chờ mới chỉ có ở lần cài sau, app đang dùng giữ icon cũ mà vẫn nhận mọi thay đổi khác. (Bản đầu của danh sách này khuyên xóa rồi cài lại; người dùng làm theo và bị kẹt vì màn chào không có chỗ khôi phục, xem D-68.)
 3. Thanh tab chỉ có icon; giữ một icon 0,5 giây để xem tên. Thông báo là viên Đêm một dòng nổi trên thanh.
 4. Tổng quan: ô lịch đậm dần theo mức ngày, ô hôm nay nền Đêm; chạm vòng nhịp tiêu để xem "Đúng quỹ đạo" / "Lệch quỹ đạo".
 5. Giao dịch, Thống kê, Ngân sách nằm trên tờ giấy. Ngân sách: số lớn là Thực có, phần Sắp tới có nút "Đã nhận" / "Đã trả", không còn mục gập.
 6. Nút + : tờ giấy bo tròn, chip danh mục có emoji. Ghi một khoản rồi hoàn tác được.
 7. Ngày 01/01/2027, nếu đã lập ngân sách tháng 12: lần mở đầu hiện Hết vòng tháng 12 (vòng vẽ ra, số còn dư, ba dòng), bấm "Sang tháng 1" để vào app. Màn này chỉ hiện một lần.
+
+## Phát hành v0.7.1 (03/12/2026): khôi phục ngay ở màn chào (D-68)
+
+Sau v0.7.0, người dùng xóa app để cài lại lấy icon mới (theo danh sách thử ở trên). App mới mở vào màn chào 4 bước, không có chỗ đưa file sao lưu vào, nên dữ liệu như mất hết dù file vẫn còn. Đã thêm "Khôi phục từ file" ngay đầu tờ giấy của màn chào; e2e F-32 giờ khôi phục từ màn chào sau khi xóa sạch.
