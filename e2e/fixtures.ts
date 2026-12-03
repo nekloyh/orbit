@@ -31,9 +31,10 @@ export async function typeKeys(scope: Page | Locator, keys: string) {
   const pad = scope.getByRole('group', { name: 'Bàn phím số' });
   for (const k of keys.match(/K|C|<|[0-9]/g) ?? []) {
     if (k === 'C') {
+      // Giữ ⌫ tới khi số hiện 0 (app xóa hết sau 500 ms); số đã là 0 thì thả ngay, không chờ cứng.
       const del = pad.getByRole('button', { name: 'Xóa một số' });
       await del.dispatchEvent('pointerdown');
-      await del.page().waitForTimeout(600);
+      await expect(scope.locator('[data-testid="amount-preview"], [data-testid="amount-sheet-preview"]')).toHaveText('0');
       await del.dispatchEvent('pointerup');
       continue;
     }
@@ -49,6 +50,18 @@ export async function fillAmount(page: Page, opener: Locator, keys: string) {
   await typeKeys(sheet, `C${keys}`);
   await sheet.getByRole('button', { name: 'Xong', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(before);
+}
+
+/**
+ * Chờ mọi hiệu ứng có hồi kết (trang trượt vào, bảng trượt lên, đổi màu) chạy xong. Dùng thay cho chờ cứng
+ * trước khi chụp ảnh hoặc kéo bằng chuột giả lập; hiệu ứng lặp vô hạn (nhấp nháy) không tính.
+ */
+export async function settle(page: Page) {
+  await page.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const running = () => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity);
+    for (let i = 0; i < 5 && running().length > 0; i++) await Promise.all(running().map((a) => a.finished.catch(() => undefined)));
+  });
 }
 
 export function fab(page: Page) {

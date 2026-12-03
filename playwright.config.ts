@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4173;
@@ -8,7 +9,8 @@ export default defineConfig({
   timeout: 45_000,
   expect: { timeout: 7_000 },
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 4,
+  // D-65: máy chạy test nửa số nhân (tối đa 8; máy 16 nhân: 3,3 → 2,5 phút một lượt). Máy CI 4 nhân: 3 luồng, chừa một nhân cho máy chủ xem thử.
+  workers: process.env.CI ? 3 : Math.min(8, Math.max(2, Math.floor(availableParallelism() / 2))),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : [['list']],
   use: {

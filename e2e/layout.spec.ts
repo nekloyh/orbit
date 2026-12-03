@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { addScreen, addTab, back, editScreen, expect, onboardWithPlan, openAdd, openSettings, openTab, openTrackerSheet, record, test, typeKeys } from './fixtures';
+import { addScreen, addTab, back, editScreen, expect, onboardWithPlan, openAdd, openSettings, openTab, openTrackerSheet, record, settle, test, typeKeys } from './fixtures';
 
 const VH = 812;
 const BOTTOM = 20; // UI-02: nút và nhãn cách mép dưới 20pt (thanh Home 34pt, phần dưới 14pt là vùng vuốt)
@@ -47,90 +47,121 @@ async function addFits(page: Page, add: Locator = addScreen(page)) {
   expect(save.y + save.height).toBeLessThanOrEqual(VH - BOTTOM);
 }
 
-for (const scheme of ['light', 'dark'] as const) {
-  test(`Bố cục iPhone 12 mini (hệ thống ${scheme})`, async ({ app: page }, info) => {
-    test.setTimeout(90_000); // đi qua mọi màn và chụp ảnh
-    await page.emulateMedia({ colorScheme: scheme });
-    const shot = async (name: string) => {
-      await page.waitForTimeout(350); // chờ hiệu ứng mở trang/sheet
-      await noHorizontalOverflow(page);
-      await page.screenshot({ path: `test-results/screens/${info.project.name}-${scheme}-${name}.png` });
-    };
-
-    await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
-    // Thiết kế chỉ có giao diện sáng: chế độ tối của hệ thống không đổi nền. Khung app trắng; nền trang Vàng theo dải trên ở Tổng quan (D-52).
-    await expect(page.locator('#root > div').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 240, 191)');
-    await navFits(page);
-    await topClear(page.getByRole('button', { name: /^Chọn tháng, đang xem tháng 12/ }));
-    await shot('tong-quan-trong');
-
-    const add = await openAdd(page);
-    await typeKeys(add, '65K');
-    await addFits(page);
-    await shot('them');
-    await add.getByLabel('Ghi chú').fill('cà');
-    await addTab(add, 'Thu').click();
-    await shot('them-thu');
-    await add.getByRole('button', { name: 'Đóng' }).click();
-
-    await record(page, '45', 'Ăn uống');
-    await record(page, '30', 'Cà phê/Đồ uống');
-    await record(page, '1200', 'Mua sắm');
-    const cell = (await page.locator('[data-date="2026-12-01"]').boundingBox())!;
-    expect(Math.round(cell.height)).toBe(46); // D-64: ô lịch 46 cao, vùng chạm từ 44
-    await shot('tong-quan');
-    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });
-
-    await openTab(page, 'Giao dịch');
-    await topClear(page.locator('h1:visible'));
-    await shot('giao-dich');
-    await page.getByTestId('tx-row').first().click();
-    // D-58: sửa giao dịch dùng chung màn Thêm, cùng bố cục: chip, ghi chú, bàn phím, nút lưu vừa một màn.
-    await addFits(page, editScreen(page));
-    await shot('sua-giao-dich');
-    await editScreen(page).getByRole('button', { name: 'Đóng' }).click();
-
-    await openTab(page, 'Thống kê');
-    await topClear(page.locator('h1:visible'));
-    await shot('thong-ke');
-    await openTab(page, 'Ngân sách');
-    await expect(page.getByTestId('budget-dot')).toBeVisible();
-    await shot('ngan-sach');
-    await page.getByTestId('budget-scroll').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    await shot('ngan-sach-cuoi');
-    await page.getByTestId('wallet-balance').first().click();
-    await topClear(page.getByRole('region', { name: 'Ví' }).locator('h1'));
-    await shot('vi');
-    await page.getByTestId('wallet-row-bank').click();
-    await shot('vi-so-du');
-    await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
-    await page.getByRole('button', { name: 'Chuyển tiền giữa ví' }).click();
-    await typeKeys(addScreen(page), '2KK');
-    await addFits(page);
-    await shot('chuyen-vi');
-    await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
-    await back(page);
-    await page.getByRole('button', { name: 'Sửa ngân sách' }).click();
-    await shot('lap-ngan-sach');
-    await back(page);
-
-    await openSettings(page);
-    await topClear(page.getByRole('region', { name: 'Cài đặt' }).locator('h1'));
-    await shot('cai-dat');
-    await page.getByTestId('ai-row').click();
-    await topClear(page.getByRole('region', { name: 'AI' }).locator('h1'));
-    await shot('ai');
-    await back(page);
-    await page.getByRole('button', { name: /Sao lưu và khôi phục/ }).click();
-    await shot('sao-luu');
-    await back(page);
-    await page.getByRole('button', { name: /Xóa toàn bộ dữ liệu/ }).click();
-    await page.getByLabel('Gõ DELETE để xác nhận').fill('delete');
-    await shot('xoa-du-lieu');
-    await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
-    await back(page);
-    await openTrackerSheet(page);
-    await shot('chon-tracker');
-  });
+/** Chờ màn sẵn sàng (trang tải muộn hiện tiêu đề) và hiệu ứng chạy xong, kiểm không tràn ngang, rồi chụp. */
+function shooter(page: Page, prefix: string) {
+  return async (name: string, ready?: Locator) => {
+    if (ready) await expect(ready).toBeVisible();
+    await settle(page);
+    await noHorizontalOverflow(page);
+    await page.screenshot({ path: `test-results/screens/${prefix}-${name}.png` });
+  };
 }
+
+/** Thiết kế chỉ có giao diện sáng (D-52): khung app trắng, nền trang Vàng theo dải trên ở Tổng quan, điều khiển của trình duyệt cũng sáng. */
+async function lightOnly(page: Page) {
+  await expect(page.locator('#root > div').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 240, 191)');
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
+}
+
+/**
+ * D-65: lượt đi qua mọi màn chỉ chạy ở hệ thống sáng. Mã nguồn không có chỗ nào đổi theo chế độ tối
+ * (kiểm tĩnh ở src/ui/lightOnly.test.ts), nên lượt tối chỉ cần mở ba màn đại diện ở test kế tiếp.
+ */
+test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info) => {
+  test.setTimeout(90_000); // đi qua mọi màn và chụp ảnh
+  const shot = shooter(page, `${info.project.name}-light`);
+
+  await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
+  await lightOnly(page);
+  await navFits(page);
+  await topClear(page.getByRole('button', { name: /^Chọn tháng, đang xem tháng 12/ }));
+  await shot('tong-quan-trong');
+
+  const add = await openAdd(page);
+  await typeKeys(add, '65K');
+  await addFits(page);
+  await shot('them');
+  await add.getByLabel('Ghi chú').fill('cà');
+  await addTab(add, 'Thu').click();
+  await shot('them-thu');
+  await add.getByRole('button', { name: 'Đóng' }).click();
+
+  await record(page, '45', 'Ăn uống');
+  await record(page, '30', 'Cà phê/Đồ uống');
+  await record(page, '1200', 'Mua sắm');
+  const cell = (await page.locator('[data-date="2026-12-01"]').boundingBox())!;
+  expect(Math.round(cell.height)).toBe(46); // D-64: ô lịch 46 cao, vùng chạm từ 44
+  await shot('tong-quan');
+  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });
+
+  await openTab(page, 'Giao dịch');
+  await topClear(page.locator('h1:visible'));
+  await shot('giao-dich');
+  await page.getByTestId('tx-row').first().click();
+  // D-58: sửa giao dịch dùng chung màn Thêm, cùng bố cục: chip, ghi chú, bàn phím, nút lưu vừa một màn.
+  await addFits(page, editScreen(page));
+  await shot('sua-giao-dich');
+  await editScreen(page).getByRole('button', { name: 'Đóng' }).click();
+
+  await openTab(page, 'Thống kê');
+  await topClear(page.locator('h1:visible'));
+  await shot('thong-ke');
+  await openTab(page, 'Ngân sách');
+  await expect(page.getByTestId('budget-dot')).toBeVisible();
+  await shot('ngan-sach');
+  await page.getByTestId('budget-scroll').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await shot('ngan-sach-cuoi');
+  await page.getByTestId('wallet-balance').first().click();
+  await topClear(page.getByRole('region', { name: 'Ví' }).locator('h1'));
+  await shot('vi');
+  await page.getByTestId('wallet-row-bank').click();
+  await shot('vi-so-du', page.getByRole('dialog'));
+  await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
+  await page.getByRole('button', { name: 'Chuyển tiền giữa ví' }).click();
+  await typeKeys(addScreen(page), '2KK');
+  await addFits(page);
+  await shot('chuyen-vi');
+  await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
+  await back(page);
+  await page.getByRole('button', { name: 'Sửa ngân sách' }).click();
+  await shot('lap-ngan-sach', page.getByRole('region', { name: 'Ngân sách tháng 12' }).locator('h1'));
+  await back(page);
+
+  await openSettings(page);
+  await topClear(page.getByRole('region', { name: 'Cài đặt' }).locator('h1'));
+  await shot('cai-dat');
+  await page.getByTestId('ai-row').click();
+  await topClear(page.getByRole('region', { name: 'AI' }).locator('h1'));
+  await shot('ai');
+  await back(page);
+  await page.getByRole('button', { name: /Sao lưu và khôi phục/ }).click();
+  await shot('sao-luu', page.getByRole('region', { name: 'Sao lưu' }).locator('h1'));
+  await back(page);
+  await page.getByRole('button', { name: /Xóa toàn bộ dữ liệu/ }).click();
+  await page.getByLabel('Gõ DELETE để xác nhận').fill('delete');
+  await shot('xoa-du-lieu', page.getByRole('dialog'));
+  await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
+  await back(page);
+  await openTrackerSheet(page);
+  await shot('chon-tracker');
+});
+
+test('Hệ thống ở chế độ tối: app vẫn một giao diện sáng, bố cục như lượt sáng', async ({ app: page }, info) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const shot = shooter(page, `${info.project.name}-dark`);
+  await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
+  await lightOnly(page);
+  await navFits(page);
+  await shot('tong-quan-trong');
+  const add = await openAdd(page);
+  await typeKeys(add, '65K');
+  await addFits(page);
+  // Ô nhập là điều khiển của trình duyệt: phải theo bảng màu sáng.
+  expect(await add.getByLabel('Ghi chú').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('light');
+  await shot('them');
+  await add.getByRole('button', { name: 'Đóng' }).click();
+  await openSettings(page);
+  await topClear(page.getByRole('region', { name: 'Cài đặt' }).locator('h1'));
+  await shot('cai-dat');
+});

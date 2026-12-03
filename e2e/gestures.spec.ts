@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, finishOnboarding, openTab, test } from './fixtures';
+import { expect, finishOnboarding, openTab, settle, test } from './fixtures';
 
 async function drag(page: Page, from: Locator, dx: number, dy: number, at: 'center' | 'left' = 'center') {
   const b = (await from.boundingBox())!;
@@ -17,10 +17,10 @@ test('Bảng trượt: kéo xuống để đóng; nút Đóng vẫn đóng như 
   await finishOnboarding(page);
   await openMonthSheet(page);
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.waitForTimeout(300); // chờ hiệu ứng mở bảng xong (chuột giả lập không được bắt ngầm như ngón tay)
+  await settle(page); // chờ hiệu ứng mở bảng xong (chuột giả lập không được bắt ngầm như ngón tay)
   await drag(page, page.getByTestId('sheet-grab'), 0, 40); // kéo ít thì bật lại
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.waitForTimeout(300); // chờ bảng bật về chỗ cũ
+  await settle(page); // chờ bảng bật về chỗ cũ
   await drag(page, page.getByTestId('sheet-grab'), 0, 220);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -35,7 +35,7 @@ test('Trang con: vuốt từ mép trái sang phải để quay lại', async ({ 
   await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
   const settings = page.getByRole('region', { name: 'Cài đặt' });
   await expect(settings).toBeVisible();
-  await page.waitForTimeout(300); // chờ hiệu ứng trang trượt vào xong
+  await settle(page); // chờ hiệu ứng trang trượt vào xong
   await drag(page, page.getByTestId('page-edge'), 220, 0, 'left');
   await expect(settings).toHaveCount(0);
   await expect(page.getByTestId('overview-scroll')).toBeVisible();

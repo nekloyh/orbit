@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "gate": "vitest run && pnpm build && playwright test --repeat-each 2",
     "icons": "python3 scripts/gen-icons.py",
     "ai:smoke": "node scripts/ai-smoke.ts"
   },

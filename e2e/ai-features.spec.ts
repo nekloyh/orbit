@@ -35,10 +35,7 @@ test('A-03 không có AI: câu mẫu ra 3 khoản, sửa, bỏ, "Lưu N khoản"
   // Sửa số tiền khoản 3, đổi danh mục khoản 1, bỏ khoản 2.
   await sheet.getByRole('button', { name: /^Số tiền khoản 3/ }).click();
   const amount = page.getByRole('dialog').last();
-  await amount.getByRole('button', { name: 'Xóa một số' }).dispatchEvent('pointerdown');
-  await page.waitForTimeout(600);
-  await amount.getByRole('button', { name: 'Xóa một số' }).dispatchEvent('pointerup');
-  for (const k of ['3', '5', '0']) await amount.getByRole('button', { name: k, exact: true }).click();
+  await typeKeys(amount, 'C350');
   await amount.getByRole('button', { name: 'Xong', exact: true }).click();
   await expect(items(page).nth(2)).toContainText('−350.000');
   await sheet.getByLabel('Danh mục khoản 1').selectOption('mua-sam');

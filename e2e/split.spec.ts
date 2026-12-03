@@ -1,7 +1,7 @@
 /** G-10 Chia tiền nhanh: chia 3, người khác trả, gộp ròng, nhắc qua Web Share, trả hết, hoàn tác; làm tròn; nhóm. */
 import type { Page } from '@playwright/test';
 import { mockOpenAI, saveFakeKey } from './ai-mock';
-import { addScreen, back, expect, finishOnboarding, openAdd, openTab, test, typeKeys } from './fixtures';
+import { addScreen, back, expect, finishOnboarding, openAdd, openTab, settle, test, typeKeys } from './fixtures';
 
 const splitSheet = (page: Page) => page.getByRole('dialog', { name: 'Chia tiền' });
 
@@ -143,7 +143,7 @@ test('G-10 người khác trả (gõ câu), gộp ròng hai chiều, nhắc qua 
   const remind = page.getByRole('dialog', { name: 'Nhắc Minh' });
   const message = 'Minh ơi, mình gửi lại mấy khoản chia tiền nhé:\n• 01/12 Trà sữa: 40.000 ₫\nTổng: 40.000 ₫. Khi nào tiện thì chuyển mình nha, cảm ơn nhiều!';
   await expect(remind.getByTestId('split-reminder')).toHaveValue(message);
-  await page.waitForTimeout(400); // chờ bảng trượt lên xong rồi mới chụp
+  await settle(page); // chờ bảng trượt lên xong rồi mới chụp
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-nhac-chia-tien.png' });
   await remind.getByTestId('split-share').click();
   await expect(remind).toHaveCount(0);
@@ -151,10 +151,10 @@ test('G-10 người khác trả (gõ câu), gộp ròng hai chiều, nhắc qua 
 
   // Trả hết cho Lan từ Ngân hàng: ghi thu 40k và trả 50k cùng ví, ví chỉ đổi 10k.
   await lan.getByTestId('split-settle').click();
-  const settle = page.getByRole('dialog', { name: 'Trả hết cho Lan' });
-  await expect(settle).toContainText('Tiền ra khỏi ví10.000 ₫');
-  await settle.getByRole('button', { name: 'Ngân hàng' }).click();
-  await settle.getByTestId('split-settle-save').click();
+  const payOff = page.getByRole('dialog', { name: 'Trả hết cho Lan' });
+  await expect(payOff).toContainText('Tiền ra khỏi ví10.000 ₫');
+  await payOff.getByRole('button', { name: 'Ngân hàng' }).click();
+  await payOff.getByTestId('split-settle-save').click();
   await expect(page.getByTestId('toast')).toContainText('Đã trả Lan 10.000 ₫ từ Ngân hàng');
   await expect(page.getByRole('region', { name: 'Lan' })).toHaveCount(0);
   await expect(page.getByTestId('split-i-owe')).toHaveText('0 ₫');
@@ -183,7 +183,7 @@ test('G-10 làm tròn (phần lẻ mình chịu), chia theo phần, nhóm gợi 
 
   // Lần 3: nhóm Minh, Lan được gợi ý; chạm là điền đủ người; đặt tên nhóm.
   const sheet = await openSplit(page, '300', 'Ăn uống', 'Lẩu');
-  await page.waitForTimeout(400);
+  await settle(page);
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-chia-tien-mo.png' });
   await sheet.getByTestId('split-suggested-chip').filter({ hasText: 'Minh, Lan' }).click();
   await expect(sheet.getByLabel('Tên người 2')).toHaveValue('Minh');
