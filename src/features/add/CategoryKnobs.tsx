@@ -3,7 +3,7 @@
  * (không gọi là "Khác" vì đã có danh mục tên Khác), luôn ở cuối. Danh mục đang chọn tô Nắng. Chọn một danh mục ngoài
  * bốn núm (trong "Tất cả", hoặc đoán từ ghi chú) thì nó thay chỗ núm thứ tư, để luôn thấy danh mục sẽ lưu.
  */
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import type { Category } from '../../domain/types';
 import { Icon } from '../../ui/Icon';
 import { GlyphMark } from '../../ui/List';
@@ -21,6 +21,7 @@ export function Knob({
   onClick,
   children,
   testId,
+  describedBy,
 }: {
   label: string;
   short: string;
@@ -28,11 +29,13 @@ export function Knob({
   onClick: () => void;
   children: ReactNode;
   testId?: string;
+  describedBy?: string;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      aria-describedby={describedBy}
       aria-pressed={selected === undefined ? undefined : selected}
       onClick={onClick}
       className="press no-select flex w-full min-w-0 flex-col items-center gap-1.5"
@@ -69,18 +72,20 @@ export function CategoryKnobs({
 }) {
   const other = selected && !cats.slice(0, 4).some((c) => c.id === selected) ? cats.find((c) => c.id === selected) : undefined;
   const shown = other ? [...cats.slice(0, 3), other] : cats.slice(0, 4);
+  const aiId = useId();
+  const guessed = aiGuess && aiGuess === selected ? aiGuess : null;
   return (
     <div className="grid grid-cols-5 gap-1" role="group" aria-label="Danh mục">
       {shown.map((c) => (
-        <Knob key={c.id} label={c.name} short={shortName(c.name)} selected={c.id === selected} onClick={() => onPick(c)}>
+        <Knob key={c.id} label={c.name} short={shortName(c.name)} selected={c.id === selected} onClick={() => onPick(c)} describedBy={c.id === guessed ? aiId : undefined}>
           <GlyphMark char={glyphOf(c.icon, c.name)} size={24} />
         </Knob>
       ))}
       <Knob label="Tất cả danh mục" short="Tất cả" onClick={onMore} testId="cat-more">
         <Icon name="more" size={24} stroke={1.9} />
       </Knob>
-      {aiGuess && aiGuess === selected && (
-        <p className="col-span-5 m-0 mt-1 text-center text-[13px] leading-[18px] text-chu-phu" data-testid="ai-guess">
+      {guessed && (
+        <p id={aiId} className="col-span-5 m-0 mt-1 text-center text-[13px] leading-[18px] text-chu-phu" data-testid="ai-guess">
           AI đoán
         </p>
       )}

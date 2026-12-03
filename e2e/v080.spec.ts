@@ -62,12 +62,12 @@ test('D-70: Tổng quan — vòng lớn phẳng, số ở giữa vòng, một d�
 
   await record(page, '60', 'Đi lại');
   await expect(todayCell).toHaveAttribute('data-level', '2');
-  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay đã vượt mức ngày 30k');
+  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay đã tiêu quá 30k');
   await record(page, '80', 'Ăn uống');
   await expect(todayCell).toHaveAttribute('data-level', '3');
   await expect(todayCell).toHaveAttribute('aria-label', '1/12, hôm nay: chi 240.000 ₫, hơn 1,5 lần mức ngày');
   await expect(ring).toHaveAttribute('data-state', 'fast');
-  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay đã vượt mức ngày 110k');
+  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay đã tiêu quá 110k');
 
   await record(page, '500', 'Lương', { side: 'Thu nhập' });
   await expect(todayCell).toHaveText('1');
@@ -109,7 +109,15 @@ test('D-70: Tổng quan — vòng lớn phẳng, số ở giữa vòng, một d�
   const level = await nov30.getAttribute('data-level');
   await expect(nov30).toHaveCSS('background-color', level === '1' ? TRONG : VUOT);
 
+  // "Tháng sau" về tháng này: lịch vẫn mở cả tháng, nút còn đó nhưng tắt (tiêu điểm VoiceOver không rơi mất).
+  const nextMonth = page.getByRole('button', { name: 'Tháng sau' });
+  await nextMonth.dispatchEvent('click');
+  await expect(month).toHaveAttribute('aria-expanded', 'true');
+  await expect(cal.getByRole('button')).toHaveCount(31);
+  await expect(nextMonth).toHaveAttribute('aria-disabled', 'true');
+
   // Thu lịch từ tháng khác là về hàng tuần của tháng này.
+  await page.getByRole('button', { name: 'Tháng trước' }).dispatchEvent('click');
   await nov.click();
   await expect(month).toHaveAttribute('aria-expanded', 'false');
   await expect(cal.getByRole('button')).toHaveCount(6);

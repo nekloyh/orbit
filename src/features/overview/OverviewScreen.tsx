@@ -38,6 +38,14 @@ export function OverviewScreen() {
   const [open, setOpen] = useState(false);
   const lineId = useId();
   const calId = useId();
+  // Sang ngày mới thì ngày đang chọn về hôm nay; có khoản mới thì dòng dưới vòng về lại câu "hôm nay".
+  const resetKey = `${today}|${monthTxs?.length ?? ''}`;
+  const [seenKey, setSeenKey] = useState(resetKey);
+  if (seenKey !== resetKey) {
+    if (!seenKey.startsWith(`${today}|`)) setPicked(null);
+    setSeenKey(resetKey);
+    setExplain(false);
+  }
 
   const txs = useMemo(() => {
     const byId = new Map<string, Transaction>();
@@ -80,6 +88,8 @@ export function OverviewScreen() {
     if (next <= current) {
       ui.setMonth(next);
       setPicked(null);
+      // Đi từ tháng trước về tháng này thì lịch vẫn mở cả tháng: không thu lại dưới tay người đang vuốt hay dưới VoiceOver.
+      if (next === current) setOpen(true);
     }
   };
   // Thu lịch là về tuần có hôm nay: đang xem tháng khác thì về tháng này.
@@ -97,10 +107,10 @@ export function OverviewScreen() {
         </>
       ) : rest.kind === 'over' ? (
         <>
-          Hôm nay đã vượt mức ngày <b className="font-semibold text-muc">{rest.label}</b>
+          Hôm nay đã tiêu quá <b className="font-semibold text-muc">{rest.label}</b>
         </>
       ) : (
-        'Hôm nay đã tiêu hết mức ngày'
+        'Đã tiêu hết phần của hôm nay'
       )
     ) : (
       `Đã chi ${formatNumber(budget.flexSpent)} trong ${formatNumber(budget.flexMonth)} ₫ để tiêu`
@@ -187,11 +197,10 @@ export function OverviewScreen() {
             <button type="button" onClick={() => changeMonth(-1)}>
               Tháng trước
             </button>
-            {month < current && (
-              <button type="button" onClick={() => changeMonth(1)}>
-                Tháng sau
-              </button>
-            )}
+            {/* Luôn có mặt (tắt khi đang ở tháng này) để tiêu điểm VoiceOver không rơi mất khi vừa về tháng này. */}
+            <button type="button" aria-disabled={month >= current} onClick={() => changeMonth(1)}>
+              Tháng sau
+            </button>
           </div>
         )}
       </div>

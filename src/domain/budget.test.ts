@@ -297,9 +297,18 @@ describe('todayLeft: dòng "hôm nay" ở Tổng quan (D-70)', () => {
     expect(todayLeft(b(110_000, 130_000, 105_000))).toEqual({ kind: 'left', label: 'dưới 20k' });
     expect(todayLeft(b(110_000, 130_000, 125_000))).toEqual({ kind: 'left', label: 'dưới 10k' });
   });
-  it('tiêu đúng bằng cận trên: hết mức ngày; quá cận trên: nói phần vượt', () => {
+  it('tiêu đúng bằng cận trên: hết phần của hôm nay; quá cận trên: nói phần quá', () => {
     expect(todayLeft(b(110_000, 130_000, 130_000))).toEqual({ kind: 'done' });
     expect(todayLeft(b(110_000, 130_000, 160_000))).toEqual({ kind: 'over', label: '30k' });
+  });
+  it('phần chia mỗi ngày dưới 10k (cận trên làm tròn thành 0): so với phần chia chưa làm tròn', () => {
+    // Còn 90k cho 10 ngày (tính cả hôm nay): mỗi ngày 9k.
+    const small = (todayFlexSpent: number) =>
+      ({ daily: { lower: 0, upper: 0 }, overspent: false, flexMonth: 1_000_000, flexSpent: 910_000 + todayFlexSpent, todayFlexSpent, daysLeft: 10 }) as unknown as Budget;
+    expect(todayLeft(small(0))).toEqual({ kind: 'left', label: 'dưới 10k' });
+    expect(todayLeft(small(5_000))).toEqual({ kind: 'left', label: 'dưới 10k' });
+    expect(todayLeft(small(9_000))).toEqual({ kind: 'done' });
+    expect(todayLeft(small(15_000))).toEqual({ kind: 'over', label: '6k' });
   });
   it('không có hạn mức hôm nay (tháng khác, đã vượt kế hoạch): không có dòng này', () =>
     expect(todayLeft({ daily: null, overspent: true, todayFlexSpent: 0 } as unknown as Budget)).toBeNull());

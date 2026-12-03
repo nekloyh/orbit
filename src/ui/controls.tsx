@@ -9,10 +9,11 @@ import { Icon } from './Icon';
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const VARIANTS: Record<Variant, string> = {
   // D-69: nút chính là nút Đêm (ánh sáng tỏa từ mép trên), nút phụ là núm trắng nổi nhẹ.
-  primary: 'ink active:brightness-90 disabled:bg-none disabled:bg-ke-nhat disabled:text-chu-phu disabled:shadow-none',
+  // Nút tắt: Đêm 10% (Kẻ nhạt gần như trùng nền đất, D-69).
+  primary: 'ink active:brightness-90 disabled:bg-none disabled:bg-muc/10 disabled:text-chu-phu disabled:shadow-none',
   secondary: 'knob text-muc active:brightness-95 disabled:opacity-40',
   ghost: 'bg-transparent text-muc underline decoration-1 underline-offset-4 disabled:text-chu-phu',
-  danger: 'bg-vuot text-giay active:opacity-90 disabled:bg-ke-nhat disabled:text-chu-phu',
+  danger: 'bg-vuot text-giay active:opacity-90 disabled:bg-muc/10 disabled:text-chu-phu',
 };
 
 /** Nút chính (nút Đêm), phụ (núm trắng, không viền, D-69). Chưa bấm được: nút chính nền Kẻ nhạt, nút phụ mờ 40%. Cỡ lg cao 48, md cao 40 với vùng chạm 44 (D-53). */
@@ -296,7 +297,12 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
 /** Nút văn bản nhỏ đặt cạnh tên mục ("Sửa", "+ Quỹ"). */
 export function TextAction({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className="press -my-1 flex h-9 items-center px-1 text-[13px] font-semibold text-muc" {...rest}>
+    // Chữ cao 36 cho gọn dòng; vùng chạm kéo ra 44 bằng lớp trước (HIG).
+    <button
+      type="button"
+      className="press relative -my-1 flex h-9 items-center px-1 text-[13px] font-semibold text-muc before:absolute before:inset-x-0 before:-inset-y-1"
+      {...rest}
+    >
       {children}
     </button>
   );
@@ -336,7 +342,7 @@ export function Row({ children, onClick, className = '', ariaLabel }: { children
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       aria-label={ariaLabel}
-      className={`flex min-h-11 w-full items-center gap-2 border-b border-ke-nhat py-1 text-left text-muc last:border-b-0 ${onClick ? 'active:bg-nen-phim' : ''} ${className}`}
+      className={`flex min-h-11 w-full items-center gap-2 border-b border-ke-nhat py-1 text-left text-muc last:border-b-0 ${onClick ? 'active:bg-muc/[0.05]' : ''} ${className}`}
     >
       {children}
     </Tag>

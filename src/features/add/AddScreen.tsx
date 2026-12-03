@@ -461,7 +461,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const latest = useRef({ save, onClose });
   latest.current = { save, onClose };
   useEffect(() => {
-    if (sheet || ui.sheet || typeMenu || dateMenu) return;
+    if (sheet || ui.sheet || typeMenu || dateMenu || walletMenu) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
@@ -474,7 +474,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, ui.sheet, typeMenu, dateMenu]);
+  }, [sheet, ui.sheet, typeMenu, dateMenu, walletMenu]);
 
   // Gợi ý khi gõ ghi chú (F-43) và nhập một dòng "phở 45k" (F-63).
   const history = allTxs ?? recent ?? [];
@@ -614,7 +614,10 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           {tabOptions.length > 1 || !editing ? (
             <button
               type="button"
-              onClick={() => setTypeMenu((v) => !v)}
+              onClick={() => {
+                setWalletMenu(false);
+                setTypeMenu((v) => !v);
+              }}
               aria-expanded={typeMenu}
               aria-label={`Loại khoản: ${typeLabel}, chạm để đổi`}
               className="press -mb-1.5 -ml-1 flex h-11 items-center gap-1 px-1 text-[15px] font-semibold"
@@ -646,18 +649,19 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                 ))}
               </div>
               {/* Chia tiền là một cách ghi khoản chi: đọc số đã gõ và ghi chú (câu "trà sữa 120 chia 3" cũng được). */}
-              {!editing && tab === 'chi' && (
+              {/* Đang trả một hóa đơn thì không chia tiền: dòng này không hiện. */}
+              {!editing && tab === 'chi' && !bill && (
                 <>
                   <div className="mx-3 my-1 h-px bg-ke-nhat" />
                   <PopoverItem
+                    disabled={!canSplit}
                     onClick={() => {
-                      if (!canSplit) return;
                       setTypeMenu(false);
                       setSheet('split');
                     }}
                     testId="open-split"
                   >
-                    <span className={canSplit ? '' : 'text-chu-phu'}>{canSplit ? 'Chia tiền' : 'Chia tiền (gõ số trước)'}</span>
+                    {canSplit ? 'Chia tiền' : 'Chia tiền (gõ số trước)'}
                   </PopoverItem>
                 </>
               )}
@@ -674,6 +678,8 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           >
             {amountText}
           </span>
+          {/* Số lớn không có ₫ (D-71); VoiceOver vẫn đọc đơn vị. */}
+          <span className="sr-only"> đồng</span>
           {/* Con trỏ: số gõ trên bàn phím vào đây. Đứng yên, không nhấp nháy. */}
           {!noteFocus && <span aria-hidden="true" className="h-[46px] w-[2.5px] shrink-0 rounded-sm bg-muc" />}
         </div>
@@ -688,7 +694,10 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
         <div className="relative flex h-11 min-w-0 items-center gap-1.5 text-[15px]">
           <button
             type="button"
-            onClick={() => setDateMenu((v) => !v)}
+            onClick={() => {
+              setWalletMenu(false);
+              setDateMenu((v) => !v);
+            }}
             aria-expanded={dateMenu}
             aria-label={`Ngày: ${formatDayShort(date, today)}, chạm để đổi`}
             className="press flex h-11 shrink-0 items-center font-semibold"
@@ -699,12 +708,14 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           </button>
           {dateMenu && (
             <Popover onClose={() => setDateMenu(false)} className="top-full left-0" testId="date-menu">
-              <PopoverItem checked={date === today} onClick={() => pickDate(today)}>
-                Hôm nay
-              </PopoverItem>
-              <PopoverItem checked={date === yesterday} onClick={() => pickDate(yesterday)}>
-                Hôm qua
-              </PopoverItem>
+              <div role="radiogroup" aria-label="Ngày">
+                <PopoverItem role="radio" checked={date === today} onClick={() => pickDate(today)}>
+                  Hôm nay
+                </PopoverItem>
+                <PopoverItem role="radio" checked={date === yesterday} onClick={() => pickDate(yesterday)}>
+                  Hôm qua
+                </PopoverItem>
+              </div>
               <label className="press relative flex h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-[15px] active:bg-muc/[0.05]">
                 <span className={date !== today && date !== yesterday ? 'font-semibold' : ''}>Ngày khác</span>
                 {date !== today && date !== yesterday && <Icon name="check" size={18} stroke={2.4} className="shrink-0" />}
@@ -731,39 +742,37 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               <span aria-hidden="true" className="text-chu-phu">
                 ·
               </span>
-              <div className="relative flex min-w-0 shrink">
-                {walletMenu && WALLETS.length > 3 && (
-                  <div
-                    className="absolute top-full left-0 z-30 mt-1 flex w-[calc(100vw-32px)] max-w-[343px] flex-wrap gap-2 rounded-[18px] bg-giay p-2 shadow-[0_0_0_0.5px_rgba(74,62,30,0.08),0_16px_32px_-12px_rgba(74,62,30,0.4)]"
-                    role="group"
-                    aria-label="Chọn ví"
-                    data-testid="wallet-menu"
-                  >
-                    {WALLETS.map((w) => (
-                      <Chip
-                        key={w.id}
-                        selected={w.id === wallet}
-                        onClick={() => {
-                          setWalletId(w.id);
-                          setWalletMenu(false);
-                        }}
-                      >
-                        {w.name}
-                      </Chip>
-                    ))}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={cycleWallet}
-                  aria-label={`Ví: ${walletName(wallet)}, chạm để đổi ví`}
-                  className="press flex h-11 min-w-0 shrink items-center font-semibold whitespace-nowrap"
-                  data-testid="add-wallet"
-                >
-                  <span className="truncate underline decoration-muc/45 decoration-dotted decoration-[1.5px] underline-offset-[5px]">{walletName(wallet)}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={cycleWallet}
+                aria-label={`Ví: ${walletName(wallet)}, chạm để đổi ví`}
+                aria-expanded={WALLETS.length > 3 ? walletMenu : undefined}
+                className="press flex h-11 min-w-11 shrink items-center font-semibold whitespace-nowrap"
+                data-testid="add-wallet"
+              >
+                <span className="truncate underline decoration-muc/45 decoration-dotted decoration-[1.5px] underline-offset-[5px]">{walletName(wallet)}</span>
+              </button>
             </>
+          )}
+          {/* Hơn 3 ví: chạm ví mở thẻ chọn ví, neo vào cả dòng ngày · ví để không tràn mép phải. */}
+          {walletMenu && WALLETS.length > 3 && kind !== 'transfer' && (
+            <Popover onClose={() => setWalletMenu(false)} className="top-full left-0" testId="wallet-menu">
+              <div role="radiogroup" aria-label="Chọn ví">
+                {WALLETS.map((w) => (
+                  <PopoverItem
+                    key={w.id}
+                    role="radio"
+                    checked={w.id === wallet}
+                    onClick={() => {
+                      setWalletId(w.id);
+                      setWalletMenu(false);
+                    }}
+                  >
+                    {w.name}
+                  </PopoverItem>
+                ))}
+              </div>
+            </Popover>
           )}
         </div>
 
@@ -811,7 +820,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           </div>
           {noteFocus && (parsed || suggestions.length > 0) && (
             <div
-              className="absolute inset-x-0 top-full z-30 rounded-[18px] bg-giay p-1 shadow-[0_0_0_0.5px_rgba(74,62,30,0.08),0_16px_32px_-12px_rgba(74,62,30,0.4)]"
+              className="absolute inset-x-0 bottom-full z-30 mb-1 rounded-[18px] bg-giay p-1 shadow-[0_0_0_0.5px_rgba(74,62,30,0.08),0_16px_32px_-12px_rgba(74,62,30,0.4)]"
               data-testid="note-suggestions"
             >
               {parsed && (

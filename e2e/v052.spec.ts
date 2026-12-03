@@ -57,7 +57,7 @@ test('D-59: màn Thêm chọn được ví mới (danh sách chip khi hơn 3 ví
   // 5 ví: chạm ô ví mở danh sách chip, chọn Vietcombank.
   let add = await openAdd(page);
   await add.getByTestId('add-wallet').click();
-  await add.getByTestId('wallet-menu').getByRole('button', { name: 'Vietcombank' }).click();
+  await add.getByTestId('wallet-menu').getByRole('radio', { name: 'Vietcombank' }).click();
   await expect(add.getByTestId('add-wallet')).toHaveText('Vietcombank');
   await typeKeys(add, '45');
   await add.getByRole('button', { name: 'Ăn uống', exact: true }).click();

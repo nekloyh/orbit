@@ -103,11 +103,19 @@ export type TodayLeft = { kind: 'left'; label: string } | { kind: 'done' } | { k
 
 /**
  * Dòng "hôm nay" ở Tổng quan (D-70): hạn mức hôm nay trừ phần tiêu linh hoạt đã ghi hôm nay, làm tròn xuống bước 10k.
- * Tiêu đúng bằng cận trên thì hết mức ngày; quá cận trên thì nói phần vượt. null khi hôm nay không có hạn mức.
+ * Tiêu đúng bằng cận trên thì hết phần của hôm nay; quá cận trên thì nói phần quá. null khi hôm nay không có hạn mức.
+ * Phần chia mỗi ngày dưới 10k thì cận trên làm tròn thành 0: so với phần chia chưa làm tròn, để chưa tiêu gì
+ * thì vẫn là "còn dưới 10k" chứ không phải "đã tiêu hết".
  */
 export function todayLeft(b: Budget): TodayLeft | null {
   if (!b.daily) return null;
   const spent = Math.max(0, b.todayFlexSpent);
+  if (b.daily.upper < DAILY_STEP) {
+    const cap = Math.max(0, (b.flexMonth - b.flexSpent + b.todayFlexSpent) / Math.max(1, b.daysLeft));
+    if (spent < cap) return { kind: 'left', label: 'dưới 10k' };
+    if (spent === cap) return { kind: 'done' };
+    return { kind: 'over', label: formatCompact(Math.ceil(spent - cap)) };
+  }
   if (spent > b.daily.upper) return { kind: 'over', label: formatCompact(spent - b.daily.upper) };
   if (spent === b.daily.upper) return { kind: 'done' };
   const daily = { upper: floorTo(b.daily.upper - spent, DAILY_STEP), lower: Math.max(0, floorTo(b.daily.lower - spent, DAILY_STEP)) };

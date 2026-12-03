@@ -11,6 +11,13 @@ export function Popover({ onClose, children, className = '', testId }: { onClose
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  // Đóng thẻ (chọn xong, chạm ra ngoài, Esc) thì tiêu điểm về lại nút đã mở nó, để VoiceOver không lạc về đầu màn.
+  useEffect(() => {
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
   return (
     <>
       <div className="fixed inset-0 z-20" onClick={onClose} aria-hidden="true" />
@@ -29,12 +36,15 @@ export function PopoverItem({
   children,
   onClick,
   checked,
+  disabled,
   role,
   testId,
 }: {
   children: ReactNode;
   onClick: () => void;
   checked?: boolean;
+  /** Vẫn đọc được với VoiceOver (aria-disabled), chạm không làm gì. */
+  disabled?: boolean;
   role?: 'radio';
   testId?: string;
 }) {
@@ -43,11 +53,12 @@ export function PopoverItem({
       type="button"
       role={role}
       aria-checked={role === 'radio' ? !!checked : undefined}
-      onClick={onClick}
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onClick}
       className="press flex h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-[15px] active:bg-muc/[0.05]"
       data-testid={testId}
     >
-      <span className={checked ? 'font-semibold' : ''}>{children}</span>
+      <span className={checked ? 'font-semibold' : disabled ? 'text-chu-phu' : ''}>{children}</span>
       {checked && <Icon name="check" size={18} stroke={2.4} className="shrink-0" />}
     </button>
   );

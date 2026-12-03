@@ -137,7 +137,7 @@ export async function pickType(add: Locator, name: AddTabName) {
 /** D-71: ngày ở dòng "Hôm nay · Tiền mặt": chạm để mở thẻ Hôm nay / Hôm qua / Ngày khác. */
 export async function pickDay(add: Locator, name: 'Hôm nay' | 'Hôm qua') {
   await add.getByRole('button', { name: /^Ngày: / }).click();
-  await add.getByTestId('date-menu').getByRole('button', { name, exact: true }).click();
+  await add.getByTestId('date-menu').getByRole('radio', { name, exact: true }).click();
   await expect(add.getByTestId('date-menu')).toHaveCount(0);
 }
 

@@ -19,12 +19,14 @@
   --color-ke-nhat: #e6e4dd;
   --color-nen-phim: #f5f4f0;
   --color-vien-dut: #c6c4bc;
-  --color-nhiet-1: #fff1e0;
-  --color-nhiet-2: #ffd9a8;
+  /* Thang nhiệt của lịch thói quen, xếp sáng → tối từ nền đất (L* 92,7): mức 1 phải đậm hơn ngày trống. */
+  --color-nhiet-1: #fadab0;
+  --color-nhiet-2: #ffc887;
   --color-nhiet-3: #ffb55c;
   --color-nhiet-4: #f28a1c;
   --color-thu: #0f7553;
-  --color-vuot: #c4372f;
+  /* Đậm hơn #c4372f để chữ 13 trên nền đất đạt 4,5:1 (5,18:1). */
+  --color-vuot: #b33029;
   --color-cham-bao: #ff6b5e;
   --color-tab-nghi: #d5d6e6;
   /* D-70: ô lịch Tổng quan, mỗi ô một tín hiệu: trong mức ngày (Nắng nhạt), vượt mức ngày (cam nhạt). */
@@ -49,7 +51,7 @@
   --color-primary-soft: #f5f4f0;
   --color-good: #0f7553;
   --color-good-soft: #f5f4f0;
-  --color-bad: #c4372f;
+  --color-bad: #b33029;
   --color-bad-soft: #f5f4f0;
   --color-warn: #17172b;
   --color-warn-soft: #fff1e0;
@@ -226,7 +228,7 @@
  */
 @utility hero {
   background:
-    radial-gradient(70% 60% at 28% 30%, rgb(255 250 234 / 0.85), rgb(255 250 234 / 0) 70%),
+    radial-gradient(70% 50% at 28% 40%, rgb(255 250 234 / 0.85), rgb(255 250 234 / 0) 70%),
     linear-gradient(180deg, #fff0bf 0%, #fbe6a8 100%);
   background-color: var(--color-vang);
   border-radius: 0 0 36px 36px;

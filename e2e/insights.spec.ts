@@ -36,7 +36,7 @@ test('Thông điệp không lặp lại: ghi tiếp khoản vượt trong ngày 
   // D-63: thông báo một dòng; VoiceOver nghe thêm "Có lưu ý mới". D-70: Tổng quan chỉ nói số của hôm nay ở dòng dưới vòng
   // (một dữ kiện một chỗ); lời khuyên nằm ở mục Lưu ý của Ngân sách, tab có chấm báo.
   await expect(page.getByTestId('toast')).toContainText('Có lưu ý mới ở Ngân sách.');
-  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay đã vượt mức ngày 120k');
+  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay đã tiêu quá 120k');
   await expect(page.getByTestId('budget-dot')).toBeVisible();
   await openTab(page, 'Ngân sách');
   const notice = page.getByTestId('budget-scroll').getByTestId('insight-card');

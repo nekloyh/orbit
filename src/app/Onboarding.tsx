@@ -107,6 +107,8 @@ export function Onboarding() {
   // "Để sau": bỏ qua bước này trong lần mở màn chào; bước vẫn chưa xong (điểm kem trên vòng).
   const [later, setLater] = useState<number[]>([]);
   useThemeColor(ui.add !== null || ui.pages.length === 0 ? SURFACE_TOP : PAPER); // màn Thêm (Chuyển tiền giữa ví) có đầu Vàng
+  // Kế hoạch tháng còn đang đọc từ kho: chưa biết bước nào, không vẽ bước 3 rồi nhảy sang bước 4.
+  const loading = plan === undefined || settings === undefined;
   const done = [true, walletsSet, !!plan, false] as const;
   const step = !walletsSet && !later.includes(2) ? 2 : !plan && !later.includes(3) ? 3 : 4;
   const finish = async () => {
@@ -124,11 +126,9 @@ export function Onboarding() {
       <section className="hero relative z-[1] shrink-0 px-4 pb-8">
         <h1 className="m-0 mt-12 ten-man">Chào mừng đến Orbit</h1>
         {/* Vòng là bốn bước (D-72): chỉ hiện bước đang làm, các bước khác là điểm trên vòng. */}
-        <div className="-mx-4 mt-5">
-          <StepOrbit step={step} done={done} />
-        </div>
+        <div className="-mx-4 mt-5">{loading ? <div className="aspect-[375/220]" aria-busy="true" /> : <StepOrbit step={step} done={done} />}</div>
       </section>
-      <div className="-mt-9 flex flex-1 flex-col bg-nen px-4 pt-[60px]">
+      <div className={`-mt-9 flex flex-1 flex-col bg-nen px-4 pt-[60px] ${loading ? 'invisible' : ''}`}>
         <button
           type="button"
           onClick={action.run}
