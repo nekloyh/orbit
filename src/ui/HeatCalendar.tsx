@@ -1,12 +1,16 @@
 /**
- * Lịch tháng theo ô nhiệt (thiết kế "Main"): 7 cột T2–CN, ô cao 40, 4 mức nhiệt, ô trống viền đứt.
- * Dùng chung cho lịch chi tiêu (Tài chính) và lịch tỷ lệ hoàn thành (Thói quen). Vuốt ngang để đổi tháng.
+ * Lịch tháng (D-64, bản final v0.7 mục 7): 7 cột T2–CN, ô 46 cao bo 11, số ngày 13 đậm, số tiền 11.
+ * Hôm nay: cả ô nền Đêm, số ngày trắng, số tiền Trăng. Ngày đang xem (khác hôm nay): viền Đêm 1,5. Ngày chưa tới: chữ Bụi sao.
+ * Dùng chung cho lịch chi tiêu (Tài chính, ba mức) và lịch thói quen (bốn mức, có viền cho ngày trống). Vuốt ngang để đổi tháng.
  */
 import { type ReactNode, useRef } from 'react';
 
 export type HeatLevel = 0 | 1 | 2 | 3 | 4;
 
+/** Bốn mức của lịch thói quen. */
 export const HEAT_BG = ['', 'bg-nhiet-1', 'bg-nhiet-2', 'bg-nhiet-3', 'bg-nhiet-4'] as const;
+/** Ba mức của lịch chi tiêu theo mức ngày (D-64). */
+export const DAY_BG = ['', 'bg-lich-1', 'bg-lich-2', 'bg-lich-3'] as const;
 const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 export interface HeatCell {
@@ -17,11 +21,11 @@ export interface HeatCell {
   disabled: boolean;
   /** Nhãn đọc cho VoiceOver, ví dụ "3/12: chi 45.000 ₫". */
   label: string;
-  /** Góc phải trên (chấm có thu nhập). */
+  /** Dấu ở góc phải trên (chấm có tiền vào, hình thoi hóa đơn). */
   corner?: ReactNode;
   /** Dòng dưới trong ô (số tiền). */
   bottom?: ReactNode;
-  /** Viền của ô mức 0: đứt (không có gì) hay liền (có nhưng chưa làm). Mặc định đứt. */
+  /** Lịch thói quen: viền của ô mức 0, đứt (chưa có thói quen) hay liền (có nhưng chưa làm). Lịch chi tiêu không viền. */
   outline?: 'dashed' | 'solid';
 }
 
@@ -33,6 +37,7 @@ export function HeatCalendar({
   onSwipe,
   label,
   testId = 'calendar',
+  palette = HEAT_BG,
 }: {
   cells: HeatCell[];
   /** Số ô trống trước ngày 1 (thứ Hai = 0). */
@@ -42,11 +47,12 @@ export function HeatCalendar({
   onSwipe?: (dir: 1 | -1) => void;
   label: string;
   testId?: string;
+  palette?: readonly string[];
 }) {
   const start = useRef<{ x: number; y: number } | null>(null);
   return (
     <>
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] leading-4 text-chu-phu" aria-hidden="true">
+      <div className="grid grid-cols-7 gap-[3px] text-center text-[11px] leading-[22px] text-chu-phu" aria-hidden="true">
         {WEEK.map((w) => (
           <span key={w}>{w}</span>
         ))}
@@ -54,7 +60,7 @@ export function HeatCalendar({
       <div
         role="group"
         aria-label={label}
-        className="mt-1 grid grid-cols-7 gap-1 o-lich tabular"
+        className="grid grid-cols-7 gap-[3px] tabular"
         data-testid={testId}
         onTouchStart={(e) => {
           const t = e.touches[0];
@@ -74,38 +80,38 @@ export function HeatCalendar({
           <div key={`l${i}`} />
         ))}
         {cells.map((c) => (
-          <HeatDay key={c.date} c={c} selected={c.date === selected} onPick={onPick} />
+          <HeatDay key={c.date} c={c} selected={c.date === selected} onPick={onPick} palette={palette} />
         ))}
       </div>
     </>
   );
 }
 
-function HeatDay({ c, selected, onPick }: { c: HeatCell; selected: boolean; onPick: (d: string) => void }) {
-  const filled = c.level > 0;
+function HeatDay({ c, selected, onPick, palette }: { c: HeatCell; selected: boolean; onPick: (d: string) => void; palette: readonly string[] }) {
+  const look = c.isToday
+    ? 'bg-muc text-giay'
+    : `${c.level > 0 ? palette[c.level] : ''} ${c.disabled ? 'text-chu-phu' : 'text-muc'} ${c.outline && c.level === 0 ? `border border-vien-dut ${c.outline === 'solid' ? 'border-solid' : 'border-dashed'}` : ''}`;
   return (
     <button
       type="button"
       aria-label={c.label}
       aria-pressed={selected}
+      aria-current={c.isToday ? 'date' : undefined}
       disabled={c.disabled}
       onClick={() => onPick(c.date)}
       data-date={c.date}
       data-level={c.level}
-      className={`flex h-9 flex-col justify-between rounded-lg pt-1 pr-1 pb-[3px] pl-[5px] text-left text-muc ${filled ? HEAT_BG[c.level] : `border border-vien-dut ${c.outline === 'solid' ? 'border-solid' : 'border-dashed'}`} ${selected ? 'shadow-[inset_0_0_0_2px_#17172b]' : ''}`}
+      className={`relative flex h-[46px] flex-col items-start rounded-[11px] pt-1 pr-1 pl-1.5 text-left ${look} ${selected && !c.isToday ? 'shadow-[inset_0_0_0_1.5px_#17172b]' : ''}`}
     >
-      <span className="flex items-center justify-between">
-        <span className={selected || c.isToday ? 'font-semibold' : ''} style={c.isToday && !selected ? { textDecoration: 'underline', textUnderlineOffset: 2 } : undefined}>
-          {c.day}
-        </span>
-        {c.corner}
-      </span>
-      {c.bottom}
+      <span className={`text-[13px] leading-4 ${c.disabled ? '' : 'font-semibold'}`}>{c.day}</span>
+      {c.bottom && <span className={`mt-1.5 text-[11px] leading-[14px] ${c.isToday ? 'text-vang' : ''}`}>{c.bottom}</span>}
+      {/* Hai dấu xếp dọc ở góc, không lấn vào số ngày hai chữ số. */}
+      {c.corner && <span className="absolute top-[7px] right-[7px] flex flex-col gap-[3px]">{c.corner}</span>}
     </button>
   );
 }
 
-/** Chú thích 4 mức nhiệt: "Ít ▢▢▢▢ Nhiều", thêm phần riêng của từng lịch ở cuối. */
+/** Chú thích 4 mức của lịch thói quen: "Ít ▢▢▢▢ Đủ hết", thêm phần riêng ở cuối. */
 export function HeatLegend({ low, high, children }: { low: string; high: string; children?: ReactNode }) {
   return (
     <div className="mt-1.5 flex items-center gap-1.5 text-[11px] leading-4 text-chu-phu" aria-hidden="true">

@@ -1,7 +1,7 @@
 /** v0.3 Q-01–Q-04 hỏi đáp chi tiêu, H-07 gợi ý thói quen bằng AI. OpenAI giả lập bằng page.route. */
 import type { Page } from '@playwright/test';
 import { mockOpenAI, saveFakeKey, schemaName } from './ai-mock';
-import { back, expect, finishOnboarding, openTab, record, test } from './fixtures';
+import { back, expect, finishOnboarding, openTab, openTrackerSheet, record, test } from './fixtures';
 
 type Body = Record<string, unknown>;
 const userOf = (body: Body) => (body.messages as { role: string; content: string }[]).find((m) => m.role === 'user')!.content;
@@ -145,7 +145,7 @@ test('H-07: gợi ý tuần bằng model lớn chỉ từ số liệu thói quen
   });
   await finishOnboarding(page);
   await record(page, '45', 'Ăn uống', { note: 'riêng tư' });
-  await page.getByRole('button', { name: /^Đổi tracker/ }).click();
+  await openTrackerSheet(page);
   await page.getByRole('dialog', { name: 'Chọn tracker' }).getByRole('button', { name: /^Thói quen/ }).click();
   await page.getByTestId('fab-habit').click();
   const sheet = page.getByRole('dialog', { name: 'Thói quen mới' });

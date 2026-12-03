@@ -62,6 +62,12 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
 
       <section className="mt-5">
         <SectionTitle>Chung</SectionTitle>
+        {/* D-64: dải Tổng quan chỉ còn tên tháng và hồ sơ, nên đổi tracker nằm ở đây (Thói quen vẫn đổi được ở đầu màn Hôm nay). */}
+        <Row onClick={() => ui.openSheet({ name: 'tracker' })} ariaLabel={`Đổi tracker, đang chọn ${settings?.activeTracker === 'habits' ? 'Thói quen' : 'Tài chính'}`}>
+          <span className="flex-1 text-[15px]">Tracker</span>
+          <span className="text-[13px] text-chu-phu">{settings?.activeTracker === 'habits' ? 'Thói quen' : 'Tài chính'}</span>
+          <Icon name="forward" size={18} className="text-muc" />
+        </Row>
         <LinkRow label="Nhắc ghi chép" value="21:00 mỗi ngày" onClick={calendarReminder} />
         <LinkRow label="Danh mục" value={`${catCount} danh mục`} onClick={() => ui.push({ name: 'categories' })} />
         <LinkRow label="Sao lưu và khôi phục" value={settings?.lastBackupAt ? undefined : 'chưa sao lưu'} onClick={() => ui.push({ name: 'backup' })} />

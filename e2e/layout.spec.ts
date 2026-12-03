@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { addTab, addScreen, back, editScreen, expect, onboardWithPlan, openAdd, openSettings, openTab, record, test, typeKeys } from './fixtures';
+import { addScreen, addTab, back, editScreen, expect, onboardWithPlan, openAdd, openSettings, openTab, openTrackerSheet, record, test, typeKeys } from './fixtures';
 
 const VH = 812;
 const BOTTOM = 20; // UI-02: nút và nhãn cách mép dưới 20pt (thanh Home 34pt, phần dưới 14pt là vùng vuốt)
@@ -62,7 +62,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.locator('#root > div').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 240, 191)');
     await navFits(page);
-    await topClear(page.getByRole('button', { name: /^Đổi tracker/ }));
+    await topClear(page.getByRole('button', { name: /^Chọn tháng, đang xem tháng 12/ }));
     await shot('tong-quan-trong');
 
     const add = await openAdd(page);
@@ -78,7 +78,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await record(page, '30', 'Cà phê/Đồ uống');
     await record(page, '1200', 'Mua sắm');
     const cell = (await page.locator('[data-date="2026-12-01"]').boundingBox())!;
-    expect(Math.round(cell.height)).toBe(36);
+    expect(Math.round(cell.height)).toBe(46); // D-64: ô lịch 46 cao, vùng chạm từ 44
     await shot('tong-quan');
     await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });
 
@@ -130,7 +130,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await shot('xoa-du-lieu');
     await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
     await back(page);
-    await page.getByRole('button', { name: /Đổi tracker/ }).click();
+    await openTrackerSheet(page);
     await shot('chon-tracker');
   });
 }

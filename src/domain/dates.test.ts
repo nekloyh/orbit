@@ -1,18 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  addDays,
-  addMonths,
-  dateInMonth,
-  daysInMonth,
-  daysLeftInMonth,
-  diffDays,
-  formatDayLabel,
-  formatDue,
-  isISODate,
-  toISODate,
-  weekStart,
-  weekday,
-} from './dates';
+import { addDays, addMonths, dateInMonth, dayHeadingParts, daysInMonth, daysLeftInMonth, diffDays, formatDayLabel, formatDue, isISODate, toISODate, weekday, weekStart } from './dates';
 
 describe('dates', () => {
   it('toISODate dùng giờ máy', () => {
@@ -72,5 +59,13 @@ describe('dates', () => {
     expect(isISODate('2026-02-30')).toBe(false);
     expect(isISODate('2026-12-01')).toBe(true);
     expect(isISODate('2026-1-1')).toBe(false);
+  });
+});
+
+describe('Tiêu đề ngày hai phần (D-64)', () => {
+  it('hôm nay, hôm qua: phần đậm là tên gọi, phần phụ là thứ và ngày; ngày khác: phần đậm là thứ, phần phụ là ngày', () => {
+    expect(dayHeadingParts('2026-12-12', '2026-12-12')).toEqual({ title: 'Hôm nay', detail: 'thứ Bảy 12/12' });
+    expect(dayHeadingParts('2026-12-11', '2026-12-12')).toEqual({ title: 'Hôm qua', detail: 'thứ Sáu 11/12' });
+    expect(dayHeadingParts('2026-11-30', '2026-12-12')).toEqual({ title: 'Thứ Hai', detail: '30/11' });
   });
 });

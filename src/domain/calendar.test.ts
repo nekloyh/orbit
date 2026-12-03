@@ -1,20 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { calendarMonth, dailyMean, dayFlows, dayNet, defaultDay, heatLevel } from './calendar';
+import { calendarMonth, dailyMean, dayFlows, dayLevel, dayNet, defaultDay } from './calendar';
 import { formatCell, formatSigned } from './money';
 import { categoryShares, elapsedDays, monthSeries, monthTotal } from './stats';
 import { tx } from './testing';
 
-describe('Lịch nhiệt (quy tắc của thiết kế)', () => {
-  it('mức màu theo m: không chi, dưới 0,4m, 0,4–1,6m, 1,6–3,2m, trên 3,2m', () => {
-    const m = 375_000; // dữ liệu mẫu của thiết kế: ba ngưỡng rơi vào 150k, 600k, 1,2tr
-    expect(heatLevel(0, m)).toBe(0);
-    expect(heatLevel(95_000, m)).toBe(1);
-    expect(heatLevel(149_999, m)).toBe(1);
-    expect(heatLevel(150_000, m)).toBe(2);
-    expect(heatLevel(520_000, m)).toBe(2);
-    expect(heatLevel(640_000, m)).toBe(3);
-    expect(heatLevel(1_300_000, m)).toBe(4);
-    expect(heatLevel(50_000, 0)).toBe(2);
+describe('Lịch ba mức theo mức ngày (D-64)', () => {
+  it('mức: không chi 0; tới mức ngày 1; tới 1,5 lần 2; hơn 1,5 lần 3; chưa có mức ngày thì mọi ngày có chi là 1', () => {
+    const r = 135_000; // bản final: 4,2tr ÷ 31 ngày
+    expect(dayLevel(0, r)).toBe(0);
+    expect(dayLevel(85_000, r)).toBe(1);
+    expect(dayLevel(135_000, r)).toBe(1);
+    expect(dayLevel(150_000, r)).toBe(2);
+    expect(dayLevel(202_500, r)).toBe(2);
+    expect(dayLevel(210_000, r)).toBe(3);
+    expect(dayLevel(50_000, 0)).toBe(1);
+  });
+
+  it('có kế hoạch: mức ngày = tiền để tiêu ÷ số ngày; khoản cố định không đẩy ô lên; hóa đơn chưa trả có dấu', () => {
+    const txs = [
+      tx({ amount: 150_000, date: '2026-12-01' }),
+      tx({ amount: 2_000_000, date: '2026-12-01', fixedItemId: 'nha' }), // tiền nhà đã lên kế hoạch
+      tx({ amount: 300_000, date: '2026-12-02' }),
+      tx({ amount: 2_000_000, date: '2026-12-03', fixedItemId: 'nha' }), // chỉ có khoản cố định: vẫn tô mức nhạt nhất
+    ];
+    const plan = { flexMonth: 4_185_000, fixedIds: new Set(['nha']), billDates: new Set(['2026-12-19']) };
+    const cal = calendarMonth(txs, '2026-12', '2026-12-05', plan);
+    expect(cal.ref).toBe(135_000);
+    expect(cal.cells[0]).toMatchObject({ spend: 2_150_000, level: 2 });
+    expect(cal.cells[1]).toMatchObject({ level: 3 });
+    expect(cal.cells[2]).toMatchObject({ spend: 2_000_000, level: 1 });
+    expect(cal.cells[3]).toMatchObject({ level: 0, bill: false });
+    expect(cal.cells[18]).toMatchObject({ bill: true, isFuture: true });
+    // Chi từ quỹ không phải tiền để tiêu (như flexSpentOf): ngày chỉ có khoản đó tô mức nhạt nhất, không cam.
+    const fund = calendarMonth([tx({ amount: 15_000_000, date: '2026-12-04', goalId: 'laptop' })], '2026-12', '2026-12-05', plan);
+    expect(fund.cells[3]).toMatchObject({ spend: 15_000_000, flex: 0, level: 1 });
+    // Không có kế hoạch: so với trung bình 30 ngày, khoản cố định tính như mọi khoản chi.
+    const plain = calendarMonth(txs, '2026-12', '2026-12-05');
+    expect(plain.ref).toBeCloseTo(4_450_000 / 30);
+    expect(plain.cells[2]!.level).toBe(3);
   });
 
   it('m là trung bình 30 ngày gần nhất tính cả hôm nay; hoàn tiền trừ vào chi; vay nợ, góp quỹ không tính', () => {
@@ -26,7 +49,7 @@ describe('Lịch nhiệt (quy tắc của thiết kế)', () => {
       tx({ kind: 'lend', amount: 5_000_000, date: '2026-11-15', categoryId: null }),
     ];
     const flows = dayFlows(txs);
-    expect(flows.get('2026-11-30')).toEqual({ spend: 200_000, income: 0 });
+    expect(flows.get('2026-11-30')).toEqual({ spend: 200_000, flex: 200_000, income: 0 });
     expect(dailyMean(flows, '2026-11-30')).toBeCloseTo(800_000 / 30);
   });
 
@@ -34,7 +57,7 @@ describe('Lịch nhiệt (quy tắc của thiết kế)', () => {
     const cal = calendarMonth([tx({ kind: 'income', amount: 15_000_000, date: '2026-12-01', categoryId: 'luong' })], '2026-12', '2026-12-01');
     expect(cal.leading).toBe(1);
     expect(cal.cells).toHaveLength(31);
-    expect(cal.cells[0]).toMatchObject({ day: 1, income: 15_000_000, level: 0, isToday: true, isFuture: false });
+    expect(cal.cells[0]).toMatchObject({ day: 1, income: 15_000_000, level: 0, isToday: true, isFuture: false, bill: false });
     expect(cal.cells[1]!.isFuture).toBe(true);
     expect(calendarMonth([], '2026-11', '2026-11-30').leading).toBe(6); // 1/11/2026 là Chủ nhật
   });

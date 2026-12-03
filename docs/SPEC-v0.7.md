@@ -1,6 +1,6 @@
 # Orbit v0.7 — Quỹ đạo: một cuốn lịch, một vòng quỹ đạo
 
-Ngày 02–03/12/2026. Bản thiết kế đã duyệt: [Orbit v0.7 bản final](https://claude.ai/artifact/U3iVQZMPUxsZt4WooWfJ1M). Quyết định D-61, D-62, D-63.
+Ngày 02–03/12/2026. Bản thiết kế đã duyệt: [Orbit v0.7 bản final](https://claude.ai/artifact/U3iVQZMPUxsZt4WooWfJ1M). Quyết định D-61, D-62, D-63, D-64.
 
 Gốc: người thử nói "nhiều chữ, rối" (v0.6). Chủ dự án muốn app "premium, tối giản, có chiều sâu, không phải đoán". Họ thích nhìn lịch, nên lịch vẫn là màn chính. Ngày 03/12 họ còn chê hai chỗ trên bản nháp: ô hôm nay "thô", và danh sách chia thành nhiều khối nên "không liền mạch". Họ cũng muốn màn Ghi giữ dạng toàn trang như v0.6.
 
@@ -40,7 +40,8 @@ Sáu bậc (D-61): 56 số chính (một lần mỗi màn), 28 tên màn, 20 s�
 ## 5. Component
 
 - Thanh tab: một thanh kính chỉ có icon, cao 56, cách đáy 22. Năm ô: Lịch, Giao dịch, Ghi (ô vuông Nắng ở giữa), Thống kê, Ngân sách (cái ví). Đang chọn: icon đặc màu Đêm. Giữ ngón tay để xem tên.
-- Ô lịch: ba mức màu theo mức ngày (để tiêu ÷ số ngày của tháng). Hôm nay: cả ô nền Đêm. Ngày đang xem: viền Đêm. Chấm Cực quang: có tiền vào. Hình thoi: hóa đơn tới hạn.
+- Ô lịch: ba mức màu theo mức ngày (để tiêu ÷ số ngày của tháng; có kế hoạch thì so phần tiêu linh hoạt của ngày). Hôm nay: cả ô nền Đêm. Ngày đang xem: viền Đêm. Chấm Cực quang: có tiền vào. Hình thoi: hóa đơn tới hạn chưa trả.
+- Đổi tracker: dòng "Tracker" trong Cài đặt (D-64); màn Hôm nay của Thói quen vẫn có nút ở đầu.
 - Dòng: cao 56, hình danh mục 36 (emoji trong vòng nền ấm), một dòng chữ (ghi chú hoặc tên danh mục), số tiền chữ thường. Kẻ 0,5 pt từ mép chữ.
 - Nút phụ, chip, nhãn: nền Đêm 6%, không viền. Thanh tiến độ: rãnh nhạt bo tròn.
 - Màn Ghi: toàn trang như v0.6. Dải Trăng có nút đóng, nút nhập bằng câu và số tiền. Tờ giấy chứa loại khoản, ghi nhanh, danh mục, ghi chú, ngày, ví, bàn phím và nút Lưu.

@@ -116,6 +116,19 @@ export async function record(page: Page, keys: string, category: string, opts: {
 
 export type TabName = 'Tổng quan' | 'Giao dịch' | 'Thống kê' | 'Ngân sách';
 
+/**
+ * Mở bảng "Chọn tracker". D-64: ở Tài chính, nút đổi tracker nằm trong Cài đặt (dải Tổng quan chỉ còn tên tháng và hồ sơ);
+ * ở Thói quen, nút vẫn ở đầu màn Hôm nay.
+ */
+export async function openTrackerSheet(page: Page) {
+  const direct = page.getByRole('button', { name: /^Đổi tracker/ });
+  if (!(await direct.first().isVisible())) await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
+  await page.getByRole('button', { name: /^Đổi tracker/ }).last().click();
+  const sheet = page.getByRole('dialog', { name: 'Chọn tracker' });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
 export async function openTab(page: Page, name: TabName, opts: { keepFolded?: boolean } = {}) {
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
   // Ngân sách gập các mục (D-60). Test các tính năng khác mở hết để thấy nội dung; trạng thái mở giữ trong phiên.

@@ -143,6 +143,18 @@ export function formatDayHeading(date: string, today: string): string {
   return `${WEEKDAYS_VI[weekday(date)]} ${dm}`;
 }
 
+/**
+ * Tiêu đề ngày tách hai phần (D-64, bản final "Tiêu đề ngày"): phần đậm màu Đêm và phần ngày tháng chữ thường màu phụ.
+ * "Hôm nay" · "thứ Bảy 12/12"; "Thứ Sáu" · "11/12".
+ */
+export function dayHeadingParts(date: string, today: string): { title: string; detail: string } {
+  const dm = formatDMShort(date, today);
+  const diff = diffDays(today, date);
+  if (diff === 0) return { title: 'Hôm nay', detail: `${weekdayLower(date)} ${dm}` };
+  if (diff === 1) return { title: 'Hôm qua', detail: `${weekdayLower(date)} ${dm}` };
+  return { title: WEEKDAYS_VI[weekday(date)], detail: dm };
+}
+
 /** Nhãn ngày ngắn ở màn Thêm giao dịch: "Hôm nay, 30/11", "Thứ Bảy 28/11". */
 export function formatDayShort(date: string, today: string): string {
   const dm = formatDMShort(date, today);

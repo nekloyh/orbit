@@ -12,6 +12,7 @@ export function TabScroll({
   children,
   testId,
   paperClassName = '',
+  flush = false,
 }: {
   /** Phần trên dải Trăng. */
   band: ReactNode;
@@ -19,13 +20,15 @@ export function TabScroll({
   children: ReactNode;
   testId: string;
   paperClassName?: string;
+  /** Tờ giấy không có lề ngang: các khối bên trong tự đặt lề (dòng danh sách lề 20, lịch lề 12). */
+  flush?: boolean;
 }) {
   return (
     <div className="band-top-vang nen-vang-tren scroll-pb-nav flex h-full flex-col overflow-y-auto overscroll-none" data-testid={testId}>
       <div className="flex shrink-0 flex-col bg-vang px-4 pb-10" data-testid="tab-band">
         {band}
       </div>
-      <Paper className={`px-4 ${paperClassName}`} testId="tab-paper">
+      <Paper className={`${flush ? '' : 'px-4'} ${paperClassName}`} testId="tab-paper">
         {children}
         <NavSpacer />
       </Paper>

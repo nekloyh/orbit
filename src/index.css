@@ -26,6 +26,10 @@
   --color-vuot: #c4372f;
   --color-cham-bao: #ff6b5e;
   --color-tab-nghi: #d5d6e6;
+  /* D-64: ba mức của ô lịch Tổng quan theo mức ngày: tới mức (Nắng nhạt), tới 1,5 lần (Nắng), hơn 1,5 lần (Hoàng hôn nhạt). */
+  --color-lich-1: #fff5d6;
+  --color-lich-2: #fbe08f;
+  --color-lich-3: #f9c08a;
   /* Vòng hình danh mục của khoản tiền vào. */
   --color-thu-nhat: #e6f1ec;
 

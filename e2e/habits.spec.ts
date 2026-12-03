@@ -1,12 +1,12 @@
 /** v0.3 tracker Thói quen: H-01 chọn tracker, H-02 thói quen, H-03 Hôm nay, H-04 chuỗi, H-05 lịch, H-06 thống kê, H-07 gợi ý trên máy. */
 import type { Page } from '@playwright/test';
-import { expect, fab, finishOnboarding, openTab, record, test } from './fixtures';
+import { expect, fab, finishOnboarding, openTab, openTrackerSheet, record, test } from './fixtures';
 
 const VH = 812;
 const TOP = 50 + 44;
 
 async function switchTracker(page: Page, name: 'Thói quen' | 'Tài chính') {
-  await page.getByRole('button', { name: /^Đổi tracker/ }).click();
+  await openTrackerSheet(page);
   const sheet = page.getByRole('dialog', { name: 'Chọn tracker' });
   await sheet.getByRole('button', { name: new RegExp(`^${name}`) }).click();
   await expect(sheet).toHaveCount(0);
@@ -31,7 +31,7 @@ const row = (page: Page, name: string) => page.getByTestId('habit-row').filter({
 test('H-01: chọn tracker Thói quen, nhớ khi mở lại app, quay lại Tài chính; dữ liệu hai tracker độc lập', async ({ app: page }) => {
   await finishOnboarding(page);
   await record(page, '45', 'Ăn uống');
-  await page.getByRole('button', { name: /^Đổi tracker/ }).click();
+  await openTrackerSheet(page);
   const sheet = page.getByRole('dialog', { name: 'Chọn tracker' });
   await expect(sheet.getByRole('button', { name: /^Thói quen/ })).toContainText('Đang dùng được');
   await expect(sheet.getByRole('button', { name: /^Tài chính/ })).toHaveAttribute('aria-pressed', 'true');
@@ -64,11 +64,13 @@ test('H-01: chọn tracker Thói quen, nhớ khi mở lại app, quay lại Tài
   await openTab(page, 'Giao dịch');
   await expect(page.getByTestId('tx-row')).toHaveCount(1);
 
-  // D-61: Cài đặt không còn liệt kê tracker (đổi tracker ở đầu Tổng quan), không có dòng "Sắp có".
+  // D-61: Cài đặt không liệt kê các tracker "Sắp có". D-64: chỉ một dòng Tracker (dải Tổng quan không còn nút đổi tracker).
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Tổng quan/ }).click();
+  await expect(page.getByTestId('overview-scroll').getByRole('button', { name: /^Đổi tracker/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
   await expect(page.getByTestId('profile-row')).toBeVisible();
   await expect(page.getByText('Sắp có')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Đổi tracker, đang chọn Tài chính' })).toContainText('Tài chính');
 });
 
 test('H-02 + H-03 + H-04: thêm thói quen, check-in, hoàn tác, check-in bù hôm qua, chuỗi ngày', async ({ app: page }) => {

@@ -113,6 +113,8 @@ interface UIValue {
   pages: PageRoute[];
   push: (p: PageRoute) => void;
   pop: () => void;
+  /** Đóng mọi trang chồng (đổi tracker từ Cài đặt thì về thẳng màn chính của tracker mới). */
+  popAll: () => void;
   sheet: SheetRoute | null;
   openSheet: (s: SheetRoute) => void;
   closeSheet: () => void;
@@ -158,6 +160,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const closeAdd = useCallback(() => setAdd(null), []);
   const push = useCallback((p: PageRoute) => setPages((s) => [...s, p]), []);
   const pop = useCallback(() => setPages((s) => s.slice(0, -1)), []);
+  const popAll = useCallback(() => setPages([]), []);
   const openSheet = useCallback((s: SheetRoute) => setSheet(s), []);
   const closeSheet = useCallback(() => setSheet(null), []);
   const showToast = useCallback((t: Omit<Toast, 'id'>) => {
@@ -184,6 +187,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       pages,
       push,
       pop,
+      popAll,
       sheet,
       openSheet,
       closeSheet,
@@ -195,7 +199,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       ledger,
       openLedger,
     }),
-    [today, tab, month, habitMonth, add, openAdd, closeAdd, addDate, pages, push, pop, sheet, openSheet, closeSheet, toast, showToast, hideToast, card, ledger, openLedger],
+    [today, tab, month, habitMonth, add, openAdd, closeAdd, addDate, pages, push, pop, popAll, sheet, openSheet, closeSheet, toast, showToast, hideToast, card, ledger, openLedger],
   );
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }

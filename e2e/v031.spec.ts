@@ -1,6 +1,6 @@
 /** v0.3.1: dải trên cùng đứng yên thay cho vùng mờ (D-39), thu nhập dự kiến có ngày nhận và "Đã nhận" (D-40), bước tiền đang có (D-41). */
 import type { Page } from '@playwright/test';
-import { addScreen, expect, fab, fillAmount, onboardWithPlan, openTab, record, test, typeKeys } from './fixtures';
+import { addScreen, expect, fab, fillAmount, onboardWithPlan, openTab, openTrackerSheet, record, test, typeKeys } from './fixtures';
 
 const TOP = 50 + 44;
 
@@ -109,7 +109,7 @@ test('D-39: mọi tab có dải trên cùng đứng yên 94pt; cuộn thì nội
 
   // Tracker Thói quen: Hôm nay (dải Vàng), Lịch, Thống kê, danh sách.
   await openTab(page, 'Tổng quan');
-  await page.getByRole('button', { name: /^Đổi tracker/ }).click();
+  await openTrackerSheet(page);
   await page.getByRole('dialog', { name: 'Chọn tracker' }).getByRole('button', { name: /^Thói quen/ }).click();
   await bandHolds(page, 'habit-today-scroll');
   const color = await page.getByTestId('habit-today-scroll').evaluate((el) => getComputedStyle(el).borderTopColor);
@@ -202,7 +202,7 @@ test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, 
   await page.getByRole('button', { name: 'Quay lại' }).last().click();
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
 
-  await page.getByRole('button', { name: /^Đổi tracker/ }).click();
+  await openTrackerSheet(page);
   await page.getByRole('dialog', { name: 'Chọn tracker' }).getByRole('button', { name: /^Thói quen/ }).click();
   await expect(page.getByTestId('habit-today-scroll')).toBeVisible();
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);

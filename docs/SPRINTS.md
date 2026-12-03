@@ -375,13 +375,13 @@ Không đổi cách gọi OpenAI; số liệu gửi đi chỉ bớt tên ví nê
 
 # Orbit v0.7 — Nhật ký sprint
 
-Phạm vi theo [SPEC-v0.7](SPEC-v0.7.md): hệ thiết kế "Quỹ đạo" đã duyệt ngày 03/12/2026. Quyết định D-61, D-62, D-63.
+Phạm vi theo [SPEC-v0.7](SPEC-v0.7.md): hệ thiết kế "Quỹ đạo" đã duyệt ngày 03/12/2026. Quyết định D-61, D-62, D-63, D-64.
 
 | Sprint | Nội dung | Trạng thái |
 |---|---|---|
 | 25 | Chặng Nền: thang chữ sáu bậc và cắt chữ thừa (D-61); nền xám ấm, Kẻ nhạt ấm, không viền đen ở nút phụ, bộ đếm, nhãn, thanh tiến độ, ô nhập (D-62); khối `Paper`, `GroupHeader`, `ListGroup`, `ListRow`, `Glyph` trong `src/ui/List.tsx`, `txGlyph`/`txSub` cho hình đầu dòng; cổng kiểm thang chữ và viền đen; luật chữ trên nút vào layer base | Xong |
 | 26 | Chặng Khung: thanh tab kính chỉ icon (icon nét và đặc trong `src/ui/TabIcon.tsx`), giữ 0,5 giây để xem tên; dải Trăng và tờ giấy cho mọi tab (`TabScroll`), cả bốn tab Thói quen; mép cuộn mờ 128 pt và khoảng đệm cuối vùng cuộn; thông báo viên Đêm một dòng nổi trên thanh; lời khuyên sau giao dịch vào mục Lưu ý và dòng lưu ý ở Tổng quan; bộ máy insight tải sau (D-63) | Xong |
-| 27 | Chặng Tổng quan: lịch ba mức, ô hôm nay, vòng nhịp tiêu, danh sách theo ngày trên tờ giấy | Chưa làm |
+| 27 | Chặng Tổng quan: lịch ba mức theo mức ngày (khoản cố định và chi từ quỹ không đẩy ô lên), hai dấu (có tiền vào, hóa đơn tới hạn), ô hôm nay nền Đêm; vòng nhịp tiêu 84 pt (`src/domain/orbit.ts`, `src/ui/OrbitRing.tsx`) với "Đúng quỹ đạo" / "Lệch quỹ đạo" khi chạm; dải Trăng theo bản final (tên tháng, hồ sơ, "Còn để tiêu"); Cần làm và danh sách ngày bằng `ListRow`; đổi tracker vào Cài đặt (D-64) | Xong |
 | 28 | Ba tab còn lại trên tờ giấy | Chưa làm |
 | 29 | Ghi và khoảnh khắc, phát hành v0.7.0 | Chưa làm |
 
@@ -396,4 +396,8 @@ Sprint 26: thanh mới và bộ icon làm gói chính lên 163,0 kB, quá trần
 Rà soát đối kháng Sprint 26 (3 hướng đọc mã: logic, trợ năng và iOS, đúng thiết kế; mỗi phát hiện có người kiểm lại): 8 phát hiện, 7 đứng vững, gộp trùng còn 4, đã sửa cả 4. (1) Lời khuyên sau giao dịch bị ghi là đã hiện nhưng có thể bị lời khuyên sau thay mất trước khi người dùng mở Ngân sách. (2) Thông báo che tên khi giữ ngón tay. (3) Icon đặc trong khung tên mất chi tiết. (4) Tiêu điểm VoiceOver có thể rơi vào dòng sau thanh. Bác 1: chạm hai bên thanh tới nội dung bên dưới là đúng thiết kế thanh nổi.
 
 Kiểm tra Sprint 26: typecheck, 423 unit test, build (gói chính 158,08 kB gzip, giới hạn 162,8 kB; gói `engine` 5,68 kB tải sau), 82 e2e, e2e lặp 2 lần 164/164 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
+
+Rà soát đối kháng Sprint 27 (3 hướng đọc mã: logic và số liệu, trợ năng và iOS, đúng thiết kế; mỗi phát hiện có người kiểm lại): 11 phát hiện, 7 đứng vững, gộp trùng còn 5, đã sửa cả 5. (1) Chi từ quỹ bị tính vào màu ô lịch dù vòng và Ngân sách bỏ qua khoản đó. (2) Vòng có thể nói "Lệch quỹ đạo" kèm hai số phần trăm bằng nhau do làm tròn. (3) Nhãn VoiceOver của ô lịch không đọc mức, và đọc tổng chi gồm cả tiền nhà trong khi màu ô tính phần linh hoạt. (4) Hai dấu ở góc ô đè số ngày từ 20 trở đi. (5) Tiêu đề ngày cũ đậm cả dòng thay vì chỉ tên thứ. Bác 4: vòng ở tháng sau ghi 0%, hóa đơn trước ngày bắt đầu dùng app vẫn có dấu, vòng chỉ đọc bằng màu (đã có nhãn đọc đủ chữ), nút trong ô ngày trống đã tràn từ trước.
+
+Kiểm tra Sprint 27: typecheck, 430 unit test, build (gói chính 160,34 kB gzip, giới hạn 162,8 kB), 83 e2e, e2e lặp 2 lần 166/166 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
 

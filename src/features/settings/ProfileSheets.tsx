@@ -17,6 +17,7 @@ export const TRACKERS = [
 /** Thiết kế "Chọn tracker" (H-01): chạm tracker đã có để chuyển; lựa chọn được nhớ khi mở lại app. */
 export function TrackerSheet({ onClose }: { onClose: () => void }) {
   const settings = useSettings();
+  const { popAll } = useUI();
   const active: TrackerId = settings?.activeTracker ?? 'finance';
   return (
     <Sheet title="Chọn tracker" onClose={onClose}>
@@ -46,7 +47,10 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
                   type="button"
                   aria-pressed={t.id === active}
                   onClick={async () => {
-                    if (t.id !== active) await setActiveTracker(t.id);
+                    if (t.id !== active) {
+                      await setActiveTracker(t.id);
+                      popAll(); // D-64: đổi từ Cài đặt thì về thẳng màn chính của tracker mới
+                    }
                     onClose();
                   }}
                   className="flex min-h-[61px] w-full items-center justify-between gap-3 py-2 text-left text-muc active:bg-nen-phim"

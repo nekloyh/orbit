@@ -366,12 +366,13 @@ export function StatusLabel({ tone, children }: { tone: 'active' | 'soon' | 'war
 }
 
 /** Dòng danh sách bấm được: nhãn, giá trị phụ, mũi tên. Cao 44. */
-export function Row({ children, onClick, className = '' }: { children: ReactNode; onClick?: () => void; className?: string }) {
+export function Row({ children, onClick, className = '', ariaLabel }: { children: ReactNode; onClick?: () => void; className?: string; ariaLabel?: string }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag
       type={onClick ? 'button' : undefined}
       onClick={onClick}
+      aria-label={ariaLabel}
       className={`flex min-h-11 w-full items-center gap-2 border-b border-ke-nhat py-1 text-left text-muc last:border-b-0 ${onClick ? 'active:bg-nen-phim' : ''} ${className}`}
     >
       {children}
