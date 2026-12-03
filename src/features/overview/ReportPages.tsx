@@ -16,9 +16,9 @@ function Big({ label, value, tone, testId }: { label: string; value: number; ton
   return (
     <div className="min-w-0">
       <div className="text-[13px] leading-[18px] text-chu-phu">{label}</div>
-      <div className={`truncate font-so text-[28px] leading-[32px] font-extrabold tabular ${tone === "thu" ? "text-thu" : ""}`} data-testid={testId}>
+      <div className={`truncate ten-man tabular ${tone === "thu" ? "text-thu" : ""}`} data-testid={testId}>
         {formatNumber(value)}
-        <span className="ml-1 text-[16px] font-bold">₫</span>
+        <span className="ml-1 don-vi">₫</span>
       </div>
     </div>
   );
@@ -26,7 +26,7 @@ function Big({ label, value, tone, testId }: { label: string; value: number; ton
 
 function Line({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: 'thu' | 'vuot' }) {
   return (
-    <div className={`flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[14px] last:border-b-0 ${strong ? 'font-bold' : ''}`}>
+    <div className={`flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[15px] last:border-b-0 ${strong ? 'font-semibold' : ''}`}>
       <span className={strong ? '' : 'text-chu-phu'}>{label}</span>
       <span className={`text-right tabular ${tone === 'thu' ? 'text-thu' : tone === 'vuot' ? 'text-vuot' : ''}`}>{value}</span>
     </div>
@@ -65,7 +65,7 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
   return (
     <Page title={title} onBack={onBack}>
       {ongoing && <p className="chu-thich m-0 mb-2 text-chu-phu">Tháng chưa kết thúc, số liệu tính đến hôm nay.</p>}
-      <div className="grid grid-cols-2 gap-3 border-y border-muc py-3">
+      <div className="grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
         <Big label="Tổng thu" value={s.income} tone="thu" testId="summary-income" />
         <Big label="Tổng chi" value={s.expense} testId="summary-expense" />
       </div>
@@ -92,7 +92,7 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
       <section className="mt-5 flex flex-col">
         <SectionTitle>Chi nhiều nhất</SectionTitle>
         {s.top.length === 0 ? (
-          <p className="m-0 py-3 text-[14px] text-chu-phu">Chưa có khoản chi.</p>
+          <p className="m-0 py-3 text-[13px] text-chu-phu">Chưa có khoản chi.</p>
         ) : (
           s.top.map((t, i) => (
             <Line key={t.categoryId} label={`${i + 1}. ${name(t.categoryId)}`} value={`${formatNumber(t.amount)}${s.expense > 0 ? ` · ${formatPercent(t.amount / s.expense)}` : ''}`} />
@@ -150,7 +150,7 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
 
   return (
     <Page title={title} onBack={onBack}>
-      <div className="border-y border-muc py-3">
+      <div className="border-y border-ke-nhat py-3">
         <Big label="Tổng chi trong tuần" value={r.expense} testId="week-expense" />
         <p className="m-0 mt-1 text-[15px] leading-[22px]">
           {usePlanCompare && r.planWeekly
@@ -177,7 +177,7 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
               >
                 {logged.has(d) ? '✓' : ''}
               </span>
-              <span className="text-[12px] text-chu-phu">{WEEKDAYS[i]}</span>
+              <span className="text-[13px] text-chu-phu">{WEEKDAYS[i]}</span>
             </div>
           ))}
         </div>

@@ -76,7 +76,7 @@ export function AiPage({ onBack }: { onBack: () => void }) {
         {hasKey ? (
           <>
             <Row>
-              <span className="flex-1 text-[15px] font-medium">Key đã lưu</span>
+              <span className="flex-1 text-[15px]">Key đã lưu</span>
               <span className="text-[15px] font-semibold tabular" data-testid="ai-key-mask">
                 {maskKey(key)}
               </span>
@@ -129,8 +129,8 @@ export function AiPage({ onBack }: { onBack: () => void }) {
         {FEATURES.map((f) => (
           <Row key={f.id}>
             <span className="min-w-0 flex-1">
-              <span className={`block text-[15px] font-medium ${hasKey ? '' : 'text-chu-phu'}`}>{f.label}</span>
-              <span className="block text-[12px] leading-4 text-chu-phu">{f.sub}</span>
+              <span className={`block text-[15px] ${hasKey ? '' : 'text-chu-phu'}`}>{f.label}</span>
+              <span className="block text-[13px] leading-4 text-chu-phu">{f.sub}</span>
             </span>
             <Toggle label={f.label} checked={hasKey && ai.features[f.id]} disabled={!hasKey} onChange={(v) => patch({ features: { ...ai.features, [f.id]: v } })} />
           </Row>

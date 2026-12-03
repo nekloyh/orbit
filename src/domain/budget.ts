@@ -1,6 +1,6 @@
 /** Tiền linh hoạt, hạn mức ngày, nhịp chi, tổng thu/chi — SPEC §5. */
 import { dateInMonth, dayOf, daysInMonth, daysLeftInMonth, diffDays, monthOf } from './dates';
-import { floorTo } from './money';
+import { floorTo, formatCompact } from './money';
 import { INCOME_WALLET_ID } from './defaults';
 import type { FixedItem, MonthPlan, Transaction } from './types';
 
@@ -83,6 +83,20 @@ export interface Budget {
   pctSpent: number | null;
   /** ngày hiện tại ÷ số ngày của tháng. */
   pctTime: number;
+}
+
+/**
+ * Nhãn hạn mức hôm nay, gọn theo D-61 ("220k–250k"). Từ 1tr trở lên làm tròn xuống 100k trước khi rút gọn, để cận trên
+ * hiện ra không bao giờ cao hơn cận dùng để báo vượt (formatCompact làm tròn tới 0,1tr nên có thể làm tròn lên).
+ * Cận dưới bằng 0 thì chỉ nói "dưới" cận trên.
+ */
+export function dailyRangeLabel(b: Budget): string {
+  if (b.overspent) return 'Đã vượt kế hoạch tháng';
+  if (!b.daily) return '—';
+  if (b.daily.upper < DAILY_STEP) return 'dưới 10k';
+  const down = (n: number) => (n >= 1_000_000 ? floorTo(n, 100_000) : n);
+  if (b.daily.lower <= 0) return `dưới ${formatCompact(down(b.daily.upper))}`;
+  return `${formatCompact(down(b.daily.lower))}–${formatCompact(down(b.daily.upper))}`;
 }
 
 export function computeBudget(plan: MonthPlan, txs: Transaction[], today: string): Budget {

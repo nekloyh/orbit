@@ -43,16 +43,16 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
 
   return (
     <Page title="Chia tiền" onBack={onBack}>
-      <section className="grid grid-cols-2 gap-3 border-y border-muc py-3">
+      <section className="grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
         <div>
           <div className="text-[13px] text-chu-phu">Người khác nợ mình</div>
-          <div className="ten-bang tabular" data-testid="split-owed-to-me">
+          <div className="ten-muc tabular" data-testid="split-owed-to-me">
             {formatVND(totals.owedToMe)}
           </div>
         </div>
         <div>
           <div className="text-[13px] text-chu-phu">Mình nợ người khác</div>
-          <div className="ten-bang tabular" data-testid="split-i-owe">
+          <div className="ten-muc tabular" data-testid="split-i-owe">
             {formatVND(totals.iOwe)}
           </div>
         </div>
@@ -78,7 +78,7 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold">{g.name}</span>
-              <span className="block truncate text-[12px] leading-4 text-chu-phu">{g.members.join(', ')}</span>
+              <span className="block truncate text-[13px] leading-4 text-chu-phu">{g.members.join(', ')}</span>
             </span>
             <Icon name="edit" size={18} />
           </button>
@@ -87,7 +87,7 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
           <div key={groupKey(m)} className="flex min-h-12 items-center gap-2 border-b border-ke-nhat py-1.5" data-testid="split-group-suggestion">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold">{m.join(', ')}</span>
-              <span className="block text-[12px] leading-4 text-chu-phu">Hay chia chung, chưa đặt tên</span>
+              <span className="block text-[13px] leading-4 text-chu-phu">Hay chia chung, chưa đặt tên</span>
             </span>
             <Button variant="secondary" size="md" onClick={() => setEditing({ members: m })}>
               Đặt tên
@@ -107,15 +107,15 @@ function PersonBlock({ p, onSettle, onRemind }: { p: PersonNet; onSettle: () => 
   const status = p.net > 0 ? `nợ mình ${formatVND(p.net)}` : p.net < 0 ? `mình nợ ${formatVND(-p.net)}` : 'bù trừ hết';
   return (
     <section className="mb-5 flex flex-col" data-testid="split-person" aria-label={p.person}>
-      <div className="flex items-baseline justify-between gap-2 border-b border-muc pb-1.5">
-        <h2 className="ten-muc m-0 min-w-0 truncate">{p.person}</h2>
-        <span className={`shrink-0 text-[15px] font-bold tabular ${p.net < 0 ? 'text-vuot' : ''}`} data-testid="split-net">
+      <div className="flex items-baseline justify-between gap-2 border-b border-ke-nhat pb-1.5">
+        <h2 className="m-0 min-w-0 truncate text-[15px] font-semibold">{p.person}</h2>
+        <span className={`shrink-0 text-[15px] font-semibold tabular ${p.net < 0 ? 'text-vuot' : ''}`} data-testid="split-net">
           {status}
         </span>
       </div>
       <ul className="m-0 list-none p-0">
         {p.items.map((i) => (
-          <li key={i.txId} className="flex min-h-10 items-center gap-2 border-b border-ke-nhat py-1 text-[14px]" data-testid="split-item">
+          <li key={i.txId} className="flex min-h-10 items-center gap-2 border-b border-ke-nhat py-1 text-[15px]" data-testid="split-item">
             <span className="w-11 shrink-0 text-chu-phu tabular">{formatDM(i.date)}</span>
             <span className="min-w-0 flex-1 truncate">
               {i.note.trim() || 'Chia tiền'}
@@ -175,7 +175,7 @@ function SettleSheet({ p, onClose }: { p: PersonNet; onClose: () => void }) {
         </Button>
       }
     >
-      <ul className="m-0 list-none border-t border-muc p-0 text-[14px]">
+      <ul className="m-0 list-none border-t border-ke-nhat p-0 text-[15px]">
         {p.owedToMe > 0 && (
           <li className="flex h-10 items-center justify-between border-b border-ke-nhat">
             <span>{p.person} nợ mình</span>
@@ -188,7 +188,7 @@ function SettleSheet({ p, onClose }: { p: PersonNet; onClose: () => void }) {
             <span className="font-semibold tabular">−{formatVND(p.iOwe)}</span>
           </li>
         )}
-        <li className="flex h-10 items-center justify-between font-bold">
+        <li className="flex h-10 items-center justify-between font-semibold">
           <span>{p.net >= 0 ? 'Tiền vào ví' : 'Tiền ra khỏi ví'}</span>
           <span className="tabular">{formatVND(Math.abs(p.net))}</span>
         </li>
@@ -268,7 +268,7 @@ function RemindSheet({ p, onClose }: { p: PersonNet; onClose: () => void }) {
           ref={area}
           rows={3}
           data-testid="split-reminder"
-          className="w-full resize-none rounded-none border-0 border-b border-muc bg-transparent px-0 py-2 text-[15px] leading-[22px] text-muc outline-none focus:border-b-2"
+          className="w-full resize-none rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 py-2 text-[15px] leading-[22px] text-muc outline-none focus:border-b-2"
         />
       </label>
       {failed && <p className="chu-thich mt-2 mb-0 text-vuot">Máy chưa cho gửi hay chép tự động. Chạm giữ vào tin nhắn để chép.</p>}
@@ -315,10 +315,10 @@ function GroupSheet({ group, onClose }: { group: SplitGroup | { members: string[
           value={name}
           onChange={(e) => setName(e.target.value)}
           aria-label="Tên nhóm"
-          className="h-11 w-full rounded-none border-0 border-b border-muc bg-transparent px-0 text-[16px] text-muc outline-none focus:border-b-2"
+          className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] text-muc outline-none focus:border-b-2"
         />
       </label>
-      <h3 className="ten-muc mt-4 mb-0 border-b border-muc pb-1.5">Người trong nhóm</h3>
+      <h3 className="mt-4 mb-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Người trong nhóm</h3>
       <ul className="m-0 list-none p-0">
         {members.map((m, i) => (
           <li key={i} className="flex min-h-12 items-center border-b border-ke-nhat">

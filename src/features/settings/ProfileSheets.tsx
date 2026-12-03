@@ -20,13 +20,13 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
   const active: TrackerId = settings?.activeTracker ?? 'finance';
   return (
     <Sheet title="Chọn tracker" onClose={onClose}>
-      <ul className="m-0 list-none border-t border-muc p-0">
+      <ul className="m-0 list-none border-t border-ke-nhat p-0">
         {TRACKERS.map((t) => {
           const body = (
             <>
               <div className={t.ready ? '' : 'text-chu-phu'}>
-                <div className={`text-[15px] leading-[22px] ${t.ready ? 'font-bold' : 'font-semibold'}`}>{t.name}</div>
-                <div className="text-[12px] leading-4">{t.sub}</div>
+                <div className={`text-[15px] leading-[22px] ${t.ready ? 'font-semibold' : 'font-semibold'}`}>{t.name}</div>
+                <div className="text-[13px] leading-4">{t.sub}</div>
               </div>
               {t.id === active ? (
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muc text-vang-dam" aria-label="Đang chọn">

@@ -20,9 +20,9 @@ function ShareGlyph() {
 function Hero({ title, text }: { title: string; text: string }) {
   return (
     <section className="shrink-0 bg-vang px-4 pb-5">
-      <div className="flex h-11 items-center text-[15px] font-bold">Orbit</div>
-      <h1 className="m-0 mt-1 font-so text-[36px] leading-[40px] font-extrabold tracking-[-0.5px]">{title}</h1>
-      <p className="m-0 mt-3 text-[14px] leading-5 font-medium">{text}</p>
+      <div className="flex h-11 items-center text-[15px] font-semibold">Orbit</div>
+      <h1 className="m-0 mt-1 ten-man">{title}</h1>
+      <p className="m-0 mt-3 text-[15px] leading-5">{text}</p>
     </section>
   );
 }
@@ -30,12 +30,12 @@ function Hero({ title, text }: { title: string; text: string }) {
 function StepRow({ n, done, title, children, action }: { n: number; done?: boolean; title: string; children: ReactNode; action?: ReactNode }) {
   return (
     <li className="flex gap-3 border-b border-ke-nhat py-3.5 last:border-b-0">
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[14px] font-bold ${done ? 'bg-thu text-giay' : 'bg-muc text-vang-dam'}`}>
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold ${done ? 'bg-thu text-giay' : 'bg-muc text-vang-dam'}`}>
         {done ? <Icon name="check" size={16} stroke={2.5} /> : n}
       </span>
       <div className="min-w-0 flex-1">
-        <h2 className="m-0 text-[15px] leading-[22px] font-bold">{title}</h2>
-        <div className="mt-0.5 text-[14px] leading-5 text-chu-phu">{children}</div>
+        <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{title}</h2>
+        <div className="mt-0.5 text-[13px] leading-5 text-chu-phu">{children}</div>
         {action && <div className="mt-3">{action}</div>}
       </div>
     </li>
@@ -49,7 +49,7 @@ export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => vo
       <Hero title={ios ? 'Cài Orbit vào màn hình chính' : 'Dùng Orbit'} text="Chạy cả khi không có mạng. Dữ liệu chỉ nằm trên máy này." />
       <div className="flex-1 bg-giay px-4 pt-4 pb-8">
         {ios ? (
-          <ol className="m-0 list-none border-t border-muc p-0">
+          <ol className="m-0 list-none border-t border-ke-nhat p-0">
             <StepRow n={1} title="Mở nút Chia sẻ">
               Bấm <b className="text-muc">Chia sẻ</b> <ShareGlyph /> của Safari (iOS 26 trở lên: nằm trong menu <b className="text-muc">⋯</b>).
             </StepRow>
@@ -61,21 +61,21 @@ export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => vo
             </StepRow>
           </ol>
         ) : (
-          <div className="flex flex-col gap-3 border-t border-muc pt-3">
+          <div className="flex flex-col gap-3 border-t border-ke-nhat pt-3">
             {/* D-60: Android và máy tính dùng thẳng trong trình duyệt; cài như app qua menu của trình duyệt. */}
             <Button block onClick={onTrial}>
               Bắt đầu dùng
             </Button>
-            <p className="m-0 text-[14px] leading-5 text-chu-phu">
+            <p className="m-0 text-[13px] leading-5 text-chu-phu">
               Muốn mở như app: menu trình duyệt → <b className="text-muc">Cài đặt ứng dụng</b> hoặc <b className="text-muc">Thêm vào màn hình chính</b>.
             </p>
-            <p className="m-0 text-[13px] leading-[19px] text-chu-phu" data-testid="install-data-note">
+            <p className="m-0 text-[13px] leading-[18px] text-chu-phu" data-testid="install-data-note">
               Nên cài trước khi ghi: vài trình duyệt (Safari trên Mac) cất dữ liệu của app đã cài riêng với tab. Chuyển máy: Cài đặt → Sao lưu.
             </p>
           </div>
         )}
         {ios && (
-          <p className="m-0 mt-5 text-[13px] leading-[19px] text-chu-phu">Trên iPhone, tab Safari và app đã cài dùng hai kho dữ liệu riêng, nên cần cài trước.</p>
+          <p className="m-0 mt-5 text-[13px] leading-[18px] text-chu-phu">Trên iPhone, tab Safari và app đã cài dùng hai kho dữ liệu riêng, nên cần cài trước.</p>
         )}
       </div>
     </div>
@@ -98,7 +98,7 @@ export function Onboarding() {
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none" data-testid="onboarding-scroll">
       <Hero title="Chào mừng đến Orbit" text="4 bước, khoảng 1 phút." />
       <div className="flex-1 bg-giay px-4 pt-4 pb-8">
-        <ol className="m-0 list-none border-t border-muc p-0">
+        <ol className="m-0 list-none border-t border-ke-nhat p-0">
           <StepRow n={1} done title="Cài vào màn hình chính">
             {isStandalone() ? 'Đã xong, Orbit đang chạy như một app.' : 'Đang dùng thử trên trình duyệt.'}
           </StepRow>

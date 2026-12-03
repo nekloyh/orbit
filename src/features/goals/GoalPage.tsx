@@ -36,11 +36,11 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
       <div className="space-y-3">
         <Card>
           <div className="text-[13px] text-muted">Số dư</div>
-          <div className="font-so text-[40px] leading-[40px] font-extrabold tracking-[-1px] tabular" data-testid="goal-balance">{formatVND(balance)}</div>
+          <div className="so-lon tabular" data-testid="goal-balance">{formatVND(balance)}</div>
           <div className="mt-2">
             <ProgressBar value={ratio} tone={ratio >= 1 ? 'good' : 'primary'} label="Tiến độ quỹ" />
           </div>
-          <p className="mt-2 text-[14px] text-muted">
+          <p className="mt-2 text-[13px] text-muted">
             {/* Quỹ tạo nhanh ở màn Thêm chưa có số mục tiêu (D-55): đặt ở nút Sửa. */}
             {goal.target > 0 ? `Mục tiêu ${formatVND(goal.target)}` : 'Chưa đặt mục tiêu'}
             {goal.deadline && ` · hạn ${formatDMY(goal.deadline)}`}
@@ -54,22 +54,22 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
               Chi từ quỹ
             </Button>
           </div>
-          <p className="mt-2 text-[12px] text-muted">Chi từ quỹ không trừ vào tiền để tiêu của tháng.</p>
+          <p className="mt-2 text-[13px] text-muted">Chi từ quỹ không trừ vào tiền để tiêu của tháng.</p>
         </Card>
 
         <Card>
           <SectionTitle>Lịch sử</SectionTitle>
           {history.length === 0 ? (
-            <p className="text-[14px] text-muted">Chưa có giao dịch.</p>
+            <p className="text-[13px] text-muted">Chưa có giao dịch.</p>
           ) : (
             <ul className="divide-y divide-line">
               {history.map((t) => (
                 <li key={t.id}>
-                  <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex w-full justify-between py-2 text-left text-[14px]">
+                  <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex w-full justify-between py-2 text-left text-[15px]">
                     <span>
                       {formatDMY(t.date)} · {t.kind === 'save' ? 'Góp' : (categories.find((c) => c.id === t.categoryId)?.name ?? 'Chi')}
                     </span>
-                    <span className={`tabular font-medium ${t.kind === 'save' ? 'text-good' : ''}`}>
+                    <span className={`tabular ${t.kind === 'save' ? 'text-good' : ''}`}>
                       {t.kind === 'save' ? '+' : '−'}
                       {formatVND(t.amount)}
                     </span>

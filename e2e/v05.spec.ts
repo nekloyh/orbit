@@ -62,7 +62,8 @@ test('D-53: màu dịu và thanh điều hướng sáng; chữ tiêu đề và c
   const add = await openAdd(page);
   const chip = add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Ăn uống', exact: true });
   expect(Math.round((await chip.boundingBox())!.height)).toBe(36);
-  await expect(add.getByRole('button', { name: 'Đi lại', exact: true })).toHaveCSS('background-color', 'rgb(243, 243, 247)');
+  // D-62: nền chip là xám ấm #F5F4F0.
+  await expect(add.getByRole('button', { name: 'Đi lại', exact: true })).toHaveCSS('background-color', 'rgb(245, 244, 240)');
 });
 
 test('D-55: 5 loại luôn thấy; "Hôm qua" một chạm và nhớ ngày ghi bù; ví đổi bằng một chạm, mặc định theo danh mục', async ({ app: page }) => {
@@ -169,7 +170,7 @@ test('D-56: tạo quỹ ở Ngân sách: số mục tiêu không bắt buộc; c
   // Ô tên vẫn đang có tiêu điểm (bàn phím iOS đang mở) khi chạm ô số tiền.
   await expect(sheet.getByLabel('Tên quỹ')).toBeFocused();
   await sheet.getByTestId('goal-target').click();
-  const amount = page.getByRole('dialog', { name: 'Số mục tiêu (không bắt buộc)' });
+  const amount = page.getByRole('dialog', { name: 'Số mục tiêu' });
   await expect(amount).toBeVisible();
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('INPUT');
   await typeKeys(amount, '20KK');

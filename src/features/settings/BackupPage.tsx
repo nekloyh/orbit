@@ -89,7 +89,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
       <div className="space-y-3">
         <Card>
           <SectionTitle>Sao lưu</SectionTitle>
-          <p className="text-[14px]">
+          <p className="text-[15px]">
             Lần gần nhất: <b>{settings?.lastBackupAt ? ago(settings.lastBackupAt) : 'chưa sao lưu lần nào'}</b>
           </p>
           <Button block className="mt-3" disabled={!files} onClick={backupNow} data-testid="backup-now">
@@ -105,7 +105,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
 
         <Card>
           <SectionTitle>Khôi phục</SectionTitle>
-          <p className="text-[14px] text-muted">Chọn file .json đã sao lưu. Toàn bộ dữ liệu hiện tại sẽ được thay bằng dữ liệu trong file.</p>
+          <p className="text-[13px] text-muted">Chọn file .json đã sao lưu. Toàn bộ dữ liệu hiện tại sẽ được thay bằng dữ liệu trong file.</p>
           <input
             ref={picker}
             type="file"
@@ -117,7 +117,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
           <Button variant="secondary" block className="mt-3" onClick={() => picker.current?.click()}>
             Chọn file sao lưu
           </Button>
-          {error && <p className="mt-2 text-[14px] text-bad">{error}</p>}
+          {error && <p className="mt-2 text-[15px] text-bad">{error}</p>}
         </Card>
       </div>
 

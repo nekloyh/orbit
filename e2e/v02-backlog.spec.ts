@@ -62,7 +62,6 @@ test('B-02 + B-03: số dư ví, chuyển ví không tính vào chi, hoàn tác 
   await sheet.getByRole('button', { name: 'Lưu số dư' }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId('wallet-row-bank')).toContainText('5.000.000 ₫');
-  await expect(page.getByTestId('wallet-row-bank')).toContainText('Số dư đầu 5.000.000 ₫');
 
   // Chuyển 2.000.000 từ Ngân hàng sang Tiền mặt.
   await page.getByRole('button', { name: 'Chuyển tiền giữa ví' }).click();

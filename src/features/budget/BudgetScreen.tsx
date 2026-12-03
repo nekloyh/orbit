@@ -4,7 +4,7 @@
  */
 import { useCategoryMap, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePlan, useSettings, useWalletBalances, useWallets } from '../../app/hooks';
 import { useUI } from '../../app/ui';
-import { type Budget, billsOf, computeBudget, fixedTotal, incomeStatus, limitStatuses } from '../../domain/budget';
+import { type Budget, billsOf, computeBudget, dailyRangeLabel, fixedTotal, incomeStatus, limitStatuses } from '../../domain/budget';
 import { addMonths, formatDMShort, formatDue, formatMonthName, monthOf, toISODate } from '../../domain/dates';
 import { debtNetTotals, debtStatuses, goalStatuses, openDebts } from '../../domain/ledgers';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
@@ -14,13 +14,6 @@ import { Balance, Button, DropButton, EmptyState, Fold, IconButton, ProgressBar,
 import { Icon } from '../../ui/Icon';
 import { walletName } from '../../domain/wallets';
 import { NoticeSection } from '../insights/CardSlot';
-
-export function dailyRangeLabel(b: Budget): string {
-  if (b.overspent) return 'Đã vượt kế hoạch tháng';
-  if (!b.daily) return '—';
-  if (b.daily.upper < 10_000) return 'dưới 10.000 ₫';
-  return `${formatNumber(b.daily.lower)}–${formatNumber(b.daily.upper)} ₫`;
-}
 
 /** Số tiền chi linh hoạt hôm nay vượt cận trên hạn mức ngày (0 nếu chưa vượt). */
 export function todayOver(b: Budget): number {
@@ -72,7 +65,7 @@ export function BudgetScreen() {
         <button
           type="button"
           onClick={() => ui.push({ name: 'summary', month: month < current ? month : addMonths(current, -1) })}
-          className="mt-5 flex h-12 w-full items-center justify-between border-y border-muc text-[15px] font-semibold"
+          className="mt-5 flex h-12 w-full items-center justify-between border-y border-ke-nhat text-[15px] font-semibold"
         >
           Tổng kết tháng {Number((month < current ? month : addMonths(current, -1)).slice(5, 7))}
           <Icon name="forward" size={18} />
@@ -91,12 +84,12 @@ function Totals({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
   const overToday = todayOver(b);
   return (
     <>
-      <div className="mt-3 text-[15px] leading-5 font-medium">{over ? 'Đã chi vượt kế hoạch' : 'Còn lại để tiêu'}</div>
+      <div className="mt-3 text-[15px] leading-5">{over ? 'Đã chi vượt kế hoạch' : 'Còn lại để tiêu'}</div>
       <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${over ? 'text-vuot' : ''}`}>
-        <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text, 48), lineHeight: '48px' }} data-testid="budget-left">
+        <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(text), lineHeight: '56px' }} data-testid="budget-left">
           {text}
         </span>
-        <span className="text-[16px] font-bold">₫</span>
+        <span className="don-vi">₫</span>
       </div>
       <div className="mt-2.5">
         <TotalBar value={ratio} label={`Đã dùng ${formatPercent(Math.min(ratio, 9.99))} ngân sách tháng`} />
@@ -105,24 +98,24 @@ function Totals({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
         <span>
           Đã chi {formatNumber(b.flexSpent)} trong {formatNumber(Math.max(0, b.flexMonth))} ₫
         </span>
-        <span className="font-bold">{b.pctSpent === null ? '—' : formatPercent(b.pctSpent)}</span>
+        <span className="font-semibold">{b.pctSpent === null ? '—' : formatPercent(b.pctSpent)}</span>
       </div>
       {b.flexMonth <= 0 && (
-        <p className="m-0 mt-1 text-[13px] leading-[18px] font-bold text-vuot">Khoản cố định và tiết kiệm đã vượt thu nhập dự kiến, không còn tiền để tiêu linh hoạt.</p>
+        <p className="m-0 mt-1 text-[13px] leading-[18px] font-semibold text-vuot">Khoản cố định và tiết kiệm đã vượt thu nhập dự kiến, không còn tiền để tiêu linh hoạt.</p>
       )}
       {inMonth && (
         <div className="mt-4 flex items-center justify-between border-y border-ke-nhat py-2.5">
           <div className="min-w-0">
             <div className="text-[13px] leading-[18px] font-semibold">Hôm nay có thể chi</div>
-            <div className="text-[12px] leading-4 text-chu-phu tabular">
+            <div className="text-[13px] leading-4 text-chu-phu tabular">
               {b.overspent
                 ? `Vượt ${formatNumber(-b.flexLeft)} ₫ so với kế hoạch`
                 : `Đã chi ${formatNumber(b.todayFlexSpent)} ₫, còn ${b.daysLeft} ngày tính cả hôm nay`}
             </div>
           </div>
-          <div className={`shrink-0 text-right text-[15px] font-bold whitespace-nowrap tabular ${b.overspent || overToday > 0 ? 'text-vuot' : ''}`} data-testid="daily-range">
+          <div className={`shrink-0 text-right text-[15px] font-semibold whitespace-nowrap tabular ${b.overspent || overToday > 0 ? 'text-vuot' : ''}`} data-testid="daily-range">
             {dailyRangeLabel(b)}
-            {overToday > 0 && <div className="text-[12px] leading-4">vượt {formatNumber(overToday)} ₫</div>}
+            {overToday > 0 && <div className="text-[13px] leading-4">vượt {formatNumber(overToday)} ₫</div>}
           </div>
         </div>
       )}
@@ -150,12 +143,12 @@ function Limits({ plan, txs }: { plan: MonthPlan; txs: Transaction[] }) {
             <div key={r.categoryId} className="flex h-[68px] flex-col justify-center gap-[5px] border-b border-ke-nhat" data-testid="limit-row">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="truncate text-[15px] leading-5 font-semibold">{cats.get(r.categoryId)?.name ?? 'Danh mục đã xóa'}</span>
-                <span className={`shrink-0 text-[13px] leading-[18px] tabular ${tone === 'bad' ? 'font-bold text-vuot' : tone === 'warn' ? 'font-bold' : 'text-chu-phu'}`}>
+                <span className={`shrink-0 text-[13px] leading-[18px] tabular ${tone === 'bad' ? 'font-semibold text-vuot' : tone === 'warn' ? 'font-semibold' : 'text-chu-phu'}`}>
                   {r.ratio > 1 ? `Vượt ${formatNumber(-left)} ₫` : tone === 'warn' ? `Sắp hết, còn ${formatNumber(left)} ₫` : `Còn ${formatNumber(left)} ₫`}
                 </span>
               </div>
               <ProgressBar value={r.ratio} tone={tone} label={`Hạn mức ${cats.get(r.categoryId)?.name}`} />
-              <div className="flex justify-between text-[12px] leading-4 text-chu-phu tabular">
+              <div className="flex justify-between text-[13px] leading-4 text-chu-phu tabular">
                 <span>
                   {formatNumber(r.spent)} trên {formatNumber(r.limit)}
                 </span>
@@ -176,7 +169,7 @@ function Income({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
   if (!s) return null;
   const when = s.date === null ? 'chưa đặt ngày' : s.daysUntil === 0 ? 'nhận hôm nay' : s.daysUntil! < 0 ? `nhận ${formatDMShort(s.date)} (đã qua)` : `nhận ${formatDue(s.date, today)}`;
   const done = (text: string, value?: number) => (
-    <div className="flex min-h-11 items-center justify-between gap-3 border-b border-ke-nhat py-1.5 text-[14px] text-chu-phu" data-testid="income-done">
+    <div className="flex min-h-11 items-center justify-between gap-3 border-b border-ke-nhat py-1.5 text-[13px] text-chu-phu" data-testid="income-done">
       <span className="flex items-center gap-1.5">
         <Icon name="check" size={16} stroke={2.5} className="shrink-0 text-thu" />
         {text}
@@ -196,7 +189,7 @@ function Income({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; tod
         <div className="flex min-h-[52px] items-center gap-3 border-b border-ke-nhat py-1.5">
           <div className="min-w-0 flex-1">
             <div className="truncate text-[15px] leading-[22px] font-semibold">Thu nhập dự kiến</div>
-            <div className={`text-[12px] leading-4 tabular ${s.daysUntil !== null && s.daysUntil <= 0 ? 'font-bold' : 'text-chu-phu'}`} data-testid="income-when">
+            <div className={`text-[13px] leading-4 tabular ${s.daysUntil !== null && s.daysUntil <= 0 ? 'font-semibold' : 'text-chu-phu'}`} data-testid="income-when">
               {formatCompact(s.amount)} · {when} · {walletName(s.walletId)}
             </div>
           </div>
@@ -220,7 +213,7 @@ function Bills({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; toda
           <div key={b.item.id} className="flex min-h-[52px] items-center gap-3 border-b border-ke-nhat py-1.5 last:border-b-0">
             <div className="min-w-0 flex-1">
               <div className="truncate text-[15px] leading-[22px] font-semibold">{b.item.name}</div>
-              <div className={`text-[12px] leading-4 tabular ${b.daysUntilDue < 0 ? 'font-bold text-vuot' : b.daysUntilDue <= 3 ? 'font-bold' : 'text-chu-phu'}`}>
+              <div className={`text-[13px] leading-4 tabular ${b.daysUntilDue < 0 ? 'font-semibold text-vuot' : b.daysUntilDue <= 3 ? 'font-semibold' : 'text-chu-phu'}`}>
                 {formatCompact(b.item.amount)} · {b.daysUntilDue < 0 ? formatDue(b.dueDate, today) : `hạn ${formatDue(b.dueDate, today)}`}
               </div>
             </div>
@@ -229,7 +222,7 @@ function Bills({ plan, txs, today }: { plan: MonthPlan; txs: Transaction[]; toda
             </Button>
           </div>
         ) : (
-          <div key={b.item.id} className="flex h-11 items-center justify-between border-b border-ke-nhat text-[14px] text-chu-phu last:border-b-0">
+          <div key={b.item.id} className="flex h-11 items-center justify-between border-b border-ke-nhat text-[13px] text-chu-phu last:border-b-0">
             <span className="flex items-center gap-1.5 truncate">
               <Icon name="check" size={16} stroke={2.5} className="text-thu" />
               {b.item.name}
@@ -274,11 +267,11 @@ function Wallets() {
       ))}
       {owe > 0 && (
         <>
-          <div className="flex h-9 items-center justify-between border-b border-ke-nhat text-[14px] text-chu-phu" data-testid="wallets-owe">
+          <div className="flex h-9 items-center justify-between border-b border-ke-nhat text-[13px] text-chu-phu" data-testid="wallets-owe">
             <span>Đang nợ</span>
             <Balance value={-owe} />
           </div>
-          <div className="flex h-9 items-center justify-between text-[14px] font-bold">
+          <div className="flex h-9 items-center justify-between text-[15px] font-semibold">
             <span>Thực có</span>
             <Balance value={total - owe} />
           </div>
@@ -316,12 +309,12 @@ function Goals() {
           >
             <div className="flex w-full items-baseline justify-between gap-2">
               <span className="truncate text-[15px] leading-5 font-semibold">{s.goal.name}</span>
-              <span className={`shrink-0 text-[13px] leading-[18px] tabular ${s.ratio >= 1 ? 'font-bold text-thu' : 'text-chu-phu'}`}>
+              <span className={`shrink-0 text-[13px] leading-[18px] tabular ${s.ratio >= 1 ? 'font-semibold text-thu' : 'text-chu-phu'}`}>
                 {s.ratio >= 1 ? 'Đã đủ' : s.goal.deadline ? `hạn ${formatDMShort(s.goal.deadline)}` : ''}
               </span>
             </div>
             <ProgressBar value={s.ratio} tone={s.ratio >= 1 ? 'good' : 'ink'} label={s.goal.name} />
-            <div className="flex w-full justify-between text-[12px] leading-4 text-chu-phu tabular">
+            <div className="flex w-full justify-between text-[13px] leading-4 text-chu-phu tabular">
               <span>{s.goal.target > 0 ? `${formatNumber(s.balance)} trên ${formatNumber(s.goal.target)}` : `${formatNumber(s.balance)} · chưa đặt mục tiêu`}</span>
               <span>{s.goal.target > 0 ? formatPercent(s.ratio) : ''}</span>
             </div>
@@ -353,19 +346,19 @@ function Debts({ today }: { today: string }) {
     >
       <div className="grid grid-cols-2 gap-3 border-b border-ke-nhat py-2.5">
         <div>
-          <div className="text-[12px] leading-4 text-chu-phu">Đang cho vay</div>
-          <div className="text-[17px] font-bold tabular">{formatNumber(totals.lent)} ₫</div>
+          <div className="text-[13px] leading-4 text-chu-phu">Đang cho vay</div>
+          <div className="text-[15px] font-semibold tabular">{formatNumber(totals.lent)} ₫</div>
         </div>
         <div>
-          <div className="text-[12px] leading-4 text-chu-phu">Đang nợ</div>
-          <div className="text-[17px] font-bold tabular">{formatNumber(totals.borrowed)} ₫</div>
+          <div className="text-[13px] leading-4 text-chu-phu">Đang nợ</div>
+          <div className="text-[15px] font-semibold tabular">{formatNumber(totals.borrowed)} ₫</div>
         </div>
       </div>
       {debts.some((d) => d.split) && (
         <button
           type="button"
           onClick={() => ui.push({ name: 'splits' })}
-          className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-ke-nhat text-left text-[14px]"
+          className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-ke-nhat text-left text-[15px]"
           data-testid="open-splits"
         >
           <span className="font-semibold">Chia tiền</span>
@@ -380,13 +373,13 @@ function Debts({ today }: { today: string }) {
           key={s.debt.id}
           type="button"
           onClick={() => ui.push({ name: 'debt', debtId: s.debt.id })}
-          className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-ke-nhat text-left text-[14px] last:border-b-0"
+          className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-ke-nhat text-left text-[15px] last:border-b-0"
         >
           <span className="truncate">
             <span className="font-semibold">
               {s.debt.direction === 'lent' ? 'Cho' : 'Vay'} {s.debt.person}
             </span>
-            {s.debt.dueDate && <span className={s.overdueDays ? 'font-bold text-vuot' : 'text-chu-phu'}> hẹn {formatDMShort(s.debt.dueDate)}</span>}
+            {s.debt.dueDate && <span className={s.overdueDays ? 'font-semibold text-vuot' : 'text-chu-phu'}> hẹn {formatDMShort(s.debt.dueDate)}</span>}
           </span>
           <span className="shrink-0 tabular">còn {formatCompact(s.remaining)}</span>
         </button>
@@ -399,7 +392,7 @@ function PlanLines({ plan }: { plan: MonthPlan }) {
   const ui = useUI();
   const flex = plan.expectedIncome + plan.carryOver - fixedTotal(plan) - plan.savingTarget;
   const line = (label: string, value: string, strong = false) => (
-    <div className={`flex h-9 items-center justify-between border-b border-ke-nhat text-[14px] last:border-b-0 ${strong ? 'font-bold' : ''}`}>
+    <div className={`flex h-9 items-center justify-between border-b border-ke-nhat text-[15px] last:border-b-0 ${strong ? 'font-semibold' : ''}`}>
       <span className={strong ? '' : 'text-chu-phu'}>{label}</span>
       <span className="tabular">{value}</span>
     </div>

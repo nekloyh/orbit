@@ -171,7 +171,7 @@ export function SentenceSheet({
           readOnly={locked}
           rows={2}
           placeholder="sáng phở 45, grab 60, tối siêu thị 320"
-          className="min-h-[68px] w-full resize-none rounded-none border-0 border-b border-muc bg-transparent px-0 py-2 text-[16px] leading-6 text-muc outline-none placeholder:text-chu-phu focus:border-b-2"
+          className="min-h-[68px] w-full resize-none rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 py-2 text-[16px] leading-6 text-muc outline-none placeholder:text-chu-phu focus:border-b-2"
         />
       </label>
       <div className="mt-3 flex items-center gap-3">
@@ -197,18 +197,18 @@ export function SentenceSheet({
 
       {splits.length > 0 && (
         <section className="mt-4 flex flex-col" aria-label="Chia tiền">
-          <h3 className="ten-muc m-0 border-b border-muc pb-1.5">Chia tiền</h3>
+          <h3 className="m-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Chia tiền</h3>
           {splits.map((x, i) => (
             <div key={`${i}:${x.text}`} className="flex min-h-14 items-center gap-2 border-b border-ke-nhat py-1.5" data-testid="sentence-split">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[16px] font-semibold">{x.draft.note || 'Chia tiền'}</span>
+                <span className="block truncate text-[15px] font-semibold">{x.draft.note || 'Chia tiền'}</span>
                 <span className="block truncate text-[13px] text-chu-phu">
                   {formatNumber(x.draft.total)} ₫ · {x.draft.count ? `${x.draft.count} người` : 'chưa rõ số người'}
                   {x.draft.payer ? ` · ${x.draft.payer} trả` : ''}
                 </span>
               </span>
               {isDone(x) ? (
-                <span className="shrink-0 text-[14px] font-bold">Đã chia</span>
+                <span className="shrink-0 text-[15px] font-semibold">Đã chia</span>
               ) : (
                 <Button variant="secondary" size="md" onClick={() => setSplitting(i)}>
                   Chia
@@ -221,7 +221,7 @@ export function SentenceSheet({
 
       {items && (items.length > 0 || splits.length === 0) && (
         <section className={`mt-4 flex flex-col ${busy ? 'opacity-50' : ''}`} aria-label="Các khoản đã tách" aria-busy={busy}>
-          <h3 className="ten-muc m-0 border-b border-muc pb-1.5">{items.length === 0 ? 'Chưa tách được khoản nào' : `${items.length} khoản`}</h3>
+          <h3 className="m-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">{items.length === 0 ? 'Chưa tách được khoản nào' : `${items.length} khoản`}</h3>
           {items.map((x, i) => (
             <div key={i} className="flex flex-col gap-1 border-b border-ke-nhat py-2" data-testid="sentence-item">
               <div className="flex items-center gap-2">
@@ -238,7 +238,7 @@ export function SentenceSheet({
                   disabled={busy}
                   onClick={() => setEditing(i)}
                   aria-label={`Số tiền khoản ${i + 1}: ${formatNumber(x.amount)} ₫`}
-                  className={`press h-11 shrink-0 text-[16px] font-bold tabular ${x.kind === 'income' ? 'text-thu' : ''}`}
+                  className={`press h-11 shrink-0 text-[15px] font-semibold tabular ${x.kind === 'income' ? 'text-thu' : ''}`}
                 >
                   {x.kind === 'income' ? '+' : '−'}
                   {formatNumber(x.amount)}

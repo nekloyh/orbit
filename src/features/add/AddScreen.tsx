@@ -534,7 +534,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
     <Chip key={c.id} selected={c.id === categoryId} onClick={() => pickCategory(c)}>
       {c.name}
       {aiGuess === c.id && c.id === categoryId && (
-        <span className="ml-1 font-medium opacity-80" data-testid="ai-guess">
+        <span className="ml-1 opacity-80" data-testid="ai-guess">
           · AI đoán
         </span>
       )}
@@ -599,13 +599,13 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
         <div className="mt-1 flex items-baseline justify-center gap-1.5 whitespace-nowrap" aria-live="polite">
           <span
             className={`font-so font-extrabold tracking-[-1px] tabular ${amount ? '' : 'text-muc/35'} ${fresh ? FRESH_TINT : ''}`}
-            style={{ fontSize: amountSize(amountText, 64), lineHeight: '64px' }}
+            style={{ fontSize: amountSize(amountText), lineHeight: '56px' }}
             data-testid="amount-preview"
             data-fresh={fresh || undefined}
           >
             {amountText}
           </span>
-          <span className="text-[20px] font-bold">₫</span>
+          <span className="don-vi">₫</span>
         </div>
         <div className="flex justify-center">
           <AltAmountButton alt={alt} />
@@ -624,7 +624,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                     <Chip
                       key={q.id}
                       action
-                      className="inline-flex items-center gap-1 border-muc! bg-giay!"
+                      className="inline-flex items-center gap-1 bg-vang/70!"
                       onClick={() => {
                         onClose();
                         void record(
@@ -651,7 +651,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                   <span className="shrink-0 text-[13px] font-semibold">Chưa trả</span>
                   {unpaidBills.map((b) => (
                     <Chip key={b.item.id} selected={bill?.fixedItemId === b.item.id} onClick={() => pickBill(b.item, plan!.month)} className="shrink-0">
-                      {b.item.name} <span className="font-medium opacity-70">{formatCompact(b.item.amount)}</span>
+                      {b.item.name} <span className=" opacity-70">{formatCompact(b.item.amount)}</span>
                     </Chip>
                   ))}
                 </div>
@@ -680,7 +680,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                 <div className="mb-2 flex items-center gap-2" role="group" aria-label="Thu nhập dự kiến">
                   <span className="shrink-0 text-[13px] font-semibold">Kế hoạch</span>
                   <Chip selected={incomeFor !== null} onClick={() => pickIncome(plan!.month, plan!.expectedIncome)}>
-                    Thu nhập tháng {Number(plan!.month.slice(5, 7))} <span className="font-medium opacity-70">{formatCompact(plan!.expectedIncome)}</span>
+                    Thu nhập tháng {Number(plan!.month.slice(5, 7))} <span className=" opacity-70">{formatCompact(plan!.expectedIncome)}</span>
                   </Chip>
                 </div>
               )}
@@ -744,12 +744,12 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               <div className="flex flex-wrap gap-2" role="group" aria-label="Quỹ">
                 {shownGoals.map((g) => (
                   <Chip key={g.id} selected={g.id === target} onClick={() => setTarget(g.id)}>
-                    {g.name} <span className="font-medium opacity-70">{formatCompact(goalBalance(g.id, linked))}</span>
+                    {g.name} <span className=" opacity-70">{formatCompact(goalBalance(g.id, linked))}</span>
                   </Chip>
                 ))}
                 {!editing && kind === 'save' && newGoal && (
                   <Chip selected={target === NEW_GOAL} onClick={() => setTarget(NEW_GOAL)}>
-                    {newGoal} <span className="font-medium opacity-70">quỹ mới</span>
+                    {newGoal} <span className=" opacity-70">quỹ mới</span>
                   </Chip>
                 )}
                 {!editing && kind === 'save' && (
@@ -790,7 +790,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                     {openList.map((st) => (
                       <Chip key={st.debt.id} selected={st.debt.id === target} onClick={() => pickOpenDebt(st)}>
                         {st.debt.direction === 'lent' ? 'Thu' : 'Trả'} · {st.debt.person}{' '}
-                        <span className="font-medium opacity-70">
+                        <span className=" opacity-70">
                           còn {formatCompact(st.remaining)}
                           {st.debt.split ? ' · chia tiền' : ''}
                         </span>
@@ -852,7 +852,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
 
         <div className="relative shrink-0">
           {noteFocus && (parsed || suggestions.length > 0) && (
-            <div className="absolute inset-x-0 bottom-full z-10 border-t border-muc bg-giay" data-testid="note-suggestions">
+            <div className="absolute inset-x-0 bottom-full z-10 border-t border-ke-nhat bg-giay" data-testid="note-suggestions">
               {parsed && (
                 <button
                   type="button"
@@ -869,12 +869,12 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                   }}
                   className="flex h-12 w-full items-center gap-2 border-b border-ke-nhat text-left"
                 >
-                  <span className="text-[13px] font-bold">Điền</span>
-                  <span className="min-w-0 flex-1 truncate text-[14px]">
+                  <span className="text-[13px] font-semibold">Điền</span>
+                  <span className="min-w-0 flex-1 truncate text-[15px]">
                     {parsed.note || 'Không ghi chú'}
                     {parsed.categoryId && <span className="text-chu-phu"> {categories.find((c) => c.id === parsed.categoryId)?.name}</span>}
                   </span>
-                  <span className="text-[14px] font-semibold tabular">{formatNumber(parsed.amount)}</span>
+                  <span className="text-[15px] font-semibold tabular">{formatNumber(parsed.amount)}</span>
                 </button>
               )}
               {suggestions.map((s) => (
@@ -891,10 +891,10 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                   }}
                   className="flex h-12 w-full items-center gap-2 border-b border-ke-nhat text-left last:border-b-0 active:bg-nen-phim"
                 >
-                  <span className="min-w-0 flex-1 truncate text-[14px]">
-                    {s.note} <span className="text-[12px] text-chu-phu">{categories.find((c) => c.id === s.categoryId)?.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-[15px]">
+                    {s.note} <span className="text-[13px] text-chu-phu">{categories.find((c) => c.id === s.categoryId)?.name}</span>
                   </span>
-                  <span className="text-[14px] font-semibold tabular">{formatNumber(s.amount)}</span>
+                  <span className="text-[15px] font-semibold tabular">{formatNumber(s.amount)}</span>
                 </button>
               ))}
             </div>
@@ -915,7 +915,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               }}
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               enterKeyHint="done"
-              placeholder="Ghi chú, không bắt buộc"
+              placeholder="Ghi chú"
               aria-label="Ghi chú"
               className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-muc outline-none placeholder:text-chu-phu"
             />
@@ -950,7 +950,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
             {kind !== 'transfer' && (
               <div className="relative flex min-w-0 shrink">
                 {walletMenu && WALLETS.length > 3 && (
-                  <div className="absolute right-0 bottom-full z-10 mb-1 flex w-[calc(100vw-32px)] max-w-[343px] flex-wrap justify-end gap-2 border border-muc bg-giay p-2" role="group" aria-label="Chọn ví" data-testid="wallet-menu">
+                  <div className="absolute right-0 bottom-full z-10 mb-1 flex w-[calc(100vw-32px)] max-w-[343px] flex-wrap justify-end gap-2 rounded-[18px] bg-giay p-2 shadow-[0_0_0_0.5px_rgba(23,23,43,0.08),0_10px_28px_-12px_rgba(23,23,43,0.35)]" role="group" aria-label="Chọn ví" data-testid="wallet-menu">
                     {WALLETS.map((w) => (
                       <Chip
                         key={w.id}
@@ -969,7 +969,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                   type="button"
                   onClick={cycleWallet}
                   aria-label={`Ví: ${walletName(wallet)}, chạm để đổi ví`}
-                  className="press flex h-11 min-w-0 shrink items-center gap-1.5 text-[14px] font-semibold whitespace-nowrap"
+                  className="press flex h-11 min-w-0 shrink items-center gap-1.5 text-[15px] font-semibold whitespace-nowrap"
                   data-testid="add-wallet"
                 >
                   <Icon name="wallet" size={18} stroke={1.8} className="shrink-0" />

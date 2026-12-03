@@ -5,7 +5,10 @@ import { Keypad } from './Keypad';
 import { Sheet } from './Sheet';
 
 /** Cỡ chữ số lớn co theo độ dài để không tràn màn 375px. */
-export function amountSize(text: string, base: number): number {
+/** Cỡ số chính của mọi màn (D-61): so-lon 56; số dài thì nhỏ lại để vừa một dòng. */
+export const HERO = 56;
+
+export function amountSize(text: string, base = HERO): number {
   const len = text.length;
   if (len <= 9) return base;
   if (len <= 11) return Math.round(base * 0.82);
@@ -68,7 +71,7 @@ export function AltAmountButton({ alt }: { alt: { amount: number; apply: () => v
   if (!alt) return null;
   return (
     <button type="button" onClick={alt.apply} className="press -mb-1.5 flex h-11 items-center self-center" data-testid="amount-alt">
-      <span className="flex h-8 items-center rounded-full border-[1.5px] border-muc px-3 text-[13px] font-semibold tabular">
+      <span className="flex h-8 items-center rounded-full bg-muc/[0.06] px-3 text-[13px] font-semibold tabular">
         Hay là {formatNumber(alt.amount)} ₫?
       </span>
     </button>
@@ -109,13 +112,13 @@ export function AmountSheet({
         <div className="flex items-baseline justify-center gap-1.5" aria-live="polite">
           <span
             className={`font-so leading-none font-extrabold tracking-[-1px] tabular ${fresh ? FRESH_TINT : ''}`}
-            style={{ fontSize: amountSize(text, 48) }}
+            style={{ fontSize: amountSize(text) }}
             data-testid="amount-sheet-preview"
             data-fresh={fresh || undefined}
           >
             {text}
           </span>
-          <span className="text-[16px] font-bold">₫</span>
+          <span className="don-vi">₫</span>
         </div>
         {alt ? <AltAmountButton alt={alt} /> : fresh && <FreshCaption />}
       </div>
@@ -149,7 +152,7 @@ export function AmountField({
     <>
       <button type="button" onClick={openSheet} data-testid={testId} className="flex w-full flex-col gap-0.5 text-left">
         <span className="text-[13px] leading-[18px] font-semibold">{label}</span>
-        <span className={`flex h-11 w-full items-center justify-between border-b border-muc text-[16px] font-semibold tabular ${value ? '' : 'text-chu-phu'}`}>
+        <span className={`flex h-11 w-full items-center justify-between border-b border-ke-nhat text-[15px] font-semibold tabular ${value ? '' : 'text-chu-phu'}`}>
           {formatNumber(value)} ₫
         </span>
       </button>

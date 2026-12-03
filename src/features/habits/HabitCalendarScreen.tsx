@@ -56,7 +56,7 @@ export function HabitCalendarScreen({ habits, logs }: { habits: Habit[]; logs: H
                 disabled: d.future,
                 outline: d.none || d.future ? 'dashed' : 'solid',
                 label: `${formatDMShort(d.date)}: ${d.future ? 'chưa tới' : d.none ? 'chưa có thói quen' : `xong ${doneCount}/${on}`}`,
-                bottom: on > 0 && doneCount > 0 ? <span className="font-bold">{doneCount}/{on}</span> : undefined,
+                bottom: on > 0 && doneCount > 0 ? <span className="font-semibold">{doneCount}/{on}</span> : undefined,
               };
             })}
           />

@@ -90,12 +90,12 @@ export function NewGoalSheet({
       </div>
       <div className="space-y-3">
         <TextField label="Tên quỹ" value={name} onChange={setName} placeholder="Ví dụ: Mua laptop" />
-        <AmountField label="Số mục tiêu (không bắt buộc)" value={amount} onChange={setAmount} testId="goal-target" />
+        <AmountField label="Số mục tiêu" value={amount} onChange={setAmount} testId="goal-target" />
         {choice === 'emergency' && (
           <p className="text-[13px] text-muted">Gợi ý: 3–6 tháng chi cố định. Mặc định 3 tháng theo kế hoạch tháng này.</p>
         )}
-        <TextField label="Hạn (không bắt buộc)" type="date" value={deadline} min={today} onChange={setDeadline} />
-        {initialSave ? <p className="text-[14px]">Sẽ góp ngay {formatVND(initialSave)} vào quỹ này.</p> : null}
+        <TextField label="Hạn" type="date" value={deadline} min={today} onChange={setDeadline} />
+        {initialSave ? <p className="text-[15px]">Sẽ góp ngay {formatVND(initialSave)} vào quỹ này.</p> : null}
       </div>
     </Sheet>
   );

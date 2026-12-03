@@ -20,7 +20,7 @@ test('D-58: Tổng quan có "Còn lại để tiêu" và "Cần làm"; trả hó
   await onboardWithRentDue(page);
   await expect(page.getByRole('button', { name: /Chọn tháng/ })).toContainText('Còn lại để tiêu tháng 12');
   await expect(page.getByTestId('overview-left')).toHaveText('10.000.000');
-  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay nên tiêu 280.000–320.000 ₫');
+  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay nên tiêu 280k–320k');
   const todo = page.getByTestId('todo-row');
   await expect(todo).toHaveCount(1);
   await expect(todo).toContainText('Trả Tiền nhà');

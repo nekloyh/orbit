@@ -46,10 +46,8 @@ test('D-41 + D-40: bắt đầu bằng tiền đang có ở các ví; thu nhập
   await expect(page.getByLabel('Ngày nhận')).toHaveCount(0); // chưa có thu nhập thì chưa hỏi ngày
   await fillAmount(page, page.getByTestId('plan-income'), '15KK');
   await expect(page.getByLabel('Vào ví')).toHaveValue('bank'); // mặc định Ngân hàng
-  await expect(page.getByTestId('plan-income-hint')).toHaveText('Đặt ngày nhận để được nhắc.');
   await page.getByLabel('Ngày nhận').selectOption('1');
   await page.getByLabel('Vào ví').selectOption('cash');
-  await expect(page.getByTestId('plan-income-hint')).toContainText('Ngày 1, Orbit nhắc bấm "Đã nhận"');
   await page.getByTestId('plan-save').click();
   await page.getByTestId('onboarding-start').click();
   await expect(fab(page)).toBeVisible();

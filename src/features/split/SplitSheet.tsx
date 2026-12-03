@@ -245,7 +245,7 @@ export function SplitSheet({
   };
 
   const owes = (name: string, amount: number) => (
-    <li key={name} className="flex h-9 items-center justify-between border-b border-ke-nhat text-[14px] last:border-b-0">
+    <li key={name} className="flex h-9 items-center justify-between border-b border-ke-nhat text-[15px] last:border-b-0">
       <span className="truncate">{name}</span>
       <span className="shrink-0 font-semibold tabular">{formatVND(amount)}</span>
     </li>
@@ -271,7 +271,7 @@ export function SplitSheet({
             enterKeyHint="done"
             placeholder="trà sữa 120 chia 3"
             aria-label="Gõ nhanh câu chia tiền"
-            className="h-11 w-full rounded-none border-0 border-b border-muc bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu focus:border-b-2"
+            className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu focus:border-b-2"
           />
         </label>
         <Button variant="secondary" size="md" disabled={!quick.trim()} onClick={fillFromQuick}>
@@ -285,16 +285,16 @@ export function SplitSheet({
       )}
 
       <button type="button" onClick={() => setEditingTotal(true)} className="press mt-3 flex w-full flex-col items-center bg-vang py-2" aria-label={`Tổng hóa đơn: ${formatNumber(total)} ₫`}>
-        <span className="text-[12px] leading-4 font-semibold">Tổng hóa đơn</span>
+        <span className="text-[13px] leading-4 font-semibold">Tổng hóa đơn</span>
         <span className="flex items-baseline gap-1">
-          <span className={`font-so text-[40px] leading-[44px] font-extrabold tracking-[-1px] tabular ${total ? '' : 'text-muc/35'}`} data-testid="split-total">
+          <span className={`so-lon tabular ${total ? '' : 'text-muc/35'}`} data-testid="split-total">
             {formatNumber(total)}
           </span>
-          <span className="text-[16px] font-bold">₫</span>
+          <span className="don-vi">₫</span>
         </span>
       </button>
 
-      <div className="flex h-11 items-center border-b border-muc">
+      <div className="flex h-11 items-center border-b border-ke-nhat">
         <input
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -303,7 +303,7 @@ export function SplitSheet({
           className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-muc outline-none placeholder:text-chu-phu"
         />
       </div>
-      <div className="grid grid-cols-2 border-b border-muc text-[14px]">
+      <div className="grid grid-cols-2 border-b border-ke-nhat text-[15px]">
         <label className="relative flex h-11 min-w-0 items-center gap-1 font-semibold">
           <span className="truncate">{categories.find((c) => c.id === categoryId)?.name ?? 'Chọn danh mục'}</span>
           <Icon name="down" size={14} className="shrink-0" />
@@ -315,7 +315,7 @@ export function SplitSheet({
             ))}
           </select>
         </label>
-        <label className="relative flex h-11 items-center gap-1.5 border-l border-muc pl-3">
+        <label className="relative flex h-11 items-center gap-1.5 border-l border-ke-nhat pl-3">
           <Icon name="calendar" size={16} stroke={1.8} />
           <span>{formatDayShort(date, today)}</span>
           <input
@@ -329,7 +329,7 @@ export function SplitSheet({
         </label>
       </div>
 
-      <h3 className="ten-muc mt-4 mb-0 border-b border-muc pb-1.5">Ai trả?</h3>
+      <h3 className="mt-4 mb-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Ai trả?</h3>
       <div className="flex flex-wrap gap-2 pt-2.5" role="group" aria-label="Ai trả">
         <Chip selected={payerKey === null} onClick={() => setPayerKey(null)}>
           Mình
@@ -353,8 +353,8 @@ export function SplitSheet({
         </div>
       )}
 
-      <div className="mt-4 flex items-end justify-between border-b border-muc pb-1.5">
-        <h3 className="ten-muc m-0">{`${rows.length + 1} người`}</h3>
+      <div className="mt-4 flex items-end justify-between border-b border-ke-nhat pb-1.5">
+        <h3 className="m-0 text-[13px] leading-[18px] font-semibold">{`${rows.length + 1} người`}</h3>
         <Segmented
           label="Cách chia"
           value={mode}
@@ -367,9 +367,9 @@ export function SplitSheet({
       </div>
       <ul className="m-0 list-none p-0" aria-label="Người cùng chia">
         <li className="flex min-h-12 items-center gap-1 border-b border-ke-nhat" data-testid="split-row-me">
-          <span className="min-w-0 flex-1 text-[16px] font-semibold">Mình</span>
+          <span className="min-w-0 flex-1 text-[15px] font-semibold">Mình</span>
           {mode === 'parts' && <Stepper value={myParts} onChange={setMyParts} label="Số phần của mình" />}
-          <span className="w-[92px] shrink-0 text-right text-[15px] font-bold tabular">{formatNumber(plan.myShare)}</span>
+          <span className="w-[92px] shrink-0 text-right text-[15px] font-semibold tabular">{formatNumber(plan.myShare)}</span>
           {/* Cùng bề rộng với nút ✕ (44 − 10 lề âm) để cột số tiền thẳng hàng. */}
           <span className="w-[34px] shrink-0" aria-hidden="true" />
         </li>
@@ -388,7 +388,7 @@ export function SplitSheet({
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] font-semibold text-muc outline-none placeholder:font-normal placeholder:text-chu-phu"
             />
-            {payerKey === r.key && <span className="shrink-0 rounded-full border-[1.5px] border-muc px-2 text-[12px] leading-[20px] font-bold">trả</span>}
+            {payerKey === r.key && <span className="shrink-0 rounded-full bg-muc/[0.06] px-2 text-[13px] leading-[20px] font-semibold">trả</span>}
             {mode === 'parts' && <Stepper value={r.parts} onChange={(v) => updateRow(r.key, { parts: v })} label={`Số phần của ${r.name.trim() || `người ${i + 2}`}`} />}
             <span className="w-[92px] shrink-0 text-right text-[15px] tabular">{formatNumber(plan.shares[i] ?? 0)}</span>
             <button type="button" onClick={() => removeRow(r.key)} aria-label={`Bỏ ${r.name.trim() || `người ${i + 2}`}`} className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center">
@@ -422,7 +422,7 @@ export function SplitSheet({
       {canName && naming === null && (
         <p className="chu-thich mt-2 mb-0 flex items-center gap-2 text-chu-phu">
           Nhóm này đã chia chung từ 2 lần.
-          <button type="button" className="press h-11 font-bold text-muc underline underline-offset-4" onClick={() => setNaming(defaultGroupName(namedNow))}>
+          <button type="button" className="press h-11 font-semibold text-muc underline underline-offset-4" onClick={() => setNaming(defaultGroupName(namedNow))}>
             Lưu thành nhóm
           </button>
         </p>
@@ -436,7 +436,7 @@ export function SplitSheet({
               autoFocus
               onChange={(e) => setNaming(e.target.value)}
               aria-label="Tên nhóm"
-              className="h-11 w-full rounded-none border-0 border-b border-muc bg-transparent px-0 text-[16px] text-muc outline-none focus:border-b-2"
+              className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] text-muc outline-none focus:border-b-2"
             />
           </label>
           <Button
@@ -458,11 +458,11 @@ export function SplitSheet({
       )}
 
       <section className="mt-4 flex flex-col" aria-label="Kết quả chia" data-testid="split-summary">
-        <h3 className="ten-muc m-0 border-b border-muc pb-1.5">Kết quả</h3>
+        <h3 className="m-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Kết quả</h3>
         <ul className="m-0 list-none p-0">
-          <li className="flex h-9 items-center justify-between border-b border-ke-nhat text-[14px]">
+          <li className="flex h-9 items-center justify-between border-b border-ke-nhat text-[15px]">
             <span className="font-semibold">Phần mình, tính vào chi tiêu</span>
-            <span className="shrink-0 font-bold tabular">{formatVND(plan.myShare)}</span>
+            <span className="shrink-0 font-semibold tabular">{formatVND(plan.myShare)}</span>
           </li>
           {payerKey === null
             ? rows.flatMap((r, i) => (r.name.trim() && (plan.shares[i] ?? 0) > 0 ? [owes(`${r.name.trim()} nợ mình`, plan.shares[i]!)] : []))

@@ -370,3 +370,20 @@ Không đổi cách gọi OpenAI; số liệu gửi đi chỉ bớt tên ví nê
 4. Nút + → Vay nợ → Đi vay → 20.000.000 → người "MoMo" → Lưu. Dòng ở Tổng quan có dấu + nhưng không xanh; Ngân sách → Ví: "Đang nợ −20.000.000" và "Thực có".
 5. Ẩn một ví (số dư 0) rồi ghi khoản chi cùng danh mục từng dùng ví đó: ví mặc định là Tiền mặt, không phải ví đã ẩn.
 6. Trên Android hoặc máy tính: mở link, màn đầu có nút "Bắt đầu dùng".
+
+
+
+# Orbit v0.7 — Nhật ký sprint
+
+Phạm vi theo [SPEC-v0.7](SPEC-v0.7.md): hệ thiết kế "Quỹ đạo" đã duyệt ngày 03/12/2026. Quyết định D-61, D-62.
+
+| Sprint | Nội dung | Trạng thái |
+|---|---|---|
+| 25 | Chặng Nền: thang chữ sáu bậc và cắt chữ thừa (D-61); nền xám ấm, Kẻ nhạt ấm, không viền đen ở nút phụ, bộ đếm, nhãn, thanh tiến độ, ô nhập (D-62); khối `Paper`, `GroupHeader`, `ListGroup`, `ListRow`, `Glyph` trong `src/ui/List.tsx`, `txGlyph`/`txSub` cho hình đầu dòng; cổng kiểm thang chữ và viền đen; luật chữ trên nút vào layer base | Xong |
+| 26 | Chặng Khung: thanh tab chỉ icon, giữ để xem tên, dải Trăng, mép cuộn mờ, thông báo nổi trên thanh | Chưa làm |
+| 27 | Chặng Tổng quan: lịch ba mức, ô hôm nay, vòng nhịp tiêu, danh sách theo ngày trên tờ giấy | Chưa làm |
+| 28 | Ba tab còn lại trên tờ giấy | Chưa làm |
+| 29 | Ghi và khoảnh khắc, phát hành v0.7.0 | Chưa làm |
+
+Rà soát đối kháng Sprint 25 (3 hướng đọc mã: logic, trợ năng, cổng thiết kế; mỗi phát hiện có người kiểm lại): 19 phát hiện, 6 đứng vững, đã sửa cả 6. Sửa thêm 3 điểm bị bác vì có từ trước hoặc chưa ai dùng, nhưng vẫn đáng sửa: luật chữ trên nút ngoài layer, nút lồng trong nút ở `ListRow`, `DropButton` đặt độ đậm 500/700.
+

@@ -3,11 +3,11 @@
  * cột 6 tháng gần nhất (đơn vị triệu ₫), và tỷ trọng theo danh mục.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { useCategoryMap } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { addMonths, formatMonthName, monthEnd, monthStart } from '../../domain/dates';
-import { formatNumber, formatPercent } from '../../domain/money';
+import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { type StatType, categoryShares, elapsedDays, monthSeries, monthTotal } from '../../domain/stats';
 import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
@@ -46,41 +46,19 @@ export function StatsScreen() {
   const income = type === 'income';
   const totalText = formatNumber(total);
 
-  // Câu so sánh: chênh lệch với tháng trước; với thu nhập, nêu nguồn tăng nhiều nhất.
-  let compare: ReactNode = null;
+  // D-61: một dòng ngắn "+300k so với tháng 11 · 42k/ngày". Tháng trước trống thì không so (ngầm hiểu).
+  const compare: string[] = [];
   if (txs) {
     const diff = total - prev;
-    const diffText = <b className="font-bold text-muc">{formatNumber(Math.abs(diff))} ₫</b>;
-    const head =
-      prev === 0
-        ? `Tháng ${prevNo} chưa có số liệu để so.`
-        : diff === 0
-          ? `Bằng tháng ${prevNo}.`
-          : null;
-    let driver = '';
+    if (prev > 0) compare.push(diff === 0 ? `Bằng tháng ${prevNo}` : `${diff > 0 ? '+' : '−'}${formatCompact(Math.abs(diff))} so với tháng ${prevNo}`);
     if (income && diff > 0 && prev > 0) {
       const before = new Map(categoryShares(all, prevMonth, 'income').map((s) => [s.categoryId, s.amount]));
       const best = shares
         .map((s) => ({ id: s.categoryId, up: s.amount - (before.get(s.categoryId) ?? 0) }))
         .sort((a, b) => b.up - a.up)[0];
-      if (best && best.up > 0) driver = `, chủ yếu nhờ ${cats.get(best.id)?.name ?? 'khoản khác'}`;
+      if (best && best.up > 0) compare.push(`nhờ ${cats.get(best.id)?.name ?? 'khoản khác'}`);
     }
-    compare = (
-      <>
-        {head ?? (
-          <>
-            {diff > 0 ? 'Nhiều' : 'Ít'} hơn tháng {prevNo} là {diffText}
-            {driver}.
-          </>
-        )}
-        {!income && perDay > 0 && (
-          <>
-            {' '}
-            Trung bình khoảng <b className="font-bold text-muc">{formatNumber(perDay)} ₫</b> mỗi ngày.
-          </>
-        )}
-      </>
-    );
+    if (!income && perDay > 0) compare.push(`${formatCompact(perDay)}/ngày`);
   }
 
   return (
@@ -93,7 +71,7 @@ export function StatsScreen() {
               type="button"
               onClick={() => ui.push({ name: 'ask' })}
               aria-label="Hỏi Orbit về chi tiêu"
-              className="press flex h-11 items-center gap-1 text-[15px] font-bold text-muc"
+              className="press flex h-11 items-center gap-1 text-[15px] font-semibold text-muc"
               data-testid="open-ask"
             >
               <Icon name="chat" size={20} stroke={2.2} />
@@ -114,28 +92,30 @@ export function StatsScreen() {
             { value: 'income', label: 'Thu nhập' },
           ]}
         />
-        <div className="mt-3.5 text-[15px] leading-5 font-medium">{income ? 'Đã thu trong tháng' : 'Đã chi trong tháng'}</div>
+        <div className="mt-3.5 text-[15px] leading-5">{income ? 'Đã thu trong tháng' : 'Đã chi trong tháng'}</div>
         <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${income ? 'text-thu' : ''}`}>
-          <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText, 48), lineHeight: '48px' }} data-testid="stats-total">
+          <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: '56px' }} data-testid="stats-total">
             {totalText}
           </span>
-          <span className="text-[16px] font-bold">₫</span>
+          <span className="don-vi">₫</span>
         </div>
-        <p className="m-0 mt-1.5 text-[13px] leading-[19px] text-chu-phu" data-testid="stats-compare">
-          {compare}
-        </p>
+        {compare.length > 0 && (
+          <p className="m-0 mt-1.5 text-[13px] leading-[18px] text-chu-phu tabular" data-testid="stats-compare">
+            {compare.join(' · ')}
+          </p>
+        )}
 
         <div
           role="img"
           aria-label={`${income ? 'Thu nhập' : 'Chi tiêu'} 6 tháng gần nhất, đơn vị triệu đồng: ${series.map((s) => `tháng ${Number(s.month.slice(5, 7))} ${millions(s.total)}`).join('; ')}`}
           className="mt-4 flex flex-col"
         >
-          <div className="grid grid-cols-6 items-end gap-2.5 border-b border-muc">
+          <div className="grid grid-cols-6 items-end gap-2.5 border-b border-ke-nhat">
             {series.map((s) => {
               const current = s.month === month;
               return (
                 <div key={s.month} className="flex flex-col items-center gap-[3px]">
-                  <span className={`text-[11px] leading-[14px] tabular ${current ? 'font-bold' : 'text-chu-phu'}`}>{millions(s.total)}</span>
+                  <span className={`text-[11px] leading-[14px] tabular ${current ? 'font-semibold' : 'text-chu-phu'}`}>{s.total > 0 ? millions(s.total) : '\u00a0'}</span>
                   <div
                     className={`w-full ${current ? 'bg-vang-dam shadow-[inset_0_0_0_1.5px_#17172b]' : 'bg-[#d5d6e0]'}`}
                     style={{ height: Math.max(current ? 4 : 2, Math.round((s.total / maxBar) * BAR_MAX)) }}
@@ -146,18 +126,17 @@ export function StatsScreen() {
           </div>
           <div className="mt-1 grid grid-cols-6 gap-2.5 text-center text-[11px] leading-4 text-chu-phu">
             {series.map((s) => (
-              <span key={s.month} className={s.month === month ? 'font-bold text-muc' : ''}>
+              <span key={s.month} className={s.month === month ? 'font-semibold text-muc' : ''}>
                 T{Number(s.month.slice(5, 7))}
               </span>
             ))}
           </div>
-          <div className="text-[11px] leading-4 text-chu-phu">Số trên cột tính bằng triệu ₫</div>
         </div>
 
         <section className="mt-3.5 flex flex-col">
-          <h2 className="ten-muc m-0 h-9 border-b border-muc">{income ? 'Thu từ đâu' : 'Chi vào đâu'}</h2>
+          <h2 className="m-0 flex h-9 items-center border-b border-ke-nhat text-[13px] leading-[18px] font-semibold">{income ? 'Thu từ đâu' : 'Chi vào đâu'}</h2>
           {shares.length === 0 ? (
-            <p className="m-0 py-4 text-[14px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
+            <p className="m-0 py-4 text-[13px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
           ) : (
             shares.map((s) => (
               <button
@@ -165,14 +144,14 @@ export function StatsScreen() {
                 type="button"
                 onClick={() => ui.openLedger(s.categoryId, month)}
                 aria-label={`${cats.get(s.categoryId)?.name ?? 'Khác'} ${formatNumber(s.amount)} ₫, xem giao dịch`}
-                className="flex h-9 w-full items-center gap-2.5 border-b border-ke-nhat text-left text-[14px] last:border-b-0 active:bg-nen-phim"
+                className="flex h-9 w-full items-center gap-2.5 border-b border-ke-nhat text-left text-[15px] last:border-b-0 active:bg-nen-phim"
                 data-testid="share-row"
               >
                 <span className="w-[78px] flex-none truncate font-semibold">{cats.get(s.categoryId)?.name ?? 'Khác'}</span>
                 <span className="h-2.5 flex-1 bg-nen-phim">
                   <span className="block h-2.5 bg-muc" style={{ width: `${(s.amount / topShare) * 100}%` }} />
                 </span>
-                <span className="w-[34px] flex-none text-right text-[12px] text-chu-phu tabular">{formatPercent(s.share)}</span>
+                <span className="w-[34px] flex-none text-right text-[13px] text-chu-phu tabular">{formatPercent(s.share)}</span>
                 <span className="w-[76px] flex-none text-right font-semibold tabular">{formatNumber(s.amount)}</span>
               </button>
             ))

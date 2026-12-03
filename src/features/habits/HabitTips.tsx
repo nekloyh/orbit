@@ -112,11 +112,11 @@ export function HabitTips({ rows }: { rows: HabitWeekRow[] }) {
       )}
       {result && (
         <>
-          <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 self-start text-[14px] font-semibold underline underline-offset-4">
+          <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 self-start text-[15px] font-semibold underline underline-offset-4">
             Vì sao?
           </button>
           {why && (
-            <div className="border-t border-muc pt-2" data-testid="habit-tips-why">
+            <div className="border-t border-ke-nhat pt-2" data-testid="habit-tips-why">
               <p className="chu-thich m-0 text-chu-phu">
                 Dữ liệu đã gửi cho {result.model}: tên thói quen, mục tiêu, số lần làm và chuỗi. Không gửi gì của Tài chính.
               </p>

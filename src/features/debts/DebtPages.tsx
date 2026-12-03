@@ -20,14 +20,14 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
   const totals = debtNetTotals(debts, linked, ui.today);
   return (
     <Page title="Vay nợ" onBack={onBack}>
-      <Card className="mb-3 grid grid-cols-2 gap-3 border-y border-muc py-3">
+      <Card className="mb-3 grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
         <div>
           <div className="text-[13px] text-muted">Đang cho vay</div>
-          <div className="ten-bang tabular">{formatVND(totals.lent)}</div>
+          <div className="ten-muc tabular">{formatVND(totals.lent)}</div>
         </div>
         <div>
           <div className="text-[13px] text-muted">Đang nợ</div>
-          <div className="ten-bang tabular">{formatVND(totals.borrowed)}</div>
+          <div className="ten-muc tabular">{formatVND(totals.borrowed)}</div>
         </div>
       </Card>
       <p className="mb-3 text-[13px] text-muted">Ghi khoản mới: nút + → Vay nợ.</p>
@@ -41,7 +41,7 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
               <li key={s.debt.id}>
                 <button type="button" onClick={() => ui.push({ name: 'debt', debtId: s.debt.id })} className={`flex w-full items-center justify-between py-3 text-left ${s.remaining === 0 ? 'opacity-55' : ''}`}>
                   <div className="min-w-0">
-                    <div className="truncate text-[15px] font-medium">
+                    <div className="truncate text-[15px]">
                       {s.debt.direction === 'lent' ? 'Cho vay' : 'Vay'} · {s.debt.person}
                     </div>
                     <div className={`text-[13px] ${s.overdueDays ? 'text-bad' : 'text-muted'}`}>
@@ -79,10 +79,10 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
       <div className="space-y-3">
         <Card>
           <div className="text-[13px] text-muted">{lent ? `${debt.person} còn nợ bạn` : `Bạn còn nợ ${debt.person}`}</div>
-          <div className="font-so text-[40px] leading-[40px] font-extrabold tracking-[-1px] tabular" data-testid="debt-remaining">
+          <div className="so-lon tabular" data-testid="debt-remaining">
             {formatVND(status.remaining)}
           </div>
-          <p className="mt-1 text-[14px] text-muted">
+          <p className="mt-1 text-[13px] text-muted">
             Tổng {formatVND(status.principal)} · đã {lent ? 'thu' : 'trả'} {formatVND(status.paid)}
           </p>
           {status.remaining > 0 && (
@@ -98,7 +98,7 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
               <span className={`text-[15px] ${status.overdueDays ? 'text-bad' : ''}`}>
                 {debt.dueDate ? `${formatDMY(debt.dueDate)}${status.overdueDays ? ` · quá ${status.overdueDays} ngày` : ''}` : 'Chưa hẹn'}
               </span>
-              <button type="button" className="text-[14px] font-semibold text-primary" onClick={() => setDue(debt.dueDate ?? '')}>
+              <button type="button" className="text-[15px] font-semibold text-primary" onClick={() => setDue(debt.dueDate ?? '')}>
                 Sửa
               </button>
             </div>
@@ -123,11 +123,11 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
           <ul className="divide-y divide-line">
             {history.map((t) => (
               <li key={t.id}>
-                <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex w-full justify-between py-2 text-left text-[14px]">
+                <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex w-full justify-between py-2 text-left text-[15px]">
                   <span>
                     {formatDMY(t.date)} · {KIND_LABELS[t.kind]}
                   </span>
-                  <span className="tabular font-medium">{formatVND(t.amount)}</span>
+                  <span className="tabular">{formatVND(t.amount)}</span>
                 </button>
               </li>
             ))}

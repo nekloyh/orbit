@@ -31,18 +31,18 @@ export function HabitStatsScreen({ habits, logs }: { habits: Habit[]; logs: Habi
           </DropButton>
         </header>
 
-        <div className="mt-3 grid grid-cols-2 gap-3 border-y border-muc py-3">
+        <div className="mt-3 grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
           <div className="min-w-0">
             <div className="text-[13px] leading-[18px] text-chu-phu">Hoàn thành</div>
-            <div className="font-so text-[34px] leading-[40px] font-extrabold tabular" data-testid="habit-rate">
+            <div className="ten-man tabular" data-testid="habit-rate">
               {overall === null ? '–' : formatPercent(overall)}
             </div>
           </div>
           <div className="min-w-0">
             <div className="text-[13px] leading-[18px] text-chu-phu">Ngày đạt hết</div>
-            <div className="font-so text-[34px] leading-[40px] font-extrabold tabular" data-testid="habit-perfect">
+            <div className="ten-man tabular" data-testid="habit-perfect">
               {perfect}
-              <span className="ml-1 text-[16px] font-bold">ngày</span>
+              <span className="ml-1 don-vi">ngày</span>
             </div>
           </div>
         </div>
@@ -56,13 +56,13 @@ export function HabitStatsScreen({ habits, logs }: { habits: Habit[]; logs: Habi
               {stats.map((s) => (
                 <li key={s.habit.id} className="flex flex-col gap-1.5 border-b border-ke-nhat py-3 last:border-b-0" data-testid="habit-stat">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate text-[15px] font-bold">{s.habit.name}</span>
-                    <span className="shrink-0 text-[14px] font-semibold tabular">
+                    <span className="min-w-0 truncate text-[15px] font-semibold">{s.habit.name}</span>
+                    <span className="shrink-0 text-[15px] font-semibold tabular">
                       {s.expected ? `${s.done}/${s.expected} lần · ${formatPercent(s.rate)}` : 'Tính khi hết tuần đầu'}
                     </span>
                   </div>
                   {s.expected > 0 && <ProgressBar value={s.rate} label={`${s.habit.name}: ${formatPercent(s.rate)}`} />}
-                  <div className="text-[12px] leading-4 text-chu-phu">
+                  <div className="text-[13px] leading-4 text-chu-phu">
                     {targetText(s.habit.perWeek)} · Chuỗi dài nhất {s.longest.value} {s.longest.unit}
                   </div>
                 </li>

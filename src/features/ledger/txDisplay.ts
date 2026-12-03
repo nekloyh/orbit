@@ -47,18 +47,60 @@ export function txName(t: Transaction, l: TxLookup): string {
   return t.note.trim() || txTitle(t, l);
 }
 
-/** Nhãn phụ: tên danh mục/loại khi dòng chính đang là ghi chú, kèm các nhãn liên kết. */
-export function txDetail(t: Transaction, l: TxLookup): string {
+/** Nhãn liên kết của một khoản: chi từ quỹ, khoản cố định, định kỳ, chia tiền. */
+function txLinks(t: Transaction, l: TxLookup): string[] {
   const parts: string[] = [];
-  if (t.note.trim()) parts.push(txTitle(t, l));
   if (t.kind === 'expense' && t.goalId) parts.push(`từ ${l.goals.get(t.goalId)?.name ?? 'quỹ'}`);
   if (t.fixedItemId) parts.push('khoản cố định');
   if (t.recurringId) parts.push('định kỳ');
   if (t.splitId) parts.push('chia tiền');
-  return parts.join(', ');
+  return parts;
 }
 
-export function txTime(t: Transaction): string {
-  const d = new Date(t.createdAt);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/** Nhãn phụ: tên danh mục/loại khi dòng chính đang là ghi chú, kèm các nhãn liên kết. */
+export function txDetail(t: Transaction, l: TxLookup): string {
+  return [...(t.note.trim() ? [txTitle(t, l)] : []), ...txLinks(t, l)].join(', ');
 }
+
+/** Hình đầu dòng (D-62). `in`: vòng xanh nhạt, chỉ cho tiền kiếm được (GAIN_KINDS). */
+export interface TxGlyph {
+  char: string;
+  tone: 'in' | 'plain';
+}
+
+/** Hình của danh mục: emoji người dùng chọn; không có thì chữ cái đầu của tên. */
+export function glyphOf(icon: string, name: string): string {
+  const i = icon.trim();
+  if (i) return i;
+  const first = Array.from(name.trim())[0];
+  return first ? first.toLocaleUpperCase('vi') : '•';
+}
+
+export function txGlyph(t: Transaction, l: TxLookup): TxGlyph {
+  const tone = GAIN_KINDS.has(t.kind) ? 'in' : 'plain';
+  switch (t.kind) {
+    case 'expense':
+    case 'income':
+    case 'refund': {
+      const c = t.categoryId ? l.categories.get(t.categoryId) : undefined;
+      return { char: c ? glyphOf(c.icon, c.name) : '•', tone };
+    }
+    case 'save':
+      return { char: '🎯', tone };
+    case 'transfer':
+      return { char: '⇄', tone };
+    default:
+      return { char: '🤝', tone };
+  }
+}
+
+/**
+ * Dòng phụ khi đầu dòng đã có hình (D-62): hình nói thay tên danh mục, nên chi và thu không lặp tên danh mục;
+ * loại khác (hoàn tiền, góp quỹ, chuyển ví, vay nợ) vẫn nói loại khi dòng chính là ghi chú. Kèm nhãn liên kết.
+ */
+export function txSub(t: Transaction, l: TxLookup): string {
+  const parts: string[] = [];
+  if (t.note.trim() && t.kind !== 'expense' && t.kind !== 'income') parts.push(t.kind === 'refund' ? 'Hoàn tiền' : txTitle(t, l));
+  return [...parts, ...txLinks(t, l)].join(', ');
+}
+

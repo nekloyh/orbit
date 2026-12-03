@@ -51,7 +51,7 @@ function TabButton<T extends string>({ t, active, onClick }: { t: NavTab<T>; act
       aria-current={active ? 'page' : undefined}
       aria-label={t.dot ? `${t.label}, ${t.dot}` : t.label}
       onClick={onClick}
-      className={`no-select flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[11px] ${active ? 'font-bold text-muc' : 'font-medium text-chu-phu'}`}
+      className={`no-select flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[11px] ${active ? 'font-semibold text-muc' : ' text-chu-phu'}`}
     >
       <span className="relative flex">
         <Icon name={t.icon} size={22} stroke={active ? 2.3 : 1.8} />

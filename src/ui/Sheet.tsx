@@ -42,7 +42,7 @@ export function Sheet({
         <div className="touch-none px-4" {...drag.handlers} data-testid="sheet-grab">
           <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-vien-dut" aria-hidden="true" />
           <header className="flex min-h-11 items-center justify-between gap-2 pt-1">
-            <h2 className="ten-bang m-0 min-w-0 truncate">{title}</h2>
+            <h2 className="ten-muc m-0 min-w-0 truncate">{title}</h2>
             {footer && (
               <button type="button" onClick={onClose} aria-label="Đóng" className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
                 <Icon name="close" size={24} />

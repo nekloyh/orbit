@@ -63,7 +63,7 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
   return (
     <Page title={title} onBack={onBack}>
       {copied && (
-        <p className="m-0 mb-4 bg-vang px-3 py-2.5 text-[14px] leading-5 font-semibold">
+        <p className="m-0 mb-4 bg-vang px-3 py-2.5 text-[15px] leading-5 font-semibold">
           Đã điền sẵn từ ngân sách {formatMonthShort(addMonths(month, -1))}. Sửa nếu có thay đổi rồi bấm Lưu.
         </p>
       )}
@@ -88,11 +88,6 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
                 onChange={(v) => set({ incomeWalletId: v })}
               />
             </div>
-            <p className="chu-thich m-0 text-chu-phu" data-testid="plan-income-hint">
-              {draft.incomeDay
-                ? `Ngày ${draft.incomeDay}, Orbit nhắc bấm "Đã nhận".`
-                : 'Đặt ngày nhận để được nhắc.'}
-            </p>
           </div>
         )}
 
@@ -108,7 +103,7 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
                     onChange={(e) => setItem(f.id, { name: e.target.value })}
                     placeholder="Tiền nhà, Điện, Internet…"
                     aria-label="Tên khoản cố định"
-                    className="h-11 w-full rounded-none border-0 border-b border-muc bg-transparent px-0 text-[16px] outline-none placeholder:text-chu-phu focus:border-b-2"
+                    className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] outline-none placeholder:text-chu-phu focus:border-b-2"
                   />
                 </label>
                 <button
@@ -145,15 +140,15 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
         <AmountField label="Mục tiêu tiết kiệm" value={draft.savingTarget} onChange={(v) => set({ savingTarget: v })} testId="plan-saving" />
         <AmountField label="Tiền dư tháng trước" value={draft.carryOver} onChange={(v) => set({ carryOver: v })} />
 
-        <section className="mt-2 border-t border-muc pt-3">
-          <div className="text-[15px] leading-5 font-medium">Tiền để tiêu</div>
+        <section className="mt-2 border-t border-ke-nhat pt-3">
+          <div className="text-[15px] leading-5">Tiền để tiêu</div>
           <div className={`flex items-baseline gap-1.5 ${flex > 0 ? '' : 'text-vuot'}`}>
-            <span className="font-so text-[48px] leading-[48px] font-extrabold tracking-[-1px] tabular" data-testid="plan-flex">
+            <span className="so-lon tabular" data-testid="plan-flex">
               {formatNumber(flex)}
             </span>
-            <span className="text-[16px] font-bold">₫</span>
+            <span className="don-vi">₫</span>
           </div>
-          <p className="m-0 mt-1 text-[13px] leading-[19px] text-chu-phu">
+          <p className="m-0 mt-1 text-[13px] leading-[18px] text-chu-phu">
             {flex > 0
               ? `Khoảng ${formatNumber(perDay)} ₫ mỗi ngày. Bằng thu nhập + tiền dư − khoản cố định − tiết kiệm.`
               : 'Khoản cố định và tiết kiệm đang vượt thu nhập dự kiến.'}
@@ -170,10 +165,10 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
           >
             Hạn mức danh mục
           </SectionTitle>
-          {!showLimits && <p className="m-0 py-3 text-[14px] leading-5 text-chu-phu">Không bắt buộc. Đặt để biết danh mục nào sắp hết.</p>}
+          {!showLimits && <p className="m-0 py-3 text-[13px] leading-5 text-chu-phu">Không bắt buộc. Đặt để biết danh mục nào sắp hết.</p>}
           {showLimits && (
             <div className="flex flex-col gap-3 pt-3">
-              <p className={`m-0 text-[13px] leading-[19px] tabular ${limitSum > flex ? 'font-bold text-vuot' : 'text-chu-phu'}`}>
+              <p className={`m-0 text-[13px] leading-[18px] tabular ${limitSum > flex ? 'font-semibold text-vuot' : 'text-chu-phu'}`}>
                 Tổng hạn mức {formatNumber(limitSum)} trên {formatNumber(flex)} ₫ tiền để tiêu
               </p>
               {expenseCats.map((c) => (

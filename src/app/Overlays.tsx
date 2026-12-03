@@ -172,11 +172,11 @@ function ToastView() {
         className="anim-toast-in pointer-events-auto mx-auto flex max-w-lg flex-col gap-1.5 bg-muc px-4 py-3 text-giay"
       >
         <div className="flex items-center gap-3">
-          <span className="flex-1 text-[14px] leading-5 font-semibold">{toast.text}</span>
+          <span className="flex-1 text-[15px] leading-5 font-semibold">{toast.text}</span>
           {toast.undo && (
             <button
               type="button"
-              className="press -my-2 h-11 shrink-0 text-[14px] font-bold text-vang-dam"
+              className="press -my-2 h-11 shrink-0 text-[15px] font-semibold text-vang-dam"
               onClick={async () => {
                 const undo = toast.undo;
                 hideToast();
@@ -190,13 +190,13 @@ function ToastView() {
         </div>
         {card && (
           <div data-testid="insight-card" data-rule={card.insight.ruleId} className="border-t border-white/20 pt-2">
-            <p className="m-0 text-[13px] leading-[19px] text-tab-nghi">{card.insight.text}</p>
+            <p className="m-0 text-[13px] leading-[18px] text-tab-nghi">{card.insight.text}</p>
             <div className="mt-1 flex flex-wrap gap-x-4">
               {card.insight.actions.map((a) => (
                 <button
                   key={a.type + a.label}
                   type="button"
-                  className="press h-9 text-[14px] font-bold text-vang-dam"
+                  className="press h-9 text-[15px] font-semibold text-vang-dam"
                   onClick={async () => {
                     hideToast();
                     setCard((c) => (c?.type === 'insight' && c.logId === card.logId ? null : c));

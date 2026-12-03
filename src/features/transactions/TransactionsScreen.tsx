@@ -18,7 +18,7 @@ import { db } from '../../db/schema';
 import { Button, Chip, IconButton } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
-import { GAIN_KINDS, type TxLookup, txDetail, txName, txSign, txTime } from '../ledger/txDisplay';
+import { GAIN_KINDS, type TxLookup, txDetail, txName, txSign } from '../ledger/txDisplay';
 
 type Row = { type: 'day'; date: string; net: number; noSpend: boolean; first: boolean } | { type: 'tx'; tx: Transaction; last: boolean };
 type Filter = 'all' | 'expense' | 'income' | string;
@@ -138,7 +138,7 @@ export function TransactionsScreen() {
                 placeholder="Tìm theo ghi chú"
                 aria-label="Tìm theo ghi chú"
                 enterKeyHint="search"
-                className="h-11 min-w-0 flex-1 border-0 border-b border-muc bg-transparent p-0 text-[16px] outline-none placeholder:text-chu-phu"
+                className="h-11 min-w-0 flex-1 border-0 border-b border-ke-nhat focus:border-muc bg-transparent p-0 text-[16px] outline-none placeholder:text-chu-phu"
               />
               <button
                 type="button"
@@ -192,9 +192,9 @@ export function TransactionsScreen() {
 
       <div ref={parentRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-testid="ledger-list">
         {data && rows.length === 0 && (
-          <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-muc pt-4">
-            <h2 className="ten-bang m-0">{narrowed ? 'Không có giao dịch khớp' : 'Chưa có giao dịch nào'}</h2>
-            <p className="m-0 text-[14px] leading-5 text-chu-phu">{narrowed ? 'Thử bỏ bớt bộ lọc hoặc từ tìm kiếm.' : 'Khoản đầu tiên bạn ghi sẽ hiện ở đây, nhóm theo ngày.'}</p>
+          <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-ke-nhat pt-4">
+            <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{narrowed ? 'Không có giao dịch khớp' : 'Chưa có giao dịch nào'}</h2>
+            <p className="m-0 text-[13px] leading-5 text-chu-phu">{narrowed ? 'Thử bỏ bớt bộ lọc hoặc từ tìm kiếm.' : 'Khoản đầu tiên bạn ghi sẽ hiện ở đây, nhóm theo ngày.'}</p>
             {!narrowed && (
               <Button variant="secondary" size="md" onClick={() => ui.openAdd()}>
                 Thêm giao dịch
@@ -213,12 +213,12 @@ export function TransactionsScreen() {
               >
                 {row.type === 'day' ? (
                   <div className="flex h-full items-end">
-                    <div className="flex h-9 w-full items-center justify-between border-b border-muc" data-testid="day-header">
-                      <h2 className="chu m-0 font-bold">{formatDayHeading(row.date, today)}</h2>
+                    <div className="flex h-9 w-full items-center justify-between border-b border-ke-nhat" data-testid="day-header">
+                      <h2 className="chu m-0 font-semibold">{formatDayHeading(row.date, today)}</h2>
                       {row.noSpend ? (
                         <span className="text-[13px] font-semibold text-chu-phu">Không tiêu gì</span>
                       ) : (
-                        <span className={`tong-ngay tabular ${row.net > 0 ? 'text-thu' : ''}`}>{row.net === 0 ? '0' : formatSigned(row.net)}</span>
+                        <span className={`ten-muc tabular ${row.net > 0 ? 'text-thu' : ''}`}>{row.net === 0 ? '0' : formatSigned(row.net)}</span>
                       )}
                     </div>
                   </div>
@@ -245,7 +245,7 @@ export function TransactionsScreen() {
 
       {filterSheet && (
         <Sheet title="Bộ lọc" onClose={() => setFilterSheet(false)}>
-          <h3 className="ten-muc m-0 border-b border-muc pb-1.5">Tháng</h3>
+          <h3 className="m-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Tháng</h3>
           <ul className="m-0 list-none p-0">
             {[null, ...months].map((m) => (
               <li key={m ?? 'all'} className="border-b border-ke-nhat last:border-b-0">
@@ -280,7 +280,8 @@ function TxRow({ tx, lookup, last }: { tx: Transaction; lookup: TxLookup; last: 
     <div className={`flex h-full items-center justify-between gap-3 ${last ? '' : 'border-b border-ke-nhat'}`}>
       <div className="min-w-0">
         <div className="truncate text-[15px] leading-[22px] font-semibold">{txName(tx, lookup)}</div>
-        <div className="truncate text-[12px] leading-4 text-chu-phu">{[detail, txTime(tx)].filter(Boolean).join(', ')}</div>
+        {/* D-61: giờ ghi không cần cho việc đọc sổ; dòng phụ chỉ còn khi có ghi chú, quỹ, định kỳ, chia tiền. */}
+        {detail && <div className="truncate text-[13px] leading-4 text-chu-phu">{detail}</div>}
       </div>
       <span className={`shrink-0 text-[15px] font-semibold tabular ${GAIN_KINDS.has(tx.kind) ? 'text-thu' : ''}`}>
         {txSign(tx)}
@@ -334,7 +335,7 @@ function SwipeRow({
               setOpenId(null);
               a.run();
             }}
-            className={`flex-1 text-[14px] font-semibold text-giay ${a.tone === 'bad' ? 'bg-vuot' : 'bg-muc'}`}
+            className={`flex-1 text-[15px] font-semibold text-giay ${a.tone === 'bad' ? 'bg-vuot' : 'bg-muc'}`}
           >
             {a.label}
           </button>

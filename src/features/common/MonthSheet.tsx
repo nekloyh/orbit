@@ -41,7 +41,7 @@ export function MonthSheet({ tracker, onClose }: { tracker?: 'habits'; onClose: 
             >
               <span>
                 {formatMonthLabel(m)}
-                {m === current && <span className="ml-2 text-[13px] font-medium text-chu-phu">tháng này</span>}
+                {m === current && <span className="ml-2 text-[13px] text-chu-phu">tháng này</span>}
               </span>
               {m === month && (
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-muc text-giay">

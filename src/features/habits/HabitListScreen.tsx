@@ -25,8 +25,8 @@ export function HabitListScreen({ habits }: { habits: Habit[] }) {
             active.map((h) => (
               <Row key={h.id} onClick={() => ui.openSheet({ name: 'habit', id: h.id })}>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-bold">{h.name}</span>
-                  <span className="block text-[12px] leading-4 text-chu-phu">{targetText(h.perWeek)}</span>
+                  <span className="block truncate text-[15px] font-semibold">{h.name}</span>
+                  <span className="block text-[13px] leading-4 text-chu-phu">{targetText(h.perWeek)}</span>
                 </span>
                 <Icon name="forward" size={18} />
               </Row>
@@ -41,7 +41,7 @@ export function HabitListScreen({ habits }: { habits: Habit[] }) {
               <Row key={h.id}>
                 <span className="min-w-0 flex-1 text-chu-phu">
                   <span className="block truncate text-[15px] font-semibold">{h.name}</span>
-                  <span className="block text-[12px] leading-4">{targetText(h.perWeek)}</span>
+                  <span className="block text-[13px] leading-4">{targetText(h.perWeek)}</span>
                 </span>
                 <TextAction
                   aria-label={`Hiện lại ${h.name}`}

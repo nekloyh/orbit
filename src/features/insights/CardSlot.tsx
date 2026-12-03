@@ -60,7 +60,7 @@ function InsightNotice({ card }: { card: InsightCard }) {
             {a.label}
           </Button>
         ))}
-        <button type="button" onClick={() => setWhy(true)} className="press h-11 text-[14px] font-semibold underline underline-offset-4" aria-haspopup="dialog">
+        <button type="button" onClick={() => setWhy(true)} className="press h-11 text-[15px] font-semibold underline underline-offset-4" aria-haspopup="dialog">
           Vì sao?
         </button>
       </div>
@@ -76,7 +76,7 @@ function InsightNotice({ card }: { card: InsightCard }) {
         >
           <p className="m-0 text-[15px] leading-[22px] font-semibold">{insight.text}</p>
           <p className="m-0 mt-2 text-[15px] leading-[22px] text-chu-phu">{insight.why}</p>
-          <p className="m-0 mt-3 text-[13px] leading-[19px] text-chu-phu">
+          <p className="m-0 mt-3 text-[13px] leading-[18px] text-chu-phu">
             Loại: {RULES[insight.ruleId].name}. Có thể bật lại trong Cài đặt, mục Cảnh báo và gợi ý.
           </p>
         </Sheet>
@@ -120,12 +120,12 @@ function RecurringDue() {
             <div className="truncate text-[15px] leading-[22px] font-semibold">
               {r.template.note || (r.template.categoryId ? cats.get(r.template.categoryId)?.name : '') || 'Khoản định kỳ'}
             </div>
-            <div className="text-[12px] leading-4 text-chu-phu tabular">
+            <div className="text-[13px] leading-4 text-chu-phu tabular">
               {formatNumber(r.template.amount)} ₫, ngày {formatDMShort(date)}
               {more > 0 ? `, còn ${more} lần nữa` : ''}
             </div>
           </div>
-          <button type="button" onClick={() => answer(r.id, date, false)} className="press h-11 px-2 text-[14px] font-semibold text-chu-phu">
+          <button type="button" onClick={() => answer(r.id, date, false)} className="press h-11 px-2 text-[13px] font-semibold text-chu-phu">
             Bỏ qua
           </button>
           <Button size="md" onClick={() => answer(r.id, date, true)}>

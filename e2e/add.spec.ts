@@ -12,7 +12,7 @@ test('N-07 + F-20: onboarding 4 bước với ngân sách 1 phút', async ({ app
   await openTab(page, 'Ngân sách');
   await expect(page.getByTestId('budget-left')).toHaveText('8.000.000');
   // 8.000.000 ÷ 31 ngày = 258.064 → 250.000; × 0,9 = 225.000 → 220.000
-  await expect(page.getByTestId('daily-range')).toContainText('220.000–250.000 ₫');
+  await expect(page.getByTestId('daily-range')).toContainText('220k–250k');
   await expect(page.getByText('Tiền nhà')).toBeVisible();
   await expect(page.getByText('Tiền để tiêu', { exact: true })).toBeVisible();
 });

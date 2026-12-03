@@ -159,7 +159,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
             onChange={(e) => setText(e.target.value)}
             enterKeyHint="send"
             placeholder="Tháng này ăn uống bao nhiêu?"
-            className="h-11 w-full appearance-none rounded-none border-0 border-b border-muc bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu focus:border-b-2"
+            className="h-11 w-full appearance-none rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu focus:border-b-2"
           />
         </label>
         <Button type="submit" block disabled={!text.trim() || busy} data-testid="ask-submit">
@@ -179,21 +179,21 @@ export function AskPage({ onBack }: { onBack: () => void }) {
       {shown && (
         <section className="mt-5 flex flex-col" data-testid="ask-answer" aria-live="polite">
           <SectionTitle>Trả lời</SectionTitle>
-          <p className="m-0 mt-3 text-[17px] leading-6 font-semibold" data-testid="ask-text">
+          <p className="m-0 mt-3 text-[15px] leading-6 font-semibold" data-testid="ask-text">
             {shown.text}
           </p>
           {bigText && (
             <div className="mt-2 flex items-baseline gap-1.5 whitespace-nowrap">
-              <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(bigText, 48), lineHeight: '48px' }} data-testid="ask-big">
+              <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(bigText), lineHeight: '56px' }} data-testid="ask-big">
                 {bigText}
               </span>
-              <span className="text-[16px] font-bold">₫</span>
+              <span className="don-vi">₫</span>
             </div>
           )}
           {a && a.rows.length > 0 && (
-            <dl className="m-0 mt-3 border-t border-muc">
+            <dl className="m-0 mt-3 border-t border-ke-nhat">
               {a.rows.map((r) => (
-                <div key={r.label} className="flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[14px] last:border-b-0">
+                <div key={r.label} className="flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[15px] last:border-b-0">
                   <dt className="text-chu-phu">{r.label}</dt>
                   <dd className="m-0 text-right font-semibold tabular">{r.value}</dd>
                 </div>
@@ -215,11 +215,11 @@ export function AskPage({ onBack }: { onBack: () => void }) {
           )}
           {a && (
             <>
-              <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 self-start text-[14px] font-semibold underline underline-offset-4">
+              <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 self-start text-[15px] font-semibold underline underline-offset-4">
                 Vì sao?
               </button>
               {why && (
-                <div className="border-t border-muc pt-2" data-testid="ask-why">
+                <div className="border-t border-ke-nhat pt-2" data-testid="ask-why">
                   <dl className="m-0">
                     <WhyRow label="Hàm đã chạy" value={`${a.query.fn} (${QUERY_FN_INFO[a.query.fn]})`} />
                     <WhyRow label="Kỳ" value={`${a.period.label}: ${a.period.from} đến ${a.period.to}`} />
@@ -240,7 +240,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
                         người hay từng giao dịch):
                       </p>
                       {shown.ai.sent.map((s, i) => (
-                        <pre key={i} className="m-0 mt-1 bg-nen-phim p-2 text-[12px] leading-4 whitespace-pre-wrap" data-testid="ask-sent">
+                        <pre key={i} className="m-0 mt-1 bg-nen-phim p-2 text-[13px] leading-4 whitespace-pre-wrap" data-testid="ask-sent">
                           {s}
                         </pre>
                       ))}

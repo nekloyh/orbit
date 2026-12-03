@@ -5,11 +5,10 @@
 import { useMemo, useState } from 'react';
 import { useDayMark, useDebts, useLinkedTxs, useMonthTxs, usePlan, useSettings, useTxLookup, useTxsSince } from '../../app/hooks';
 import { useUI } from '../../app/ui';
-import { computeBudget, flexMonthOf, monthTotals } from '../../domain/budget';
+import { computeBudget, dailyRangeLabel, flexMonthOf, monthTotals } from '../../domain/budget';
 import { debtStatuses } from '../../domain/ledgers';
 import { type Todo, dueTodos } from '../../domain/todo';
 import { toISODate } from '../../domain/dates';
-import { dailyRangeLabel } from '../budget/BudgetScreen';
 import { calendarMonth, dayNet, defaultDay } from '../../domain/calendar';
 import { addDays, addMonths, formatDMShort, formatDayHeading, monthOf, WEEKDAYS_VI, weekday } from '../../domain/dates';
 import { formatCell, formatCompact, formatNumber, formatSigned } from '../../domain/money';
@@ -17,7 +16,7 @@ import type { Transaction } from '../../domain/types';
 import { markNoSpend, unmarkNoSpend } from '../../db/repo';
 import { amountSize } from '../../ui/AmountField';
 import { Button, DropButton } from '../../ui/controls';
-import { HeatCalendar, HeatLegend } from '../../ui/HeatCalendar';
+import { HeatCalendar } from '../../ui/HeatCalendar';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { GAIN_KINDS, INFLOW_KINDS, txName, txTitle } from '../ledger/txDisplay';
 
@@ -53,7 +52,7 @@ export function OverviewScreen() {
       <section className="flex shrink-0 flex-col bg-vang px-4 pb-3">
         <TrackerHeader name="Tài chính" />
         <div className="-mt-1.5 -mb-3 self-start">
-          <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} weight={500} onClick={() => ui.openSheet({ name: 'month', current: month })}>
+          <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} weight={400} onClick={() => ui.openSheet({ name: 'month', current: month })}>
             {heading} {monthNo}
             {yearSuffix}
           </DropButton>
@@ -61,12 +60,12 @@ export function OverviewScreen() {
         <div className="flex items-baseline gap-1.5 whitespace-nowrap">
           <span
             className={`font-so leading-none font-extrabold tracking-[-1px] tabular ${left < 0 ? 'text-vuot' : ''}`}
-            style={{ fontSize: amountSize(leftText, 56), lineHeight: '56px' }}
+            style={{ fontSize: amountSize(leftText), lineHeight: '56px' }}
             data-testid="overview-left"
           >
             {leftText}
           </span>
-          <span className="text-[18px] font-bold">₫</span>
+          <span className="don-vi">₫</span>
         </div>
         <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold tabular" data-testid="overview-sub">
           {budget
@@ -92,7 +91,7 @@ export function OverviewScreen() {
             disabled: c.isFuture,
             label: `${formatDMShort(c.date)}: ${c.spend > 0 ? `chi ${formatNumber(c.spend)} ₫` : c.isFuture ? 'chưa tới' : 'không chi'}${c.income > 0 ? ', có thu nhập' : ''}`,
             corner: c.income > 0 && <span className={`h-[7px] w-[7px] shrink-0 rounded-full bg-thu ${c.level >= 3 ? 'shadow-[0_0_0_1.5px_#fff]' : ''}`} />,
-            bottom: c.level > 0 && <span className="font-bold">{formatCell(c.spend)}</span>,
+            bottom: c.level > 0 && <span className="font-semibold">{formatCell(c.spend)}</span>,
           }))}
           leading={cal.leading}
           selected={day}
@@ -106,10 +105,6 @@ export function OverviewScreen() {
           }}
           label={`Lịch chi tiêu tháng ${monthNo}: ô càng đậm là ngày chi càng nhiều, ô viền đứt là ngày không chi`}
         />
-        <HeatLegend low="Ít" high="Nhiều">
-          <span className="ml-2.5 h-[7px] w-[7px] rounded-full bg-thu" />
-          <span>Có thu nhập</span>
-        </HeatLegend>
         <DaySection date={day} txs={(monthTxs ?? []).filter((t) => t.date === day)} firstRun={(recent?.length ?? 0) === 0 && empty} />
       </div>
     </div>
@@ -128,7 +123,7 @@ function DaySection({ date, txs, firstRun }: { date: string; txs: Transaction[];
   const markToggle = !hasExpense && date <= today && (
     <button
       type="button"
-      className="press h-11 text-left text-[14px] font-semibold underline decoration-1 underline-offset-4"
+      className="press h-11 text-left text-[15px] font-semibold underline decoration-1 underline-offset-4"
       onClick={async () => {
         if (marked) await unmarkNoSpend(date);
         else {
@@ -143,9 +138,9 @@ function DaySection({ date, txs, firstRun }: { date: string; txs: Transaction[];
 
   if (rows.length === 0) {
     return (
-      <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-muc pt-4" data-testid="day-section">
-        <h2 className="ten-bang m-0">{marked ? `${dayName} không tiêu gì` : `${dayName} chưa có khoản nào`}</h2>
-        <p className="m-0 text-[14px] leading-5 text-chu-phu">
+      <section className="mt-4 flex flex-col items-start gap-2.5 border-t border-ke-nhat pt-4" data-testid="day-section">
+        <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{marked ? `${dayName} không tiêu gì` : `${dayName} chưa có khoản nào`}</h2>
+        <p className="m-0 text-[13px] leading-5 text-chu-phu">
           {firstRun ? 'Ghi khoản đầu tiên bằng nút +.' : marked ? 'Đã đánh dấu.' : 'Ghi bù, hoặc đánh dấu không chi.'}
         </p>
         <div className="flex items-center gap-4">
@@ -160,9 +155,9 @@ function DaySection({ date, txs, firstRun }: { date: string; txs: Transaction[];
 
   return (
     <section className="mt-2.5 flex flex-col" data-testid="day-section">
-      <div className="flex h-9 items-center justify-between border-t border-muc">
-        <h2 className="chu m-0 font-bold">{formatDayHeading(date, today)}</h2>
-        <span className={`tong-ngay tabular ${net > 0 ? 'text-thu' : ''}`} data-testid="day-total">
+      <div className="flex h-9 items-center justify-between border-t border-ke-nhat">
+        <h2 className="chu m-0 font-semibold">{formatDayHeading(date, today)}</h2>
+        <span className={`ten-muc tabular ${net > 0 ? 'text-thu' : ''}`} data-testid="day-total">
           {net === 0 ? '0' : formatSigned(net)}
         </span>
       </div>
@@ -175,11 +170,11 @@ function DaySection({ date, txs, firstRun }: { date: string; txs: Transaction[];
             key={t.id}
             type="button"
             onClick={() => ui.openAdd({ edit: t.id })}
-            className="flex h-[38px] items-center justify-between gap-3 border-t border-ke-nhat text-left text-[14px] active:bg-nen-phim"
+            className="flex h-[38px] items-center justify-between gap-3 border-t border-ke-nhat text-left text-[15px] active:bg-nen-phim"
             data-testid="day-row"
           >
             <span className="min-w-0 truncate">
-              {name} {cat && <span className="text-[12px] text-chu-phu">{cat}</span>}
+              {name} {cat && <span className="text-[13px] text-chu-phu">{cat}</span>}
             </span>
             <span className={`shrink-0 font-semibold tabular ${GAIN_KINDS.has(t.kind) ? 'text-thu' : ''}`}>
               {inflow ? '+' : ''}
@@ -189,7 +184,7 @@ function DaySection({ date, txs, firstRun }: { date: string; txs: Transaction[];
         );
       })}
       {date < today && (
-        <button type="button" onClick={() => ui.openAdd({ date })} className="press h-11 self-start text-[14px] font-semibold underline decoration-1 underline-offset-4">
+        <button type="button" onClick={() => ui.openAdd({ date })} className="press h-11 self-start text-[15px] font-semibold underline decoration-1 underline-offset-4">
           Thêm vào ngày này
         </button>
       )}
@@ -221,20 +216,20 @@ function TodoSection() {
   const due = (d: string) => (d < today ? `quá hạn ${formatDMShort(d)}` : d === today ? 'hôm nay' : formatDMShort(d));
   return (
     <section className="mb-3 flex flex-col" data-testid="todo-section" aria-label="Cần làm">
-      <h2 className="chu m-0 flex h-9 items-center border-b border-muc font-bold">Cần làm</h2>
+      <h2 className="chu m-0 flex h-9 items-center border-b border-ke-nhat font-semibold">Cần làm</h2>
       {(all ? todos : todos.slice(0, 3)).map((t) => (
         <button
           key={t.key}
           type="button"
           onClick={() => open(t)}
-          className="flex h-11 items-center justify-between gap-3 border-b border-ke-nhat text-left text-[14px] active:bg-nen-phim"
+          className="flex h-11 items-center justify-between gap-3 border-b border-ke-nhat text-left text-[15px] active:bg-nen-phim"
           data-testid="todo-row"
         >
           <span className="min-w-0 truncate">
             <b className="font-semibold">
               {t.type === 'income' ? `Nhận thu nhập tháng ${Number(t.month.slice(5, 7))}` : t.type === 'bill' ? `Trả ${t.name}` : `${t.direction === 'lent' ? 'Thu nợ' : 'Trả nợ'} ${t.person}`}
             </b>{' '}
-            <span className={`text-[12px] ${t.date < today ? 'font-bold text-vuot' : 'text-chu-phu'}`}>{due(t.date)}</span>
+            <span className={`text-[13px] ${t.date < today ? 'font-semibold text-vuot' : 'text-chu-phu'}`}>{due(t.date)}</span>
           </span>
           <span className="shrink-0 font-semibold tabular">
             {formatCompact(t.amount)} <span aria-hidden="true">›</span>

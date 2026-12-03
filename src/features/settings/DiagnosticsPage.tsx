@@ -17,11 +17,11 @@ function Check({ n, title, ok, children }: { n: number; title: string; ok: boole
         <h3 className="text-[15px] font-semibold">
           {n}. {title}
         </h3>
-        <span className={`shrink-0 text-[14px] font-semibold ${ok === null ? 'text-muted' : ok ? 'text-good' : 'text-bad'}`}>
+        <span className={`shrink-0 text-[13px] font-semibold ${ok === null ? 'text-muted' : ok ? 'text-good' : 'text-bad'}`}>
           {ok === null ? 'Cần thử' : ok ? 'Đạt' : 'Chưa đạt'}
         </span>
       </div>
-      <div className="mt-1.5 space-y-2 text-[14px] text-muted">{children}</div>
+      <div className="mt-1.5 space-y-2 text-[13px] text-muted">{children}</div>
     </Card>
   );
 }
@@ -102,7 +102,7 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
         </Check>
 
         <Check n={5} title="Chọn file từ Tệp để nhập" ok={picked ? true : null}>
-          <label className="press inline-flex h-11 cursor-pointer items-center rounded-full border-[1.5px] border-muc px-[18px] text-[14px] font-semibold text-muc">
+          <label className="press inline-flex h-11 cursor-pointer items-center rounded-full bg-muc/[0.06] px-[18px] text-[15px] font-semibold text-muc">
             Chọn một file bất kỳ
             <input
               type="file"

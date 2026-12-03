@@ -29,8 +29,8 @@ export function HabitRow({ habit, logs, date }: { habit: Habit; logs: HabitLog[]
   return (
     <li className="flex min-h-[61px] items-center gap-3 border-b border-ke-nhat py-2 last:border-b-0" data-testid="habit-row">
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] leading-[22px] font-bold">{habit.name}</div>
-        <div className="flex items-center gap-1 text-[12px] leading-4 text-chu-phu">
+        <div className="truncate text-[15px] leading-[22px] font-semibold">{habit.name}</div>
+        <div className="flex items-center gap-1 text-[13px] leading-4 text-chu-phu">
           <span>{targetText(habit.perWeek)}</span>
           {weekMet && (
             <>

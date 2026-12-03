@@ -69,9 +69,9 @@ export function CategoriesPage({ onBack }: { onBack: () => void }) {
         <Card className="!py-1">
           {list.map((c, i) => (
             <Row key={c.id} onClick={() => ui.openSheet({ name: 'category-edit', id: c.id, type })} className={c.archived ? 'opacity-50' : ''}>
-              <span className="flex-1 text-[15px] font-medium">
+              <span className="flex-1 text-[15px]">
                 {c.name}
-                {c.archived && <span className="ml-1 text-[12px] text-muted">(đã ẩn)</span>}
+                {c.archived && <span className="ml-1 text-[13px] text-muted">(đã ẩn)</span>}
               </span>
               <MoveButtons ids={ids} index={i} table="categories" />
             </Row>
@@ -162,7 +162,7 @@ export function QuickAddsPage({ onBack }: { onBack: () => void }) {
             <Row key={q.id} onClick={() => ui.openSheet({ name: 'quickadd-edit', id: q.id })}>
               <span className="flex-1">
                 <span className="block text-[15px]">{q.label}</span>
-                <span className="block text-[12px] text-muted">
+                <span className="block text-[13px] text-muted">
                   {cats.get(q.categoryId)?.name} · {formatCompact(q.amount)}
                 </span>
               </span>
@@ -242,7 +242,7 @@ export function RulesPage({ onBack }: { onBack: () => void }) {
             <Row key={id}>
               <span className="flex-1">
                 <span className="block text-[15px]">{r.name}</span>
-                <span className="block text-[12px] text-muted">{id}</span>
+                <span className="block text-[13px] text-muted">{id}</span>
               </span>
               <Toggle label={r.name} checked={!muted.has(id)} onChange={(on) => void toggleMutedRule(id, !on)} />
             </Row>
@@ -286,7 +286,7 @@ export function RecurringsPage({ onBack }: { onBack: () => void }) {
             <Row key={r.id} onClick={() => ui.openSheet({ name: 'recurring-edit', id: r.id })} className={r.active ? '' : 'opacity-50'}>
               <span className="flex-1">
                 <span className="block text-[15px]">{r.template.note || cats.get(r.template.categoryId ?? '')?.name || KIND_LABELS[r.template.kind]}</span>
-                <span className="block text-[12px] text-muted">
+                <span className="block text-[13px] text-muted">
                   {KIND_LABELS[r.template.kind]} {formatCompact(r.template.amount)} · {RULE_LABELS[r.rule]} · lần tới {formatDM(r.nextDate)}
                 </span>
               </span>

@@ -27,9 +27,9 @@ export function TodayScreen({ habits, logs, onList }: { habits: Habit[]; logs: H
     <div className="band-top-vang nen-vang-tren flex h-full flex-col overflow-y-auto overscroll-none" data-testid="habit-today-scroll">
       <section className="flex shrink-0 flex-col bg-vang px-4 pb-4">
         <TrackerHeader name="Thói quen" />
-        <div className="mt-0.5 text-[15px] leading-5 font-medium">{which === 'today' ? 'Hôm nay' : 'Hôm qua'}</div>
+        <div className="mt-0.5 text-[15px] leading-5">{which === 'today' ? 'Hôm nay' : 'Hôm qua'}</div>
         <div className="flex items-baseline gap-1 whitespace-nowrap">
-          <span className="font-so text-[76px] leading-[76px] font-extrabold tracking-[-1px] tabular" data-testid="habit-today-count">
+          <span className="so-lon tabular" data-testid="habit-today-count">
             {done}/{total}
           </span>
         </div>

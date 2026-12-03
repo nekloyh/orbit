@@ -63,10 +63,11 @@ test('H-01: chọn tracker Thói quen, nhớ khi mở lại app, quay lại Tài
   await openTab(page, 'Giao dịch');
   await expect(page.getByTestId('tx-row')).toHaveCount(1);
 
-  // Cài đặt hiện Thói quen là "Đang dùng được".
+  // D-61: Cài đặt không còn liệt kê tracker (đổi tracker ở đầu Tổng quan), không có dòng "Sắp có".
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Tổng quan/ }).click();
   await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
-  await expect(page.getByTestId('tracker-habits')).toContainText('Đang dùng được');
+  await expect(page.getByTestId('profile-row')).toBeVisible();
+  await expect(page.getByText('Sắp có')).toHaveCount(0);
 });
 
 test('H-02 + H-03 + H-04: thêm thói quen, check-in, hoàn tác, check-in bù hôm qua, chuỗi ngày', async ({ app: page }) => {

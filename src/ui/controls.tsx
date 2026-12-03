@@ -9,12 +9,12 @@ import { Icon } from './Icon';
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-muc text-giay active:bg-black disabled:bg-ke-nhat disabled:text-chu-phu',
-  secondary: 'border border-muc bg-giay text-muc active:bg-nen-phim disabled:border-ke-nhat disabled:text-chu-phu',
+  secondary: 'bg-muc/[0.06] text-muc active:bg-muc/10 disabled:opacity-40',
   ghost: 'bg-transparent text-muc underline decoration-1 underline-offset-4 disabled:text-chu-phu',
   danger: 'bg-vuot text-giay active:opacity-90 disabled:bg-ke-nhat disabled:text-chu-phu',
 };
 
-/** Nút chính (Mực), phụ (viền Mực mảnh), chưa bấm được (Kẻ nhạt). Cỡ lg cao 48, md cao 40 với vùng chạm 44 (D-53). */
+/** Nút chính (Mực), phụ (nền Đêm 6%, không viền, D-62). Chưa bấm được: nút chính nền Kẻ nhạt, nút phụ mờ 40%. Cỡ lg cao 48, md cao 40 với vùng chạm 44 (D-53). */
 export function Button({
   variant = 'primary',
   size = 'lg',
@@ -27,7 +27,7 @@ export function Button({
       ? 'min-h-11 px-0 text-[15px]'
       : size === 'lg'
         ? 'h-12 px-6 text-[15px]'
-        : 'relative h-10 px-4 text-[14px] before:absolute before:inset-x-0 before:-inset-y-[3px]';
+        : 'relative h-10 px-4 text-[15px] before:absolute before:inset-x-0 before:-inset-y-[3px]';
   return (
     <button
       type="button"
@@ -73,17 +73,17 @@ export function Chip({
   );
 }
 
-/** Bộ đếm − số + (số phần khi chia tiền): nút tròn viền Mực 32, vùng chạm 44. */
+/** Bộ đếm − số + (số phần khi chia tiền): nút tròn nền nhạt 32, vùng chạm 44. */
 export function Stepper({ value, onChange, label, min = 1, max = 20 }: { value: number; onChange: (v: number) => void; label: string; min?: number; max?: number }) {
   const step = (d: number) => onChange(Math.min(max, Math.max(min, value + d)));
   const btn = 'press flex h-11 w-11 items-center justify-center disabled:opacity-35';
-  const ring = 'flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-muc text-[18px] leading-none font-bold';
+  const ring = 'flex h-8 w-8 items-center justify-center rounded-full bg-muc/[0.06] text-[15px] leading-none font-semibold';
   return (
     <span className="flex shrink-0 items-center" role="group" aria-label={label}>
       <button type="button" className={btn} disabled={value <= min} onClick={() => step(-1)} aria-label={`Bớt một phần: ${label}`}>
         <span className={ring}>−</span>
       </button>
-      <span className="w-5 text-center text-[15px] font-bold tabular" aria-live="polite">
+      <span className="w-5 text-center text-[15px] font-semibold tabular" aria-live="polite">
         {value}
       </span>
       <button type="button" className={btn} disabled={value >= max} onClick={() => step(1)} aria-label={`Thêm một phần: ${label}`}>
@@ -243,23 +243,23 @@ const BAR: Record<Tone, string> = {
   muted: 'bg-tab-nghi',
 };
 
-/** Thanh tiến độ của danh mục: cao 8, nền Nền phím, khối vuông. */
-export function ProgressBar({ value, tone = 'ink', label, height = 8 }: { value: number; tone?: Tone; label?: string; height?: number }) {
+/** Thanh tiến độ: cao 6, rãnh Đêm 8%, hai đầu bo tròn (D-62). */
+export function ProgressBar({ value, tone = 'ink', label, height = 6 }: { value: number; tone?: Tone; label?: string; height?: number }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
-    <div className="w-full bg-nen-phim" style={{ height }} role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)}>
-      <div className={`h-full ${BAR[tone]}`} style={{ width: `${pct}%` }} />
+    <div className="w-full overflow-hidden rounded-full bg-muc/[0.08]" style={{ height }} role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)}>
+      <div className={`h-full rounded-full ${BAR[tone]}`} style={{ width: `${pct}%` }} />
     </div>
   );
 }
 
-/** Thanh tổng tháng: viền Mực mảnh, phần đã dùng màu mật ong; vượt thì đỏ. */
+/** Thanh tổng tháng: rãnh nhạt bo tròn, phần đã dùng màu Nắng; vượt thì Sao Hỏa (D-62, không viền). */
 export function TotalBar({ value, label }: { value: number; label: string }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   const over = value > 1;
   return (
-    <div className="h-3 border-[1.5px] border-muc bg-giay" role="img" aria-label={label}>
-      <div className={`h-full border-muc ${over ? 'bg-vuot' : 'bg-vang-dam'} ${pct > 0 && pct < 100 ? 'border-r-[1.5px]' : ''}`} style={{ width: `${pct}%` }} />
+    <div className="h-1.5 overflow-hidden rounded-full bg-muc/[0.08]" role="img" aria-label={label}>
+      <div className={`h-full rounded-full ${over ? 'bg-vuot' : 'bg-vang-dam'}`} style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -279,11 +279,11 @@ export function Balance({ value, className = '' }: { value: number; className?: 
   );
 }
 
-/** Tên mục trong màn hình: Big Shoulders 20/24, kẻ Mực 1px bên dưới (D-53). */
+/** Tiêu đề nhóm: chữ 13 đậm 600 màu Đêm, không kẻ dưới (D-62: Big Shoulders chỉ cho số và tên màn). */
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex h-8 shrink-0 items-center justify-between border-b border-muc">
-      <h2 className="ten-muc m-0">{children}</h2>
+    <div className="flex h-8 shrink-0 items-end justify-between pb-1.5">
+      <h2 className="m-0 text-[13px] leading-[18px] font-semibold">{children}</h2>
       {action}
     </div>
   );
@@ -311,9 +311,9 @@ export function Fold({ id, title, summary, open, action, testId, children }: { i
             foldState.set(id, !shown);
             force((n) => n + 1);
           }}
-          className="press flex h-11 w-full shrink-0 items-center justify-between gap-3 border-b border-muc text-left"
+          className="press flex h-11 w-full shrink-0 items-center justify-between gap-3 border-b border-ke-nhat text-left"
         >
-          <span className="ten-muc">{title}</span>
+          <span className="text-[15px] font-semibold">{title}</span>
           <span className="flex min-w-0 items-center gap-1 text-[13px] text-chu-phu tabular">
             <span className="truncate">{summary}</span>
             <Icon name={shown ? 'up' : 'down'} size={16} className="shrink-0 text-muc" />
@@ -333,15 +333,15 @@ export function Fold({ id, title, summary, open, action, testId, children }: { i
 /** Nút văn bản nhỏ đặt cạnh tên mục ("Sửa", "+ Quỹ"). */
 export function TextAction({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className="press -my-1 flex h-9 items-center px-1 text-[14px] font-semibold text-muc" {...rest}>
+    <button type="button" className="press -my-1 flex h-9 items-center px-1 text-[13px] font-semibold text-muc" {...rest}>
       {children}
     </button>
   );
 }
 
 
-/** Nút chọn tháng: "Tháng 11 ▾". */
-export function DropButton({ children, onClick, label, weight = 700 }: { children: ReactNode; onClick: () => void; label: string; weight?: 500 | 700 }) {
+/** Nút chọn tháng: "Tháng 11 ▾". Hai độ đậm của thang chữ D-61: 400 hoặc 600. */
+export function DropButton({ children, onClick, label, weight = 600 }: { children: ReactNode; onClick: () => void; label: string; weight?: 400 | 600 }) {
   return (
     <button
       type="button"
@@ -351,7 +351,7 @@ export function DropButton({ children, onClick, label, weight = 700 }: { childre
       style={{ fontWeight: weight }}
     >
       <span>{children}</span>
-      <Icon name="down" size={weight === 500 ? 14 : 16} stroke={2.5} />
+      <Icon name="down" size={weight === 400 ? 14 : 16} stroke={2.5} />
     </button>
   );
 }
@@ -360,8 +360,8 @@ export function DropButton({ children, onClick, label, weight = 700 }: { childre
 
 /** Nhãn trạng thái: Đang dùng (nền Vàng), Sắp có, Sắp hết (đậm), Vượt (đỏ). */
 export function StatusLabel({ tone, children }: { tone: 'active' | 'soon' | 'warn' | 'bad' | 'ok'; children: ReactNode }) {
-  if (tone === 'active') return <span className="flex h-[26px] items-center rounded-full bg-vang px-2.5 text-[12px] font-bold">{children}</span>;
-  const cls = { soon: 'text-chu-phu', ok: 'text-chu-phu', warn: 'font-bold', bad: 'font-bold text-vuot' }[tone];
+  if (tone === 'active') return <span className="flex h-[26px] items-center rounded-full bg-vang px-2.5 text-[13px] font-semibold">{children}</span>;
+  const cls = { soon: 'text-chu-phu', ok: 'text-chu-phu', warn: 'font-semibold', bad: 'font-semibold text-vuot' }[tone];
   return <span className={`phu tabular ${cls}`}>{children}</span>;
 }
 
@@ -382,10 +382,10 @@ export function Row({ children, onClick, className = '' }: { children: ReactNode
 export function LinkRow({ label, value, onClick, danger, testId }: { label: string; value?: ReactNode; onClick?: () => void; danger?: boolean; testId?: string }) {
   return (
     <Row onClick={onClick}>
-      <span className={`flex-1 text-[15px] font-medium ${danger ? 'text-vuot' : ''}`} data-testid={testId}>
+      <span className={`flex-1 text-[15px] ${danger ? 'text-vuot' : ''}`} data-testid={testId}>
         {label}
       </span>
-      {value !== undefined && <span className="text-[14px] text-chu-phu">{value}</span>}
+      {value !== undefined && <span className="text-[13px] text-chu-phu">{value}</span>}
       {onClick && <Icon name="forward" size={18} className="text-muc" />}
     </Row>
   );
@@ -430,7 +430,7 @@ export function TextField({
         autoCorrect={type === 'password' ? 'off' : undefined}
         spellCheck={type === 'password' ? false : undefined}
         onChange={(e) => onChange(e.target.value)}
-        className={`h-11 w-full appearance-none rounded-none border-0 bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu ${error ? 'border-b-2 border-vuot' : 'border-b border-muc focus:border-b-2'}`}
+        className={`h-11 w-full appearance-none rounded-none border-0 bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu ${error ? 'border-b-2 border-vuot' : 'border-b border-ke-nhat focus:border-b-2 focus:border-muc'}`}
       />
       {error && <span className="mt-1 chu-thich text-vuot">{error}</span>}
     </label>
@@ -457,7 +457,7 @@ export function SelectField<T extends string | number>({
           const hit = options.find((o) => String(o.value) === e.target.value);
           if (hit) onChange(hit.value);
         }}
-        className="h-11 w-full appearance-none rounded-none border-0 border-b border-muc bg-transparent px-0 pr-6 text-[16px] text-muc outline-none focus:border-b-2"
+        className="h-11 w-full appearance-none rounded-none border-0 border-b border-ke-nhat bg-transparent px-0 pr-6 text-[16px] text-muc outline-none focus:border-b-2 focus:border-muc"
       >
         {options.map((o) => (
           <option key={String(o.value)} value={String(o.value)}>
@@ -470,26 +470,26 @@ export function SelectField<T extends string | number>({
   );
 }
 
-/** Trạng thái trống: tiêu đề 28 Big Shoulders, câu phụ, một nút viền. */
+/** Trạng thái trống: tiêu đề chữ 15 đậm, câu phụ, một nút. */
 export function EmptyState({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
   return (
-    <section className="flex flex-col items-start gap-2.5 border-t border-muc pt-4">
-      <h2 className="ten-bang m-0">{title}</h2>
-      {text && <p className="m-0 text-[14px] leading-5 text-chu-phu">{text}</p>}
+    <section className="flex flex-col items-start gap-2.5 border-t border-ke-nhat pt-4">
+      <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{title}</h2>
+      {text && <p className="m-0 text-[13px] leading-5 text-chu-phu">{text}</p>}
       {action}
     </section>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-4 text-[14px] leading-5 text-chu-phu">{children}</p>;
+  return <p className="py-4 text-[13px] leading-5 text-chu-phu">{children}</p>;
 }
 
 export function Avatar({ name, size = 40 }: { name?: string; size?: number }) {
   const letter = (name?.trim()[0] ?? 'O').toUpperCase();
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-full bg-muc font-bold text-vang-dam"
+      className="flex shrink-0 items-center justify-center rounded-full bg-muc font-semibold text-vang-dam"
       style={{ width: size, height: size, fontSize: size >= 44 ? 17 : 15 }}
       aria-hidden="true"
     >

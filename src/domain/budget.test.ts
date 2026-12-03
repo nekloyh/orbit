@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type Budget,
   billsOf,
   categorySpend,
   computeBudget,
+  dailyRangeLabel,
   flexMonthOf,
   flexSpentOf,
   incomeStatus,
@@ -267,3 +269,21 @@ describe('Thu nhập dự kiến: ngày nhận, ví nhận, đã nhận', () => 
   });
 });
 
+
+describe('dailyRangeLabel: nhãn hạn mức hôm nay (D-61 gọn, rà soát Sprint 25)', () => {
+  const b = (lower: number, upper: number, overspent = false) => ({ daily: { lower, upper }, overspent }) as unknown as Budget;
+  it('dưới 1tr: số chính xác theo bước 10k', () => expect(dailyRangeLabel(b(220_000, 250_000))).toBe('220k–250k'));
+  it('từ 1tr: làm tròn xuống 100k, cận trên hiện ra không bao giờ cao hơn cận thật', () => {
+    expect(dailyRangeLabel(b(1_150_000, 1_280_000))).toBe('1,1tr–1,2tr');
+    expect(dailyRangeLabel(b(1_120_000, 1_250_000))).toBe('1,1tr–1,2tr');
+    expect(dailyRangeLabel(b(940_000, 1_050_000))).toBe('940k–1tr');
+  });
+  it('cận dưới bằng 0: chỉ nói "dưới" cận trên, không trộn đơn vị', () => {
+    expect(dailyRangeLabel(b(0, 15_000))).toBe('dưới 15k');
+    expect(dailyRangeLabel(b(0, 5_000))).toBe('dưới 10k');
+  });
+  it('vượt kế hoạch hoặc không có hạn mức', () => {
+    expect(dailyRangeLabel(b(0, 0, true))).toBe('Đã vượt kế hoạch tháng');
+    expect(dailyRangeLabel({ daily: null, overspent: false } as unknown as Budget)).toBe('—');
+  });
+});

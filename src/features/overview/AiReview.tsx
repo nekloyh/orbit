@@ -92,7 +92,7 @@ export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: Revie
       )}
       {result && (
         <div className={busy ? 'opacity-50' : ''}>
-          <p className="mt-3 mb-0 text-[17px] leading-6 font-bold" data-testid="ai-review-title">
+          <p className="mt-3 mb-0 text-[15px] leading-6 font-semibold" data-testid="ai-review-title">
             {result.data.title}
           </p>
           <ul className="m-0 mt-2 list-none p-0">
@@ -104,15 +104,15 @@ export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: Revie
             ))}
           </ul>
           {result.data.suggestion && (
-            <p className="mt-2 mb-0 bg-vang px-3 py-2.5 text-[14px] leading-5 font-semibold" data-testid="ai-review-suggestion">
+            <p className="mt-2 mb-0 bg-vang px-3 py-2.5 text-[15px] leading-5 font-semibold" data-testid="ai-review-suggestion">
               {result.data.suggestion}
             </p>
           )}
-          <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 text-[14px] font-semibold underline underline-offset-4">
+          <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 text-[15px] font-semibold underline underline-offset-4">
             Vì sao?
           </button>
           {why && (
-            <div className="border-t border-muc pt-2" data-testid="ai-review-why">
+            <div className="border-t border-ke-nhat pt-2" data-testid="ai-review-why">
               <p className="chu-thich m-0 text-chu-phu">
                 Dữ liệu đã gửi cho {result.model} ({formatNumber(result.tokens)} token{result.cached ? ', kết quả đã lưu, không gọi lại' : ''}). Không gửi ghi chú,
                 tên người hay từng giao dịch.
