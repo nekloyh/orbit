@@ -45,3 +45,18 @@ test('D-62: màn Thêm có chip xám ấm, ô ghi chú kẻ nhạt; Tổng quan 
   expect(sizes.filter((x) => !['11px', '13px', '15px', '16px', '18px', '20px', '28px', '56px'].includes(x))).toEqual([]);
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-tong-quan-v070.png' });
 });
+
+test('Rời ô ghi chú rồi quay lại ngay: nút lưu trong hàng ghi chú không bị tắt bởi hẹn giờ cũ (lỗi CI Sprint 25)', async ({ app: page }) => {
+  await finishOnboarding(page);
+  const add = await openAdd(page);
+  const note = add.getByLabel('Ghi chú');
+  const save = add.getByTestId('keyboard-save');
+  await note.fill('grab về nhà');
+  await save.click(); // "Xong": rời ô, hẹn ẩn nút sau 150 ms
+  await note.focus(); // quay lại trước hạn
+  // Chờ quá hạn hẹn cũ: đây là lỗi về thời gian nên phải chờ thật.
+  await page.waitForTimeout(400);
+  await expect(note).toBeFocused();
+  await expect(save).toBeVisible();
+});
+

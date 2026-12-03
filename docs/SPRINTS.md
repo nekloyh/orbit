@@ -387,3 +387,7 @@ Phạm vi theo [SPEC-v0.7](SPEC-v0.7.md): hệ thiết kế "Quỹ đạo" đã 
 
 Rà soát đối kháng Sprint 25 (3 hướng đọc mã: logic, trợ năng, cổng thiết kế; mỗi phát hiện có người kiểm lại): 19 phát hiện, 6 đứng vững, đã sửa cả 6. Sửa thêm 3 điểm bị bác vì có từ trước hoặc chưa ai dùng, nhưng vẫn đáng sửa: luật chữ trên nút ngoài layer, nút lồng trong nút ở `ListRow`, `DropButton` đặt độ đậm 500/700.
 
+Lần push đầu (6b70664) hỏng trên CI ở test D-58 N9, cả hai lượt: nút lưu trong hàng ghi chú biến mất dù ô đang gõ. Nguyên nhân là lỗi tranh thời gian có từ D-58. Bấm "Xong" thì hẹn 150 ms sau mới ẩn nút. Quay lại ô trước hạn thì hẹn cũ vẫn chạy và tắt nút. Máy CI chạy nhanh hơn nên lần nào cũng gặp. Đã sửa: hủy hẹn khi ô được chọn lại. Thêm e2e tái hiện lỗi; test này hỏng khi bỏ bản sửa.
+
+Kiểm tra Sprint 25 (sau bản sửa): typecheck, 409 unit test, build (gói chính 161,84 kB gzip, giới hạn 162,8 kB), 78 e2e, e2e lặp 2 lần 156/156 đạt.
+

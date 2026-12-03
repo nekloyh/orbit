@@ -160,6 +160,11 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const [aiGuess, setAiGuess] = useState<string | null>(null); // A-04: danh mục do AI đoán
   const [aiNote, setAiNote] = useState<string | null>(null); // A-06: vì sao AI không đoán
   const noteRef = useRef<HTMLInputElement>(null);
+  // Hẹn ẩn nút lưu trong hàng ghi chú sau khi rời ô (để kịp bấm nút). Quay lại ô trước hạn thì hủy hẹn, nếu không nút biến mất dù ô đang gõ.
+  const noteBlurTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (noteBlurTimer.current !== null) window.clearTimeout(noteBlurTimer.current);
+  }, []);
 
   const plan = usePlan(monthOf(date));
   const monthTxs = useMonthTxs(monthOf(date));
@@ -908,9 +913,16 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                 setAiNote(null);
                 setAiGuess(null); // nhãn "AI đoán" chỉ đúng cho ghi chú đã gửi
               }}
-              onFocus={() => setNoteFocus(true)}
+              onFocus={() => {
+                if (noteBlurTimer.current !== null) window.clearTimeout(noteBlurTimer.current);
+                noteBlurTimer.current = null;
+                setNoteFocus(true);
+              }}
               onBlur={() => {
-                window.setTimeout(() => setNoteFocus(false), 150);
+                noteBlurTimer.current = window.setTimeout(() => {
+                  noteBlurTimer.current = null;
+                  setNoteFocus(false);
+                }, 150);
                 window.setTimeout(() => applyNoteRef.current(), 0);
               }}
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
