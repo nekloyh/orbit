@@ -517,3 +517,39 @@ Kiểm tra Sprint 34 (`pnpm gate`, 5,6 phút e2e): 458 unit test, build (gói ch
 Sprint 35: nút Quay lại của Android ở `src/app/backStack.ts`, gắn vào Trang, Bảng, Thẻ chọn, màn Ghi và tab khác Tổng quan; iPhone tắt hẳn. Nhóm e2e `galaxy-s9plus` (Chromium 412 × 774) chạy `e2e/android.spec.ts`: bố cục bốn tab và màn Ghi, Quay lại lùi từng lớp, lịch sử về 0 khi đóng bằng nút trong app. Lượt đầu cả hai test Android hết giờ ở màn chào: hàm `onboardWithPlan` xét nút "Để sau" lúc trang Kế hoạch đã đóng mà kho chưa báo có kế hoạch, bấm trúng nút đang biến mất; WebKit chậm hơn nên chưa từng lộ. Sửa bằng cách chờ "Bước 4". Ảnh chụp khổ S9+ ở `test-results/screens/galaxy-s9plus-*.png`.
 
 Kiểm tra Sprint 35 (`pnpm gate`, 5,7 phút e2e): 458 unit test, build (gói chính 162,78 kB gzip, giới hạn 162,8 kB), e2e lặp 2 lần 184/184 đạt (180 trên iPhone 12 mini, 4 trên Galaxy S9+). Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0. Gói chính chỉ còn 0,02 kB trước trần (nút Quay lại thêm 0,32 kB): sprint sau muốn thêm gì vào gói chính thì phải tách bớt phần khác ra gói tải sau trước.
+
+## Phát hành v0.9.0 (03/12/2026): Ngân sách ba việc, chạy cả trên Galaxy S9+
+
+App: https://nekloyh.github.io/orbit/
+
+Ngân sách hướng B (D-74): khối Trăng có số Thực có và ba núm Ví · Quỹ · Đang nợ; nền đất còn Sắp tới (xếp theo ngày, gồm hẹn trả nợ, việc xong gom một dòng), Hạn mức (vòng nhỏ) và một dòng Kế hoạch; mục nào cũng gập được. Galaxy S9+ (D-75): nút Quay lại của Android đóng lớp trên cùng, bố cục kiểm ở khổ 412 × 774.
+
+| Bộ test | Số ca | Kết quả |
+|---|---|---|
+| Unit (Vitest) | 458 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812; OpenAI giả lập bằng `page.route`) | 90 | Đạt |
+| Giao diện (Playwright Chromium, Galaxy S9+ 412×774) | 2 | Đạt |
+| Giao diện lặp 2 lần (`--repeat-each 2`) | 184/184 | Đạt |
+| Gói JS chính | 162,77 kB gzip (v0.8.0: 162,56 kB; giới hạn 162,8 kB) | Đạt |
+
+Không đổi cách gọi OpenAI nên không chạy lại smoke test API thật. Gói chính chỉ còn cách trần 0,02 kB: bản sau muốn thêm vào gói chính thì phải tách bớt ra gói tải sau trước.
+
+### Cần thử trên iPhone (v0.9.0)
+
+1. Mở app. Bánh răng ở góc phải Tổng quan có chấm đỏ thì chạm vào, bấm "Cập nhật" (nên sao lưu trước). Cài đặt → Phiên bản là 0.9.0. Không cần cài lại app: mọi thay đổi đến qua bản cập nhật.
+2. Tab Ngân sách: số "Thực có" lớn trên khối Trăng, dưới là ba núm Ví · Quỹ · Đang nợ. Chạm từng núm: mở trang Ví, Quỹ, Vay nợ; nút quay lại về Ngân sách.
+3. Sắp tới: các việc xếp theo ngày (hẹn trả nợ, hóa đơn, thu nhập). Bấm "Đã trả" hoặc "Đã nhận": việc đó vào dòng "Đã xong: …" ở cuối nhóm.
+4. Chạm chữ "Sắp tới": nhóm gập lại chỉ còn "Sắp tới · còn N việc". Đóng app rồi mở lại: vẫn gập. Chạm lần nữa để mở. Hạn mức và Kế hoạch gập được y như vậy.
+5. Hạn mức: mỗi danh mục một vòng nhỏ, vàng khi còn nhiều, cam khi gần hết, đỏ khi vượt; bên phải là "còn …" hoặc "vượt …".
+6. Dòng "Để tiêu …" là lối vào trang Kế hoạch. "Hôm nay nên tiêu" và "Còn lại" không còn ở Ngân sách vì đã có ở Tổng quan.
+
+### Cần thử trên Galaxy S9+ (v0.9.0)
+
+1. Mở https://nekloyh.github.io/orbit/ bằng Chrome. Cài trước khi ghi: menu ⋮ → "Thêm vào màn hình chính" (hoặc "Cài đặt ứng dụng") → "Cài đặt". Mở Orbit từ biểu tượng trên màn hình chính.
+2. Muốn có dữ liệu như trên iPhone: trên iPhone vào Cài đặt → Sao lưu và khôi phục, lưu file rồi chuyển sang máy S9+; trên S9+ bấm "Khôi phục từ file sao lưu" ở màn chào. Không thì đi màn chào như bình thường. Hai máy không tự đồng bộ: mỗi máy giữ dữ liệu riêng.
+3. Cài đặt → Kiểm tra thiết bị: dòng "Khổ màn … × … điểm · tỷ lệ điểm ảnh …". Bề ngang khoảng 411–412 là đúng như đã kiểm; gửi lại số này nếu khác nhiều.
+4. Nút Quay lại của Android (phím dưới màn hình hoặc vuốt lùi): mở nút +, chạm "Chi ⌄"; Quay lại đóng thẻ, Quay lại lần nữa đóng màn Ghi. Ở tab Ngân sách mở trang Ví rồi "Thêm ví": mỗi lần Quay lại đóng một lớp, tiếp theo về Tổng quan. Ở Tổng quan, Quay lại thoát app.
+5. Bốn tab và màn Ghi: không có gì bị cắt hay tràn ngang, thanh tab nằm trên ba nút Android, nút Lưu của màn Ghi thấy ngay không cần cuộn.
+
+Kiểm tra phát hành (`pnpm gate`, 5,8 phút e2e): 458 unit test, build (gói chính 162,77 kB gzip), e2e lặp 2 lần 184/184 đạt. Kiểm rò rỉ key: 0.
+
