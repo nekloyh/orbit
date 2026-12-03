@@ -1,63 +1,78 @@
 #!/usr/bin/env python3
-"""Vẽ icon PNG của Orbit cho PWA/iOS bằng Pillow. Chạy: pnpm icons"""
+"""Vẽ icon và màn chờ của Orbit v0.7 (D-67) bằng Pillow. Chạy: pnpm icons
+
+Bản final v0.7 mục 2: icon nền Đêm, vòng Trăng nghiêng 18°, chấm Nắng viền Đêm ở 0,34 vòng.
+Màn chờ (iPhone 12 mini, 1125 × 2436): nền Trăng như dải đầu Tổng quan, hình gốc ở giữa (vòng Đêm, chấm Nắng viền trắng),
+để lúc app mở xong không bị chớp màu.
+"""
 import math
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "public" / "icons"
-# Màu theo Master Design: nền Vàng, hình Mực, vệ tinh trắng viền Mực.
-TOP = (255, 210, 63)  # Vàng #FFD23F
-BOTTOM = (255, 210, 63)
-INK = (23, 23, 43, 255)  # Mực #17172B
-MOON = (255, 255, 255, 255)
-TILT = 28  # độ, ngược chiều kim đồng hồ
+DEM = (23, 23, 43)  # #17172B
+TRANG = (255, 240, 191)  # #FFF0BF
+NANG = (242, 201, 76)  # #F2C94C
+WHITE = (255, 255, 255)
+SS = 4  # vẽ to gấp 4 rồi thu nhỏ cho mịn
 
 
-def gradient(size: int) -> Image.Image:
-    vertical = Image.linear_gradient("L").resize((size, size), Image.Resampling.BICUBIC)
-    horizontal = vertical.transpose(Image.Transpose.ROTATE_90)
-    mask = ImageChops.add(horizontal, vertical, scale=2.0)  # (x + y) / 2: chéo từ góc trên-trái
-    return Image.composite(Image.new("RGB", (size, size), BOTTOM), Image.new("RGB", (size, size), TOP), mask)
+def ring_points(cx: float, cy: float, rx: float, ry: float, tilt: float, n: int = 720):
+    """Cùng công thức với src/domain/orbit.ts: t = 0 ở mép trái, đi theo chiều kim đồng hồ qua đỉnh."""
+    r = math.radians(tilt)
+    pts = []
+    for i in range(n + 1):
+        a = math.pi + (i / n) * 2 * math.pi
+        x, y = rx * math.cos(a), ry * math.sin(a)
+        pts.append((cx + x * math.cos(r) - y * math.sin(r), cy + x * math.sin(r) + y * math.cos(r)))
+    return pts
 
 
-def render(size: int, scale: float = 1.0) -> Image.Image:
-    s = size * 4
-    c = s / 2
-    img = gradient(s).convert("RGBA")
-    a, b = 0.40 * s * scale, 0.15 * s * scale
-    stroke = max(2, int(0.045 * s * scale))
+def point(cx: float, cy: float, rx: float, ry: float, tilt: float, t: float):
+    r = math.radians(tilt)
+    a = math.pi + t * 2 * math.pi
+    x, y = rx * math.cos(a), ry * math.sin(a)
+    return cx + x * math.cos(r) - y * math.sin(r), cy + x * math.sin(r) + y * math.cos(r)
 
-    def ring(front_only: bool) -> Image.Image:
-        layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        ImageDraw.Draw(layer).ellipse([c - a, c - b, c + a, c + b], outline=INK, width=stroke)
-        if front_only:
-            keep = Image.new("L", (s, s), 0)
-            ImageDraw.Draw(keep).rectangle([0, c, s, s], fill=255)
-            layer.putalpha(ImageChops.multiply(layer.getchannel("A"), keep))
-        return layer.rotate(TILT, resample=Image.Resampling.BICUBIC, center=(c, c))
 
-    img.alpha_composite(ring(front_only=False))
-    r = 0.19 * s * scale
-    ImageDraw.Draw(img).ellipse([c - r, c - r, c + r, c + r], fill=INK)
-    img.alpha_composite(ring(front_only=True))
+def mark(draw: ImageDraw.ImageDraw, cx: float, cy: float, unit: float, ring, dot, dot_edge, rx=40, ry=19, stroke=5, dot_r=9, edge=4):
+    """Hình vòng trong hệ 120 × 120 (bản final), `unit` = số điểm ảnh cho 1 đơn vị."""
+    # Nét dày vẽ bằng cách đóng dấu chấm tròn dọc đường (line dày của Pillow bị răng cưa ở chỗ cong).
+    half = stroke * unit / 2
+    for x, y in ring_points(cx, cy, rx * unit, ry * unit, -18, n=3000):
+        draw.ellipse([x - half, y - half, x + half, y + half], fill=ring)
+    mx, my = point(cx, cy, rx * unit, ry * unit, -18, 0.34)
+    rr = (dot_r + edge / 2) * unit
+    draw.ellipse([mx - rr, my - rr, mx + rr, my + rr], fill=dot_edge)
+    rd = (dot_r - edge / 2) * unit
+    draw.ellipse([mx - rd, my - rd, mx + rd, my + rd], fill=dot)
 
-    t, th = math.radians(35), math.radians(TILT)
-    dx, dy = a * math.cos(t), b * math.sin(t)
-    mx, my = c + dx * math.cos(th) + dy * math.sin(th), c - dx * math.sin(th) + dy * math.cos(th)
-    mr = 0.06 * s * scale
-    ImageDraw.Draw(img).ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=MOON, outline=INK, width=max(2, stroke // 2))
-    return img.resize((size, size), Image.Resampling.LANCZOS).convert("RGB")
+
+def icon(size: int, scale: float = 1.0) -> Image.Image:
+    s = size * SS
+    img = Image.new("RGB", (s, s), DEM)
+    unit = s / 120 * scale
+    mark(ImageDraw.Draw(img), s / 2, s / 2, unit, TRANG, NANG, DEM)
+    return img.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def splash(w: int, h: int) -> Image.Image:
+    img = Image.new("RGB", (w * 2, h * 2), TRANG)
+    unit = (w * 2) * 0.36 / 100  # hình gốc rộng khoảng 36% bề ngang
+    mark(ImageDraw.Draw(img), w, h * 0.92, unit, DEM, NANG, WHITE, rx=50, ry=23, stroke=3, dot_r=9, edge=3)
+    return img.resize((w, h), Image.Resampling.LANCZOS)
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    render(192).save(OUT / "icon-192.png")
-    render(512).save(OUT / "icon-512.png")
-    render(512, scale=0.72).save(OUT / "icon-maskable-512.png")
-    render(180).save(OUT / "apple-touch-icon.png")
-    print("Đã tạo icon trong", OUT)
+    icon(192).save(OUT / "icon-192.png")
+    icon(512).save(OUT / "icon-512.png")
+    icon(512, scale=0.78).save(OUT / "icon-maskable-512.png")  # vùng an toàn hình tròn 80%
+    icon(180).save(OUT / "apple-touch-icon.png")
+    splash(1125, 2436).save(OUT / "splash-1125x2436.png", optimize=True)
+    print("Đã tạo icon và màn chờ trong", OUT)
 
 
 if __name__ == "__main__":

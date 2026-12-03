@@ -220,6 +220,8 @@ export interface Settings {
   ai?: AiSettings;
   /** Tracker đang mở (H-01); không có là Tài chính. */
   activeTracker?: TrackerId;
+  /** Tháng gần nhất đã xem màn Hết vòng (YYYY-MM, D-67). */
+  roundSeen?: string;
 }
 
 export type TrackerId = 'finance' | 'habits';

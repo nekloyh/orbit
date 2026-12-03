@@ -24,6 +24,7 @@ test('D-54: số điền sẵn đang được chọn: gõ số là thay, ⌫ là
   // Mở lại: ⌫ xóa hết số cũ (trước đây bớt một chữ số thành 5.500.000).
   await page.getByTestId('tx-row').click();
   const again = editScreen(page);
+  await expect(again.getByTestId('amount-preview')).toHaveText('55.000');
   await typeKeys(again, '<');
   await expect(again.getByTestId('amount-preview')).toHaveText('0');
   await expect(again.getByRole('button', { name: 'Lưu thay đổi' })).toBeDisabled();

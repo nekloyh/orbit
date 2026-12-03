@@ -2,7 +2,9 @@
 import type { ReactNode } from 'react';
 import { monthOf } from '../domain/dates';
 import { updateSettings } from '../db/repo';
+import { BigOrbit } from '../ui/BigOrbit';
 import { Button } from '../ui/controls';
+import { Paper } from '../ui/List';
 import { Icon } from '../ui/Icon';
 import { PAPER, SURFACE_TOP } from '../ui/theme';
 import { isStandalone } from './env';
@@ -17,12 +19,14 @@ function ShareGlyph() {
   );
 }
 
-function Hero({ title, text }: { title: string; text: string }) {
+function Hero({ title, text, orbit }: { title: string; text: string; orbit?: boolean }) {
   return (
-    <section className="shrink-0 bg-vang px-4 pb-5">
+    <section className={`shrink-0 bg-vang px-4 ${orbit ? 'pb-10' : 'pb-5'}`}>
       <div className="flex h-11 items-center text-[15px] font-semibold">Orbit</div>
       <h1 className="m-0 mt-1 ten-man">{title}</h1>
       <p className="m-0 mt-3 text-[15px] leading-5">{text}</p>
+      {/* Lần mở đầu (D-67): vòng trống được vẽ ra, chấm Nắng đứng ở vạch xuất phát. */}
+      {orbit && <BigOrbit spent={0} className="mx-auto mt-2 max-w-[300px]" />}
     </section>
   );
 }
@@ -96,9 +100,9 @@ export function Onboarding() {
   };
   return (
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none" data-testid="onboarding-scroll">
-      <Hero title="Chào mừng đến Orbit" text="4 bước, khoảng 1 phút." />
-      <div className="flex-1 bg-giay px-4 pt-4 pb-8">
-        <ol className="m-0 list-none border-t border-ke-nhat p-0">
+      <Hero title="Chào mừng đến Orbit" text="4 bước, khoảng 1 phút." orbit />
+      <Paper className="px-4 pt-4 pb-8">
+        <ol className="m-0 list-none p-0">
           <StepRow n={1} done title="Cài vào màn hình chính">
             {isStandalone() ? 'Đã xong, Orbit đang chạy như một app.' : 'Đang dùng thử trên trình duyệt.'}
           </StepRow>
@@ -139,7 +143,7 @@ export function Onboarding() {
             Chạm nút + màu vàng, gõ số tiền, chọn danh mục rồi Lưu. Gõ 35 nghĩa là 35.000 ₫; bấm 000 để gõ đúng số đồng.
           </StepRow>
         </ol>
-      </div>
+      </Paper>
     </div>
   );
 }

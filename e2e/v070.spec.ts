@@ -1,6 +1,6 @@
 /** v0.7 chặng Nền: thang chữ sáu bậc (D-61), màu ấm và không viền đen (D-62). Chặng Khung: thanh tab kính, dải Trăng, thông báo nổi (D-63). */
 import type { Page } from '@playwright/test';
-import { addScreen, expect, fillAmount, finishOnboarding, onboardWithPlan, openAdd, openTab, record, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, expect, fab, fillAmount, finishOnboarding, onboardWithPlan, openAdd, openTab, record, rowValue, settle, test, typeKeys } from './fixtures';
 
 test('D-61/D-62/D-66: tiêu đề nhóm là chữ 13 đậm; nút phụ ở trang Ví nền nhạt, không viền', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -338,4 +338,88 @@ test('D-66: lọc ra cùng số dòng mà khác thứ tự tiêu đề ngày và
   await expect(page.getByTestId('tx-row')).toHaveCount(3);
   expect(await heights('tx-row')).toEqual([56, 56, 56]);
   expect(await heights('day-header')).toEqual([42]);
+});
+
+/** Kế hoạch tháng 11 (tiền để tiêu 4,2tr) và ba khoản ghi bù hôm qua 30/11, tổng 3,56tr. */
+async function novemberRound(page: Page) {
+  await finishOnboarding(page);
+  await openTab(page, 'Ngân sách');
+  await page.getByRole('button', { name: /^Chọn tháng/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Tháng 11\/2026/ }).click();
+  await page.getByRole('button', { name: 'Lập ngân sách tháng 11' }).click();
+  await fillAmount(page, page.getByTestId('plan-income'), '4200');
+  await page.getByTestId('plan-save').click();
+  for (const [k, c] of [['420', 'Ăn uống'], ['2900', 'Mua sắm'], ['240', 'Đi lại']] as const) {
+    const add = await openAdd(page);
+    const yesterday = add.getByRole('button', { name: 'Hôm qua', exact: true });
+    if (await yesterday.isVisible()) await yesterday.click();
+    await typeKeys(add, k);
+    await add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: c, exact: true }).click();
+    await add.getByTestId('add-save').click();
+    await expect(addScreen(page)).toHaveCount(0);
+  }
+}
+
+test('D-67: Hết vòng — lần mở đầu của tháng mới, vòng lớn khép lại, số còn dư ở giữa, ba dòng tóm tắt; xem rồi thì không hiện lại', async ({ app: page }) => {
+  test.setTimeout(60_000);
+  await novemberRound(page);
+  // Chưa mở lại app thì chưa có khoảnh khắc (kế hoạch tháng 11 vừa lập trong phiên này).
+  await expect(page.getByTestId('round-screen')).toHaveCount(0);
+  await page.reload();
+  const round = page.getByRole('dialog', { name: 'Hết vòng tháng 11' });
+  await expect(round).toBeVisible();
+  // Từ thương hiệu luôn đi cùng một câu có số.
+  await expect(round).toHaveAccessibleDescription('Tháng 11 dư 640.000 ₫.');
+  await expect(round.getByTestId('round-left')).toHaveText('640.000');
+  // Ngày không chi tính từ ngày bắt đầu dùng Orbit (khoản ghi bù sớm nhất 30/11), không tính 29 ngày trước đó.
+  await expect(round.getByRole('listitem')).toHaveText([/Đã tiêu\s*3\.560\.000/, /Ngày tiêu nhiều nhất\s*30\/11 · 3,6tr/, /Ngày không chi\s*0/]);
+  // Vòng lớn: cung Nắng dày 6 vẽ một lần trong 900 ms, chấm Nắng viền Trăng.
+  const arc = round.locator('[data-testid="big-orbit"] path.orbit-draw');
+  await expect(arc).toHaveAttribute('stroke', 'var(--color-vang-dam)');
+  expect(await arc.evaluate((el) => getComputedStyle(el).animationDuration)).toBe('0.9s');
+  await settle(page);
+  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-het-vong.png' });
+  // Trình duyệt máy tính (D-60): vòng giữ khung 375 ở giữa, màn cuộn được nên luôn tới được nút.
+  await page.setViewportSize({ width: 1366, height: 600 });
+  expect(Math.round((await round.getByTestId('big-orbit').boundingBox())!.width)).toBe(375);
+  await round.getByRole('button', { name: 'Sang tháng 12' }).click();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(round).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Điều hướng chính' })).toBeVisible();
+  await page.reload();
+  await expect(fab(page)).toBeVisible();
+  await expect(page.getByTestId('round-screen')).toHaveCount(0);
+});
+
+test('D-67: máy bật Giảm chuyển động thì vòng lớn chỉ hiện mờ dần 150 ms', async ({ app: page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  const track = page.getByTestId('big-orbit').locator('path.orbit-draw');
+  await expect(track).toBeVisible();
+  expect(await track.evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration])).toEqual(['orbit-fade-in', '0.15s']);
+});
+
+test('D-67: lần mở đầu có vòng trống, chấm Nắng ở vạch xuất phát; màn Ghi có tờ giấy bo 28 và chip danh mục có emoji', async ({ app: page }) => {
+  await page.goto('./');
+  const orbit = page.getByTestId('big-orbit');
+  await expect(orbit).toBeVisible();
+  // Vòng trống: không có cung, chính đường vòng được vẽ ra; chấm nằm ở vạch xuất phát (mép trái).
+  await expect(orbit.locator('path')).toHaveCount(1);
+  await expect(orbit.locator('path')).toHaveClass('orbit-draw');
+  const box = (await orbit.boundingBox())!;
+  const dot = (await page.getByTestId('big-orbit-dot').boundingBox())!;
+  expect(dot.x - box.x).toBeLessThan(box.width * 0.1);
+  await settle(page);
+  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-lan-mo-dau.png' });
+
+  await page.getByTestId('onboarding-start').click();
+  const add = await openAdd(page);
+  const paper = add.getByTestId('add-paper');
+  await expect(paper).toHaveCSS('border-top-left-radius', '28px');
+  // Tờ giấy gối lên dải Trăng: mép trên tờ nằm trên mép dưới khối số tiền + 28.
+  const amountBottom = await add.getByTestId('amount-preview').evaluate((el) => el.getBoundingClientRect().bottom);
+  expect((await paper.boundingBox())!.y).toBeLessThan(amountBottom + 28);
+  const chip = add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Ăn uống', exact: true });
+  await expect(chip).toContainText('🍜');
+  await expect(chip.locator('span[aria-hidden="true"]')).toHaveText('🍜');
 });

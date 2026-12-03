@@ -383,7 +383,7 @@ Phạm vi theo [SPEC-v0.7](SPEC-v0.7.md): hệ thiết kế "Quỹ đạo" đã 
 | 26 | Chặng Khung: thanh tab kính chỉ icon (icon nét và đặc trong `src/ui/TabIcon.tsx`), giữ 0,5 giây để xem tên; dải Trăng và tờ giấy cho mọi tab (`TabScroll`), cả bốn tab Thói quen; mép cuộn mờ 128 pt và khoảng đệm cuối vùng cuộn; thông báo viên Đêm một dòng nổi trên thanh; lời khuyên sau giao dịch vào mục Lưu ý và dòng lưu ý ở Tổng quan; bộ máy insight tải sau (D-63) | Xong |
 | 27 | Chặng Tổng quan: lịch ba mức theo mức ngày (khoản cố định và chi từ quỹ không đẩy ô lên), hai dấu (có tiền vào, hóa đơn tới hạn), ô hôm nay nền Đêm; vòng nhịp tiêu 84 pt (`src/domain/orbit.ts`, `src/ui/OrbitRing.tsx`) với "Đúng quỹ đạo" / "Lệch quỹ đạo" khi chạm; dải Trăng theo bản final (tên tháng, hồ sơ, "Còn để tiêu"); Cần làm và danh sách ngày bằng `ListRow`; đổi tracker vào Cài đặt (D-64) | Xong |
 | 28 | Ba tab còn lại trên tờ giấy (D-66): Giao dịch tiêu đề ngày như Tổng quan và dòng 56 có emoji (dòng vuốt dùng chung `RowBody`); Thống kê cột bo tròn, tháng đang xem màu Nắng, danh mục là dòng có thanh mảnh; Ngân sách dải Trăng là số Thực có, tờ giấy chia Sắp tới (dấu hình thoi và chấm như lịch), Ví, Quỹ, Vay nợ, Hạn mức, Kế hoạch tháng; bỏ mục gập (D-60). Trước đó tinh gọn test (D-65): `pnpm gate`, 8 luồng ở máy, 3 trên CI, bỏ chờ cứng | Xong |
-| 29 | Ghi và khoảnh khắc, phát hành v0.7.0 | Chưa làm |
+| 29 | Ghi và khoảnh khắc (D-67): màn Ghi có tờ giấy bo 28 và chip danh mục có emoji; Hết vòng ở lần mở đầu của tháng mới (vòng lớn vẽ 900 ms, số còn dư ở giữa, ba dòng tóm tắt, "Sang tháng N"); lần mở đầu có vòng trống; icon app nền Đêm, favicon, màn chờ iPhone 12 mini nền Trăng; phát hành v0.7.0 | Xong |
 
 Rà soát đối kháng Sprint 25 (3 hướng đọc mã: logic, trợ năng, cổng thiết kế; mỗi phát hiện có người kiểm lại): 19 phát hiện, 6 đứng vững, đã sửa cả 6. Sửa thêm 3 điểm bị bác vì có từ trước hoặc chưa ai dùng, nhưng vẫn đáng sửa: luật chữ trên nút ngoài layer, nút lồng trong nút ở `ListRow`, `DropButton` đặt độ đậm 500/700.
 
@@ -407,3 +407,32 @@ Tinh gọn test (D-65, trước Sprint 28): cổng cuối chặng từ khoảng 
 Rà soát đối kháng Sprint 28 (5 hướng: logic Ngân sách, Giao dịch và cuộn ảo, Thống kê, trợ năng và iOS, chất lượng test D-65/D-66; mỗi phát hiện có người cố bác): 13 phát hiện, 8 đứng vững, đã sửa cả 8 (xem D-66). Bác 5: quỹ đã đủ chỉ còn "Đã đủ", ba dòng Kế hoạch trừ không khớp khi để tiêu âm, số VoiceOver đọc ở cột khác số hiện, vùng chạm nút chữ trong tiêu đề nhóm, cổng tĩnh chế độ tối bỏ sót cách viết hiếm.
 
 Kiểm tra Sprint 28 (`pnpm gate`, 5 phút 5 giây): 436 unit test, build (gói chính 159,90 kB gzip, giới hạn 162,8 kB), e2e lặp 2 lần 170/170 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
+
+Rà soát đối kháng Sprint 29 (mỗi phát hiện có người cố bác): 9 phát hiện, 4 đứng vững, đã sửa cả 4 (xem D-67).
+
+Kiểm tra Sprint 29 (`pnpm gate`, 3 phút 31 giây): 453 unit test, build (gói chính 160,53 kB gzip, giới hạn 162,8 kB; gói `RoundScreen` 1,42 kB tải sau), e2e lặp 2 lần 176/176 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
+
+## Phát hành v0.7.0 (03/12/2026): Quỹ đạo
+
+App: https://nekloyh.github.io/orbit/
+
+Toàn bộ bản final thiết kế v0.7 đã được code (D-61 đến D-67): lịch là trung tâm, một vòng quỹ đạo, thanh tab kính chỉ icon, bốn tab trên tờ giấy, Hết vòng, icon và màn chờ mới.
+
+| Bộ test | Số ca | Kết quả |
+|---|---|---|
+| Unit (Vitest) | 453 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812; OpenAI giả lập bằng `page.route`) | 88 | Đạt |
+| Giao diện lặp 2 lần (`--repeat-each 2`) | 176/176 | Đạt |
+| Gói JS chính | 160,53 kB gzip (v0.6.0: 162,03 kB; giới hạn 162,8 kB) | Đạt |
+
+Không đổi cách gọi OpenAI nên không chạy lại smoke test API thật.
+
+### Cần thử trên iPhone (v0.7.0)
+
+1. Mở app, nhận bản cập nhật. Cài đặt → Phiên bản là 0.7.0.
+2. Icon nền Đêm và màn chờ nền Trăng chỉ có khi thêm lại vào màn hình chính. Xóa app cũ là mất dữ liệu, nên sao lưu trước (Cài đặt → Sao lưu), thêm lại rồi khôi phục. Không đổi icon cũng không sao, mọi thứ khác vẫn cập nhật.
+3. Thanh tab chỉ có icon; giữ một icon 0,5 giây để xem tên. Thông báo là viên Đêm một dòng nổi trên thanh.
+4. Tổng quan: ô lịch đậm dần theo mức ngày, ô hôm nay nền Đêm; chạm vòng nhịp tiêu để xem "Đúng quỹ đạo" / "Lệch quỹ đạo".
+5. Giao dịch, Thống kê, Ngân sách nằm trên tờ giấy. Ngân sách: số lớn là Thực có, phần Sắp tới có nút "Đã nhận" / "Đã trả", không còn mục gập.
+6. Nút + : tờ giấy bo tròn, chip danh mục có emoji. Ghi một khoản rồi hoàn tác được.
+7. Ngày 01/01/2027, nếu đã lập ngân sách tháng 12: lần mở đầu hiện Hết vòng tháng 12 (vòng vẽ ra, số còn dư, ba dòng), bấm "Sang tháng 1" để vào app. Màn này chỉ hiện một lần.

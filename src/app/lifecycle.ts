@@ -3,7 +3,9 @@
  * iOS không cho chạy nền nên mọi việc định kỳ (định kỳ đến hạn, thẻ nhắc, kiểm tra bản mới) đều nằm ở đây.
  */
 import { useEffect, useRef } from 'react';
-import { todayISO } from '../domain/dates';
+import { addMonths, monthOf, todayISO } from '../domain/dates';
+import { roundDue } from '../domain/round';
+import { db } from '../db/schema';
 import { dueOccurrences } from '../domain/recurring';
 import { getSettings, loadInsightContext, logInsight, pruneInsightLogs, updateSettings } from '../db/repo';
 import type { TrackerId } from '../domain/types';
@@ -38,6 +40,15 @@ async function nextCard(now: number, current: Card | null): Promise<Card | null>
   const insight = openInsight(ctx);
   if (!insight) return null;
   return { type: 'insight', insight, logId: await logInsight(insight, now) };
+}
+
+/** Hết vòng (D-67): lần mở đầu tiên của tháng mới, nếu tháng trước có kế hoạch và chưa xem. Chỉ ở tracker Tài chính. */
+async function checkRound(today: string, setRound: (f: (r: string | null) => string | null) => void): Promise<void> {
+  const settings = await getSettings();
+  if (!settings.onboardingDone || settings.activeTracker === 'habits') return;
+  const prev = addMonths(monthOf(today), -1);
+  const due = roundDue(today, settings.roundSeen, await db.monthPlans.get(prev));
+  if (due) setRound((r) => r ?? due);
 }
 
 export function useAppLifecycle(tracker: TrackerId): void {
@@ -78,6 +89,7 @@ export function useAppLifecycle(tracker: TrackerId): void {
         p.checkForUpdate();
         const card = await nextCard(now, reason === 'resume' ? latest.current.ui.card : null);
         latest.current.ui.setCard(card);
+        await checkRound(today, latest.current.ui.setRound);
       } catch (e) {
         console.error('Lỗi tác vụ khi mở app', e);
       } finally {

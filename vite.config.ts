@@ -26,7 +26,7 @@ export default defineConfig({
         scope: '/orbit/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#ffffff',
+        background_color: '#fff0bf', // màn chờ nền Trăng (D-67)
         theme_color: '#fff0bf', // trùng SURFACE_TOP trong src/ui/theme.ts (D-53)
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },

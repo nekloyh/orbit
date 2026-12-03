@@ -168,6 +168,7 @@ const data = z.object({
       walletOpening: z.record(z.string(), money).optional(),
       wallets: z.array(z.object({ id: z.string().min(1), name: z.string(), archived: z.boolean().optional() })).optional(),
       activeTracker: z.enum(['finance', 'habits']).optional(),
+      roundSeen: z.string().regex(/^\d{4}-\d{2}$/).optional(),
       ai: z
         .object({
           smallModel: z.string(),

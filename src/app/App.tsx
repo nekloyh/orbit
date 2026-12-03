@@ -66,12 +66,12 @@ function Shell() {
       </div>
     );
   }
-  if (!ready || !settings) return <div className="h-full bg-giay" aria-busy="true" />;
+  if (!ready || !settings) return <div className="h-full bg-vang" aria-busy="true" />;
   if (!settings.onboardingDone) {
     return (
       <>
         <ChunkBoundary onClose={() => location.reload()}>
-          <Suspense fallback={<div className="h-full bg-giay" aria-busy="true" />}>
+          <Suspense fallback={<div className="h-full bg-vang" aria-busy="true" />}>
             <Onboarding />
           </Suspense>
         </ChunkBoundary>
@@ -134,7 +134,7 @@ function FinanceShell() {
   const { tab, setTab } = ui;
   const alert = useBudgetAlert();
   // D-63: tab nào cũng mở đầu bằng dải Trăng; chỉ trang chồng (nền trắng) mới đổi thanh trạng thái sang trắng.
-  const yellowTop = ui.add !== null || ui.pages.length === 0;
+  const yellowTop = ui.round !== null || ui.add !== null || ui.pages.length === 0;
   useThemeColor(yellowTop ? SURFACE_TOP : PAPER);
   const tabs = TABS.map((t) => (t.id === 'budget' && alert ? { ...t, dot: 'có điều cần lưu ý' } : t));
 

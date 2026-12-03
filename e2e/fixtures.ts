@@ -29,6 +29,9 @@ export { expect };
  */
 export async function typeKeys(scope: Page | Locator, keys: string) {
   const pad = scope.getByRole('group', { name: 'Bàn phím số' });
+  // Màn Thêm và bảng số trượt lên 220 ms: chạm phím khi còn đang trượt thì trên máy CI chậm cú chạm có thể rơi ra ngoài phím.
+  await expect(pad).toBeVisible();
+  await settle('page' in scope && typeof scope.page === 'function' ? scope.page() : (scope as Page));
   for (const k of keys.match(/K|C|<|[0-9]/g) ?? []) {
     if (k === 'C') {
       // Giữ ⌫ tới khi số hiện 0 (app xóa hết sau 500 ms); số đã là 0 thì thả ngay, không chờ cứng.

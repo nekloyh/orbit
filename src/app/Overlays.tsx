@@ -21,6 +21,8 @@ const LOADERS = {
   goal: () => import('../features/goals/GoalPage'),
   wallets: () => import('../features/budget/WalletsPage'),
   ai: () => import('../features/settings/AiPage'),
+  // Hết vòng (D-67): mỗi tháng hiện một lần nên không nằm trong gói chính.
+  round: () => import('../features/round/RoundScreen'),
   habits: () => import('../features/habits/HabitSheet'),
   ask: () => import('../features/ask/AskPage'),
   split: () => import('../features/split/SplitPage'),
@@ -58,6 +60,7 @@ const DebtPage = named(LOADERS.debts, 'DebtPage');
 const GoalPage = named(LOADERS.goal, 'GoalPage');
 const WalletsPage = named(LOADERS.wallets, 'WalletsPage');
 const AiPage = named(LOADERS.ai, 'AiPage');
+const RoundScreen = named(LOADERS.round, 'RoundScreen');
 const HabitSheet = named(LOADERS.habits, 'HabitSheet');
 const AskPage = named(LOADERS.ask, 'AskPage');
 const SplitPage = named(LOADERS.split, 'SplitPage');
@@ -195,7 +198,7 @@ function ToastView() {
 }
 
 export function Overlays() {
-  const { add, closeAdd, pages, pop, sheet, closeSheet } = useUI();
+  const { add, closeAdd, pages, pop, sheet, closeSheet, round, setRound } = useUI();
   usePrefetchPages();
   return (
     <>
@@ -213,6 +216,14 @@ export function Overlays() {
         <ChunkBoundary key={sheet.name} onClose={closeSheet}>
           <Suspense fallback={null}>
             <SheetView route={sheet} onClose={closeSheet} />
+          </Suspense>
+        </ChunkBoundary>
+      )}
+      {/* Hết vòng (z 45) che cả thanh tab: khoảnh khắc đầu tháng, một nút đi tiếp. */}
+      {round && (
+        <ChunkBoundary key={round} onClose={() => setRound(null)}>
+          <Suspense fallback={null}>
+            <RoundScreen month={round} onDone={() => setRound(null)} />
           </Suspense>
         </ChunkBoundary>
       )}

@@ -38,6 +38,7 @@ import {
   walletName,
 } from '../../db/repo';
 import { db } from '../../db/schema';
+import { glyphOf } from '../ledger/txDisplay';
 import { AltAmountButton, amountSize, FRESH_TINT, FreshCaption, useAmountInput } from '../../ui/AmountField';
 import { Button, Chip, DateChip, InlineNameChip, Segmented } from '../../ui/controls';
 import { ChunkBoundary } from '../../ui/ChunkBoundary';
@@ -537,6 +538,10 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
 
   const catChip = (c: Category) => (
     <Chip key={c.id} selected={c.id === categoryId} onClick={() => pickCategory(c)}>
+      {/* D-67: chip danh mục có emoji như hình đầu dòng (D-62); emoji ẩn với VoiceOver, tên đọc như cũ. */}
+      <span aria-hidden="true" className="mr-1">
+        {glyphOf(c.icon, c.name)}
+      </span>
       {c.name}
       {aiGuess === c.id && c.id === categoryId && (
         <span className="ml-1 opacity-80" data-testid="ai-guess">
@@ -572,7 +577,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       aria-modal="true"
       aria-label={editing ? 'Sửa giao dịch' : 'Thêm giao dịch'}
     >
-      <section className="pt-safe shrink-0 bg-vang px-4 pb-3">
+      <section className="pt-safe shrink-0 bg-vang px-4 pb-10">
         <header className="flex h-11 items-center justify-between gap-2">
           <button type="button" aria-label="Đóng" onClick={onClose} className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
             <Icon name="close" size={24} />
@@ -618,7 +623,12 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
         </div>
       </section>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 bg-giay px-4 pt-3" style={{ paddingBottom: 'max(12px, var(--home))' }}>
+      {/* D-67: tờ giấy gối 28 pt lên dải Trăng như các tab (bản final: màn Ghi toàn trang). */}
+      <div
+        className="relative -mt-7 flex min-h-0 flex-1 flex-col gap-2 rounded-t-[28px] bg-giay px-4 pt-4 shadow-[0_-0.5px_0_rgba(23,23,43,0.06)]"
+        style={{ paddingBottom: 'max(12px, var(--home))' }}
+        data-testid="add-paper"
+      >
         <Segmented fit label="Loại giao dịch" value={tab} onChange={switchTab} options={tabOptions} />
         <div className="min-h-[52px] flex-1 overflow-y-auto overscroll-contain pt-1.5" data-testid="add-chips">
           {tab === 'chi' && (

@@ -306,7 +306,9 @@ html {
 
 body {
   margin: 0;
-  background: #ffffff;
+  /* D-67: nền tĩnh là Trăng như màn chờ, để lúc JS chưa chạy không chớp trắng giữa màn chờ và màn đầu.
+     Khi app chạy, useThemeColor đặt lại nền theo màn đang hiện. */
+  background: #fff0bf;
   color: #17172b;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -396,6 +398,29 @@ textarea {
 }
 .anim-toast-in {
   animation: orbit-toast-in 0.2s ease-out;
+}
+/* D-67: vòng lớn được vẽ một lần trong 900 ms (Hết vòng, lần mở đầu); chấm hiện khi vòng gần xong. */
+@keyframes orbit-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.orbit-draw {
+  stroke-dasharray: 1 1;
+  animation: orbit-draw 0.9s cubic-bezier(0.3, 0.6, 0.2, 1) both;
+}
+.orbit-dot-in {
+  animation: orbit-fade-in 0.2s ease-out 0.75s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-draw,
+  .orbit-dot-in {
+    stroke-dasharray: none;
+    animation: orbit-fade-in 0.15s ease-out both;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .anim-shake,

@@ -1,6 +1,6 @@
 # Orbit v0.7 — Quỹ đạo: một cuốn lịch, một vòng quỹ đạo
 
-Ngày 02–03/12/2026. Bản thiết kế đã duyệt: [Orbit v0.7 bản final](https://claude.ai/artifact/U3iVQZMPUxsZt4WooWfJ1M). Quyết định D-61, D-62, D-63, D-64.
+Ngày 02–03/12/2026. Bản thiết kế đã duyệt: [Orbit v0.7 bản final](https://claude.ai/artifact/U3iVQZMPUxsZt4WooWfJ1M). Quyết định D-61 đến D-67 (D-65 là tinh gọn test).
 
 Gốc: người thử nói "nhiều chữ, rối" (v0.6). Chủ dự án muốn app "premium, tối giản, có chiều sâu, không phải đoán". Họ thích nhìn lịch, nên lịch vẫn là màn chính. Ngày 03/12 họ còn chê hai chỗ trên bản nháp: ô hôm nay "thô", và danh sách chia thành nhiều khối nên "không liền mạch". Họ cũng muốn màn Ghi giữ dạng toàn trang như v0.6.
 
@@ -45,6 +45,8 @@ Sáu bậc (D-61): 56 số chính (một lần mỗi màn), 28 tên màn, 20 s�
 - Dòng: cao 56, hình danh mục 36 (emoji trong vòng nền ấm), một dòng chữ (ghi chú hoặc tên danh mục), số tiền chữ thường. Kẻ 0,5 pt từ mép chữ.
 - Nút phụ, chip, nhãn: nền Đêm 6%, không viền. Thanh tiến độ: rãnh nhạt bo tròn.
 - Màn Ghi: toàn trang như v0.6. Dải Trăng có nút đóng, nút nhập bằng câu và số tiền. Tờ giấy chứa loại khoản, ghi nhanh, danh mục, ghi chú, ngày, ví, bàn phím và nút Lưu.
+- Ngân sách (D-66): dải Trăng là số Thực có; tờ giấy chia Sắp tới, Ví, Quỹ, Vay nợ, Hạn mức, Kế hoạch tháng. Không còn mục gập.
+- Hết vòng (D-67): lần mở đầu của tháng mới khi tháng trước có kế hoạch; vòng lớn khép lại, số còn dư ở giữa, nút "Sang tháng N".
 
 ## 6. Chặng
 

@@ -123,6 +123,9 @@ interface UIValue {
   hideToast: () => void;
   card: Card | null;
   setCard: Dispatch<SetStateAction<Card | null>>;
+  /** Khoảnh khắc Hết vòng đang chờ hiện: tháng vừa hết (D-67). */
+  round: string | null;
+  setRound: Dispatch<SetStateAction<string | null>>;
   ledger: LedgerRequest | null;
   openLedger: (categoryId: string, month: string) => void;
 }
@@ -147,6 +150,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [sheet, setSheet] = useState<SheetRoute | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [card, setCard] = useState<Card | null>(null);
+  const [round, setRound] = useState<string | null>(null);
   const toastSeq = useRef(0);
   const [ledger, setLedger] = useState<LedgerRequest | null>(null);
   const ledgerSeq = useRef(0);
@@ -196,10 +200,12 @@ export function UIProvider({ children }: { children: ReactNode }) {
       hideToast,
       card,
       setCard,
+      round,
+      setRound,
       ledger,
       openLedger,
     }),
-    [today, tab, month, habitMonth, add, openAdd, closeAdd, addDate, pages, push, pop, popAll, sheet, openSheet, closeSheet, toast, showToast, hideToast, card, ledger, openLedger],
+    [today, tab, month, habitMonth, add, openAdd, closeAdd, addDate, pages, push, pop, popAll, sheet, openSheet, closeSheet, toast, showToast, hideToast, card, round, ledger, openLedger],
   );
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }
