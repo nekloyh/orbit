@@ -50,7 +50,7 @@ test('F-32: sao lưu → xóa sạch → khôi phục lại đủ dữ liệu', 
   await page.getByRole('button', { name: /Xóa toàn bộ dữ liệu/ }).click();
   await page.getByLabel('Gõ DELETE để xác nhận').fill('delete');
   await page.getByTestId('wipe-confirm').click();
-  await expect(page.getByTestId('onboarding-start')).toBeVisible();
+  await expect(page.getByTestId('onboarding-step')).toBeVisible();
 
   // Cài lại app thì mở vào màn chào: khôi phục được ngay ở đó, không phải đi hết các bước.
   await page.getByTestId('onboarding-restore').click();
@@ -59,7 +59,7 @@ test('F-32: sao lưu → xóa sạch → khôi phục lại đủ dữ liệu', 
   await page.getByTestId('restore-confirm').click();
   await expect(page.getByTestId('toast')).toContainText('Đã khôi phục');
   await back(page);
-  await expect(page.getByTestId('onboarding-start')).toHaveCount(0);
+  await expect(page.getByTestId('onboarding-step')).toHaveCount(0);
   await openTab(page, 'Giao dịch');
   await expect(page.getByTestId('tx-row')).toContainText('bún chả');
   await expect(page.getByTestId('tx-row')).toContainText('−45.000');

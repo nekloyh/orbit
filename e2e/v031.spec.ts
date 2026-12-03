@@ -24,9 +24,10 @@ test('D-41 + D-40: bắt đầu bằng tiền đang có ở các ví; thu nhập
   app: page,
 }) => {
   await page.goto('./');
-  await expect(page.getByText('4 bước, khoảng 1 phút.')).toBeVisible();
-  // Bước 2: nhập số tiền đang có thật ở từng ví.
-  await expect(page.getByTestId('onboarding-wallets')).toHaveText('Nhập số dư ví');
+  await expect(page.getByRole('heading', { name: 'Chào mừng đến Orbit' })).toBeVisible();
+  // Bước 2: nhập số tiền đang có thật ở từng ví (D-72: màn chào chỉ hiện bước đang làm).
+  await expect(page.getByTestId('onboarding-step')).toContainText('Bước 2 trên 4.');
+  await expect(page.getByTestId('onboarding-wallets')).toHaveText('Tiền đang có');
   await page.getByTestId('onboarding-wallets').click();
   await page.getByTestId('wallet-row-cash').click();
   const cash = page.getByRole('dialog', { name: 'Tiền mặt bây giờ' });
@@ -38,7 +39,9 @@ test('D-41 + D-40: bắt đầu bằng tiền đang có ở các ví; thu nhập
   await bank.getByRole('button', { name: 'Lưu số dư' }).click();
   await expect(page.getByTestId('wallet-row-bank')).toContainText('10.000.000 ₫');
   await page.getByRole('button', { name: 'Quay lại' }).last().click();
-  await expect(page.getByTestId('onboarding-wallets')).toHaveText('Xem lại số dư ví');
+  // Ví đã có số: bước 2 xong (điểm Cực quang trên vòng), màn chào sang bước 3.
+  await expect(page.getByTestId('onboarding-step')).toContainText('Bước 3 trên 4.');
+  await expect(page.getByTestId('big-orbit').locator('[data-node="done"]')).toHaveCount(2);
 
   // Bước 3: ngân sách với thu nhập dự kiến nhận ngày 1 vào Tiền mặt.
   await page.getByTestId('onboarding-plan').click();
@@ -164,7 +167,7 @@ test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, 
   app: page,
 }) => {
   await page.goto('./');
-  await expect(page.getByText('4 bước, khoảng 1 phút.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chào mừng đến Orbit' })).toBeVisible();
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await yellowScrollerCovered(page.getByTestId('onboarding-scroll'));
   await page.getByTestId('onboarding-wallets').click();

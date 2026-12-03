@@ -452,7 +452,7 @@ Phạm vi theo [SPEC-v0.8](SPEC-v0.8.md): hướng soft đã duyệt ngày 03/12
 | 30 | Nền và khung (D-69): nền đất thay tờ giấy trắng ở mọi tab và màn chào; khối Trăng bo đáy 36; năm lớp `hero`, `card`, `knob`, `well`, `ink`; nút chính Đêm, nút phụ là núm; hình danh mục là núm 40 với icon nét vẽ, dòng không kẻ; thanh tab trắng nổi, tab đang chọn trong hốc; số chính 64; bàn phím có kiểu nền đất | Xong |
 | 31 | Tổng quan (D-70): vòng lớn phẳng tràn bề ngang khối Trăng, số "Còn để tiêu" ở giữa vòng, một dòng "Hôm nay còn tiêu được" (chạm vòng thì thành câu nhịp tiêu); lịch mặc định là hàng tuần có hôm nay, chạm tên tháng mở cả tháng tại chỗ, ô tròn 44 hai màu; bánh răng thay ảnh đại diện; bỏ dòng lời khuyên ở khối Trăng | Xong |
 | 32 | Ghi (D-71): màn một việc; "Chi ⌄" mở thẻ 5 loại và Chia tiền; số 64 căn trái; dòng "Hôm nay · Tiền mặt" chạm được (thẻ ngày, đổi ví); ghi chú một dòng trên khối Trăng; bốn núm danh mục hay dùng và "Tất cả" (bảng tải sau có hóa đơn chưa trả, ghi nhanh, mọi danh mục); bàn phím nền đất; một nút Lưu Đêm. Bảng chọn tháng tải sau | Xong |
-| 33 | Màn chào, Hết vòng; phát hành v0.8.0 | Chưa làm |
+| 33 | Màn chào và Hết vòng (D-72): màn chào một bước mỗi lúc trên vòng bốn điểm, một viên Đêm, "Để sau", khôi phục từ file; Hết vòng còn vòng phẳng, số còn dư, "Tiêu X trên Y", một nút; phát hành v0.8.0 | Xong |
 
 Sprint 30: lượt e2e đầu có 11 test hỏng, đều vì đúng thay đổi chủ đích (nền đất thay trắng, số 64, hình danh mục 40 thay 36, dòng không kẻ, nút phụ là núm, tab đang chọn là hốc thay icon đặc, thanh tab trắng thay kính 74%, Mua sắm là icon túi thay emoji); đã sửa test theo D-69. Lượt cổng đầu bắt được một lỗi thật: màn chào dùng `Paper`, mà `Paper` đã bỏ nền trắng, nên phần dưới màn chào trong suốt và lộ nền vùng cuộn. Đã đặt màn chào và trang hướng dẫn cài lên khối Trăng và nền đất như các tab.
 
@@ -465,3 +465,7 @@ Kiểm tra Sprint 31 (`pnpm gate`, 4,2 phút e2e): 457 unit test, build (gói ch
 Sprint 32: lượt e2e đầu có 5 test hỏng ngoài các test đã sửa theo D-71; một trong số đó lộ lỗi thiết kế thật: chọn danh mục ngoài bốn núm thì núm thứ năm thành danh mục đó và mất lối mở lại "Tất cả". Đã sửa: danh mục đó thay chỗ núm thứ tư, "Tất cả" luôn ở cuối. Ảnh chụp bắt thêm hai lỗi: ở tab Thu nhãn dưới núm bị khuất (khối Trăng rút gọn 24 pt, vùng chạm vẫn 44), và "Chia tiền" hiện cả ở tab Thu (nay chỉ ở tab Chi). Cổng thang chữ bắt đường gạch chấm dưới ngày và ví vẽ bằng viền Đêm (luật D-62); đổi sang gạch chân chữ. Gói chính lên 162,58 kB, sát trần; tách bảng "Tất cả danh mục" và bảng chọn tháng ra gói tải sau (tải sẵn khi app rảnh) còn 162,25 kB.
 
 Kiểm tra Sprint 32 (`pnpm gate`, 4,9 phút e2e): 457 unit test, build (gói chính 162,25 kB gzip, giới hạn 162,8 kB), e2e lặp 2 lần 176/176 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
+
+Sprint 33: không có test cũ hỏng ngoài các test màn chào và Hết vòng đã sửa theo D-72 (hàm chung `onboardingStep` bỏ qua các bước đứng trước bằng "Để sau").
+
+Kiểm tra Sprint 33 (`pnpm gate`, 5,9 phút e2e): 457 unit test, build (gói chính 162,25 kB gzip, giới hạn 162,8 kB; `Onboarding` 2,40 kB và `RoundScreen` 1,20 kB tải sau), e2e lặp 2 lần 176/176 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.

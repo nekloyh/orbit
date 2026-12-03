@@ -296,7 +296,7 @@ async function novemberRound(page: Page) {
   }
 }
 
-test('D-67: Hết vòng — lần mở đầu của tháng mới, vòng lớn khép lại, số còn dư ở giữa, ba dòng tóm tắt; xem rồi thì không hiện lại', async ({ app: page }) => {
+test('D-67/D-72: Hết vòng — lần mở đầu của tháng mới, vòng phẳng khép lại, số còn dư ở giữa, một câu "Tiêu … trên …"; xem rồi thì không hiện lại', async ({ app: page }) => {
   test.setTimeout(60_000);
   await novemberRound(page);
   // Chưa mở lại app thì chưa có khoảnh khắc (kế hoạch tháng 11 vừa lập trong phiên này).
@@ -307,9 +307,11 @@ test('D-67: Hết vòng — lần mở đầu của tháng mới, vòng lớn kh
   // Từ thương hiệu luôn đi cùng một câu có số.
   await expect(round).toHaveAccessibleDescription('Tháng 11 dư 640.000 ₫.');
   await expect(round.getByTestId('round-left')).toHaveText('640.000');
-  // Ngày không chi tính từ ngày bắt đầu dùng Orbit (khoản ghi bù sớm nhất 30/11), không tính 29 ngày trước đó.
-  await expect(round.getByRole('listitem')).toHaveText([/Đã tiêu\s*3\.560\.000/, /Ngày tiêu nhiều nhất\s*30\/11 · 3,6tr/, /Ngày không chi\s*0/]);
-  // Vòng lớn: cung Nắng dày 6 vẽ một lần trong 900 ms, chấm Nắng viền Trăng.
+  // D-72: một kết quả, một câu, một nút; thẻ ba dòng tóm tắt bỏ (ngày tiêu nhiều nhất, ngày không chi xem ở Thống kê).
+  await expect(round.getByTestId('round-spent')).toHaveText('Tiêu 3.560.000 trên 4.200.000');
+  await expect(round.getByRole('listitem')).toHaveCount(0);
+  expect(await round.getByTestId('round-left').evaluate((el) => el.parentElement!.textContent)).not.toContain('₫');
+  // Vòng phẳng: cung Nắng dày 10 vẽ một lần trong 900 ms, chấm Nắng viền kem.
   const arc = round.locator('[data-testid="big-orbit"] path.orbit-draw');
   await expect(arc).toHaveAttribute('stroke', 'var(--color-vang-dam)');
   expect(await arc.evaluate((el) => getComputedStyle(el).animationDuration)).toBe('0.9s');
@@ -335,18 +337,32 @@ test('D-67: máy bật Giảm chuyển động thì vòng lớn chỉ hiện m�
   expect(await track.evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration])).toEqual(['orbit-fade-in', '0.15s']);
 });
 
-test('D-67: lần mở đầu có vòng trống, chấm Nắng ở vạch xuất phát; màn Ghi có khối Trăng bo đáy 36 và núm danh mục có icon nét vẽ', async ({ app: page }) => {
+test('D-67/D-72: lần mở đầu — vòng là bốn bước, bước 1 xong, chấm Nắng ở bước 2 (đỉnh vòng); màn Ghi có khối Trăng bo đáy 36 và núm danh mục có icon nét vẽ', async ({ app: page }) => {
   await page.goto('./');
   const orbit = page.getByTestId('big-orbit');
   await expect(orbit).toBeVisible();
-  // Vòng trống: không có cung, chính đường vòng được vẽ ra; chấm nằm ở vạch xuất phát (mép trái).
-  await expect(orbit.locator('path')).toHaveCount(1);
-  await expect(orbit.locator('path')).toHaveClass('orbit-draw');
+  // Đường vòng được vẽ ra; bước 1 (cài app) là điểm Cực quang có dấu ✓, bước 3 và 4 là điểm kem.
+  await expect(orbit.getByTestId('orbit-track')).toHaveClass('orbit-draw');
+  await expect(orbit).toHaveAttribute('data-step', '2');
+  await expect(orbit.locator('[data-node="done"]')).toHaveCount(1);
+  await expect(orbit.locator('[data-node="todo"]')).toHaveCount(2);
+  await settle(page);
   const box = (await orbit.boundingBox())!;
   const dot = (await page.getByTestId('big-orbit-dot').boundingBox())!;
-  expect(dot.x - box.x).toBeLessThan(box.width * 0.1);
-  await settle(page);
+  expect(Math.abs(dot.x + dot.width / 2 - (box.x + box.width / 2))).toBeLessThan(box.width * 0.1);
+  expect(dot.y + dot.height / 2 - box.y).toBeLessThan(box.height * 0.35);
+  // Một viên Đêm cho việc của bước, câu nói bước mấy, "Để sau", khôi phục từ file (D-68).
+  await expect(page.getByTestId('onboarding-wallets')).toHaveClass(/\bink\b/);
+  await expect(page.getByTestId('onboarding-step')).toHaveText('Bước 2 trên 4. Nhập số tiền đang có ở từng ví. Làm sau được ở Ngân sách → Ví.');
+  await expect(page.getByTestId('onboarding-restore')).toBeVisible();
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-lan-mo-dau.png' });
+  // "Để sau": chấm trượt sang bước 3; bước 2 chưa xong nên vẫn là điểm kem.
+  await page.getByTestId('onboarding-later').click();
+  await expect(orbit).toHaveAttribute('data-step', '3');
+  await expect(page.getByTestId('onboarding-plan')).toHaveText('Ngân sách tháng 12');
+  await expect(orbit.locator('[data-node="todo"]')).toHaveCount(2);
+  await page.getByTestId('onboarding-later').click();
+  await expect(page.getByTestId('onboarding-later')).toHaveCount(0);
 
   await page.getByTestId('onboarding-start').click();
   const add = await openAdd(page);

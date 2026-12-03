@@ -1,13 +1,15 @@
-/** N-05 hướng dẫn cài khi mở bằng tab Safari; N-07 onboarding 4 bước (thêm bước tiền đang có ở các ví, D-41). */
-import type { ReactNode } from 'react';
+/**
+ * N-05 hướng dẫn cài khi mở bằng tab Safari; N-07 onboarding 4 bước (thêm bước tiền đang có ở các ví, D-41).
+ * v0.8 (D-72): màn chào chỉ hiện bước đang làm; vòng là bốn bước, một viên Đêm cho việc của bước, "Để sau" sang bước kế.
+ */
+import { type ReactNode, useState } from 'react';
 import { monthOf } from '../domain/dates';
 import { updateSettings } from '../db/repo';
-import { BigOrbit } from '../ui/BigOrbit';
+import { StepOrbit } from '../ui/BigOrbit';
 import { Button, TextAction } from '../ui/controls';
-import { Paper } from '../ui/List';
 import { Icon } from '../ui/Icon';
 import { PAPER, SURFACE_TOP } from '../ui/theme';
-import { isStandalone } from './env';
+
 import { usePlan, useSettings, useThemeColor } from './hooks';
 import { useUI } from './ui';
 
@@ -19,14 +21,13 @@ function ShareGlyph() {
   );
 }
 
-function Hero({ title, text, orbit }: { title: string; text: string; orbit?: boolean }) {
+/** Khối Trăng của trang hướng dẫn cài (tab Safari). */
+function Hero({ title, text }: { title: string; text: string }) {
   return (
-    <section className={`hero relative z-[1] shrink-0 px-4 ${orbit ? 'pb-10' : 'pb-6'}`}>
+    <section className="hero relative z-[1] shrink-0 px-4 pb-6">
       <div className="flex h-11 items-center text-[15px] font-semibold">Orbit</div>
       <h1 className="m-0 mt-1 ten-man">{title}</h1>
       <p className="m-0 mt-3 text-[15px] leading-5">{text}</p>
-      {/* Lần mở đầu (D-67): vòng trống được vẽ ra, chấm Nắng đứng ở vạch xuất phát. */}
-      {orbit && <BigOrbit spent={0} className="mx-auto mt-2 max-w-[300px]" />}
     </section>
   );
 }
@@ -87,6 +88,15 @@ export function InstallGuide({ ios, onTrial }: { ios: boolean; onTrial: () => vo
   );
 }
 
+/** Các bước của màn chào (D-72); bước 1 (cài vào màn hình chính) luôn coi là xong. */
+const STEP_TEXT = [
+  '',
+  '',
+  'Nhập số tiền đang có ở từng ví. Làm sau được ở Ngân sách → Ví.',
+  'Thu nhập, khoản cố định, tiết kiệm: Orbit tính ra tiền để tiêu mỗi ngày. Làm sau được ở tab Ngân sách.',
+  'Ghi khoản đầu tiên bằng nút + màu vàng. Gõ 35 là 35.000 ₫.',
+];
+
 export function Onboarding() {
   const ui = useUI();
   const month = monthOf(ui.today);
@@ -94,65 +104,59 @@ export function Onboarding() {
   const plan = usePlan(month);
   const settings = useSettings();
   const walletsSet = Object.keys(settings?.walletOpening ?? {}).length > 0;
+  // "Để sau": bỏ qua bước này trong lần mở màn chào; bước vẫn chưa xong (điểm kem trên vòng).
+  const [later, setLater] = useState<number[]>([]);
   useThemeColor(ui.add !== null || ui.pages.length === 0 ? SURFACE_TOP : PAPER); // màn Thêm (Chuyển tiền giữa ví) có đầu Vàng
+  const done = [true, walletsSet, !!plan, false] as const;
+  const step = !walletsSet && !later.includes(2) ? 2 : !plan && !later.includes(3) ? 3 : 4;
   const finish = async () => {
     ui.setTab('overview');
     await updateSettings({ onboardingDone: true });
   };
+  const action =
+    step === 2
+      ? { label: 'Tiền đang có', testId: 'onboarding-wallets', run: () => ui.push({ name: 'wallets' }) }
+      : step === 3
+        ? { label: `Ngân sách tháng ${monthNo}`, testId: 'onboarding-plan', run: () => ui.push({ name: 'plan', month }) }
+        : { label: 'Bắt đầu', testId: 'onboarding-start', run: () => void finish() };
   return (
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none" data-testid="onboarding-scroll">
-      <Hero title="Chào mừng đến Orbit" text="4 bước, khoảng 1 phút." orbit />
-      <div className="-mt-9 flex flex-1 flex-col bg-nen pt-9">
-      <Paper className="px-4 pt-4 pb-8">
-        {/* Cài lại app (máy mới, xóa app cũ) thì kho dữ liệu trống: khôi phục ngay từ đây, không phải đi hết các bước. */}
-        <div className="flex items-center justify-between gap-3 border-b border-ke-nhat pb-3">
-          <span className="text-[13px] leading-5 text-chu-phu">Đã có file sao lưu Orbit?</span>
+      <section className="hero relative z-[1] shrink-0 px-4 pb-8">
+        <h1 className="m-0 mt-12 ten-man">Chào mừng đến Orbit</h1>
+        {/* Vòng là bốn bước (D-72): chỉ hiện bước đang làm, các bước khác là điểm trên vòng. */}
+        <div className="-mx-4 mt-5">
+          <StepOrbit step={step} done={done} />
+        </div>
+      </section>
+      <div className="-mt-9 flex flex-1 flex-col bg-nen px-4 pt-[60px]">
+        <button
+          type="button"
+          onClick={action.run}
+          className="ink press flex h-16 items-center justify-between rounded-full px-6 text-[15px] font-semibold"
+          data-testid={action.testId}
+        >
+          {action.label}
+          <Icon name="forward" size={22} stroke={2.2} />
+        </button>
+        <p className="m-0 mt-3 px-4 text-center text-[13px] leading-[18px] text-chu-phu" data-testid="onboarding-step">
+          Bước {step} trên 4. {STEP_TEXT[step]}
+        </p>
+        {step < 4 && (
+          <button
+            type="button"
+            onClick={() => setLater((l) => [...l, step])}
+            className="press mx-auto mt-1 h-11 px-3 text-[13px] font-semibold underline decoration-1 underline-offset-4"
+            data-testid="onboarding-later"
+          >
+            Để sau
+          </button>
+        )}
+        {/* Cài lại app (máy mới, xóa app cũ) thì kho dữ liệu trống: khôi phục ngay từ đây, không phải đi hết các bước (D-68). */}
+        <div className="mt-auto flex justify-center pt-8 pb-4">
           <TextAction onClick={() => ui.push({ name: 'backup' })} data-testid="onboarding-restore">
-            Khôi phục từ file
+            Khôi phục từ file sao lưu
           </TextAction>
         </div>
-        <ol className="m-0 list-none p-0">
-          <StepRow n={1} done title="Cài vào màn hình chính">
-            {isStandalone() ? 'Đã xong, Orbit đang chạy như một app.' : 'Đang dùng thử trên trình duyệt.'}
-          </StepRow>
-          <StepRow
-            n={2}
-            done={walletsSet}
-            title="Tiền đang có"
-            action={
-              <Button variant={walletsSet ? 'secondary' : 'primary'} size="md" onClick={() => ui.push({ name: 'wallets' })} data-testid="onboarding-wallets">
-                {walletsSet ? 'Xem lại số dư ví' : 'Nhập số dư ví'}
-              </Button>
-            }
-          >
-            Số tiền đang có ở Tiền mặt, Ngân hàng, Ví điện tử. Từ đây mỗi khoản thu, chi chọn ví để cộng hoặc trừ. Có thể làm sau ở tab Ngân sách → Ví.
-          </StepRow>
-          <StepRow
-            n={3}
-            done={!!plan}
-            title={`Ngân sách tháng ${monthNo}`}
-            action={
-              <Button variant={plan ? 'secondary' : 'primary'} size="md" onClick={() => ui.push({ name: 'plan', month })} data-testid="onboarding-plan">
-                {plan ? 'Xem lại ngân sách' : 'Lập ngân sách'}
-              </Button>
-            }
-          >
-            Thu nhập dự kiến (ngày nhận, vào ví nào), khoản cố định, mục tiêu tiết kiệm. Orbit tính ra tiền để tiêu và hạn mức mỗi ngày. Có thể làm sau ở tab
-            Ngân sách.
-          </StepRow>
-          <StepRow
-            n={4}
-            title="Ghi khoản đầu tiên"
-            action={
-              <Button size="md" onClick={finish} data-testid="onboarding-start">
-                Bắt đầu
-              </Button>
-            }
-          >
-            Chạm nút + màu vàng, gõ số tiền, chọn danh mục rồi Lưu. Gõ 35 nghĩa là 35.000 ₫; bấm 000 để gõ đúng số đồng.
-          </StepRow>
-        </ol>
-      </Paper>
       </div>
     </div>
   );

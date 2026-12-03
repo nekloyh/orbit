@@ -13,7 +13,7 @@ export const HERO_RING = { cx: 187.5, cy: 88, rx: 164, ry: 66, tilt: -8 } as con
 const COLOR: Record<PaceState, string> = { on: 'var(--color-vang-dam)', fast: 'var(--color-nhiet-4)', over: 'var(--color-vuot)' };
 
 /** Giá trị đi dần tới đích trong `ms` (dịu cuối); máy bật Giảm chuyển động thì nhảy thẳng. */
-function useGlide(target: number, ms = 400): number {
+export function useGlide(target: number, ms = 400): number {
   const [value, setValue] = useState(target);
   const now = useRef(target);
   useEffect(() => {

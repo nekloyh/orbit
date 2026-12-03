@@ -1,5 +1,5 @@
 /** v0.8 (SPEC-v0.8): Tổng quan soft (D-70). Khung nền đất, núm, hốc kiểm ở v070.spec.ts (D-69). */
-import { addScreen, expect, fillAmount, pickCategory, record, test, typeKeys } from './fixtures';
+import { addScreen, expect, fillAmount, onboardingStep, pickCategory, record, test, typeKeys } from './fixtures';
 
 const TRONG = 'rgb(248, 227, 160)';
 const VUOT = 'rgb(246, 189, 138)';
@@ -8,14 +8,14 @@ test('D-70: Tổng quan — vòng lớn phẳng, số ở giữa vòng, một d�
   test.setTimeout(60_000);
   // Thu 6,2tr, Tiền nhà 2tr đến hạn ngày 5 → để tiêu 4,2tr; hạn mức hôm nay 110k–130k, mức ngày của lịch ≈ 135k.
   await page.goto('./');
-  await page.getByTestId('onboarding-plan').click();
+  await (await onboardingStep(page, 'onboarding-plan')).click();
   await fillAmount(page, page.getByTestId('plan-income'), '6200');
   await page.getByRole('button', { name: 'Thêm khoản cố định' }).click();
   await page.getByLabel('Tên khoản cố định').last().fill('Tiền nhà');
   await fillAmount(page, page.getByRole('button', { name: /^Số tiền/ }).last(), '2KK');
   await page.getByLabel('Đến hạn').last().selectOption('5');
   await page.getByTestId('plan-save').click();
-  await page.getByTestId('onboarding-start').click();
+  await (await onboardingStep(page, 'onboarding-start')).click();
 
   // Khối Trăng: tên tháng, bánh răng, vòng tràn bề ngang với số ở giữa (không ₫), một dòng về hôm nay.
   const month = page.getByRole('button', { name: 'Tháng 12', exact: true });

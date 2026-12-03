@@ -76,16 +76,28 @@ export function fab(page: Page) {
   return page.getByTestId('fab-add');
 }
 
+/**
+ * D-72: màn chào chỉ hiện bước đang làm (2 Tiền đang có, 3 Ngân sách, 4 Bắt đầu); "Để sau" sang bước kế.
+ * Trả về nút của bước có `testId`, sau khi bỏ qua các bước đứng trước nó.
+ */
+export async function onboardingStep(page: Page, testId: 'onboarding-wallets' | 'onboarding-plan' | 'onboarding-start') {
+  await expect(page.getByTestId('onboarding-step')).toBeVisible();
+  const target = page.getByTestId(testId);
+  for (let i = 0; i < 2 && !(await target.isVisible()); i++) await page.getByTestId('onboarding-later').click();
+  await expect(target).toBeVisible();
+  return target;
+}
+
 export async function finishOnboarding(page: Page) {
   await page.goto('./');
-  await page.getByTestId('onboarding-start').click();
+  await (await onboardingStep(page, 'onboarding-start')).click();
   await expect(fab(page)).toBeVisible();
 }
 
 /** Onboarding có lập ngân sách: thu nhập, (tùy chọn) một khoản cố định, tiết kiệm. Số gõ theo quy tắc ×1.000. */
 export async function onboardWithPlan(page: Page, plan: { income: string; fixed?: { name: string; amount: string }; saving?: string }) {
   await page.goto('./');
-  await page.getByTestId('onboarding-plan').click();
+  await (await onboardingStep(page, 'onboarding-plan')).click();
   await fillAmount(page, page.getByTestId('plan-income'), plan.income);
   if (plan.fixed) {
     await page.getByRole('button', { name: 'Thêm khoản cố định' }).click();
@@ -94,7 +106,7 @@ export async function onboardWithPlan(page: Page, plan: { income: string; fixed?
   }
   if (plan.saving) await fillAmount(page, page.getByTestId('plan-saving'), plan.saving);
   await page.getByTestId('plan-save').click();
-  await page.getByTestId('onboarding-start').click();
+  await (await onboardingStep(page, 'onboarding-start')).click();
   await expect(fab(page)).toBeVisible();
 }
 

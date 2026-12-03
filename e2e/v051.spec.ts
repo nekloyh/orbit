@@ -1,18 +1,18 @@
 /** v0.5.1: một màn ghi cho mọi khoản tiền (D-58): Cần làm ở Tổng quan, hóa đơn, thu nợ, quỹ, sửa giao dịch, dòng lưu trên bàn phím iOS. */
 import type { Page } from '@playwright/test';
-import { addScreen, back, editScreen, expect, fab, fillAmount, finishOnboarding, openAdd, openTab, pickDay, pickType, record, rowValue, test, typeKeys } from './fixtures';
+import { addScreen, back, editScreen, expect, fab, fillAmount, finishOnboarding, onboardingStep, openAdd, openTab, pickDay, pickType, record, rowValue, test, typeKeys } from './fixtures';
 
 /** Kế hoạch: thu nhập 15tr, Tiền nhà 5tr đến hạn ngày 2 (trong 3 ngày tới, nên hiện ở "Cần làm"). */
 async function onboardWithRentDue(page: Page) {
   await page.goto('./');
-  await page.getByTestId('onboarding-plan').click();
+  await (await onboardingStep(page, 'onboarding-plan')).click();
   await fillAmount(page, page.getByTestId('plan-income'), '15KK');
   await page.getByRole('button', { name: 'Thêm khoản cố định' }).click();
   await page.getByLabel('Tên khoản cố định').last().fill('Tiền nhà');
   await fillAmount(page, page.getByRole('button', { name: /^Số tiền/ }).last(), '5KK');
   await page.getByLabel('Đến hạn').last().selectOption('2');
   await page.getByTestId('plan-save').click();
-  await page.getByTestId('onboarding-start').click();
+  await (await onboardingStep(page, 'onboarding-start')).click();
   await expect(fab(page)).toBeVisible();
 }
 
