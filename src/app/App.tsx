@@ -11,6 +11,7 @@ import { ChunkBoundary } from '../ui/ChunkBoundary';
 import { allowBrowserTrial, browserTrialAllowed, isIOS, isStandalone } from './env';
 import { PAPER, SURFACE_TOP } from '../ui/theme';
 import { useMonthTxs, usePlan, useSettings, useThemeColor, useWallets } from './hooks';
+import { useBackClose } from './backStack';
 import { useAppLifecycle } from './lifecycle';
 import { Overlays } from './Overlays';
 import { PwaProvider } from './pwa';
@@ -137,6 +138,8 @@ function FinanceShell() {
   const yellowTop = ui.round !== null || ui.add !== null || ui.pages.length === 0;
   useThemeColor(yellowTop ? SURFACE_TOP : PAPER);
   const tabs = TABS.map((t) => (t.id === 'budget' && alert ? { ...t, dot: 'có điều cần lưu ý' } : t));
+  // D-75: Quay lại của Android ở tab khác thì về Tổng quan; ở Tổng quan mới thoát app.
+  useBackClose(() => setTab('overview'), tab !== 'overview');
 
   return (
     <>

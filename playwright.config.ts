@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4173;
 
-/** Test giao diện trên bản build thật (có service worker), WebKit giả lập iPhone 12 mini ở chế độ app đã cài. */
+/** Test giao diện trên bản build thật (có service worker): WebKit giả lập iPhone 12 mini, Chromium giả lập Galaxy S9+ (D-75), ở chế độ app đã cài. */
 export default defineConfig({
   testDir: 'e2e',
   timeout: 45_000,
@@ -30,7 +30,22 @@ export default defineConfig({
       // Máy của người dùng duy nhất. Ở chế độ app đã cài, trang chiếm toàn màn hình 375×812;
       // tai thỏ (50px) và thanh Home (34px) được giả lập trong fixtures.ts.
       name: 'iphone-12-mini',
+      testIgnore: /android\.spec\.ts/,
       use: { ...devices['iPhone 12 Mini'], viewport: { width: 375, height: 812 } },
+    },
+    {
+      // D-75: máy thứ hai, Galaxy S9+ chạy Chrome. Khổ 412 × 846, app đã cài còn 412 × 774 sau thanh trạng thái (24)
+      // và ba nút Android (48). Chỉ chạy e2e/android.spec.ts (bố cục và nút Quay lại) để cổng không dài gấp đôi.
+      name: 'galaxy-s9plus',
+      testMatch: /android\.spec\.ts/,
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 412, height: 774 },
+        deviceScaleFactor: 3.5,
+        isMobile: true,
+        hasTouch: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 10; SM-G965F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+      },
     },
   ],
 });

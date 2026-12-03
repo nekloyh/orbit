@@ -62,6 +62,9 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
         <p className="text-[13px] text-muted">
           Orbit {APP_VERSION} · {isIOS() ? 'iOS' : 'không phải iOS'} · {navigator.userAgent}
         </p>
+        <p className="text-[13px] text-muted" data-testid="diag-viewport">
+          Khổ màn {window.innerWidth} × {window.innerHeight} điểm · tỷ lệ điểm ảnh {window.devicePixelRatio}
+        </p>
 
         <Check n={1} title="Chạy dạng app đã cài" ok={isStandalone()}>
           <p>display-mode standalone: {String(matchMedia('(display-mode: standalone)').matches)} · navigator.standalone: {String((navigator as { standalone?: boolean }).standalone)}</p>

@@ -46,6 +46,7 @@ import { Icon } from '../../ui/Icon';
 import { Keypad } from '../../ui/Keypad';
 import { Popover, PopoverItem } from '../../ui/Popover';
 import { CategoryKnobs } from './CategoryKnobs';
+import { useBackClose } from '../../app/backStack';
 // Phần AI và bảng nhập bằng câu tải khi cần, không nằm trong gói chính (B-05).
 const SentenceSheet = lazy(() => import('./SentenceSheet').then((m) => ({ default: m.SentenceSheet })));
 const SplitSheet = lazy(() => import('../split/SplitSheet').then((m) => ({ default: m.SplitSheet })));
@@ -106,6 +107,7 @@ function planDate(month: string, today: string): string {
 
 export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => void }) {
   const ui = useUI();
+  useBackClose(onClose); // D-75: Quay lại của Android đóng màn Ghi (thẻ chọn, bảng đang mở bên trong đóng trước)
   const { today } = ui;
   const settings = useSettings();
   const categories = useCategories();

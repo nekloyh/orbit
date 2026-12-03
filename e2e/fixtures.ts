@@ -106,6 +106,9 @@ export async function onboardWithPlan(page: Page, plan: { income: string; fixed?
   }
   if (plan.saving) await fillAmount(page, page.getByTestId('plan-saving'), plan.saving);
   await page.getByTestId('plan-save').click();
+  // Trang Kế hoạch đóng ngay khi lưu, kho báo "đã có kế hoạch" chậm hơn một chút: chờ màn chào sang bước 4 rồi mới
+  // xét nút "Để sau", không thì bấm trúng nút đang biến mất (lộ ra trên Chromium, D-75).
+  await expect(page.getByTestId('onboarding-step')).toContainText('Bước 4');
   await (await onboardingStep(page, 'onboarding-start')).click();
   await expect(fab(page)).toBeVisible();
 }

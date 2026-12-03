@@ -508,8 +508,12 @@ Phạm vi theo [SPEC-v0.9](SPEC-v0.9.md): Ngân sách hướng B đã duyệt ng
 | Sprint | Nội dung | Trạng thái |
 |---|---|---|
 | 34 | Ngân sách hướng B (D-74): Thực có và ba núm Ví · Quỹ · Đang nợ; Sắp tới gồm cả hẹn trả nợ, việc xong gom một dòng; Hạn mức là vòng nhỏ; Kế hoạch một dòng; mục gập được; trang Quỹ | Xong |
-| 35 | Android (D-75): nút Quay lại, e2e Chromium 412 × 774, khổ màn ở Chẩn đoán; phát hành v0.9.0 | Đang làm |
+| 35 | Android (D-75): nút Quay lại, e2e Chromium 412 × 774, khổ màn ở Chẩn đoán; phát hành v0.9.0 | Xong |
 
 Sprint 34: 16 test cũ dựa vào nhóm Ví, Quỹ, Vay nợ và các dòng đã bỏ của Ngân sách; đã chuyển sang núm và trang chi tiết (hàm chung `expectWallets` kiểm số dư từng ví ở trang Ví). Lượt đầu bắt được một lỗi trong test mới: Ngân sách và trang Kế hoạch cùng dùng mã `plan-flex`, nên khi trang Kế hoạch mở thì có hai phần tử; mã của Ngân sách đổi thành `budget-plan-flex`. Test mới ở `e2e/v090.spec.ts`: thứ tự Sắp tới, dòng Đã xong, gập và nhớ sau khi tải lại, vòng Hạn mức đổi màu.
 
 Kiểm tra Sprint 34 (`pnpm gate`, 5,6 phút e2e): 458 unit test, build (gói chính 162,46 kB gzip, giới hạn 162,8 kB; trang Quỹ 0,88 kB tải sau), e2e lặp 2 lần 180/180 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
+
+Sprint 35: nút Quay lại của Android ở `src/app/backStack.ts`, gắn vào Trang, Bảng, Thẻ chọn, màn Ghi và tab khác Tổng quan; iPhone tắt hẳn. Nhóm e2e `galaxy-s9plus` (Chromium 412 × 774) chạy `e2e/android.spec.ts`: bố cục bốn tab và màn Ghi, Quay lại lùi từng lớp, lịch sử về 0 khi đóng bằng nút trong app. Lượt đầu cả hai test Android hết giờ ở màn chào: hàm `onboardWithPlan` xét nút "Để sau" lúc trang Kế hoạch đã đóng mà kho chưa báo có kế hoạch, bấm trúng nút đang biến mất; WebKit chậm hơn nên chưa từng lộ. Sửa bằng cách chờ "Bước 4". Ảnh chụp khổ S9+ ở `test-results/screens/galaxy-s9plus-*.png`.
+
+Kiểm tra Sprint 35 (`pnpm gate`, 5,7 phút e2e): 458 unit test, build (gói chính 162,78 kB gzip, giới hạn 162,8 kB), e2e lặp 2 lần 184/184 đạt (180 trên iPhone 12 mini, 4 trên Galaxy S9+). Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0. Gói chính chỉ còn 0,02 kB trước trần (nút Quay lại thêm 0,32 kB): sprint sau muốn thêm gì vào gói chính thì phải tách bớt phần khác ra gói tải sau trước.

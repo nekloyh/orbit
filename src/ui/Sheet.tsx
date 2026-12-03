@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from './controls';
 import { useDragDismiss } from './gestures';
+import { useBackClose } from '../app/backStack';
 import { Icon } from './Icon';
 
 /**
@@ -20,6 +21,7 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  useBackClose(onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

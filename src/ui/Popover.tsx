@@ -3,9 +3,11 @@
  * Không che cả màn như bảng trượt: chọn xong là thấy ngay kết quả ở chỗ vừa chạm.
  */
 import { type ReactNode, useEffect } from 'react';
+import { useBackClose } from '../app/backStack';
 import { Icon } from './Icon';
 
 export function Popover({ onClose, children, className = '', testId }: { onClose: () => void; children: ReactNode; className?: string; testId?: string }) {
+  useBackClose(onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

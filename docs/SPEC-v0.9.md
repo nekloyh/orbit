@@ -21,6 +21,7 @@ Khổ 412 × 846 (tỷ lệ 3,5); app đã cài còn 412 × 774 sau thanh trạn
 - **Nút Quay lại của Android**: đóng lớp trên cùng (bảng, thẻ chọn, màn Ghi, trang), ở tab khác thì về Tổng quan, ở Tổng quan mới thoát app. Trên iPhone không đổi gì.
 - **Kiểm thử**: một nhóm e2e chạy Chromium khổ 412 × 774.
 - **Chẩn đoán**: hiện khổ màn để đo trên máy thật.
+- **Không đổi cỡ chữ hay lưới theo bề ngang**: máy rộng hơn iPhone 12 mini và không phóng to, chỉ cần không tràn (D-75).
 
 ## 3. Chặng
 

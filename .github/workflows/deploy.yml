@@ -33,7 +33,7 @@ jobs:
       - name: Build (kèm kiểm tra kiểu)
         run: pnpm build
       - name: Cài WebKit cho Playwright
-        run: pnpm exec playwright install --with-deps webkit
+        run: pnpm exec playwright install --with-deps webkit chromium
       - name: Test giao diện
         run: pnpm e2e
       - name: Lưu báo cáo test khi hỏng

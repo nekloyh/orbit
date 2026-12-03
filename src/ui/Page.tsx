@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDragDismiss } from './gestures';
+import { useBackClose } from '../app/backStack';
 import { Icon } from './Icon';
 
 /** Trang toàn màn hình trượt từ phải sang (thiết kế "Cài đặt"): mũi tên quay lại và tên 40px canh trái. */
@@ -16,6 +17,7 @@ export function Page({
   children: ReactNode;
 }) {
   const drag = useDragDismiss('x', onBack, () => window.innerWidth, true);
+  useBackClose(onBack);
   return createPortal(
     <div className="anim-page-in fixed inset-0 z-30 flex flex-col bg-giay" role="region" aria-label={title} style={drag.style}>
       <header className="pt-safe shrink-0 bg-giay px-4">
