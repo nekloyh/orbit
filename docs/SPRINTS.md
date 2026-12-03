@@ -473,3 +473,30 @@ Kiểm tra Sprint 33 (`pnpm gate`, 5,9 phút e2e): 457 unit test, build (gói ch
 Rà soát đối kháng v0.8 (3 hướng đọc mã: Tổng quan và màn chào, màn Ghi, khung và CSS; mỗi phát hiện tôi kiểm lại trong mã và đo lại màu): 15 phát hiện, cả 15 đứng vững, đã sửa cả 15 (xem D-73). Nặng nhất: phần chia mỗi ngày dưới 10k làm dòng hôm nay báo "đã tiêu hết" khi chưa tiêu gì; thẻ chọn ví (hơn 3 ví) tràn mép phải khoảng 100 pt, ví thứ ba có thể không chạm được; gợi ý ghi chú mở xuống dưới vào chỗ bàn phím iOS che. Các lỗi khác: về tháng này thì lịch tự thu lại và nút ẩn "Tháng sau" biến mất dưới tiêu điểm VoiceOver; hai chữ "mức ngày" khác số trên cùng một màn; ngày đang xem và câu nhịp tiêu giữ qua ngày mới; màn chào lóe bước 3 khi đang đọc kế hoạch; "Khôi phục từ file sao lưu" chạm 36 pt; "Chia tiền" không báo tắt với VoiceOver và hiện "(gõ số trước)" khi đang trả hóa đơn; ví tên ngắn chạm hẹp; VoiceOver mất "AI đoán", ngày đang chọn, đơn vị "đồng"; nút chính bị tắt gần như mất trên nền đất (1,06:1); chữ đỏ 13 trên nền đất 4,44:1; mức 1 của lịch thói quen sáng hơn ngày trống; vệt sáng khối Trăng chạm mép trên tạo vệt nối với dải trên. Vệt nối khi cuộn vẫn còn nhẹ vì khối Trăng không phẳng màu; đã ghi ở D-73.
 
 Kiểm tra sau rà soát (`pnpm gate`, 5,9 phút e2e): 458 unit test, build (gói chính 162,54 kB gzip, giới hạn 162,8 kB), e2e lặp 2 lần 176/176 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
+
+## Phát hành v0.8.0 (03/12/2026): soft
+
+App: https://nekloyh.github.io/orbit/
+
+Toàn bộ hướng soft đã duyệt được code (D-69 đến D-73): nền đất và khối Trăng bo đáy, nổi là chạm được, lõm là đang ở đây; Tổng quan còn vòng, một dòng, tuần này, hôm nay; màn Ghi một việc; màn chào một bước mỗi lúc; Hết vòng một kết quả một nút.
+
+| Bộ test | Số ca | Kết quả |
+|---|---|---|
+| Unit (Vitest) | 458 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812; OpenAI giả lập bằng `page.route`) | 88 | Đạt |
+| Giao diện lặp 2 lần (`--repeat-each 2`) | 176/176 | Đạt |
+| Gói JS chính | 162,56 kB gzip (v0.7.0: 160,53 kB; giới hạn 162,8 kB) | Đạt |
+
+Không đổi cách gọi OpenAI nên không chạy lại smoke test API thật. Gói chính còn cách trần 0,24 kB: bản sau muốn thêm vào gói chính thì phải tách bớt ra gói tải sau trước.
+
+### Cần thử trên iPhone (v0.8.0)
+
+1. Mở app. Bánh răng ở góc phải Tổng quan có chấm đỏ thì chạm vào, bấm "Cập nhật" (nên sao lưu trước). Cài đặt → Phiên bản là 0.8.0. Không cần cài lại app: mọi thay đổi đến qua bản cập nhật.
+2. Tổng quan: số "Còn để tiêu" nằm giữa vòng, không có ₫. Dòng dưới vòng là "Hôm nay còn tiêu được …"; chạm vòng thì dòng đó nói nhịp tiêu, chạm lần nữa thì về lại.
+3. Lịch chỉ có hàng tuần này. Chạm "Tháng 12 ⌄" để mở cả tháng, vuốt ngang để sang tháng trước, chạm tên tháng lần nữa để thu về tuần này.
+4. Cuộn chậm Tổng quan và Ngân sách: dưới dải vàng trên cùng có thể thấy một vệt nối nhẹ khi khối Trăng trôi lên. Ghi lại nếu thấy khó chịu.
+5. Nút +: số lớn ở khối Trăng, bốn núm danh mục và "Tất cả". Chạm "Chi ⌄" để đổi loại khoản hoặc chia tiền, chạm "Hôm nay" để chọn ngày, chạm tên ví để đổi ví. Nút Lưu còn tắt (nền xám nhạt) cho tới khi có số.
+6. Gõ vài chữ vào Ghi chú (ví dụ chữ đầu của một ghi chú cũ): gợi ý mở phía trên ô ghi chú. Xem có dòng gợi ý nào bị bàn phím che không.
+7. Ngày 01/01/2027, nếu đã lập ngân sách tháng 12: lần mở đầu hiện Hết vòng tháng 12 (vòng phẳng, số còn dư ở giữa, "Tiêu … trên …"), bấm "Sang tháng 1" để vào app.
+
+Kiểm tra phát hành (`pnpm gate`, 6 phút e2e): 458 unit test, build (gói chính 162,56 kB gzip), e2e lặp 2 lần 176/176 đạt. Kiểm rò rỉ key: 0.
