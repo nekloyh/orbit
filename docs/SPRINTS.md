@@ -450,10 +450,14 @@ Phạm vi theo [SPEC-v0.8](SPEC-v0.8.md): hướng soft đã duyệt ngày 03/12
 | Sprint | Nội dung | Trạng thái |
 |---|---|---|
 | 30 | Nền và khung (D-69): nền đất thay tờ giấy trắng ở mọi tab và màn chào; khối Trăng bo đáy 36; năm lớp `hero`, `card`, `knob`, `well`, `ink`; nút chính Đêm, nút phụ là núm; hình danh mục là núm 40 với icon nét vẽ, dòng không kẻ; thanh tab trắng nổi, tab đang chọn trong hốc; số chính 64; bàn phím có kiểu nền đất | Xong |
-| 31 | Tổng quan: vòng lớn phẳng trong khối Trăng, số ở giữa vòng; dải tuần, chạm tên tháng để mở cả tháng | Chưa làm |
+| 31 | Tổng quan (D-70): vòng lớn phẳng tràn bề ngang khối Trăng, số "Còn để tiêu" ở giữa vòng, một dòng "Hôm nay còn tiêu được" (chạm vòng thì thành câu nhịp tiêu); lịch mặc định là hàng tuần có hôm nay, chạm tên tháng mở cả tháng tại chỗ, ô tròn 44 hai màu; bánh răng thay ảnh đại diện; bỏ dòng lời khuyên ở khối Trăng | Xong |
 | 32 | Ghi: màn một việc | Chưa làm |
 | 33 | Màn chào, Hết vòng; phát hành v0.8.0 | Chưa làm |
 
 Sprint 30: lượt e2e đầu có 11 test hỏng, đều vì đúng thay đổi chủ đích (nền đất thay trắng, số 64, hình danh mục 40 thay 36, dòng không kẻ, nút phụ là núm, tab đang chọn là hốc thay icon đặc, thanh tab trắng thay kính 74%, Mua sắm là icon túi thay emoji); đã sửa test theo D-69. Lượt cổng đầu bắt được một lỗi thật: màn chào dùng `Paper`, mà `Paper` đã bỏ nền trắng, nên phần dưới màn chào trong suốt và lộ nền vùng cuộn. Đã đặt màn chào và trang hướng dẫn cài lên khối Trăng và nền đất như các tab.
 
 Kiểm tra Sprint 30 (`pnpm gate`, 3,8 phút e2e): 453 unit test, build (gói chính 161,51 kB gzip, giới hạn 162,8 kB), e2e lặp 2 lần 176/176 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.
+
+Sprint 31: lượt e2e đầu có 1 test cũ hỏng ngoài các test đã sửa theo D-70: test Thói quen tìm nút "Chọn tháng" ở Tổng quan sau khi đổi tracker, nay là nút tên tháng. Test D-64 (Tổng quan v0.7) thay bằng test D-70 mới trong `e2e/v080.spec.ts`.
+
+Kiểm tra Sprint 31 (`pnpm gate`, 4,2 phút e2e): 457 unit test, build (gói chính 161,41 kB gzip, giới hạn 162,8 kB), e2e lặp 2 lần 176/176 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0.

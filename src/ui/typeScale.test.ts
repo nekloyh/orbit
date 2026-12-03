@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '..');
 const GLYPH_OK = ['ui/List.tsx'];
-const SMALL_OK = ['ui/HeatCalendar.tsx', 'features/stats/StatsScreen.tsx', 'features/habits/HabitCalendar.tsx'];
+const SMALL_OK = ['ui/HeatCalendar.tsx', 'features/overview/DayStrip.tsx', 'features/stats/StatsScreen.tsx', 'features/habits/HabitCalendar.tsx'];
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {

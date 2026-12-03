@@ -1,7 +1,7 @@
 /**
  * Lịch tháng (D-64, bản final v0.7 mục 7): 7 cột T2–CN, ô 46 cao bo 11, số ngày 13 đậm, số tiền 11.
  * Hôm nay: cả ô nền Đêm, số ngày trắng, số tiền Trăng. Ngày đang xem (khác hôm nay): viền Đêm 1,5. Ngày chưa tới: chữ Bụi sao.
- * Dùng chung cho lịch chi tiêu (Tài chính, ba mức) và lịch thói quen (bốn mức, có viền cho ngày trống). Vuốt ngang để đổi tháng.
+ * Lịch thói quen (bốn mức, có viền cho ngày trống). Lịch chi tiêu của Tổng quan từ v0.8 là `DayStrip` (D-70). Vuốt ngang để đổi tháng.
  */
 import { type ReactNode, useRef } from 'react';
 
@@ -9,8 +9,6 @@ export type HeatLevel = 0 | 1 | 2 | 3 | 4;
 
 /** Bốn mức của lịch thói quen. */
 export const HEAT_BG = ['', 'bg-nhiet-1', 'bg-nhiet-2', 'bg-nhiet-3', 'bg-nhiet-4'] as const;
-/** Ba mức của lịch chi tiêu theo mức ngày (D-64). */
-export const DAY_BG = ['', 'bg-lich-1', 'bg-lich-2', 'bg-lich-3'] as const;
 const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 export interface HeatCell {

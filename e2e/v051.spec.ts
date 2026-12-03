@@ -18,10 +18,10 @@ async function onboardWithRentDue(page: Page) {
 
 test('D-58: Tổng quan có "Còn để tiêu" và "Cần làm"; trả hóa đơn một chạm, không trừ hai lần', async ({ app: page }) => {
   await onboardWithRentDue(page);
-  await expect(page.getByRole('button', { name: /Chọn tháng/ })).toContainText('Tháng 12');
+  await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: 'Tháng 12' })).toBeVisible();
   await expect(page.getByTestId('overview-scroll').getByText('Còn để tiêu', { exact: true })).toBeVisible();
   await expect(page.getByTestId('overview-left')).toHaveText('10.000.000');
-  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay nên tiêu 280k–320k');
+  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay còn tiêu được 280k–320k');
   const todo = page.getByTestId('todo-row');
   await expect(todo).toHaveCount(1);
   await expect(todo).toContainText('Trả Tiền nhà');

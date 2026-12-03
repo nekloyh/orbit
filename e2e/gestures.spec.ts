@@ -15,6 +15,7 @@ const openMonthSheet = (page: Page) => page.getByRole('button', { name: /Chọn 
 
 test('Bảng trượt: kéo xuống để đóng; nút Đóng vẫn đóng như thường', async ({ app: page }) => {
   await finishOnboarding(page);
+  await openTab(page, 'Ngân sách'); // D-70: tên tháng ở Tổng quan mở lịch tại chỗ; bảng chọn tháng ở Ngân sách
   await openMonthSheet(page);
   await expect(page.getByRole('dialog')).toBeVisible();
   await settle(page); // chờ hiệu ứng mở bảng xong (chuột giả lập không được bắt ngầm như ngón tay)

@@ -99,6 +99,21 @@ export function dailyRangeLabel(b: Budget): string {
   return `${formatCompact(down(b.daily.lower))}–${formatCompact(down(b.daily.upper))}`;
 }
 
+export type TodayLeft = { kind: 'left'; label: string } | { kind: 'done' } | { kind: 'over'; label: string };
+
+/**
+ * Dòng "hôm nay" ở Tổng quan (D-70): hạn mức hôm nay trừ phần tiêu linh hoạt đã ghi hôm nay, làm tròn xuống bước 10k.
+ * Tiêu đúng bằng cận trên thì hết mức ngày; quá cận trên thì nói phần vượt. null khi hôm nay không có hạn mức.
+ */
+export function todayLeft(b: Budget): TodayLeft | null {
+  if (!b.daily) return null;
+  const spent = Math.max(0, b.todayFlexSpent);
+  if (spent > b.daily.upper) return { kind: 'over', label: formatCompact(spent - b.daily.upper) };
+  if (spent === b.daily.upper) return { kind: 'done' };
+  const daily = { upper: floorTo(b.daily.upper - spent, DAILY_STEP), lower: Math.max(0, floorTo(b.daily.lower - spent, DAILY_STEP)) };
+  return { kind: 'left', label: dailyRangeLabel({ ...b, daily }) };
+}
+
 export function computeBudget(plan: MonthPlan, txs: Transaction[], today: string): Budget {
   const flexMonth = flexMonthOf(plan);
   const flexSpent = flexSpentOf(plan, txs);

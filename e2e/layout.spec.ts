@@ -75,7 +75,7 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
   await lightOnly(page);
   await navFits(page);
-  await topClear(page.getByRole('button', { name: /^Chọn tháng, đang xem tháng 12/ }));
+  await topClear(page.getByRole('button', { name: 'Tháng 12', exact: true }));
   await shot('tong-quan-trong');
 
   const add = await openAdd(page);
@@ -91,7 +91,7 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await record(page, '30', 'Cà phê/Đồ uống');
   await record(page, '1200', 'Mua sắm');
   const cell = (await page.locator('[data-date="2026-12-01"]').boundingBox())!;
-  expect(Math.round(cell.height)).toBe(46); // D-64: ô lịch 46 cao, vùng chạm từ 44
+  expect([Math.round(cell.width), Math.round(cell.height)]).toEqual([44, 44]); // D-70: ô lịch tròn 44, cũng là vùng chạm
   await shot('tong-quan');
   await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });
 

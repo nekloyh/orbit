@@ -1,42 +1,43 @@
 /**
- * Tổng quan v0.7 (D-64, bản final mục 8 "Tổng quan"): "Tôi còn bao nhiêu, và những ngày qua tiêu thế nào?"
- * Dải Trăng: tên tháng (chạm để chọn tháng), hồ sơ, số "Còn để tiêu", vòng nhịp tiêu 84 pt và dòng "Hôm nay nên tiêu";
- * lời khuyên đang chờ nằm ngay dưới dòng đó. Tờ giấy: việc cần làm tới hạn (D-58), lịch ba mức theo mức ngày,
- * và danh sách khoản của ngày đang chọn (mỗi dòng có hình danh mục).
+ * Tổng quan v0.8 (D-70, SPEC-v0.8 mục 6): "Vòng, một dòng, tuần này, hôm nay."
+ * Khối Trăng: tên tháng (chạm để mở hoặc thu lịch cả tháng), bánh răng mở Cài đặt, vòng lớn phẳng với số "Còn để tiêu"
+ * ở giữa (không ₫, không đếm chạy) và một dòng về hôm nay; chạm vòng thì dòng đó đổi sang câu nhịp tiêu.
+ * Nền đất: việc cần làm tới hạn (D-58), hàng tuần có hôm nay (hoặc cả tháng), danh sách khoản của ngày đang chọn.
  */
 import { useId, useMemo, useState } from 'react';
 import { useDayMark, useDebts, useLinkedTxs, useMonthTxs, usePlan, useSettings, useTxLookup, useTxsSince } from '../../app/hooks';
 import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
-import { billsOf, computeBudget, dailyRangeLabel, flexMonthOf, monthTotals } from '../../domain/budget';
+import { billsOf, computeBudget, flexMonthOf, monthTotals, todayLeft } from '../../domain/budget';
 import { type CalendarCell, calendarMonth, dayNet, defaultDay } from '../../domain/calendar';
 import { addDays, addMonths, dayHeadingParts, formatDMShort, monthOf, toISODate, WEEKDAYS_VI, weekday } from '../../domain/dates';
 import { debtStatuses } from '../../domain/ledgers';
-import { formatCell, formatCompact, formatNumber, formatSigned } from '../../domain/money';
+import { formatCompact, formatNumber, formatSigned } from '../../domain/money';
 import { paceOf, paceWords } from '../../domain/orbit';
 import { type Todo, dueTodos } from '../../domain/todo';
 import type { Transaction } from '../../domain/types';
 import { markNoSpend, unmarkNoSpend } from '../../db/repo';
 import { amountSize } from '../../ui/AmountField';
-import { Avatar, Button } from '../../ui/controls';
-import { DAY_BG, HeatCalendar } from '../../ui/HeatCalendar';
+import { Button } from '../../ui/controls';
+import { HeroOrbit } from '../../ui/HeroOrbit';
 import { Icon } from '../../ui/Icon';
 import { GroupHeader, ListGroup, ListRow } from '../../ui/List';
-import { OrbitRing } from '../../ui/OrbitRing';
 import { TabScroll } from '../../ui/TabFrame';
-import { BillMark, IncomeMark } from '../../ui/Marks';
 import { GAIN_KINDS, txGlyph, txHiddenLabel, txName, txSign, txSub } from '../ledger/txDisplay';
+import { DayStrip } from './DayStrip';
 
 export function OverviewScreen() {
   const ui = useUI();
   const { today, month } = ui;
+  const current = monthOf(today);
   const monthTxs = useMonthTxs(month);
   const recent = useTxsSince(addDays(today, -29));
-  const settings = useSettings();
   const pwa = usePwa();
   const [picked, setPicked] = useState<string | null>(null);
   const [explain, setExplain] = useState(false);
-  const paceId = useId();
+  const [open, setOpen] = useState(false);
+  const lineId = useId();
+  const calId = useId();
 
   const txs = useMemo(() => {
     const byId = new Map<string, Transaction>();
@@ -45,7 +46,7 @@ export function OverviewScreen() {
     return [...byId.values()];
   }, [monthTxs, recent]);
   const plan = usePlan(month);
-  // D-64: có kế hoạch thì màu ô theo mức ngày (tiền để tiêu ÷ số ngày); khoản cố định không đẩy ô lên; hóa đơn chưa trả có dấu.
+  // D-64: có kế hoạch thì màu ô theo mức ngày (tiền để tiêu ÷ số ngày); khoản cố định không đẩy ô lên.
   const calPlan = useMemo(
     () =>
       plan && monthTxs
@@ -70,7 +71,47 @@ export function OverviewScreen() {
   const monthNo = Number(month.slice(5, 7));
   const yearSuffix = month.slice(0, 4) !== today.slice(0, 4) ? `/${month.slice(0, 4)}` : '';
   const label = budget ? (left < 0 ? 'Chi vượt kế hoạch' : 'Còn để tiêu') : 'Còn lại';
-  const notice = ui.card?.type === 'insight' ? ui.card.insight.text : null;
+  const rest = budget ? todayLeft(budget) : null;
+  // Tháng không có hôm nay thì không có "tuần này": lịch luôn mở cả tháng.
+  const calOpen = open || month !== current;
+
+  const changeMonth = (dir: 1 | -1) => {
+    const next = addMonths(month, dir);
+    if (next <= current) {
+      ui.setMonth(next);
+      setPicked(null);
+    }
+  };
+  // Thu lịch là về tuần có hôm nay: đang xem tháng khác thì về tháng này.
+  const toggleCalendar = () => {
+    if (calOpen && month !== current) ui.setMonth(current);
+    setOpen(!calOpen);
+    setPicked(null);
+  };
+
+  const line = budget ? (
+    rest ? (
+      rest.kind === 'left' ? (
+        <>
+          Hôm nay còn tiêu được <b className="font-semibold text-muc">{rest.label}</b>
+        </>
+      ) : rest.kind === 'over' ? (
+        <>
+          Hôm nay đã vượt mức ngày <b className="font-semibold text-muc">{rest.label}</b>
+        </>
+      ) : (
+        'Hôm nay đã tiêu hết mức ngày'
+      )
+    ) : (
+      `Đã chi ${formatNumber(budget.flexSpent)} trong ${formatNumber(budget.flexMonth)} ₫ để tiêu`
+    )
+  ) : empty ? (
+    'Tháng này chưa có khoản thu hay chi nào'
+  ) : totals.income > 0 ? (
+    `Đã chi ${formatNumber(totals.expense)} trong ${formatNumber(totals.income)} ₫ thu nhập`
+  ) : (
+    `Đã chi ${formatNumber(totals.expense)} ₫, chưa ghi thu nhập tháng này`
+  );
 
   return (
     <TabScroll
@@ -80,120 +121,83 @@ export function OverviewScreen() {
         <>
           <header className="flex h-12 items-center justify-between">
             <h1 className="m-0">
-              <button
-                type="button"
-                onClick={() => ui.openSheet({ name: 'month', current: month })}
-                aria-label={`Chọn tháng, đang xem tháng ${monthNo}${yearSuffix}`}
-                className="press flex h-11 items-center gap-1.5"
-              >
+              <button type="button" onClick={toggleCalendar} aria-expanded={calOpen} aria-controls={calId} className="press flex h-11 items-center gap-1.5">
                 <span className="ten-man">
                   Tháng {monthNo}
                   {yearSuffix}
                 </span>
-                <Icon name="down" size={16} stroke={2.5} className="text-chu-phu" />
+                <Icon name="down" size={18} stroke={2.5} className={calOpen ? 'rotate-180 text-muc' : 'text-chu-phu'} />
               </button>
             </h1>
-            <button type="button" onClick={() => ui.push({ name: 'settings' })} aria-label="Tài khoản và cài đặt" className="press relative -mr-1.5 flex h-11 w-11 items-center justify-center">
-              <Avatar name={settings?.name} size={32} />
-              {pwa.needRefresh && <span className="absolute top-1 right-1 h-[11px] w-[11px] rounded-full bg-cham-bao shadow-[0_0_0_2px_var(--color-vang)]" />}
+            <button type="button" onClick={() => ui.push({ name: 'settings' })} aria-label="Tài khoản và cài đặt" className="press relative -mr-2.5 flex h-11 w-11 items-center justify-center text-chu-phu">
+              <Icon name="gear" size={24} stroke={1.9} />
+              {pwa.needRefresh && <span className="absolute top-1.5 right-1.5 h-[11px] w-[11px] rounded-full bg-cham-bao shadow-[0_0_0_2px_var(--color-vang)]" />}
             </button>
           </header>
-          <div className="mt-1 flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-[13px] leading-[18px] text-chu-phu">{label}</div>
-              <div className={`mt-0.5 flex items-baseline gap-1 whitespace-nowrap ${left < 0 ? 'text-vuot' : ''}`}>
-                <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(leftText), lineHeight: '56px' }} data-testid="overview-left">
-                  {leftText}
-                </span>
-                <span className="don-vi">₫</span>
-              </div>
-              <p className="m-0 mt-1.5 text-[13px] leading-[18px] text-chu-phu tabular" data-testid="overview-sub">
-                {budget ? (
-                  budget.daily ? (
-                    <>
-                      Hôm nay nên tiêu <b className="font-semibold text-muc">{dailyRangeLabel(budget)}</b>
-                    </>
-                  ) : (
-                    `Đã chi ${formatNumber(budget.flexSpent)} trong ${formatNumber(budget.flexMonth)} ₫ để tiêu`
-                  )
-                ) : empty ? (
-                  'Tháng này chưa có khoản thu hay chi nào'
-                ) : totals.income > 0 ? (
-                  `Đã chi ${formatNumber(totals.expense)} trong ${formatNumber(totals.income)} ₫ thu nhập`
-                ) : (
-                  `Đã chi ${formatNumber(totals.expense)} ₫, chưa ghi thu nhập tháng này`
-                )}
-              </p>
-            </div>
-            {pace && words && (
+          {/* Vòng tràn hết bề ngang khối Trăng; số nằm giữa vòng và không bắt chạm, chạm vào đâu trên vòng cũng là chạm vòng. */}
+          <div className="relative -mx-4 mt-1">
+            {pace && words ? (
               <button
                 type="button"
                 onClick={() => setExplain((v) => !v)}
                 aria-expanded={explain}
-                aria-controls={paceId}
-                aria-label={`Nhịp tiêu: ${words.title}. ${words.text}`}
-                className="press -mr-1 shrink-0 rounded-full p-1"
+                aria-controls={lineId}
+                aria-label={`Nhịp tiêu: ${words.text}`}
+                className="block w-full active:opacity-80"
                 data-testid="overview-pace"
               >
-                <OrbitRing spent={pace.spent} elapsed={pace.elapsed} state={pace.state} />
+                <HeroOrbit spent={pace.spent} state={pace.state} />
               </button>
+            ) : (
+              <HeroOrbit spent={null} />
             )}
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <div className="text-[13px] leading-[18px] text-chu-phu">{label}</div>
+              <div
+                className={`font-so font-extrabold tracking-[-1px] whitespace-nowrap tabular ${left < 0 ? 'text-vuot' : ''}`}
+                style={{ fontSize: amountSize(leftText), lineHeight: 1 }}
+                data-testid="overview-left"
+              >
+                {leftText}
+              </div>
+            </div>
           </div>
-          {words && (
-            <p id={paceId} hidden={!explain} className="m-0 mt-2 text-[13px] leading-[18px]" data-testid="overview-pace-text">
-              <b className="font-semibold">{words.title}</b> · {words.text}
-            </p>
-          )}
-          {notice && (
-            // Bản final: lời khuyên dài đứng ngay dưới dòng "Hôm nay nên tiêu"; chạm để mở mục Lưu ý ở Ngân sách.
-            <button
-              type="button"
-              onClick={() => ui.setTab('budget')}
-              aria-label={`Lưu ý: ${notice}. Xem ở Ngân sách`}
-              className="press -mx-1 mt-1 flex min-h-11 items-center gap-2 rounded-xl px-1 text-left"
-              data-testid="overview-notice"
-            >
-              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-cham-bao" />
-              <span className="min-w-0 flex-1 text-[13px] leading-[18px]">{notice}</span>
-              <Icon name="forward" size={16} className="shrink-0 text-chu-phu" />
-            </button>
-          )}
+          <p id={lineId} aria-live="polite" className="m-0 mt-1 text-center text-[13px] leading-[18px] text-chu-phu tabular" data-testid="overview-sub">
+            {explain && words ? words.text : line}
+          </p>
         </>
       }
     >
-      {month === monthOf(today) && <TodoSection />}
-      <div className="px-3 pt-2 pb-1">
-        <HeatCalendar
-          palette={DAY_BG}
-          cells={cal.cells.map((c) => ({
-            date: c.date,
-            day: c.day,
-            level: c.level,
-            isToday: c.isToday,
-            disabled: c.isFuture,
-            label: cellLabel(c, calPlan !== undefined && calPlan.flexMonth > 0),
-            corner: (c.income > 0 || c.bill) && (
-              <>
-                {c.bill && <BillMark />}
-                {c.income > 0 && <IncomeMark />}
-              </>
-            ),
-            bottom: c.spend > 0 && formatCell(c.spend),
-          }))}
+      {month === current && <TodoSection />}
+      <div className="px-4 pt-4">
+        <DayStrip
+          id={calId}
+          cells={cal.cells}
           leading={cal.leading}
+          open={calOpen}
           selected={day}
           onPick={setPicked}
-          onSwipe={(dir) => {
-            const next = addMonths(month, dir);
-            if (next <= monthOf(today)) {
-              ui.setMonth(next);
-              setPicked(null);
-            }
-          }}
-          label={`Lịch chi tiêu tháng ${monthNo}${cal.ref > 0 ? `, mức ngày ${formatCompact(cal.ref)}` : ''}`}
+          onSwipe={calOpen ? changeMonth : undefined}
+          label={`Lịch chi tiêu tháng ${monthNo}${calOpen ? '' : ', tuần này'}${cal.ref > 0 ? `, mức ngày ${formatCompact(cal.ref)}` : ''}`}
+          cellLabel={(c) => cellLabel(c, calPlan !== undefined && calPlan.flexMonth > 0)}
         />
+        {/* Vuốt ngang là cách đổi tháng bằng tay; VoiceOver không vuốt được trên lịch nên có hai nút ẩn. */}
+        {calOpen && (
+          <div className="sr-only">
+            <button type="button" onClick={() => changeMonth(-1)}>
+              Tháng trước
+            </button>
+            {month < current && (
+              <button type="button" onClick={() => changeMonth(1)}>
+                Tháng sau
+              </button>
+            )}
+          </div>
+        )}
       </div>
-      <DaySection date={day} txs={(monthTxs ?? []).filter((t) => t.date === day)} firstRun={(recent?.length ?? 0) === 0 && empty} />
+      <div className="mt-4">
+        <DaySection date={day} txs={(monthTxs ?? []).filter((t) => t.date === day)} firstRun={(recent?.length ?? 0) === 0 && empty} />
+      </div>
     </TabScroll>
   );
 }

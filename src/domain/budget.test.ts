@@ -13,6 +13,7 @@ import {
   monthTotals,
   planFromPrevious,
   rangeForRemainingDays,
+  todayLeft,
 } from './budget';
 import { plan, tx } from './testing';
 
@@ -286,4 +287,20 @@ describe('dailyRangeLabel: nhãn hạn mức hôm nay (D-61 gọn, rà soát Spr
     expect(dailyRangeLabel(b(0, 0, true))).toBe('Đã vượt kế hoạch tháng');
     expect(dailyRangeLabel({ daily: null, overspent: false } as unknown as Budget)).toBe('—');
   });
+});
+
+describe('todayLeft: dòng "hôm nay" ở Tổng quan (D-70)', () => {
+  const b = (lower: number, upper: number, todayFlexSpent: number) => ({ daily: { lower, upper }, overspent: false, todayFlexSpent }) as unknown as Budget;
+  it('chưa tiêu gì hôm nay: đúng bằng hạn mức hôm nay', () => expect(todayLeft(b(110_000, 130_000, 0))).toEqual({ kind: 'left', label: '110k–130k' }));
+  it('đã tiêu một phần: trừ vào cả hai cận, làm tròn xuống bước 10k', () => {
+    expect(todayLeft(b(110_000, 130_000, 100_000))).toEqual({ kind: 'left', label: '10k–30k' });
+    expect(todayLeft(b(110_000, 130_000, 105_000))).toEqual({ kind: 'left', label: 'dưới 20k' });
+    expect(todayLeft(b(110_000, 130_000, 125_000))).toEqual({ kind: 'left', label: 'dưới 10k' });
+  });
+  it('tiêu đúng bằng cận trên: hết mức ngày; quá cận trên: nói phần vượt', () => {
+    expect(todayLeft(b(110_000, 130_000, 130_000))).toEqual({ kind: 'done' });
+    expect(todayLeft(b(110_000, 130_000, 160_000))).toEqual({ kind: 'over', label: '30k' });
+  });
+  it('không có hạn mức hôm nay (tháng khác, đã vượt kế hoạch): không có dòng này', () =>
+    expect(todayLeft({ daily: null, overspent: true, todayFlexSpent: 0 } as unknown as Budget)).toBeNull());
 });

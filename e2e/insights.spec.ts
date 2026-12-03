@@ -33,17 +33,18 @@ test('W-05: chi vượt hạn mức ngày → 1 thông điệp ở Lưu ý (thô
 test('Thông điệp không lặp lại: ghi tiếp khoản vượt trong ngày không hiện lại W-05', async ({ app: page }) => {
   await onboardWithPlan(page, { income: '6200' });
   await record(page, '320', 'Ăn uống');
-  // D-63: thông báo một dòng; VoiceOver nghe thêm "Có lưu ý mới"; lời khuyên hiện trên dải Trăng của Tổng quan, chạm thì mở Ngân sách.
+  // D-63: thông báo một dòng; VoiceOver nghe thêm "Có lưu ý mới". D-70: Tổng quan chỉ nói số của hôm nay ở dòng dưới vòng
+  // (một dữ kiện một chỗ); lời khuyên nằm ở mục Lưu ý của Ngân sách, tab có chấm báo.
   await expect(page.getByTestId('toast')).toContainText('Có lưu ý mới ở Ngân sách.');
-  const line = page.getByTestId('overview-notice');
-  await expect(line).toContainText('Hôm nay vượt 120k, các ngày còn lại khoảng 170k–190k/ngày');
-  await line.click();
-  await expect(page.getByTestId('budget-scroll')).toBeVisible();
+  await expect(page.getByTestId('overview-sub')).toHaveText('Hôm nay đã vượt mức ngày 120k');
+  await expect(page.getByTestId('budget-dot')).toBeVisible();
+  await openTab(page, 'Ngân sách');
   const notice = page.getByTestId('budget-scroll').getByTestId('insight-card');
   await expect(notice).toHaveAttribute('data-rule', 'W-05');
+  await expect(notice).toContainText('Hôm nay vượt 120k, các ngày còn lại khoảng 170k–190k/ngày');
   await notice.getByRole('button', { name: 'Đóng' }).click();
-  await expect(line).toHaveCount(0);
   await expect(notice).toHaveCount(0);
+  await expect(page.getByTestId('budget-dot')).toHaveCount(0);
   await record(page, '50', 'Đi lại');
   await expect(page.getByTestId('toast')).toContainText('Đi lại');
   await expect(page.getByTestId('toast')).not.toContainText('Có lưu ý mới');

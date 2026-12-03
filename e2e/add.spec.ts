@@ -31,7 +31,8 @@ test('F-01/F-02/F-05/F-06: nút + → gõ số → Lưu, hoàn tác được', a
   await expect(addScreen(page)).toHaveCount(0);
   await expect(page.getByTestId('toast')).toContainText('Đã lưu 35.000 ₫ · Ăn uống');
   await expect(page.getByTestId('day-section')).toContainText('Ăn uống');
-  await expect(page.locator('[data-date="2026-12-01"]')).toContainText('35k');
+  // D-70: ô lịch không còn ghi số tiền; VoiceOver vẫn đọc số trong nhãn của ô.
+  await expect(page.locator('[data-date="2026-12-01"]')).toHaveAttribute('aria-label', /chi 35\.000 ₫/);
   await openTab(page, 'Giao dịch');
   await expect(page.getByTestId('tx-row')).toHaveCount(1);
   await expect(page.getByTestId('tx-row')).toContainText('−35.000');
@@ -62,8 +63,10 @@ test('F-03/F-04: quy tắc nhập số kiểu Việt và phím 000', async ({ ap
 
 test('F-08: ghi bù từ lịch: chọn ngày cũ → Thêm giao dịch → ô lịch đổi màu', async ({ app: page }) => {
   await finishOnboarding(page);
-  await page.getByRole('button', { name: /Chọn tháng/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /Tháng 11\/2026/ }).click();
+  // D-70: chạm tên tháng để mở cả tháng; đổi tháng bằng vuốt ngang, VoiceOver dùng nút "Tháng trước" (ẩn với mắt).
+  await page.getByRole('button', { name: 'Tháng 12', exact: true }).click();
+  await page.getByRole('button', { name: 'Tháng trước' }).dispatchEvent('click');
+  await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: 'Tháng 11' })).toBeVisible();
   await page.locator('[data-date="2026-11-28"]').click();
   await expect(page.getByTestId('day-section')).toContainText('Thứ Bảy 28/11 chưa có khoản nào');
   await page.getByTestId('day-section').getByRole('button', { name: 'Thêm giao dịch' }).click();
@@ -72,7 +75,8 @@ test('F-08: ghi bù từ lịch: chọn ngày cũ → Thêm giao dịch → ô l
   await typeKeys(add, '50');
   await add.getByRole('button', { name: 'Đi lại', exact: true }).click();
   await add.getByRole('button', { name: 'Lưu khoản chi' }).click();
-  await expect(page.locator('[data-date="2026-11-28"]')).toContainText('50k');
+  await expect(page.locator('[data-date="2026-11-28"]')).toHaveAttribute('aria-label', /chi 50\.000 ₫/);
+  await expect(page.locator('[data-date="2026-11-28"]')).not.toHaveAttribute('data-level', '0');
   await expect(page.getByTestId('day-total')).toHaveText('−50.000');
   await openTab(page, 'Giao dịch');
   await expect(page.getByTestId('day-header')).toContainText('Thứ Bảy · 28/11');

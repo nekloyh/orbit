@@ -223,5 +223,5 @@ test('D-30: tuần đã đủ thì ngày nghỉ tính là xong; ẩn thói quen 
   // Tháng của Thói quen không làm đổi tháng của Tài chính.
   await habitNav(page).getByRole('button', { name: /^Hôm nay/ }).click();
   await switchTracker(page, 'Tài chính');
-  await expect(page.getByRole('button', { name: /^Chọn tháng, đang xem tháng 12/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tháng 12', exact: true })).toBeVisible(); // tên tháng ở đầu Tổng quan (D-70)
 });

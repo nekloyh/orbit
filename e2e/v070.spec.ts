@@ -205,76 +205,7 @@ test('D-63/D-69: mọi tab mở đầu bằng khối Trăng bo đáy 36 trên n�
   }
 });
 
-test('D-64: Tổng quan — lịch ba mức theo mức ngày, hôm nay nền Đêm, hai dấu; vòng nhịp tiêu đổi màu và nói bằng số khi chạm', async ({ app: page }) => {
-  test.setTimeout(60_000);
-  // Thu 6,2tr, Tiền nhà 2tr đến hạn ngày 5 → để tiêu 4,2tr, mức ngày ≈ 135k.
-  await page.goto('./');
-  await page.getByTestId('onboarding-plan').click();
-  await fillAmount(page, page.getByTestId('plan-income'), '6200');
-  await page.getByRole('button', { name: 'Thêm khoản cố định' }).click();
-  await page.getByLabel('Tên khoản cố định').last().fill('Tiền nhà');
-  await fillAmount(page, page.getByRole('button', { name: /^Số tiền/ }).last(), '2KK');
-  await page.getByLabel('Đến hạn').last().selectOption('5');
-  await page.getByTestId('plan-save').click();
-  await page.getByTestId('onboarding-start').click();
-
-  // Dải Trăng: tên tháng là tên màn, số "Còn để tiêu", dòng "Hôm nay nên tiêu".
-  await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: 'Tháng 12' })).toBeVisible();
-  await expect(page.getByTestId('overview-left')).toHaveText('4.200.000');
-  await expect(page.getByTestId('overview-sub')).toContainText('Hôm nay nên tiêu');
-
-  const todayCell = page.locator('[data-date="2026-12-01"]');
-  await expect(todayCell).toHaveAttribute('aria-current', 'date');
-  await expect(todayCell).toHaveCSS('background-color', 'rgb(23, 23, 43)');
-  const cb = (await todayCell.boundingBox())!;
-  expect(cb.height).toBeGreaterThanOrEqual(44);
-  expect(cb.width).toBeGreaterThanOrEqual(44);
-  // Hóa đơn chưa trả: hình thoi ở ngày tới hạn; ngày chưa tới không có viền đứt.
-  const due = page.locator('[data-date="2026-12-05"]');
-  await expect(due.locator('[data-mark="bill"]')).toHaveCount(1);
-  await expect(due).toHaveCSS('border-top-width', '0px');
-
-  await record(page, '100', 'Ăn uống');
-  await expect(todayCell).toHaveAttribute('data-level', '1'); // tới mức ngày
-  const pace = page.getByTestId('overview-pace');
-  await expect(pace.locator('svg')).toHaveAttribute('data-state', 'on');
-  await pace.click();
-  await expect(page.getByTestId('overview-pace-text')).toHaveText('Đúng quỹ đạo · Đã tiêu 2% khi tháng qua 3%.');
-  await expect(pace).toHaveAttribute('aria-expanded', 'true');
-
-  await record(page, '60', 'Đi lại');
-  await expect(todayCell).toHaveAttribute('data-level', '2'); // 160k: tới 1,5 lần
-  await record(page, '80', 'Ăn uống');
-  await expect(todayCell).toHaveAttribute('data-level', '3'); // 240k: hơn 1,5 lần
-  // VoiceOver đọc được mức mà màu ô cho thấy.
-  await expect(todayCell).toHaveAttribute('aria-label', '1/12, hôm nay: chi 240.000 ₫, hơn 1,5 lần mức ngày');
-  await expect(pace.locator('svg')).toHaveAttribute('data-state', 'fast');
-  await expect(page.getByTestId('overview-pace-text')).toHaveText('Lệch quỹ đạo · Đã tiêu 6% khi tháng mới qua 3%.');
-
-  // Có tiền vào: chấm Cực quang ở góc ô.
-  await record(page, '500', 'Lương', { side: 'Thu nhập' });
-  await expect(todayCell.locator('[data-mark="income"]')).toHaveCount(1);
-
-  // Danh sách của ngày: tiêu đề trên nền đất, dòng cao 56 có núm danh mục 40, số tiền chữ thường.
-  const section = page.getByTestId('day-section');
-  await expect(section.getByRole('heading', { level: 2 })).toContainText('Hôm nay');
-  await expect(page.getByTestId('day-total')).toHaveText('+260.000');
-  const row = page.getByTestId('day-row').first();
-  expect(Math.round((await row.boundingBox())!.height)).toBe(56);
-  await expect(row.locator('span[aria-hidden="true"]').first()).toHaveCSS('width', '40px');
-  await expect(page.getByTestId('day-row').filter({ hasText: 'Đi lại' })).toContainText('−60.000');
-  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });
-  await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-tong-quan-s27.png' });
-
-  // Chọn một ngày khác hôm nay: viền Đêm 1,5, danh sách đổi theo ngày đó.
-  await page.getByRole('button', { name: /^Chọn tháng/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /Tháng 11\/2026/ }).click();
-  const nov = page.locator('[data-date="2026-11-30"]');
-  await nov.click();
-  await expect(nov).toHaveAttribute('aria-pressed', 'true');
-  expect(await nov.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('1.5px');
-  await expect(section).toContainText('Thứ Hai 30/11 chưa có khoản nào');
-});
+// D-64 (Tổng quan v0.7) được thay bằng D-70 trong e2e/v080.spec.ts.
 
 test('D-66: Giao dịch, Thống kê, Ngân sách trên tờ giấy — tiêu đề nhóm, dòng 56 có hình, cột Nắng, Thực có và Sắp tới', async ({ app: page }) => {
   test.setTimeout(60_000);
