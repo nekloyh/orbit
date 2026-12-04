@@ -301,8 +301,8 @@ export function SentenceSheet({
         <div className="mt-3 flex flex-col gap-2 rounded-[20px] bg-nen-phim p-4" role="group" aria-label="Bật tính năng AI" data-testid="quick-consent">
           <p className="chu m-0">
             {consent === 'voice'
-              ? 'Đoạn ghi âm sẽ được gửi tới OpenAI để chuyển thành chữ. Ghi âm không lưu trong Orbit.'
-              : 'Ảnh sẽ được gửi tới OpenAI để đọc số tiền. Ảnh chuyển khoản có thể có tên và số tài khoản. Ảnh không lưu trong Orbit.'}
+              ? 'Đoạn ghi âm sẽ được gửi tới OpenAI để chuyển thành chữ. Model chuyển giọng nói tính phí theo giá thường, không nằm trong phần token miễn phí; mỗi câu rất nhỏ. Ghi âm không lưu trong Orbit.'
+              : 'Ảnh sẽ được gửi tới OpenAI để đọc số tiền. Ảnh chuyển khoản có thể có tên và số tài khoản; nếu tài khoản OpenAI đang chia sẻ dữ liệu để nhận token miễn phí, OpenAI có thể dùng ảnh để huấn luyện. Ảnh không lưu trong Orbit.'}
           </p>
           <div className="flex gap-2">
             <Button size="md" onClick={allow} data-testid="quick-allow">

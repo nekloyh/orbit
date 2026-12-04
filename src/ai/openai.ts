@@ -42,7 +42,11 @@ export function tonePrompt(tone: AiTone | undefined): string {
 /** Tính năng gửi ảnh hoặc ghi âm (D-77): chỉ bật khi người dùng tự bật, kể cả lúc lưu key hay cập nhật app (D-05, D-38). */
 export const OPT_IN_FEATURES: readonly AiFeature[] = ['photo', 'voice'];
 
-/** Model chuyển giọng nói thành chữ (D-77): đo 04/12/2026, câu 6,5 giây mất 1–2 giây, khoảng 120 token. */
+/**
+ * Model chuyển giọng nói thành chữ (D-77): đo 04/12/2026, câu 6,5 giây mất 1–2 giây, khoảng 120 token.
+ * Không có model chuyển giọng nói nào trong phần token miễn phí của tài khoản chủ dự án (ảnh chụp ngày 04/12/2026), nên
+ * phần này tính phí theo giá thường; các model nhỏ, lớn mặc định đều nằm trong phần miễn phí.
+ */
 export const TRANSCRIBE_MODEL = 'gpt-4o-mini-transcribe';
 
 export const SMALL_MODELS = ['gpt-5.4-mini', 'gpt-5-mini', 'gpt-4.1-mini', 'gpt-5-nano'] as const;

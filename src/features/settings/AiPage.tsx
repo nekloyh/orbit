@@ -21,7 +21,7 @@ const FEATURES: { id: AiFeature; label: string; sub: string }[] = [
   { id: 'ask', label: 'Hỏi đáp chi tiêu', sub: 'Gửi câu hỏi, tên danh mục và số app đã tính; app tự tính mọi con số.' },
   { id: 'habits', label: 'Gợi ý thói quen', sub: 'Gửi tên thói quen, mục tiêu, số lần làm và chuỗi; không gửi gì của Tài chính.' },
   { id: 'photo', label: 'Đọc ảnh hóa đơn', sub: 'Gửi ảnh bạn chụp hoặc chọn (có thể có tên, số tài khoản trên ảnh). Ảnh không lưu trong Orbit.' },
-  { id: 'voice', label: 'Nhập bằng giọng nói', sub: 'Gửi đoạn ghi âm khi bạn bấm Nói. Ghi âm không lưu trong Orbit.' },
+  { id: 'voice', label: 'Nhập bằng giọng nói', sub: 'Gửi đoạn ghi âm khi bạn bấm Nói; tính phí riêng, không nằm trong phần token miễn phí. Ghi âm không lưu trong Orbit.' },
 ];
 
 const SMALL_LIMITS = [50_000, 100_000, 300_000, 1_000_000, 2_000_000];

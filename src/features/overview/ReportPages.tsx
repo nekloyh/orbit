@@ -5,6 +5,7 @@ import { useUI } from '../../app/ui';
 import { monthTotals } from '../../domain/budget';
 import { addDays, addMonths, diffDays, formatDM, formatMonthLabel, formatMonthShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
+import { weekFinding } from '../../domain/findings';
 import { monthSummary, weeklyReview } from '../../domain/summary';
 import { db } from '../../db/schema';
 import { monthReviewLines, weekReviewLines } from '../../ai/features';
@@ -117,13 +118,15 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: () => void }) {
+  const ui = useUI();
   const cats = useCategoryMap();
   const settings = useSettings();
   const weekEnd = addDays(weekStart, 6);
   const plan = usePlan(monthOf(weekStart));
   const data = useLiveQuery(async () => {
     const [txs, marks, first] = await Promise.all([
-      db.transactions.where('date').between(addDays(weekStart, -7), weekEnd, true, true).toArray(),
+      // 16 tuần: Phát hiện (D-79) tính lại chuỗi 12 tuần trước, mỗi tuần nhìn lại 4 tuần.
+      db.transactions.where('date').between(addDays(weekStart, -112), weekEnd, true, true).toArray(),
       db.dayMarks.where('date').between(weekStart, weekEnd, true, true).toArray(),
       db.transactions.orderBy('date').first(),
     ]);
@@ -139,6 +142,7 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
   const logged = new Set([...data.txs.filter((t) => t.date >= weekStart).map((t) => t.date), ...data.marks.map((m) => m.date)]);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const increase = r.topIncrease ? { name: cats.get(r.topIncrease.categoryId)?.name ?? 'Khác', delta: r.topIncrease.delta } : null;
+  const finding = weekFinding(data.txs, [...cats.values()], weekStart, start);
   const lines = weekReviewLines({
     label: title,
     expense: r.expense,
@@ -150,6 +154,22 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
 
   return (
     <Page title={title} onBack={onBack}>
+      {finding && (
+        <section className="mb-5 flex flex-col gap-1.5 rounded-[20px] bg-vang px-4 py-3.5" aria-label="Phát hiện" data-testid="week-finding" data-code={finding.code}>
+          <span className="text-[13px] leading-[18px] font-semibold text-chu-phu">Phát hiện</span>
+          <p className="m-0 text-[15px] leading-[22px] font-semibold">{finding.text}</p>
+          <p className="m-0 text-[13px] leading-[18px] text-chu-phu">{finding.detail}</p>
+          {finding.categoryId && (
+            <button
+              type="button"
+              onClick={() => ui.openLedger(finding.categoryId!, monthOf(weekEnd))}
+              className="press -mb-1 h-11 self-start text-[13px] font-semibold underline underline-offset-4"
+            >
+              Xem các khoản {cats.get(finding.categoryId)?.name ?? ''}
+            </button>
+          )}
+        </section>
+      )}
       <div className="border-y border-ke-nhat py-3">
         <Big label="Tổng chi trong tuần" value={r.expense} testId="week-expense" />
         <p className="m-0 mt-1 text-[15px] leading-[22px]">
@@ -157,7 +177,9 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
             ? `Kế hoạch cho 7 ngày khoảng ${formatCompact(r.planWeekly)}: ${r.expense <= r.planWeekly ? 'trong kế hoạch' : `vượt ${formatCompact(r.expense - r.planWeekly)}`}.`
             : r.change === null
               ? 'Tuần trước chưa có khoản chi để so sánh.'
-              : `${r.change >= 0 ? 'Nhiều' : 'Ít'} hơn tuần trước ${formatPercent(Math.abs(r.change))} (${formatCompact(r.prevExpense)}).`}
+              : Math.round(r.change * 100) === 0
+                ? `Bằng tuần trước (${formatCompact(r.prevExpense)}).`
+                : `${r.change > 0 ? 'Nhiều' : 'Ít'} hơn tuần trước ${formatPercent(Math.abs(r.change))} (${formatCompact(r.prevExpense)}).`}
         </p>
         {usePlanCompare && <p className="chu-thich m-0 mt-1 text-chu-phu">Chưa đủ 3 tuần lịch sử nên so với kế hoạch tháng.</p>}
       </div>
