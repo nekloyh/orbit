@@ -104,14 +104,16 @@ test('G-10 người khác trả (gõ câu), gộp ròng hai chiều, nhắc qua 
   // Lần 2 bằng câu: "Lan trả cơm 150 chia 3" tách trên máy, mở bảng Chia điền sẵn người trả.
   const before = calls.length;
   const add = await openAdd(page);
-  await add.getByRole('button', { name: 'Nhập nhanh' }).click();
-  const sentence = page.getByRole('dialog', { name: 'Nhập nhanh' });
-  await sentence.getByLabel('Gõ một câu, nhiều khoản').fill('Lan trả cơm 150 chia 3, phở 45');
-  await sentence.getByRole('button', { name: 'Tách', exact: true }).click();
-  await expect(sentence.getByTestId('sentence-note')).toContainText('Câu có chia tiền nên chỉ tách trên máy (không gửi tên người lên AI).');
-  await expect(sentence.getByTestId('sentence-split')).toContainText('cơm150.000 ₫ · 3 người · Lan trả');
-  await expect(sentence.getByTestId('sentence-item')).toHaveCount(1);
-  await sentence.getByTestId('sentence-split').getByRole('button', { name: 'Chia' }).click();
+  await add.getByTestId('open-type').click();
+  const typed = page.getByRole('dialog', { name: 'Gõ câu' });
+  await typed.getByTestId('type-text').fill('Lan trả cơm 150 chia 3, phở 45');
+  await typed.getByTestId('type-split').click();
+  // D-81: có dòng chia tiền thì sang trang Kiểm tra, dù chỉ có một khoản thường.
+  const sentence = page.getByTestId('review');
+  await expect(sentence.getByTestId('review-note')).toContainText('Câu có chia tiền nên chỉ tách trên máy (không gửi tên người lên AI).');
+  await expect(sentence.getByTestId('review-split')).toContainText('cơm150.000 ₫ · 3 người · Lan trả');
+  await expect(sentence.getByTestId('review-item')).toHaveCount(1);
+  await sentence.getByTestId('review-split').getByRole('button', { name: 'Chia' }).click();
   const sheet = splitSheet(page);
   await expect(sheet.getByRole('group', { name: 'Ai trả' }).getByRole('button', { name: 'Lan' })).toHaveAttribute('aria-pressed', 'true');
   await expect(sheet.getByLabel('Tên người 2')).toHaveValue('Lan');
@@ -119,8 +121,8 @@ test('G-10 người khác trả (gõ câu), gộp ròng hai chiều, nhắc qua 
   await expect(sheet.getByTestId('split-summary')).toContainText('Phần mình, tính vào chi tiêu50.000 ₫');
   await expect(sheet.getByTestId('split-summary')).toContainText('Mình nợ Lan50.000 ₫');
   await sheet.getByTestId('split-save').click();
-  await expect(sentence.getByTestId('sentence-split')).toContainText('Đã chia');
-  await sentence.getByTestId('sentence-save').click();
+  await expect(sentence.getByTestId('review-split')).toContainText('Đã chia');
+  await sentence.getByTestId('review-save').click();
   await expect(addScreen(page)).toHaveCount(0);
   expect(calls.slice(before)).toEqual([]); // không lời gọi AI nào cho câu có chia tiền
 
@@ -246,16 +248,17 @@ test('G-10 riêng tư: ghi chú hay câu có chia tiền không gửi lên AI; "
 
   // Câu nhiều khoản: "Lưu 1 khoản" không đóng bảng khi còn dòng chia tiền chưa chia.
   const add2 = await openAdd(page);
-  await add2.getByRole('button', { name: 'Nhập nhanh' }).click();
-  const sentence = page.getByRole('dialog', { name: 'Nhập nhanh' });
-  await sentence.getByLabel('Gõ một câu, nhiều khoản').fill('phở 45, lẩu 600 chia với Minh, Lan trả');
-  await sentence.getByRole('button', { name: 'Tách', exact: true }).click();
-  const row = sentence.getByTestId('sentence-split');
+  await add2.getByTestId('open-type').click();
+  const typed = page.getByRole('dialog', { name: 'Gõ câu' });
+  await typed.getByTestId('type-text').fill('phở 45, lẩu 600 chia với Minh, Lan trả');
+  await typed.getByTestId('type-split').click();
+  const sentence = page.getByTestId('review');
+  const row = sentence.getByTestId('review-split');
   await expect(row).toContainText('lẩu600.000 ₫ · 3 người · Lan trả');
-  await expect(sentence.getByTestId('sentence-item')).toHaveCount(1);
-  await sentence.getByTestId('sentence-save').click();
-  await expect(sentence.getByTestId('sentence-save')).toHaveText('Còn 1 dòng chia tiền chưa chia');
-  await expect(sentence.getByTestId('sentence-save')).toBeDisabled();
+  await expect(sentence.getByTestId('review-item')).toHaveCount(1);
+  await sentence.getByTestId('review-save').click();
+  await expect(sentence.getByTestId('review-save')).toHaveText('Còn 1 dòng chia tiền chưa chia');
+  await expect(sentence.getByTestId('review-save')).toBeDisabled();
 
   // Chia, rồi hoàn tác lần chia: dòng mở lại nút Chia.
   await row.getByRole('button', { name: 'Chia' }).click();
@@ -267,13 +270,13 @@ test('G-10 riêng tư: ghi chú hay câu có chia tiền không gửi lên AI; "
   await row.getByRole('button', { name: 'Chia' }).click();
   await splitSheet(page).getByTestId('split-save').click();
   await expect(row).toContainText('Đã chia');
-  // Đã lưu một phần của câu: không tách lại được (tránh lưu trùng phở hay chia lẩu lần nữa).
-  await expect(sentence.getByRole('button', { name: 'Tách lại' })).toBeDisabled();
-  await expect(sentence.getByTestId('sentence-locked')).toBeVisible();
-  await expect(sentence.getByTestId('sentence-save')).toHaveText('Xong');
-  await expect(sentence.getByTestId('sentence-note')).toContainText('Câu có chia tiền nên chỉ tách trên máy');
+  // Đã lưu một phần của câu: không sửa câu, không thêm khoản (tránh lưu trùng phở hay chia lẩu lần nữa).
+  await expect(sentence.getByTestId('review-retype')).toHaveCount(0);
+  await expect(sentence.getByTestId('review-add')).toHaveCount(0);
+  await expect(sentence.getByTestId('review-save')).toHaveText('Xong');
+  await expect(sentence.getByTestId('review-note')).toContainText('Câu có chia tiền nên chỉ tách trên máy');
   expect(calls.slice(before)).toEqual([]);
-  await sentence.getByRole('button', { name: 'Đóng' }).click();
+  await sentence.getByRole('button', { name: 'Quay lại màn Ghi' }).click();
   await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
 
   // Chi tiêu: phở 45k + phần mình bowling 200k + phần mình lẩu 200k (một lần, không trùng).

@@ -36,8 +36,16 @@ const LOADERS = {
   // bảng "Tất cả danh mục" của màn Ghi. Cả hai tải sẵn khi app rảnh.
   month: () => import('../features/common/MonthSheet'),
   categorySheet: () => import('../features/add/CategorySheet'),
-  // Không phải trang: phần AI của màn Thêm, tải sẵn để AI đoán danh mục không phải chờ tải gói.
-  aiCore: () => Promise.all([import('../ai/client'), import('../ai/features'), import('../features/add/SentenceSheet')]),
+  // Không phải trang: phần AI và Nhập nhanh của màn Ghi (D-81), tải sẵn để Nói, Ảnh, Gõ câu không phải chờ tải gói,
+  // và dùng được cả khi mất mạng (tách trên máy).
+  aiCore: () =>
+    Promise.all([
+      import('../ai/client'),
+      import('../ai/features'),
+      import('../features/add/quickRead'),
+      import('../features/add/ReviewPage'),
+      import('../features/add/TypePage'),
+    ]),
 };
 
 /** React.lazy cho một export có tên trong module. */

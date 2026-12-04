@@ -5,7 +5,7 @@
  */
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCategories, useTxLookup } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { dayNet } from '../../domain/calendar';
@@ -19,7 +19,8 @@ import { db } from '../../db/schema';
 import { Button, Chip, IconButton } from '../../ui/controls';
 import { NavSpacer } from '../../ui/BottomNav';
 import { Icon } from '../../ui/Icon';
-import { GroupHeader, Paper, ROW_RULE, RowBody } from '../../ui/List';
+import { GroupHeader, Paper, RowBody } from '../../ui/List';
+import { SwipeRow } from '../../ui/SwipeRow';
 import { Sheet } from '../../ui/Sheet';
 import { GAIN_KINDS, type TxLookup, txGlyph, txHiddenLabel, txName, txSign, txSub } from '../ledger/txDisplay';
 
@@ -29,7 +30,6 @@ type Filter = 'all' | 'expense' | 'income' | string;
 /** Tiêu đề nhóm (GroupHeader): 18 trên + 18 chữ + 6 dưới. Dòng: 56 như mọi danh sách v0.7. */
 const DAY_H = 42;
 const TX_H = 56;
-const ACTION_W = 168;
 
 function buildRows(txs: Transaction[], noSpendDays: string[]): Row[] {
   const byDay = new Map<string, Transaction[]>();
@@ -226,6 +226,7 @@ export function TransactionsScreen() {
                   ) : (
                     <SwipeRow
                       id={row.tx.id}
+                      width={168}
                       first={row.first}
                       openId={openRow}
                       setOpenId={setOpenRow}
@@ -298,113 +299,5 @@ function TxRow({ tx, lookup }: { tx: Transaction; lookup: TxLookup }) {
       value={`${txSign(tx)}${formatNumber(tx.amount)}`}
       valueTone={GAIN_KINDS.has(tx.kind) ? 'in' : 'plain'}
     />
-  );
-}
-
-interface SwipeAction {
-  label: string;
-  tone: 'ink' | 'bad';
-  run: () => void;
-}
-
-/** Vuốt trái để hiện Nhân bản (F-42) và Xóa (F-11); chạm để sửa. */
-function SwipeRow({
-  id,
-  first,
-  openId,
-  setOpenId,
-  onTap,
-  actions,
-  children,
-}: {
-  id: string;
-  /** Dòng đầu của ngày: không có kẻ trên. */
-  first: boolean;
-  openId: string | null;
-  setOpenId: (id: string | null) => void;
-  onTap: () => void;
-  actions: SwipeAction[];
-  children: ReactNode;
-}) {
-  const open = openId === id;
-  const [dx, setDx] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const drag = useRef<{ x: number; y: number; base: number; mode: 'undecided' | 'h' | 'v' } | null>(null);
-  const suppressClick = useRef(false);
-
-  useEffect(() => {
-    if (!open) setDx(0);
-  }, [open]);
-
-  return (
-    <div className="relative h-full overflow-hidden">
-      <div className="absolute inset-y-0 right-0 flex" style={{ width: ACTION_W }} aria-hidden={!open}>
-        {actions.map((a) => (
-          <button
-            key={a.label}
-            type="button"
-            tabIndex={open ? 0 : -1}
-            onClick={() => {
-              setOpenId(null);
-              a.run();
-            }}
-            className={`flex-1 text-[15px] font-semibold text-giay ${a.tone === 'bad' ? 'bg-vuot' : 'bg-muc'}`}
-          >
-            {a.label}
-          </button>
-        ))}
-      </div>
-      <div
-        role="button"
-        tabIndex={0}
-        data-testid="tx-row"
-        onKeyDown={(e) => e.key === 'Enter' && onTap()}
-        onPointerDown={(e) => {
-          drag.current = { x: e.clientX, y: e.clientY, base: open ? -ACTION_W : 0, mode: 'undecided' };
-        }}
-        onPointerMove={(e) => {
-          const d = drag.current;
-          if (!d) return;
-          const mx = e.clientX - d.x;
-          const my = e.clientY - d.y;
-          if (d.mode === 'undecided') {
-            if (Math.abs(mx) > 8 && Math.abs(mx) > Math.abs(my)) {
-              d.mode = 'h';
-              setDragging(true);
-              e.currentTarget.setPointerCapture(e.pointerId);
-            } else if (Math.abs(my) > 8) d.mode = 'v';
-          }
-          if (d.mode === 'h') setDx(Math.max(-ACTION_W, Math.min(0, d.base + mx)));
-        }}
-        onPointerUp={() => {
-          const d = drag.current;
-          drag.current = null;
-          setDragging(false);
-          if (d?.mode !== 'h') return;
-          suppressClick.current = true;
-          const shouldOpen = dx < -ACTION_W / 3;
-          setDx(shouldOpen ? -ACTION_W : 0);
-          setOpenId(shouldOpen ? id : open ? null : openId);
-        }}
-        onPointerCancel={() => {
-          drag.current = null;
-          setDragging(false);
-          setDx(open ? -ACTION_W : 0);
-        }}
-        onClick={() => {
-          if (suppressClick.current) {
-            suppressClick.current = false;
-            return;
-          }
-          if (open) setOpenId(null);
-          else if (openId) setOpenId(null);
-          else onTap();
-        }}
-        className={`relative flex h-full touch-pan-y items-center gap-3 bg-nen px-5 text-muc active:bg-ranh/50 ${first ? '' : ROW_RULE.glyph}`}
-        style={{ transform: `translateX(${open && !dragging ? -ACTION_W : dx}px)`, transition: dragging ? 'none' : 'transform 180ms ease-out' }}
-      >
-        {children}
-      </div>
-    </div>
   );
 }

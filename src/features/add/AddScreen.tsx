@@ -3,10 +3,14 @@
  * Khối Trăng: đóng, nhập bằng câu; loại khoản "Chi ⌄" (5 loại và Chia tiền trong một thẻ chọn); số 64 căn trái, không ₫;
  * dòng "Hôm nay · Tiền mặt" luôn hiện và chạm được (ngày, ví); ghi chú. Nền đất: bốn núm danh mục hay dùng và "Khác"
  * (mọi danh mục, hóa đơn chưa trả, ghi nhanh), bàn phím v0.7, nút Lưu Đêm. Thay màn Nhập cũ (F-01…F-08, F-40…F-44, N-03).
+ * D-81 Nhập nhanh: có key thì lúc chưa gõ số, chỗ nút Lưu là nút Nói, núm Ảnh bên trái; đang nghe chỉ có một vòng tròn trên
+ * khối Trăng. Một khoản điền vào chính màn này (nhãn "AI điền"), nhiều khoản sang trang Kiểm tra; "Gõ câu" ở góc trên.
+ * Màn này cũng là chỗ sửa một khoản của trang Kiểm tra (`draft`): ‹ quay lại, "Khoản 3 / 4", nút Xong, không ghi vào sổ.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
+import { RECORD_ERROR_TEXT, useVoiceClip } from '../../app/media';
 import { useCategories, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince, useWallets } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
 import { billsOf, computeBudget, incomeStatus, keptIncomeMonth } from '../../domain/budget';
@@ -19,6 +23,7 @@ import { type KeypadKey, formatCompact, formatNumber, formatVND } from '../../do
 import { guessCategory, parseLine } from '../../domain/parseLine';
 import { type Words, dailyRate, tryWords } from '../../domain/forecast';
 import { categoriesByUsage, noteSuggestions } from '../../domain/suggest';
+import type { QuickItem } from '../../domain/quick';
 import type { Category, DebtDirection, FixedItem, Transaction, TxKind } from '../../domain/types';
 import {
   addTransaction,
@@ -46,10 +51,15 @@ import { ChunkBoundary } from '../../ui/ChunkBoundary';
 import { Icon } from '../../ui/Icon';
 import { Keypad } from '../../ui/Keypad';
 import { Popover, PopoverItem } from '../../ui/Popover';
+import { Sheet } from '../../ui/Sheet';
 import { CategoryKnobs } from './CategoryKnobs';
 import { useBackClose } from '../../app/backStack';
-// Phần AI và bảng nhập bằng câu tải khi cần, không nằm trong gói chính (B-05).
-const SentenceSheet = lazy(() => import('./SentenceSheet').then((m) => ({ default: m.SentenceSheet })));
+import type { QuickCtx, QuickOutcome } from './quickRead';
+import type { ReviewState } from './ReviewPage';
+// Phần AI, trang Kiểm tra và Gõ câu tải khi cần, không nằm trong gói chính (B-05).
+const ReviewPage = lazy(() => import('./ReviewPage').then((m) => ({ default: m.ReviewPage })));
+const TypePage = lazy(() => import('./TypePage').then((m) => ({ default: m.TypePage })));
+const loadQuick = () => import('./quickRead');
 const SplitSheet = lazy(() => import('../split/SplitSheet').then((m) => ({ default: m.SplitSheet })));
 const CategorySheet = lazy(() => import('./CategorySheet').then((m) => ({ default: m.CategorySheet })));
 
@@ -87,7 +97,24 @@ const SAVE_LABEL: Record<TxKind, string> = {
 /** Quỹ mới gõ tên ngay trong màn Thêm; quỹ chỉ được tạo khi lưu (D-55). */
 const NEW_GOAL = 'new-goal';
 
-type LocalSheet = null | 'sentence' | 'split' | 'cats';
+type LocalSheet = null | 'split' | 'cats';
+
+/** D-81: sửa một khoản của trang Kiểm tra bằng màn Ghi. */
+export interface DraftEdit {
+  item: QuickItem;
+  /** Thứ tự hiện ra ("Khoản 3 / 4"); khoản mới thì bằng total. */
+  index: number;
+  total: number;
+  isNew: boolean;
+  walletId: string;
+  onDone: (item: QuickItem) => void;
+  onRemove: () => void;
+}
+
+/** Nhập nhanh đang chạy (D-81): nghe, chuyển giọng thành chữ, tách câu, đọc ảnh. */
+type Busy = null | { step: 'listen' } | { step: 'hear' } | { step: 'split'; text: string; draft: number | null } | { step: 'photo'; urls: string[] };
+
+const AI_KEY_ID = 'openai'; // cùng id với src/ai/client.ts; đọc thẳng để gói chính không mang phần AI
 
 const DEBT_KINDS = new Set<TxKind>(['lend', 'borrow', 'repay', 'collect']);
 
@@ -106,9 +133,10 @@ function planDate(month: string, today: string): string {
   return month === current ? today : month < current ? monthEnd(month) : monthStart(month);
 }
 
-export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => void }) {
+export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose: () => void; draft?: DraftEdit }) {
   const ui = useUI();
   useBackClose(onClose); // D-75: Quay lại của Android đóng màn Ghi (thẻ chọn, bảng đang mở bên trong đóng trước)
+  const drafting = draft !== undefined;
   const { today } = ui;
   const settings = useSettings();
   const categories = useCategories();
@@ -120,7 +148,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const record = useRecorder();
 
   // D-58: mọi khoản tiền ghi ở một màn. Loại đầu tiên theo việc mở màn: hóa đơn, thu nhập dự kiến, khoản nợ, quỹ.
-  const firstKind: TxKind = route.income ? 'income' : route.goal ? route.goal.mode : (route.kind ?? 'expense');
+  const firstKind: TxKind = draft ? draft.item.kind : route.income ? 'income' : route.goal ? route.goal.mode : (route.kind ?? 'expense');
   const [tab, setTab] = useState<AddTab>(route.debtId ? 'no' : route.goal ? 'quy' : tabOf(firstKind));
   const [kind, setKind] = useState<TxKind>(firstKind);
   const { amount, prefill, press, alt, fresh } = useAmountInput();
@@ -144,7 +172,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const sticky = ui.addDate && ui.addDate <= today ? ui.addDate : null;
   const planMonth = route.bill?.month ?? route.income;
   const [date, setDateState] = useState(() =>
-    route.date && route.date <= today ? route.date : planMonth ? planDate(planMonth, today) : editing ? today : (sticky ?? today),
+    draft ? draft.item.date : route.date && route.date <= today ? route.date : planMonth ? planDate(planMonth, today) : editing ? today : (sticky ?? today),
   );
   useEffect(() => {
     if (route.date === today && ui.addDate) ui.setAddDate(null);
@@ -158,17 +186,25 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       setIncomeFor(null);
     }
     setDateState(d);
-    if (!editing) ui.setAddDate(d === today ? null : d);
+    if (!editing && !drafting) ui.setAddDate(d === today ? null : d);
     // Hạn trả không được trước ngày cho vay.
     if (due && due < d) setDue('');
   };
-  const [walletId, setWalletId] = useState<string | null>(null); // null: ví tự chọn theo D-55
+  const [walletId, setWalletId] = useState<string | null>(draft?.item.walletId ?? null); // null: ví tự chọn theo D-55
   const [sheet, setSheet] = useState<LocalSheet>(null);
   // D-71: thẻ chọn loại khoản ("Chi ⌄") và thẻ chọn ngày, mở ngay dưới chỗ chạm.
   const [typeMenu, setTypeMenu] = useState(false);
   const [dateMenu, setDateMenu] = useState(false);
   const [aiGuess, setAiGuess] = useState<string | null>(null); // A-04: danh mục do AI đoán
   const [aiNote, setAiNote] = useState<string | null>(null); // A-06: vì sao AI không đoán
+  // D-81 Nhập nhanh
+  const [busy, setBusy] = useState<Busy>(null);
+  // Một khoản vừa điền từ Nhập nhanh: nhãn "AI điền" (hoặc "Tách trên máy"), câu nghe được.
+  const [filled, setFilled] = useState<{ heard: string | null; unsure: boolean; ai: boolean } | null>(null);
+  const [review, setReview] = useState<ReviewState | null>(null);
+  const [typing, setTyping] = useState<{ text: string; note: string | null } | null>(null);
+  const [consent, setConsent] = useState<'voice' | 'photo' | null>(null);
+  const [itemEdit, setItemEdit] = useState<number | null>(null); // khoản của trang Kiểm tra đang sửa; bằng số khoản là khoản mới
   const noteRef = useRef<HTMLInputElement>(null);
   // Hẹn ẩn nút lưu trong hàng ghi chú sau khi rời ô (để kịp bấm nút). Quay lại ô trước hạn thì hủy hẹn, nếu không nút biến mất dù ô đang gõ.
   const noteBlurTimer = useRef<number | null>(null);
@@ -200,7 +236,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
     if (k === 'income') return usableWallet(plan?.incomeWalletId ?? INCOME_WALLET_ID, wallets.all);
     return lastWallet;
   };
-  const wallet = walletId ?? walletFor(categoryId, kind);
+  const wallet = walletId ?? (draft ? draft.walletId : walletFor(categoryId, kind));
   const otherWallet = (from: string) => (WALLETS.find((w) => w.id !== from) ?? WALLETS[0]!).id;
   // Đến 3 ví thì chạm là đổi sang ví kế tiếp; nhiều hơn thì mở danh sách chip (D-59).
   const cycleWallet = () => {
@@ -311,6 +347,16 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
+    if (draft) {
+      started.current = true;
+      if (draft.item.amount > 0) prefill(draft.item.amount);
+      if (draft.item.categoryId) {
+        setCategoryId(draft.item.categoryId);
+        setPicked(true);
+      }
+      setNote(draft.item.note);
+      return;
+    }
     if (route.edit !== undefined) {
       if (editTx === undefined) return;
       started.current = true;
@@ -371,6 +417,12 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
     const [a, d, n, w] = [amount, date, note.trim(), wallet];
     const cat = catOverride ?? categoryId;
     const catName = categories.find((c) => c.id === cat)?.name ?? '';
+    if (draft) {
+      const k = kind === 'income' ? 'income' : 'expense';
+      const sameBill = draft.item.fixedItemId && k === 'expense' && cat === draft.item.categoryId;
+      draft.onDone({ ...draft.item, kind: k, amount: a, categoryId: cat, date: d, note: n, walletId: walletId ?? undefined, fixedItemId: sameBill ? draft.item.fixedItemId : undefined, unsure: false });
+      return;
+    }
     if (editTx) {
       onClose();
       await updateTransaction(editTx.id, {
@@ -464,7 +516,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const latest = useRef({ save, onClose });
   latest.current = { save, onClose };
   useEffect(() => {
-    if (sheet || ui.sheet || typeMenu || dateMenu || walletMenu) return;
+    if (sheet || ui.sheet || typeMenu || dateMenu || walletMenu || busy || review || typing || itemEdit !== null || consent) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
@@ -477,7 +529,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, ui.sheet, typeMenu, dateMenu, walletMenu]);
+  }, [sheet, ui.sheet, typeMenu, dateMenu, walletMenu, busy, review, typing, itemEdit, consent]);
 
   // Gợi ý khi gõ ghi chú (F-43) và nhập một dòng "phở 45k" (F-63).
   const history = allTxs ?? recent ?? [];
@@ -547,12 +599,12 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
 
   const caption = (text: string) => <p className="chu-thich m-0 mb-1.5 text-chu-phu">{text}</p>;
 
-  const tabOptions = editTx ? TABS.filter((t) => editTabs(editTx).includes(t.value)) : TABS;
+  const tabOptions = editTx ? TABS.filter((t) => editTabs(editTx).includes(t.value)) : drafting ? TABS.filter((t) => t.value === 'chi' || t.value === 'thu') : TABS;
   const shownGoals = goals.filter((g) => !g.archived || g.id === editTx?.goalId);
-  const unpaidBills = !editing && plan && monthTxs ? billsOf(plan, monthTxs, today).filter((b) => b.paidAmount === null) : [];
+  const unpaidBills = !editing && !drafting && plan && monthTxs ? billsOf(plan, monthTxs, today).filter((b) => b.paidAmount === null) : [];
   // Cùng mốc ngày bắt đầu dùng với Ngân sách và "Cần làm" (D-40).
   const startDate = settings ? toISODate(new Date(settings.installedAt)) : undefined;
-  const income = !editing && plan && monthTxs ? incomeStatus(plan, monthTxs, today, startDate) : null;
+  const income = !editing && !drafting && plan && monthTxs ? incomeStatus(plan, monthTxs, today, startDate) : null;
   // D-40: tháng đã có khoản thu thì nói rõ, để không ghi trùng thu nhập dự kiến.
   const incomeAlready = incomeFor !== null && kind === 'income' && income && income.recorded > 0 ? income : null;
   const showIncomeChip = !!income && (incomeFor !== null || !income.covered);
@@ -563,9 +615,132 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       ? guessCategory(note, categories.filter((c) => c.type === kind), history)
       : null;
   const barCat = categories.find((c) => c.id === (barGuess ?? categoryId));
+  // ---------- D-81 Nhập nhanh ----------
+  const hasKey = useLiveQuery(async () => !!(await db.secrets.get(AI_KEY_ID))?.value, [], false);
+  const quickRun = useRef(0);
+  const spoken = useRef(false); // câu đang tách là câu nói
+  const photoRef = useRef<HTMLInputElement>(null);
+  const quickBills = unpaidBills.map((b) => ({ id: b.item.id, name: b.item.name, amount: b.item.amount, categoryId: b.item.categoryId }));
+  const quickCtx = (): QuickCtx => ({ categories, history, people, loanPeople, today, walletId: wallet, bills: quickBills });
+  // Chỉ khoản chi, khoản thu mới; có key; chưa gõ số. Gõ chữ số đầu tiên thì nút về Lưu như cũ.
+  const quickOn = !editing && !drafting && !!hasKey && (tab === 'chi' || (tab === 'thu' && kind === 'income')) && amount === 0 && !bill && !incomeFor;
+  useEffect(() => {
+    if (amount === 0) setFilled(null);
+  }, [amount]);
+
+  const fillOne = (item: QuickItem, out: QuickOutcome) => {
+    const t: AddTab = item.kind === 'income' ? 'thu' : 'chi';
+    if (t !== tab) switchTab(t); // ảnh chuyển khoản tiền vào: sang tab Thu
+    else if (kind !== item.kind) changeKind(item.kind);
+    prefill(item.amount);
+    setNote(item.note);
+    if (item.categoryId) {
+      setCategoryId(item.categoryId);
+      setPicked(true);
+      setAiGuess(null);
+    }
+    setDate(item.date);
+    if (item.fixedItemId && item.kind === 'expense') setBill({ month: monthOf(item.date), fixedItemId: item.fixedItemId });
+    // "Nghe được" chỉ cho câu nói; câu gõ thì người dùng vừa thấy rồi.
+    setFilled({ heard: spoken.current ? out.text : null, unsure: item.unsure, ai: out.source.by !== 'device' });
+    setAiNote(out.note); // vì sao chỉ tách trên máy (vay nợ, AI lỗi, hết token)
+  };
+  /** Một khoản về màn Ghi, nhiều khoản sang trang Kiểm tra, không có khoản nào thì về Gõ câu để sửa. */
+  const routeOutcome = (out: QuickOutcome) => {
+    if (out.items.length === 1 && out.splits.length === 0 && out.skipped.length === 0) {
+      setReview(null);
+      fillOne(out.items[0]!, out);
+    } else if (out.items.length === 0 && out.splits.length === 0) {
+      setReview(null);
+      setTyping({ text: out.text ?? '', note: out.note ?? 'Chưa thấy số tiền nào trong câu. Sửa câu rồi bấm Tách.' });
+    } else {
+      setReview({ text: out.text, pending: false, items: out.items, splits: out.splits, skipped: out.skipped, note: out.note, source: out.source });
+    }
+  };
+  const runText = async (text: string, said = false) => {
+    const id = ++quickRun.current;
+    spoken.current = said;
+    setTyping(null);
+    const m = await loadQuick().catch(() => null);
+    if (id !== quickRun.current) return;
+    if (!m) return setTyping({ text, note: 'Chưa tải được phần tách câu. Kiểm tra mạng rồi thử lại.' });
+    const ctx = quickCtx();
+    // Bản nháp trên máy hiện ngay (mờ, chưa lưu được); AI trả kết quả thì thay vào.
+    const local = m.localDraft(text, ctx);
+    if (local.length >= 2) {
+      setBusy(null);
+      setReview({ text, pending: true, items: local, splits: [], skipped: [], note: null, source: null });
+    } else setBusy({ step: 'split', text, draft: local[0]?.amount ?? null });
+    const out = await m.readText(text, ctx);
+    if (id !== quickRun.current) return;
+    setBusy(null);
+    routeOutcome(out);
+  };
+  const voice = useVoiceClip(
+    async (clip) => {
+      const id = ++quickRun.current;
+      setBusy({ step: 'hear' });
+      const m = await loadQuick().catch(() => null);
+      const r = m ? await m.hear(clip) : ({ ok: false, note: 'Chưa tải được phần đọc giọng nói. Kiểm tra mạng rồi thử lại.' } as const);
+      if (id !== quickRun.current) return;
+      if (!r.ok) {
+        setBusy(null);
+        return setTyping({ text: '', note: r.note });
+      }
+      void runText(r.text, true);
+    },
+    (e) => {
+      setBusy(null);
+      if (e === 'unsupported') setTyping({ text: '', note: RECORD_ERROR_TEXT.unsupported });
+      else ui.showToast({ text: RECORD_ERROR_TEXT[e] });
+    },
+  );
+  const readFiles = async (files: File[]) => {
+    const id = ++quickRun.current;
+    const urls = files.slice(0, 5).map((f) => URL.createObjectURL(f));
+    setBusy({ step: 'photo', urls });
+    const m = await loadQuick().catch(() => null);
+    const out = m ? await m.readPhotos(files, quickCtx()) : { fail: 'Chưa tải được phần đọc ảnh. Kiểm tra mạng rồi thử lại.' };
+    urls.forEach((u) => URL.revokeObjectURL(u));
+    if (id !== quickRun.current) return;
+    setBusy(null);
+    if ('fail' in out) return setTyping({ text: '', note: out.fail });
+    routeOutcome(out);
+  };
+  const cancelQuick = () => {
+    quickRun.current++;
+    voice.cancel();
+    if (busy?.step === 'photo') busy.urls.forEach((u) => URL.revokeObjectURL(u));
+    setBusy(null);
+  };
+  useBackClose(cancelQuick, busy !== null);
+  // Ô chọn ảnh và micro phải mở ngay trong lần chạm (iOS), nên lưu công tắc chạy song song, không chờ.
+  const go = (what: 'voice' | 'photo') => {
+    setFilled(null);
+    if (what === 'photo') return photoRef.current?.click();
+    setBusy({ step: 'listen' });
+    void voice.start();
+  };
+  const want = (what: 'voice' | 'photo') => {
+    if (!settings?.ai?.features[what]) setConsent(what);
+    else go(what);
+  };
+  const allow = () => {
+    if (!consent) return;
+    const f = consent;
+    void import('../../ai/client').then(async ({ getAiSettings }) => {
+      const s = await getAiSettings();
+      await updateSettings({ ai: { ...s, features: { ...s.features, [f]: true } } });
+    });
+    setConsent(null);
+    go(f);
+  };
+  const editItems = review?.items ?? [];
+  const blankItem = (): QuickItem => ({ amount: 0, note: '', kind: 'expense', categoryId: null, date: review?.items[0]?.date ?? today, unsure: false });
+
   // Ghi là thử (D-76): khoản chi thường ghi cho hôm nay, tháng có kế hoạch. Sửa giao dịch, trả khoản cố định thì không.
   let tryLine: Words[] | null = null;
-  if (tab === 'chi' && kind === 'expense' && !editing && !bill && date === today && amount > 0 && plan && monthTxs && recent && settings) {
+  if (tab === 'chi' && kind === 'expense' && !editing && !drafting && !bill && date === today && amount > 0 && plan && monthTxs && recent && settings) {
     const b = computeBudget(plan, monthTxs, today);
     const start = recent.reduce((min, t) => (t.date < min ? t.date : min), toISODate(new Date(settings.installedAt)));
     tryLine = tryWords(b, dailyRate(recent, today, new Set(plan.fixedItems.map((f) => f.id)), start), today, amount);
@@ -582,23 +757,37 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
   const knobs = <CategoryKnobs cats={orderedCats} selected={categoryId} onPick={pickCategory} onMore={() => setSheet('cats')} aiGuess={aiGuess} />;
   return (
     <div
-      className="anim-sheet-in fixed inset-0 z-[35] flex flex-col bg-nen"
+      className={`anim-sheet-in fixed inset-0 flex flex-col bg-nen ${drafting ? 'z-[37]' : 'z-[35]'}`}
       role="dialog"
       aria-modal="true"
-      aria-label={editing ? 'Sửa giao dịch' : 'Thêm giao dịch'}
+      aria-label={editing ? 'Sửa giao dịch' : drafting ? 'Sửa khoản' : 'Thêm giao dịch'}
     >
       {/* Khối Trăng (D-71): con số là tiêu điểm; ngày, ví và ghi chú luôn thấy để không lưu sai mà không ai biết. */}
       <section className="hero pt-safe relative z-[2] shrink-0 px-4 pb-4" data-testid="add-hero">
         <header className="flex h-11 items-center justify-between gap-2">
-          <button type="button" aria-label="Đóng" onClick={onClose} className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
-            <Icon name="close" size={24} />
-          </button>
-          {editing && (
+          {drafting ? (
+            <button type="button" aria-label="Quay lại danh sách" onClick={onClose} className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
+              <Icon name="back" size={24} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label={busy ? 'Hủy' : 'Đóng'}
+              onClick={busy ? cancelQuick : onClose}
+              className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc"
+              data-testid={busy ? 'quick-cancel' : undefined}
+            >
+              <Icon name="close" size={24} />
+            </button>
+          )}
+          {(editing || drafting) && (
             <span className="min-w-0 truncate text-[13px] font-semibold" data-testid="add-context">
-              Sửa giao dịch
+              {editing || !draft ? 'Sửa giao dịch' : draft.isNew ? 'Khoản mới' : `Khoản ${draft.index} / ${draft.total}`}
             </span>
           )}
-          {editing ? (
+          {drafting || busy ? (
+            <span className="h-11 w-11 shrink-0" aria-hidden="true" />
+          ) : editing ? (
             <button
               type="button"
               aria-label="Nhân bản sang hôm nay"
@@ -610,16 +799,19 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           ) : (
             <button
               type="button"
-              aria-label="Nhập nhanh"
-              onClick={() => setSheet('sentence')}
-              className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-chu-phu"
-              data-testid="open-sentence"
+              onClick={() => setTyping({ text: '', note: null })}
+              className="press -mr-1 flex h-11 shrink-0 items-center px-1 text-[15px] font-semibold"
+              data-testid="open-type"
             >
-              <Icon name="sentence" size={24} />
+              Gõ câu
             </button>
           )}
         </header>
 
+        {busy ? (
+          <QuickHero busy={busy} />
+        ) : (
+          <>
         <div className="relative">
           {tabOptions.length > 1 || !editing ? (
             <button
@@ -660,7 +852,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               </div>
               {/* Chia tiền là một cách ghi khoản chi: đọc số đã gõ và ghi chú (câu "trà sữa 120 chia 3" cũng được). */}
               {/* Đang trả một hóa đơn thì không chia tiền: dòng này không hiện. */}
-              {!editing && tab === 'chi' && !bill && (
+              {!editing && !drafting && tab === 'chi' && !bill && (
                 <>
                   <div className="mx-3 my-1 h-px bg-ke-nhat" />
                   <PopoverItem
@@ -693,11 +885,22 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           {/* Con trỏ: số gõ trên bàn phím vào đây. Đứng yên, không nhấp nháy. */}
           {!noteFocus && <span aria-hidden="true" className="h-[46px] w-[2.5px] shrink-0 rounded-sm bg-muc" />}
         </div>
-        {(alt || fresh) && (
-          <div className="flex">
-            <AltAmountButton alt={alt} />
-            {!alt && fresh && <FreshCaption />}
-          </div>
+        {filled && fresh ? (
+          // D-81: số này từ đâu ra. Gõ số mới vẫn thay được như mọi số điền sẵn.
+          <p className="m-0 mt-1.5 flex min-w-0 items-baseline gap-1.5 text-[13px] leading-[18px]" data-testid="quick-filled">
+            <span className={`shrink-0 rounded-full px-2 font-semibold ${filled.unsure ? 'bg-nhiet-1' : 'bg-vang'}`}>
+              {filled.ai ? 'AI điền' : 'Tách trên máy'}
+              {filled.unsure ? ' · kiểm lại' : ''}
+            </span>
+            {filled.heard && <span className="min-w-0 truncate text-chu-phu">Nghe được: “{filled.heard}”</span>}
+          </p>
+        ) : (
+          (alt || fresh) && (
+            <div className="flex">
+              <AltAmountButton alt={alt} />
+              {!alt && fresh && <FreshCaption />}
+            </div>
+          )
         )}
 
         {/* Ngày · ví: luôn hiện và chạm được. Ngày mở thẻ Hôm nay / Hôm qua / Ngày khác; ví chạm là đổi (D-55, D-59). */}
@@ -880,6 +1083,8 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
             </div>
           )}
         </div>
+          </>
+        )}
       </section>
 
       {/* Nền đất chạy lên sau khối Trăng 36 pt (như các tab, D-69). */}
@@ -1085,19 +1290,79 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           )}
         </div>
 
-        <div className="shrink-0">
+        <div className={`shrink-0 ${busy ? 'pointer-events-none opacity-40' : ''}`} aria-hidden={busy ? true : undefined}>
           <Keypad onKey={press} ground />
         </div>
         <div className="flex shrink-0 gap-2">
-          {editing && (
-            <Button variant="secondary" onClick={() => void remove()} className="w-24 shrink-0 text-vuot">
-              Xóa
-            </Button>
+          {busy ? (
+            busy.step === 'listen' ? (
+              <Button block onClick={voice.stop} data-testid="quick-done">
+                Xong
+              </Button>
+            ) : (
+              <Button block disabled data-testid="quick-wait">
+                {busy.step === 'photo' ? 'Đang đọc ảnh…' : busy.step === 'hear' ? 'Đang nghe lại…' : 'Đang tách…'}
+              </Button>
+            )
+          ) : quickOn ? (
+            // D-81: chưa gõ số thì chỗ nút Lưu là Nói, núm Ảnh bên trái. Gõ chữ số đầu tiên là về Lưu.
+            <>
+              <button
+                type="button"
+                aria-label="Ảnh: chụp hoặc chọn tới 5 ảnh hóa đơn, chuyển khoản"
+                onClick={() => want('photo')}
+                className="press knob flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full text-muc"
+                data-testid="quick-photo"
+              >
+                <Icon name="camera" size={24} stroke={1.9} />
+              </button>
+              <Button block onClick={() => want('voice')} data-testid="quick-voice">
+                <Icon name="mic" size={20} /> Nói
+              </Button>
+            </>
+          ) : (
+            <>
+              {editing && (
+                <Button variant="secondary" onClick={() => void remove()} className="w-24 shrink-0 text-vuot">
+                  Xóa
+                </Button>
+              )}
+              {drafting && (
+                <Button variant="secondary" onClick={draft.onRemove} className="w-24 shrink-0 text-vuot" data-testid="draft-remove">
+                  {draft.isNew ? 'Bỏ' : 'Xóa'}
+                </Button>
+              )}
+              <Button block disabled={!canSave} onClick={() => void save()} data-testid="add-save">
+                {drafting
+                  ? 'Xong'
+                  : editing
+                    ? 'Lưu thay đổi'
+                    : bill && kind === 'expense'
+                      ? 'Lưu đã trả'
+                      : incomeFor && kind === 'income'
+                        ? incomeAlready
+                          ? 'Lưu thu thêm'
+                          : 'Lưu đã nhận'
+                        : SAVE_LABEL[kind]}
+              </Button>
+            </>
           )}
-          <Button block disabled={!canSave} onClick={() => void save()} data-testid="add-save">
-            {editing ? 'Lưu thay đổi' : bill && kind === 'expense' ? 'Lưu đã trả' : incomeFor && kind === 'income' ? (incomeAlready ? 'Lưu thu thêm' : 'Lưu đã nhận') : SAVE_LABEL[kind]}
-          </Button>
         </div>
+        {hasKey && !editing && !drafting && (
+          <input
+            ref={photoRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = ''; // chọn lại đúng ảnh đó vẫn chạy
+              if (files.length) void readFiles(files);
+            }}
+            data-testid="quick-photo-input"
+          />
+        )}
       </div>
 
       {/* "Tất cả danh mục" (tải khi mở): với khoản chi mới thì có cả hóa đơn chưa trả và ghi nhanh (D-71). */}
@@ -1147,21 +1412,80 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           </Suspense>
         </ChunkBoundary>
       )}
-      {sheet === 'sentence' && (
-        <ChunkBoundary onClose={() => setSheet(null)}>
+      {consent && (
+        <Sheet title={consent === 'voice' ? 'Nhập bằng giọng nói' : 'Đọc ảnh hóa đơn'} onClose={() => setConsent(null)}>
+          <p className="chu m-0" data-testid="quick-consent">
+            {consent === 'voice'
+              ? 'Đoạn ghi âm sẽ được gửi tới OpenAI để chuyển thành chữ. Model chuyển giọng nói tính phí theo giá thường, không nằm trong phần token miễn phí; mỗi câu rất nhỏ. Ghi âm không lưu trong Orbit.'
+              : 'Ảnh sẽ được gửi tới OpenAI để đọc số tiền. Ảnh chuyển khoản có thể có tên và số tài khoản; nếu tài khoản OpenAI đang chia sẻ dữ liệu để nhận token miễn phí, OpenAI có thể dùng ảnh để huấn luyện. Ảnh không lưu trong Orbit.'}
+          </p>
+          <div className="mt-4 flex gap-2">
+            <Button block onClick={allow} data-testid="quick-allow">
+              {consent === 'voice' ? 'Bật và nói' : 'Bật và chọn ảnh'}
+            </Button>
+            <Button variant="ghost" onClick={() => setConsent(null)}>
+              Để sau
+            </Button>
+          </div>
+        </Sheet>
+      )}
+      {typing && (
+        <ChunkBoundary onClose={() => setTyping(null)}>
           <Suspense fallback={null}>
-            <SentenceSheet
+            <TypePage initial={typing.text} note={typing.note} onSubmit={(t) => void runText(t)} onClose={() => setTyping(null)} />
+          </Suspense>
+        </ChunkBoundary>
+      )}
+      {review && (
+        <ChunkBoundary onClose={() => setReview(null)}>
+          <Suspense fallback={null}>
+            <ReviewPage
+              state={review}
+              setState={(f) => setReview((r) => (r ? f(r) : r))}
               categories={categories}
               history={history}
               people={people}
-              loanPeople={loanPeople}
-              walletId={walletId ?? lastWallet}
-              bills={unpaidBills.map((b) => ({ id: b.item.id, name: b.item.name, amount: b.item.amount, categoryId: b.item.categoryId }))}
-              onClose={() => setSheet(null)}
+              walletId={wallet}
+              bills={quickBills}
+              onEdit={setItemEdit}
+              onAdd={() => setItemEdit(editItems.length)}
+              onRetype={(text) => {
+                quickRun.current++;
+                setReview(null);
+                setTyping({ text, note: null });
+              }}
+              onBack={() => {
+                quickRun.current++;
+                setReview(null);
+              }}
               onSaved={onClose}
             />
           </Suspense>
         </ChunkBoundary>
+      )}
+      {review && itemEdit !== null && (
+        <AddScreen
+          key={itemEdit}
+          route={{}}
+          onClose={() => setItemEdit(null)}
+          draft={{
+            item: editItems[itemEdit] ?? blankItem(),
+            index: itemEdit + 1,
+            total: editItems.length,
+            isNew: itemEdit >= editItems.length,
+            walletId: wallet,
+            onDone: (item) => {
+              const i = itemEdit;
+              setReview((r) => (r ? { ...r, items: i >= r.items.length ? [...r.items, item] : r.items.map((x, j) => (j === i ? item : x)) } : r));
+              setItemEdit(null);
+            },
+            onRemove: () => {
+              const i = itemEdit;
+              setReview((r) => (r ? { ...r, items: r.items.filter((_, j) => j !== i) } : r));
+              setItemEdit(null);
+            },
+          }}
+        />
       )}
       {sheet === 'split' && (
         <ChunkBoundary onClose={() => setSheet(null)}>
@@ -1181,6 +1505,47 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           </Suspense>
         </ChunkBoundary>
       )}
+    </div>
+  );
+}
+
+/**
+ * D-81: khối Trăng lúc Nhập nhanh đang chạy. Đang nghe chỉ là một vòng tròn thở nhẹ (không đếm giây, chủ dự án chỉnh khi
+ * duyệt); chuyển chữ và tách câu thì vòng đứng yên kèm câu nghe được; đọc ảnh thì hiện ảnh thu nhỏ có vệt quét.
+ * Cao bằng phần số tiền, ngày, ghi chú để màn không nhảy.
+ */
+function QuickHero({ busy }: { busy: NonNullable<Busy> }) {
+  const caption =
+    busy.step === 'listen'
+      ? 'Nói tên món và số tiền, nhiều khoản cũng được'
+      : busy.step === 'hear'
+        ? 'Đang nghe lại…'
+        : busy.step === 'split'
+          ? 'AI đang tách…'
+          : busy.urls.length > 1
+            ? `AI đang đọc ${busy.urls.length} ảnh…`
+            : 'AI đang đọc ảnh…';
+  return (
+    <div className="flex min-h-[184px] flex-col items-center justify-center gap-3" role="status" aria-live="polite" data-testid="quick-hero" data-step={busy.step}>
+      {busy.step === 'photo' ? (
+        <div className="flex gap-2">
+          {busy.urls.map((u) => (
+            <span key={u} className="quick-scan relative h-[72px] w-[56px] overflow-hidden rounded-xl bg-giay shadow-[0_6px_14px_-8px_rgba(23,23,43,0.5)]">
+              <img src={u} alt="" className="h-full w-full object-cover" />
+            </span>
+          ))}
+        </div>
+      ) : (
+        <span className={`relative flex h-[88px] w-[88px] items-center justify-center rounded-full bg-giay text-muc ${busy.step === 'listen' ? 'quick-breathe' : ''}`} aria-hidden="true">
+          <Icon name="mic" size={32} stroke={1.9} />
+        </span>
+      )}
+      {busy.step === 'split' && (
+        <p className="m-0 max-w-full truncate text-[15px] leading-[22px] font-semibold" data-testid="quick-heard">
+          “{busy.text}”{busy.draft ? <span className="font-normal text-chu-phu tabular"> · {formatNumber(busy.draft)}</span> : null}
+        </p>
+      )}
+      <p className="m-0 text-center text-[13px] leading-[18px] text-chu-phu">{caption}</p>
     </div>
   );
 }

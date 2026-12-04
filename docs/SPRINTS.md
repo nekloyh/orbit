@@ -633,9 +633,16 @@ Thiết kế duyệt ngày 04/12/2026 trên [trang nghiên cứu lần 3](https:
 | Sprint | Nội dung | Trạng thái |
 |---|---|---|
 | 42 | Sửa 4 lỗi bộ tách câu trên máy; 30 câu có đáp án thành test; khoản chưa chắc, tổng, nhóm theo ngày (`src/domain/quick.ts`) | Xong |
-| 43 | Màn Ghi: Nói và Ảnh ở chỗ nút Lưu, vòng tròn lúc nghe, Gõ câu; một khoản điền vào màn Ghi; trang Kiểm tra N khoản, sửa khoản bằng màn Ghi; tối đa 5 ảnh; bỏ bảng Nhập nhanh | Đang làm |
+| 43 | Màn Ghi: Nói và Ảnh ở chỗ nút Lưu, vòng tròn lúc nghe, Gõ câu; một khoản điền vào màn Ghi; trang Kiểm tra N khoản, sửa khoản bằng màn Ghi; tối đa 5 ảnh; bỏ bảng Nhập nhanh | Xong |
 | 44 | Soát trên iPhone 12 mini và Galaxy S9+ (ảnh chụp từng màn), nút Quay lại Android; phát hành v0.13.0 khi được duyệt | Chưa làm |
 
 Sprint 42: cả 30 câu đạt ngay sau khi sửa (37 unit test mới). Hai khoản viết liền chỉ cắt khi cả hai số có đơn vị và giữa hai số có chữ, nên "xem phim 2 vé 180 nghìn" vẫn là một khoản. "N hôm trước" chỉ nhận tới 31 ngày.
 
 Kiểm tra Sprint 42 (`pnpm gate`, 10,8 phút e2e): 550 unit test và build (gói chính 148,93 kB gzip) đạt; e2e 189/194, 5 ca hết giờ khi máy tải load average 42 (layout đi qua mọi màn, D-41, D-63 thông báo, Hết vòng). Chạy lại riêng 5 ca đó trên cùng bản build, lặp 2 lần: 8/8 đạt. Sprint này không đổi giao diện, chỉ đổi bộ tách câu.
+
+Sprint 43: bảng Nhập nhanh (`SentenceSheet.tsx`) bỏ hẳn. Phần đọc câu, giọng nói, ảnh nằm ở `src/features/add/quickRead.ts`; trang Kiểm tra (`ReviewPage.tsx`) và Gõ câu (`TypePage.tsx`) là gói tải sau, tải sẵn lúc app rảnh như phần AI cũ. Màn Ghi mang phần ghi âm (nút Nói phải bắt đầu ghi ngay trong lần chạm) và chế độ sửa một khoản của trang Kiểm tra. Dòng vuốt của tab Giao dịch tách ra `src/ui/SwipeRow.tsx` để trang Kiểm tra vuốt xóa giống hệt. Bản nháp trên máy có từ hai khoản thì mở trang Kiểm tra ngay (mờ, chưa lưu được); một khoản thì nằm trên khối Trăng cho tới khi AI trả lời, để câu một khoản không nhảy qua lại hai màn. "Nghe được: …" chỉ hiện cho câu nói. Ảnh chụp lượt đầu: viền cam không hiện vì lớp nổi `knob` có bóng đổ riêng đè mất `ring`, đổi sang `outline`.
+
+Lượt cổng đầu của Sprint 43 hỏng 6 ca ở `e2e/ai-features.spec.ts` (A-03, A-05, A-06): file này mở bảng cũ bằng tên nút "Nhập nhanh" nên lần dò các ca dùng bảng cũ đã sót. Viết lại theo luồng mới. Cùng lúc: câu một khoản chỉ tách được trên máy (vay nợ, AI lỗi, hết token) vẫn điền vào màn Ghi, lý do hiện dưới các núm; câu báo lỗi gọn lại thành "… đã dùng cách trên máy. Kiểm lại từng khoản."
+
+Kiểm tra Sprint 43 (`pnpm gate`, 6,5 phút e2e): 550 unit test, build (gói chính 153,33 kB gzip, giới hạn 162,8 kB; Kiểm tra 3,45 kB, phần đọc 3,26 kB, Gõ câu 1,07 kB tải sau), e2e lặp 2 lần 198/198 đạt. Kiểm rò rỉ key: 0.
+

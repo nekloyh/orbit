@@ -482,6 +482,40 @@ textarea {
     animation: orbit-fade-in 0.15s ease-out both;
   }
 }
+/* D-81: vòng tròn lúc đang nghe thở nhẹ; ảnh đang đọc có vệt sáng quét qua. */
+@keyframes quick-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(242, 201, 76, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 18px rgba(242, 201, 76, 0);
+  }
+}
+.quick-breathe {
+  animation: quick-breathe 1.6s ease-in-out infinite;
+}
+@keyframes quick-scan {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+.quick-scan::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 30%, rgba(255, 240, 191, 0.85) 50%, transparent 70%);
+  animation: quick-scan 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-breathe,
+  .quick-scan::after {
+    animation: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .anim-shake,
   .anim-sheet-in,

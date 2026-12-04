@@ -1,5 +1,6 @@
 /**
- * Nhập nhanh (D-77): thu nhỏ ảnh trước khi gửi, ghi âm một câu. Chỉ bảng Nhập nhanh dùng (gói tải sau).
+ * Nhập nhanh (D-77, D-81): thu nhỏ ảnh trước khi gửi, ghi âm một câu. Màn Ghi dùng phần ghi âm (nút Nói phải bắt đầu
+ * ghi ngay trong lần chạm); phần đọc ảnh nằm trong gói tải sau.
  * Ảnh và ghi âm chỉ nằm trong bộ nhớ lúc đang dùng, không ghi vào IndexedDB.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -72,17 +73,17 @@ export function useVoiceClip(onClip: (clip: Clip) => void, onError: (e: RecordEr
     setElapsed(null);
   };
 
-  useEffect(
-    () => () => {
-      if (rec.current?.state === 'recording') {
-        rec.current.ondataavailable = null;
-        rec.current.onstop = null;
-        rec.current.stop();
-      }
-      release();
-    },
-    [],
-  );
+  /** Dừng và bỏ đoạn đã ghi (nút ✕, Quay lại, đóng màn). */
+  const cancel = () => {
+    if (rec.current?.state === 'recording') {
+      rec.current.ondataavailable = null;
+      rec.current.onstop = null;
+      rec.current.stop();
+    }
+    release();
+  };
+
+  useEffect(() => cancel, []);
 
   const stop = () => {
     if (rec.current?.state === 'recording') rec.current.stop();
@@ -124,5 +125,5 @@ export function useVoiceClip(onClip: (clip: Clip) => void, onError: (e: RecordEr
     }, 250);
   };
 
-  return { recording: elapsed !== null, elapsed: elapsed ?? 0, start, stop };
+  return { recording: elapsed !== null, elapsed: elapsed ?? 0, start, stop, cancel };
 }

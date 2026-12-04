@@ -5,44 +5,47 @@ import { addScreen, back, expect, finishOnboarding, openAdd, openBackupPage, ope
 
 const SENTENCE = 'sáng phở 45, grab 60, tối siêu thị 320';
 
-async function openSentence(page: Page) {
-  const add = await openAdd(page);
-  await add.getByRole('button', { name: 'Nhập nhanh' }).click();
-  return page.getByRole('dialog', { name: 'Nhập nhanh' });
-}
-
+/** D-81: Gõ câu ở góc trên màn Ghi. Một khoản điền vào màn Ghi, nhiều khoản sang trang Kiểm tra. */
 async function splitText(page: Page, text: string) {
-  const sheet = await openSentence(page);
-  await sheet.getByLabel('Gõ một câu, nhiều khoản').fill(text);
-  await sheet.getByRole('button', { name: 'Tách', exact: true }).click();
-  return sheet;
+  const add = await openAdd(page);
+  await add.getByTestId('open-type').click();
+  const typed = page.getByRole('dialog', { name: 'Gõ câu' });
+  await typed.getByTestId('type-text').fill(text);
+  await typed.getByTestId('type-split').click();
+  await expect(typed).toHaveCount(0);
+  return add;
 }
 
-const items = (page: Page) => page.getByRole('dialog', { name: 'Nhập nhanh' }).getByTestId('sentence-item');
+const review = (page: Page) => page.getByTestId('review');
+const items = (page: Page) => review(page).getByTestId('review-item');
 
 test('A-03 không có AI: câu mẫu ra 3 khoản, sửa, bỏ, "Lưu N khoản" và hoàn tác đủ', async ({ app: page }) => {
   const calls = await mockOpenAI(page);
   await finishOnboarding(page);
-  const sheet = await splitText(page, SENTENCE);
-  await expect(sheet.getByTestId('sentence-source')).toHaveText('Tách trên máy');
+  await splitText(page, SENTENCE);
+  const sheet = review(page);
+  await expect(sheet.getByTestId('review-source')).toHaveText('Tách trên máy');
   await expect(items(page)).toHaveCount(3);
-  await expect(items(page).nth(0)).toContainText('−45.000');
-  await expect(items(page).nth(1)).toContainText('−60.000');
-  await expect(items(page).nth(2)).toContainText('−320.000');
-  await expect(sheet.getByLabel('Ghi chú khoản 1')).toHaveValue('phở');
-  await expect(sheet.getByLabel('Danh mục khoản 2')).toHaveValue('di-lai');
+  await expect(items(page).nth(0)).toContainText('phở');
+  await expect(items(page).nth(0)).toContainText('45.000');
+  await expect(items(page).nth(1)).toContainText('Đi lại');
+  await expect(items(page).nth(2)).toContainText('320.000');
 
-  // Sửa số tiền khoản 3, đổi danh mục khoản 1, bỏ khoản 2.
-  await sheet.getByRole('button', { name: /^Số tiền khoản 3/ }).click();
-  const amount = page.getByRole('dialog').last();
-  await typeKeys(amount, 'C350');
-  await amount.getByRole('button', { name: 'Xong', exact: true }).click();
-  await expect(items(page).nth(2)).toContainText('−350.000');
-  await sheet.getByLabel('Danh mục khoản 1').selectOption('mua-sam');
-  await sheet.getByRole('button', { name: 'Bỏ khoản 2' }).click();
+  // Sửa số tiền khoản 3 bằng màn Ghi, đổi danh mục khoản 1 bằng núm, bỏ khoản 2.
+  await items(page).nth(2).click();
+  const edit = page.getByRole('dialog', { name: 'Sửa khoản' });
+  await expect(edit.getByTestId('add-context')).toHaveText('Khoản 3 / 3');
+  await typeKeys(edit, 'C350');
+  await edit.getByTestId('add-save').click();
+  await expect(items(page).nth(2)).toContainText('350.000');
+  await items(page).nth(0).getByTestId('review-knob').click();
+  await page.getByRole('dialog', { name: 'Chọn danh mục' }).getByRole('group', { name: 'Tất cả danh mục' }).getByRole('button', { name: 'Mua sắm', exact: true }).click();
+  await expect(items(page).nth(0)).toContainText('Mua sắm');
+  await items(page).nth(1).click();
+  await edit.getByTestId('draft-remove').click();
   await expect(items(page)).toHaveCount(2);
 
-  await sheet.getByRole('button', { name: 'Lưu 2 khoản' }).click();
+  await sheet.getByTestId('review-save').click();
   await expect(addScreen(page)).toHaveCount(0);
   await expect(page.getByTestId('toast')).toContainText('Đã lưu 2 khoản, chi 395.000 ₫');
   await openTab(page, 'Giao dịch');
@@ -72,12 +75,13 @@ test('A-03 có AI: dùng kết quả AI, chỉ gửi câu và tên danh mục, c
   await saveFakeKey(page);
   await back(page);
   await back(page);
-  const sheet = await splitText(page, `${SENTENCE}, được thưởng 2tr`);
-  await expect(sheet.getByTestId('sentence-source')).toHaveText('Tách bằng AI · gpt-5.4-mini · 420 token');
+  await splitText(page, `${SENTENCE}, được thưởng 2tr`);
+  const sheet = review(page);
+  await expect(sheet.getByTestId('review-source')).toHaveText('Tách bằng AI · gpt-5.4-mini · 420 token');
   await expect(items(page)).toHaveCount(4);
-  await expect(sheet.getByLabel('Danh mục khoản 3')).toHaveValue('mua-sam');
-  await expect(items(page).nth(2)).toContainText('Hôm qua');
-  await expect(items(page).nth(3)).toContainText('+2.000.000');
+  // Chia theo ngày: siêu thị nằm ở nhóm Hôm qua.
+  await expect(sheet.getByRole('region', { name: 'Hôm qua, 30/11' })).toContainText('siêu thịMua sắm');
+  await expect(items(page).filter({ hasText: 'thưởng' })).toContainText('+2.000.000');
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-nhap-bang-cau.png' });
 
   const chat = calls.filter((c) => c.url.endsWith('/chat/completions'));
@@ -91,7 +95,8 @@ test('A-03 có AI: dùng kết quả AI, chỉ gửi câu và tên danh mục, c
     `Hôm nay: 2026-12-01\nDanh mục chi: Ăn uống; Cà phê/Đồ uống; Đi lại; Mua sắm; Hóa đơn & Nhà ở; Sức khỏe; Giải trí; Học tập; Hiếu hỉ/Quà; Khác\nDanh mục thu: Lương; Thưởng; Thu nhập phụ; Được cho/tặng; Khác\nCâu: ${SENTENCE}, được thưởng 2tr`,
   );
 
-  await sheet.getByRole('button', { name: 'Lưu 4 khoản' }).click();
+  await expect(sheet.getByTestId('review-save')).toHaveText('Lưu 4 khoản');
+  await sheet.getByTestId('review-save').click();
   await expect(page.getByTestId('toast')).toContainText('Đã lưu 4 khoản');
   await openAiPage(page);
   await expect(page.getByTestId('ai-usage-small')).toHaveText('420 / 300.000 token');
@@ -103,17 +108,17 @@ test('A-06: AI lỗi hoặc mất mạng thì dùng kết quả trên máy và n
   await saveFakeKey(page);
   await back(page);
   await back(page);
-  let sheet = await splitText(page, SENTENCE);
-  await expect(sheet.getByTestId('sentence-note')).toHaveText('AI đang lỗi, đã dùng cách trên máy.');
-  await expect(sheet.getByTestId('sentence-source')).toHaveText('Tách trên máy');
+  await splitText(page, SENTENCE);
+  await expect(review(page).getByTestId('review-note')).toHaveText('AI đang lỗi, đã dùng cách trên máy. Kiểm lại từng khoản.');
+  await expect(review(page).getByTestId('review-source')).toHaveText('Tách trên máy');
   await expect(items(page)).toHaveCount(3);
-  await sheet.getByRole('button', { name: 'Đóng' }).click();
+  await review(page).getByRole('button', { name: 'Quay lại màn Ghi' }).click();
   await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
 
   await page.context().setOffline(true);
-  sheet = await splitText(page, SENTENCE);
-  await expect(sheet.getByTestId('sentence-note')).toHaveText('Đang mất mạng, đã dùng cách trên máy.');
-  await sheet.getByRole('button', { name: 'Lưu 3 khoản' }).click();
+  await splitText(page, SENTENCE);
+  await expect(review(page).getByTestId('review-note')).toHaveText('Đang mất mạng, đã dùng cách trên máy. Kiểm lại từng khoản.');
+  await review(page).getByTestId('review-save').click();
   await expect(page.getByTestId('toast')).toContainText('Đã lưu 3 khoản');
   await page.context().setOffline(false);
 });
@@ -125,13 +130,14 @@ test('A-06: hết hạn mức ngày thì không gọi nữa', async ({ app: page
   await page.getByLabel('Giới hạn model nhỏ mỗi ngày').selectOption({ label: '50.000 token' });
   await back(page);
   await back(page);
-  let sheet = await splitText(page, 'phở 45');
-  await expect(sheet.getByTestId('sentence-source')).toContainText('Tách bằng AI');
-  await sheet.getByRole('button', { name: 'Đóng' }).click();
-  await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
-  sheet = await splitText(page, 'cơm 50');
-  await expect(sheet.getByTestId('sentence-note')).toHaveText('Đã hết hạn mức token hôm nay, đã dùng cách trên máy.');
-  await expect(items(page)).toHaveCount(1);
+  let add = await splitText(page, 'phở 45');
+  await expect(add.getByTestId('quick-filled')).toHaveText('AI điền');
+  await add.getByRole('button', { name: 'Đóng' }).click();
+  add = await splitText(page, 'cơm 50');
+  // Một khoản: điền vào màn Ghi, lý do nằm dưới các núm.
+  await expect(add.getByTestId('amount-preview')).toHaveText('50.000');
+  await expect(add.getByTestId('quick-filled')).toHaveText('Tách trên máy');
+  await expect(add.getByTestId('ai-note')).toHaveText('Đã hết hạn mức token hôm nay, đã dùng cách trên máy. Kiểm lại từng khoản.');
   expect(calls.filter((c) => c.url.endsWith('/chat/completions'))).toHaveLength(1);
 });
 
@@ -141,15 +147,16 @@ test('A-03: câu có vay nợ không gửi lên AI', async ({ app: page }) => {
   await saveFakeKey(page);
   await back(page);
   await back(page);
-  const sheet = await splitText(page, 'cho Minh vay 500, phở 45');
-  await expect(sheet.getByTestId('sentence-note')).toContainText('Câu có vay nợ nên chỉ tách trên máy');
-  await expect(sheet.getByTestId('sentence-note')).toContainText('Chưa lưu ở đây: cho Minh vay');
-  await expect(items(page)).toHaveCount(1); // khoản vay không lưu thành khoản chi thường
-  await expect(sheet.getByRole('button', { name: 'Lưu 1 khoản' })).toBeEnabled();
-  await sheet.getByRole('button', { name: 'Đóng' }).click();
+  let add = await splitText(page, 'cho Minh vay 500, phở 45');
+  // Khoản vay không lưu thành khoản chi thường: còn một khoản, điền vào màn Ghi.
+  await expect(add.getByTestId('amount-preview')).toHaveText('45.000');
+  await expect(add.getByTestId('ai-note')).toContainText('Câu có vay nợ nên chỉ tách trên máy');
+  await expect(add.getByTestId('ai-note')).toContainText('Chưa lưu ở đây: cho Minh vay');
+  await expect(add.getByTestId('add-save')).toBeEnabled();
+  await add.getByRole('button', { name: 'Đóng' }).click();
 
   // A-04: ghi chú có vay nợ cũng không gửi lên AI.
-  const add = addScreen(page);
+  add = await openAdd(page);
   await add.getByLabel('Ghi chú').fill('cho Minh mượn');
   await add.getByLabel('Ghi chú').blur();
   await expect(add.getByTestId('ai-note')).toHaveText('Ghi chú có vay nợ nên chỉ đoán trên máy.');
@@ -214,9 +221,9 @@ test('A-05: nhận xét tháng bằng AI, "Vì sao?" hiện số đã gửi, "Vi
   });
   await finishOnboarding(page);
   // Một khoản ngày 30/11 có ghi chú riêng tư, để kiểm tra ghi chú không bị gửi.
-  const sheet = await splitText(page, 'hôm qua phở bò đặc biệt 45');
-  await sheet.getByRole('button', { name: 'Lưu 1 khoản' }).click();
-  await expect(page.getByTestId('toast')).toContainText('Đã lưu 1 khoản');
+  const add = await splitText(page, 'hôm qua phở bò đặc biệt 45');
+  await add.getByTestId('add-save').click();
+  await expect(page.getByTestId('toast')).toContainText('Đã lưu 45.000 ₫');
   await saveFakeKey(page);
   await back(page);
   await back(page);
