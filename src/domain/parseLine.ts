@@ -56,8 +56,34 @@ function parseAmountAt(tokens: string[], i: number): { amount: number; used: num
     }
     return { amount: Math.round(Number(`${m[1]}.${tail}`) * 1_000_000), used: used + 1 };
   }
+  // Kiểu nói "1 trăm 2" (= 120 nghìn), "3 trăm rưỡi", "2 trăm 50": như "một trăm hai" của số nói bằng chữ (D-81).
+  if (!unit && /^[1-9]$/.test(m[1]!) && next === 'tram') {
+    let v = Number(m[1]) * 100;
+    let n = 2;
+    const t = tokens[i + n] !== undefined ? normalizeText(tokens[i + n]!) : undefined;
+    if (t !== undefined && /^\d$/.test(t)) [v, n] = [v + Number(t) * 10, n + 1];
+    else if (t !== undefined && /^\d{2}$/.test(t)) [v, n] = [v + Number(t), n + 1];
+    else if (t === 'ruoi') [v, n] = [v + 50, n + 1];
+    const u = tokens[i + n] !== undefined ? normalizeText(tokens[i + n]!) : undefined;
+    if (u !== undefined && UNIT_MULTIPLIER[u] === 1_000) n++;
+    return { amount: v * 1_000, used: n };
+  }
   const amount = toAmount(m[1]!, unit);
   return amount > 0 ? { amount, used } : null;
+}
+
+/** Vị trí các số tiền có đơn vị trong một dòng ("40 nghìn", "25k", "1 trăm 2"), để tách hai khoản viết liền nhau. */
+export function unitAmountsIn(tokens: string[]): { i: number; used: number }[] {
+  const out: { i: number; used: number }[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const hit = parseAmountAt(tokens, i);
+    if (!hit) continue;
+    if (hit.used >= 2 || !/^[\d.,]+$/.test(tokens[i]!)) {
+      out.push({ i, used: hit.used });
+      i += hit.used - 1;
+    }
+  }
+  return out;
 }
 
 /** Từ khóa mặc định → id danh mục mặc định (seed). Khớp theo cụm từ, cụm dài được ưu tiên. */
@@ -77,7 +103,7 @@ const KEYWORDS: Record<string, string[]> = {
   ],
   'mua-sam': [
     'quan ao', 'ao', 'giay', 'dep', 'tui', 'shopee', 'lazada', 'tiki', 'tiktok shop', 'my pham', 'son',
-    'do dung', 'mua',
+    'do dung', 'mua', 'ship', 'phi ship', 'phi giao hang',
   ],
   'hoa-don': [
     'tien dien', 'dien', 'tien nuoc', 'tien nha', 'thue nha', 'nha', 'internet', 'wifi', 'mang', 'dien thoai',
@@ -92,7 +118,7 @@ const KEYWORDS: Record<string, string[]> = {
   'hieu-hi': ['dam cuoi', 'cuoi', 'dam gio', 'sinh nhat', 'qua', 'mung', 'phong bi', 'li xi', 'vieng', 'tang qua'],
   luong: ['luong', 'salary'],
   thuong: ['thuong', 'bonus'],
-  'thu-nhap-phu': ['freelance', 'ban hang', 'thu nhap phu', 'tien lai', 'co tuc', 'hoa hong'],
+  'thu-nhap-phu': ['freelance', 'ban hang', 'thu nhap phu', 'tien lai', 'co tuc', 'hoa hong', 'ban do', 'ban lai', 'thanh ly', 'ban duoc'],
   'duoc-cho': ['duoc cho', 'duoc tang', 'me cho', 'bo cho'],
 };
 

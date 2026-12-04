@@ -624,3 +624,18 @@ Gộp v0.10, v0.11, v0.12 thành một lần cập nhật:
 1. Cập nhật như trên iPhone. Mục 4 (Nói) và 8 (Kỷ lục) thử lại trên Chrome; nút Quay lại đóng bảng Nhập nhanh.
 
 Kiểm tra phát hành (`pnpm gate`, 7,0 phút e2e): 513 unit test, build (gói chính 148,93 kB gzip), e2e lặp 2 lần 194/194 đạt. Kiểm rò rỉ key: 0.
+
+
+# Orbit v0.13 — Nhập nhanh trên màn Ghi
+
+Thiết kế duyệt ngày 04/12/2026 trên [trang nghiên cứu lần 3](https://claude.ai/artifact/A9KysaZYHh1DicXr6z6s9X), kèm một chỉnh: đang nghe chỉ là một vòng tròn, không đếm giây. Quyết định D-81.
+
+| Sprint | Nội dung | Trạng thái |
+|---|---|---|
+| 42 | Sửa 4 lỗi bộ tách câu trên máy; 30 câu có đáp án thành test; khoản chưa chắc, tổng, nhóm theo ngày (`src/domain/quick.ts`) | Xong |
+| 43 | Màn Ghi: Nói và Ảnh ở chỗ nút Lưu, vòng tròn lúc nghe, Gõ câu; một khoản điền vào màn Ghi; trang Kiểm tra N khoản, sửa khoản bằng màn Ghi; tối đa 5 ảnh; bỏ bảng Nhập nhanh | Đang làm |
+| 44 | Soát trên iPhone 12 mini và Galaxy S9+ (ảnh chụp từng màn), nút Quay lại Android; phát hành v0.13.0 khi được duyệt | Chưa làm |
+
+Sprint 42: cả 30 câu đạt ngay sau khi sửa (37 unit test mới). Hai khoản viết liền chỉ cắt khi cả hai số có đơn vị và giữa hai số có chữ, nên "xem phim 2 vé 180 nghìn" vẫn là một khoản. "N hôm trước" chỉ nhận tới 31 ngày.
+
+Kiểm tra Sprint 42 (`pnpm gate`, 10,8 phút e2e): 550 unit test và build (gói chính 148,93 kB gzip) đạt; e2e 189/194, 5 ca hết giờ khi máy tải load average 42 (layout đi qua mọi màn, D-41, D-63 thông báo, Hết vòng). Chạy lại riêng 5 ca đó trên cùng bản build, lặp 2 lần: 8/8 đạt. Sprint này không đổi giao diện, chỉ đổi bộ tách câu.

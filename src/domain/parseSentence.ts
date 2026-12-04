@@ -5,7 +5,7 @@
  * "hôm qua", "hôm kia", "tối qua" đổi ngày cho phần đó và các phần sau; "sáng/trưa/chiều/tối" ở đầu được bỏ khỏi ghi chú.
  */
 import { addDays } from './dates';
-import { parseLine } from './parseLine';
+import { parseLine, unitAmountsIn } from './parseLine';
 import { normalizeText } from './text';
 import type { Category, Transaction } from './types';
 
@@ -50,6 +50,14 @@ export function splitSentence(text: string): Part[] {
 }
 
 // \b của JS chỉ hiểu chữ ASCII ("tối" kết thúc bằng "ố"), nên dùng (?=\s|$).
+/** "hai hôm trước", "3 ngày trước" (D-81): số ngày lùi, chữ hoặc số. */
+const COUNT: Record<string, number> = { một: 1, hai: 2, ba: 3, bốn: 4, tư: 4, năm: 5, sáu: 6, bảy: 7, tám: 8, chín: 9, mười: 10 };
+const DAYS_AGO = /(?:^|\s)(\d{1,2}|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười)\s+(?:hôm|hom|ngày|ngay)\s+(?:trước|truoc)(?=\s|$)/i;
+const daysAgo = (w: string): number | null => {
+  const n = /^\d+$/.test(w) ? Number(w) : COUNT[w.toLowerCase()];
+  return n !== undefined && n >= 1 && n <= 31 ? -n : null;
+};
+
 const DAY_WORDS: [RegExp, number][] = [
   [/^(?:hôm|hom)\s+(?:kia|kìa)(?=\s|$)/i, -2],
   [/^(?:hôm|hom)\s+qua(?=\s|$)/i, -1],
@@ -80,6 +88,14 @@ export function stripLead(part: string): { rest: string; dayOffset: number | nul
     }
     break;
   }
+  const ago = DAYS_AGO.exec(rest);
+  const n = ago ? daysAgo(ago[1]!) : null;
+  if (ago && n !== null) {
+    dayOffset = n;
+    rest = `${rest.slice(0, ago.index)} ${rest.slice(ago.index + ago[0].length)}`.replace(/\s+/g, ' ').trim();
+    const again = TIME_WORDS.exec(rest);
+    if (again && !again[1]) rest = rest.slice(again[0].length).trim();
+  }
   const inside = DAY_INSIDE.exec(rest);
   if (inside) {
     dayOffset = DAY_OFFSET[inside[1]!.toLowerCase()]!;
@@ -88,12 +104,33 @@ export function stripLead(part: string): { rest: string; dayOffset: number | nul
   return { rest, dayOffset };
 }
 
+/**
+ * Hai khoản viết liền không có dấu ngắt ("ăn trưa 40 nghìn cà phê 25 nghìn", D-81): cắt ngay sau mỗi số tiền có đơn vị
+ * khi phía sau còn chữ và một số tiền có đơn vị khác. Số trơn ("2 vé 180 nghìn") không phải chỗ cắt.
+ */
+function splitAtAmounts(part: Part): Part[] {
+  const tokens = part.text.split(/\s+/).filter(Boolean);
+  const hits = unitAmountsIn(tokens);
+  if (hits.length < 2) return [part];
+  const out: Part[] = [];
+  let from = 0;
+  for (let h = 0; h < hits.length - 1; h++) {
+    const end = hits[h]!.i + hits[h]!.used;
+    // Phải có chữ giữa số này và số sau, nếu không là một số tiền viết rời.
+    if (!tokens.slice(end, hits[h + 1]!.i).some((t) => /\p{L}/u.test(t))) continue;
+    out.push({ text: tokens.slice(from, end).join(' '), joinNext: null });
+    from = end;
+  }
+  out.push({ text: tokens.slice(from).join(' '), joinNext: part.joinNext });
+  return out;
+}
+
 export function parseSentence(text: string, categories: Category[], history: Transaction[], today: string): SentenceResult {
   const items: SentenceItem[] = [];
   const skipped: string[] = [];
   let offset = 0;
   let carry = '';
-  for (const part of splitSentence(text)) {
+  for (const part of splitSentence(text).flatMap(splitAtAmounts)) {
     const { rest, dayOffset } = stripLead(part.text);
     if (dayOffset !== null) offset = dayOffset;
     const line = carry ? `${carry} ${rest}`.trim() : rest;
