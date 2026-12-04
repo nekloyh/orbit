@@ -9,7 +9,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
 import { useCategories, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince, useWallets } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
-import { billsOf, incomeStatus, keptIncomeMonth } from '../../domain/budget';
+import { billsOf, computeBudget, incomeStatus, keptIncomeMonth } from '../../domain/budget';
 import { addDays, formatDayShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
 import { INCOME_WALLET_ID, SALARY_CATEGORY_ID } from '../../domain/defaults';
 import { usableWallet } from '../../domain/wallets';
@@ -17,6 +17,7 @@ import { KIND_LABELS } from '../../domain/exportFormats';
 import { type DebtStatus, debtStatuses, goalBalance, openDebts } from '../../domain/ledgers';
 import { type KeypadKey, formatCompact, formatNumber, formatVND } from '../../domain/money';
 import { guessCategory, parseLine } from '../../domain/parseLine';
+import { type Words, dailyRate, tryWords } from '../../domain/forecast';
 import { categoriesByUsage, noteSuggestions } from '../../domain/suggest';
 import type { Category, DebtDirection, FixedItem, Transaction, TxKind } from '../../domain/types';
 import {
@@ -562,6 +563,13 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
       ? guessCategory(note, categories.filter((c) => c.type === kind), history)
       : null;
   const barCat = categories.find((c) => c.id === (barGuess ?? categoryId));
+  // Ghi là thử (D-76): khoản chi thường ghi cho hôm nay, tháng có kế hoạch. Sửa giao dịch, trả khoản cố định thì không.
+  let tryLine: Words[] | null = null;
+  if (tab === 'chi' && kind === 'expense' && !editing && !bill && date === today && amount > 0 && plan && monthTxs && recent && settings) {
+    const b = computeBudget(plan, monthTxs, today);
+    const start = recent.reduce((min, t) => (t.date < min ? t.date : min), toISODate(new Date(settings.installedAt)));
+    tryLine = tryWords(b, dailyRate(recent, today, new Set(plan.fixedItems.map((f) => f.id)), start), today, amount);
+  }
 
   if (!ready) return null;
   const typeLabel = TABS.find((t) => t.value === tab)!.label;
@@ -889,6 +897,17 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
                 </div>
               )}
               {knobs}
+              {tryLine && !aiNote && (
+                <p className="m-0 mt-4 text-center text-[13px] leading-[18px] text-chu-phu tabular" role="status" data-testid="add-try">
+                  {tryLine.map((w, i) => (
+                    <span key={w.text}>
+                      {i > 0 && ' · '}
+                      {w.text}
+                      {w.value && <b className={`font-semibold ${w.bad ? 'text-vuot' : 'text-muc'}`}> {w.value}</b>}
+                    </span>
+                  ))}
+                </p>
+              )}
             </>
           )}
           {tab === 'thu' && (

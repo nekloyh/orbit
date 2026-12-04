@@ -553,3 +553,20 @@ Không đổi cách gọi OpenAI nên không chạy lại smoke test API thật.
 
 Kiểm tra phát hành (`pnpm gate`, 5,8 phút e2e): 458 unit test, build (gói chính 162,77 kB gzip), e2e lặp 2 lần 184/184 đạt. Kiểm rò rỉ key: 0.
 
+
+# Orbit v0.10 – v0.12 — Nhật ký sprint
+
+Phạm vi theo [SPEC-v0.10](SPEC-v0.10.md): số liệu biết nói và AI, duyệt ngày 04/12/2026 trên [trang nghiên cứu](https://claude.ai/artifact/HjzZEVjk2yYbtqD24FZGDt). Quyết định từ D-76.
+
+| Sprint | Nội dung | Trạng thái |
+|---|---|---|
+| 36 | `src/domain/forecast.ts`: nhịp một ngày, dự báo cuối tháng, ngày hết tiền, câu dự báo, dòng thử; 21 unit test | Xong |
+| 37 | Điểm hạ cánh và cung chấm trên vòng, câu dự báo khi chạm vòng, viền ngày hết tiền trên lịch; dòng thử ở màn Ghi (D-76) | Xong |
+| 38 | Nhập nhanh: ảnh và giọng nói; chọn lại model nhỏ | Chưa làm |
+| 39 | Giọng của Orbit; phát hành v0.11.0 | Chưa làm |
+| 40 | Phát hiện P-01 đến P-05 | Chưa làm |
+| 41 | Kỷ lục K-01 đến K-03; phát hành v0.12.0 | Chưa làm |
+
+Sprint 36–37: thêm dự báo làm gói chính lên 164,23 kB gzip, vượt trần B-05 (162,8 kB). Tab Giao dịch và Thống kê chuyển sang gói tải sau (vẫn dựng ngay lúc mở app, nằm trong bộ nhớ offline); gói chính còn 148,53 kB. Ba lượt cổng đầu mỗi lượt hỏng một ca khác nhau: lượt 1 ba ca Hỏi Orbit báo "Đang mất mạng" (`navigator.onLine` sai trong lúc chạy; chạy lại riêng 3 lần đều đạt); lượt 2 và 3 là hai ca dài hết giờ (v051 D-58 hạn 45 giây, v070 D-63/D-69 hạn 60 giây). Đo một lượt e2e đầy đủ: bản 0.9.0 mất 3,2 phút, ca v070 43,2 giây; mã mới 3,4 phút, ca v070 44,6 giây. Hai ca vốn đã sát hạn từ trước, không phải do thay đổi của sprint này; đã nới lên 90 giây kèm số đo.
+
+Kiểm tra Sprint 36–37 (`pnpm gate`, 6,7 phút e2e): 479 unit test, build (gói chính 148,53 kB gzip, giới hạn 162,8 kB; Giao dịch 14,55 kB và Thống kê 2,41 kB tải sau), e2e lặp 2 lần 186/186 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0. Chưa phát hành: chờ thử trên máy hoặc gộp vào v0.10.0 cùng các chỉnh sau khi chủ dự án xem.

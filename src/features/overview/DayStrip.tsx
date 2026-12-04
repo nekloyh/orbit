@@ -2,6 +2,7 @@
  * Lịch Tổng quan v0.8 (D-70): mặc định chỉ một hàng, tuần có hôm nay; chạm tên tháng để mở cả tháng tại chỗ.
  * Ô tròn 44, mỗi ô một tín hiệu: nền Nắng nhạt là trong mức ngày, nền cam nhạt là vượt mức, không nền là không tiêu.
  * Hôm nay là ô Đêm; ngày đang xem có viền Đêm 1,5; ngày chưa tới chữ mờ. Khi mở cả tháng, vuốt ngang để đổi tháng.
+ * Ngày dự báo hết tiền để tiêu (D-76) có viền Hoàng hôn.
  * Số tiền trong ô và hai dấu (tiền vào, hóa đơn) không còn vẽ trên ô; VoiceOver vẫn đọc đủ trong nhãn của ô.
  */
 import { useRef } from 'react';
@@ -19,6 +20,7 @@ export function DayStrip({
   onSwipe,
   label,
   cellLabel,
+  runOut,
 }: {
   id: string;
   cells: CalendarCell[];
@@ -31,6 +33,8 @@ export function DayStrip({
   onSwipe?: (dir: 1 | -1) => void;
   label: string;
   cellLabel: (c: CalendarCell) => string;
+  /** Ngày dự báo hết tiền để tiêu. */
+  runOut?: string | null;
 }) {
   const start = useRef<{ x: number; y: number } | null>(null);
   const slots: (CalendarCell | null)[] = [...Array.from({ length: leading }, () => null), ...cells];
@@ -64,13 +68,13 @@ export function DayStrip({
           onSwipe(dx > 0 ? -1 : 1);
         }}
       >
-        {shown.map((c, i) => (c ? <Day key={c.date} c={c} selected={c.date === selected} onPick={onPick} label={cellLabel(c)} /> : <div key={`b${i}`} className="h-11" />))}
+        {shown.map((c, i) => (c ? <Day key={c.date} c={c} selected={c.date === selected} onPick={onPick} label={cellLabel(c)} runOut={c.date === runOut} /> : <div key={`b${i}`} className="h-11" />))}
       </div>
     </div>
   );
 }
 
-function Day({ c, selected, onPick, label }: { c: CalendarCell; selected: boolean; onPick: (d: string) => void; label: string }) {
+function Day({ c, selected, onPick, label, runOut }: { c: CalendarCell; selected: boolean; onPick: (d: string) => void; label: string; runOut: boolean }) {
   const look = c.isToday
     ? 'bg-muc text-giay font-semibold shadow-[0_1px_2px_rgba(23,23,43,0.3),0_8px_14px_-6px_rgba(23,23,43,0.5)]'
     : c.isFuture
@@ -86,7 +90,8 @@ function Day({ c, selected, onPick, label }: { c: CalendarCell; selected: boolea
       onClick={() => onPick(c.date)}
       data-date={c.date}
       data-level={c.level}
-      className={`press flex h-11 w-11 items-center justify-center rounded-full text-[15px] ${look} ${selected && !c.isToday ? 'shadow-[inset_0_0_0_1.5px_#17172b]' : ''}`}
+      data-run-out={runOut || undefined}
+      className={`press flex h-11 w-11 items-center justify-center rounded-full text-[15px] ${look} ${selected && !c.isToday ? 'shadow-[inset_0_0_0_1.5px_#17172b]' : runOut && !c.isToday ? 'shadow-[inset_0_0_0_1.5px_var(--color-nhiet-4)]' : ''}`}
     >
       {c.day}
     </button>

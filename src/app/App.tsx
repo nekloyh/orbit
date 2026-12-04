@@ -4,8 +4,6 @@ import { computeBudget, limitStatuses } from '../domain/budget';
 import { monthOf } from '../domain/dates';
 import { BudgetScreen } from '../features/budget/BudgetScreen';
 import { OverviewScreen } from '../features/overview/OverviewScreen';
-import { StatsScreen } from '../features/stats/StatsScreen';
-import { TransactionsScreen } from '../features/transactions/TransactionsScreen';
 import { BottomNav, type NavTab } from '../ui/BottomNav';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
 import { allowBrowserTrial, browserTrialAllowed, isIOS, isStandalone } from './env';
@@ -94,6 +92,10 @@ const TABS: NavTab<Tab>[] = [
 // Chào mừng và hướng dẫn cài chỉ dùng lần đầu: tải riêng để gói chính còn chỗ (D-59), vẫn nằm trong bộ nhớ offline.
 const Onboarding = lazy(() => import('./Onboarding').then((m) => ({ default: m.Onboarding })));
 const InstallGuide = lazy(() => import('./Onboarding').then((m) => ({ default: m.InstallGuide })));
+// Tab Giao dịch và Thống kê tải riêng (D-76): gói chính chạm trần B-05 khi thêm dự báo. Tab vẫn được dựng ngay lúc mở app (đang ẩn),
+// nên hai gói này tải song song với lần vẽ đầu và nằm trong bộ nhớ offline.
+const TransactionsScreen = lazy(() => import('../features/transactions/TransactionsScreen').then((m) => ({ default: m.TransactionsScreen })));
+const StatsScreen = lazy(() => import('../features/stats/StatsScreen').then((m) => ({ default: m.StatsScreen })));
 const HabitShell = lazy(() => import('../features/habits/HabitShell').then((m) => ({ default: m.HabitShell })));
 
 /** Chấm báo ở tab Ngân sách: có mục "Lưu ý", hoặc tháng này có danh mục vượt hạn mức / vượt kế hoạch. */
@@ -148,10 +150,18 @@ function FinanceShell() {
           <OverviewScreen />
         </div>
         <div className={tab === 'transactions' ? 'h-full' : 'hidden'}>
-          <TransactionsScreen />
+          <ChunkBoundary onClose={() => setTab('overview')}>
+            <Suspense fallback={<div className="h-full" aria-busy="true" />}>
+              <TransactionsScreen />
+            </Suspense>
+          </ChunkBoundary>
         </div>
         <div className={tab === 'stats' ? 'h-full' : 'hidden'}>
-          <StatsScreen />
+          <ChunkBoundary onClose={() => setTab('overview')}>
+            <Suspense fallback={<div className="h-full" aria-busy="true" />}>
+              <StatsScreen />
+            </Suspense>
+          </ChunkBoundary>
         </div>
         <div className={tab === 'budget' ? 'h-full' : 'hidden'}>
           <BudgetScreen />

@@ -56,6 +56,17 @@ export function orbitPoint(t: number, e: { cx: number; cy: number; rx: number; r
   return [e.cx + x * Math.cos(r) - y * Math.sin(r), e.cy + x * Math.sin(r) + y * Math.cos(r)];
 }
 
+/** Cung trên vòng từ t0 tới t1 (0..1), không khép: dùng cho cung chấm tới điểm hạ cánh (D-76). */
+export function orbitArc(t0: number, t1: number, e: { cx: number; cy: number; rx: number; ry: number; tilt: number } = RING): string {
+  const n = Math.max(2, Math.round((t1 - t0) * 120));
+  let d = '';
+  for (let i = 0; i <= n; i++) {
+    const [x, y] = orbitPoint(t0 + ((t1 - t0) * i) / n, e);
+    d += `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  return d;
+}
+
 /** Đường đi trên vòng từ t = 0 tới t1 (0..1); t1 = 1 là cả vòng (khép kín). */
 export function orbitPath(t1: number, e: { cx: number; cy: number; rx: number; ry: number; tilt: number } = RING): string {
   const end = Math.min(1, Math.max(0, t1));

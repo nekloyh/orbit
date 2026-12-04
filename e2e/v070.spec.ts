@@ -172,7 +172,8 @@ test('D-63: thông báo là viên Đêm một dòng, nổi cách thanh tab 10 pt
 });
 
 test('D-63/D-69: mọi tab mở đầu bằng khối Trăng bo đáy 36 trên nền đất; cuộn hết thì nội dung cuối dừng trên thanh tab 24 pt', async ({ app: page }) => {
-  test.setTimeout(60_000);
+  // Đủ 8 luồng thì ca này chạy 43–54 giây, cả ở bản 0.9.0 (đo 04/12/2026): 60 giây là quá sát.
+  test.setTimeout(90_000);
   await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
   for (let i = 0; i < 8; i++) await record(page, String(30 + i), i % 2 ? 'Ăn uống' : 'Đi lại');
   await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });

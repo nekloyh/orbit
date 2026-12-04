@@ -1,7 +1,8 @@
 /**
  * Tổng quan v0.8 (D-70, SPEC-v0.8 mục 6): "Vòng, một dòng, tuần này, hôm nay."
  * Khối Trăng: tên tháng (chạm để mở hoặc thu lịch cả tháng), bánh răng mở Cài đặt, vòng lớn phẳng với số "Còn để tiêu"
- * ở giữa (không ₫, không đếm chạy) và một dòng về hôm nay; chạm vòng thì dòng đó đổi sang câu nhịp tiêu.
+ * ở giữa (không ₫, không đếm chạy) và một dòng về hôm nay; chạm vòng thì dòng đó đổi sang câu dự báo cuối tháng (D-76),
+ * chưa đủ ngày để dự báo thì là câu nhịp tiêu. Vòng có thêm điểm hạ cánh của dự báo.
  * Nền đất: việc cần làm tới hạn (D-58), hàng tuần có hôm nay (hoặc cả tháng), danh sách khoản của ngày đang chọn.
  */
 import { useId, useMemo, useState } from 'react';
@@ -11,6 +12,7 @@ import { useUI } from '../../app/ui';
 import { billsOf, computeBudget, flexMonthOf, monthTotals, todayLeft } from '../../domain/budget';
 import { type CalendarCell, calendarMonth, dayNet, defaultDay } from '../../domain/calendar';
 import { addDays, addMonths, dayHeadingParts, formatDMShort, monthOf, toISODate, WEEKDAYS_VI, weekday } from '../../domain/dates';
+import { forecastOf, forecastWords } from '../../domain/forecast';
 import { debtStatuses } from '../../domain/ledgers';
 import { formatCompact, formatNumber, formatSigned } from '../../domain/money';
 import { paceOf, paceWords } from '../../domain/orbit';
@@ -33,6 +35,7 @@ export function OverviewScreen() {
   const monthTxs = useMonthTxs(month);
   const recent = useTxsSince(addDays(today, -29));
   const pwa = usePwa();
+  const settings = useSettings();
   const [picked, setPicked] = useState<string | null>(null);
   const [explain, setExplain] = useState(false);
   const [open, setOpen] = useState(false);
@@ -74,6 +77,18 @@ export function OverviewScreen() {
   const budget = plan && flexMonthOf(plan) > 0 && monthTxs ? computeBudget(plan, monthTxs, today) : null;
   const pace = budget ? paceOf(budget, today) : null;
   const words = pace && budget ? paceWords(pace, budget) : null;
+  // Ngày bắt đầu dùng Orbit: ngày cài, hoặc ngày của khoản sớm nhất nếu có ghi bù trước đó. Ngày trước đó không vào nhịp tiêu.
+  const forecast =
+    budget && plan && recent && settings
+      ? forecastOf(
+          budget,
+          recent,
+          today,
+          new Set(plan.fixedItems.map((f) => f.id)),
+          recent.reduce((min, t) => (t.date < min ? t.date : min), toISODate(new Date(settings.installedAt))),
+        )
+      : null;
+  const cast = forecast && budget ? forecastWords(forecast, budget) : null;
   const left = budget ? budget.flexLeft : totals.income - totals.expense;
   const leftText = formatNumber(budget ? Math.abs(left) : left);
   const monthNo = Number(month.slice(5, 7));
@@ -152,11 +167,11 @@ export function OverviewScreen() {
                 onClick={() => setExplain((v) => !v)}
                 aria-expanded={explain}
                 aria-controls={lineId}
-                aria-label={`Nhịp tiêu: ${words.text}`}
+                aria-label={cast ? `Dự báo: ${cast.text}${cast.value ? ` ${cast.value}` : ''}` : `Nhịp tiêu: ${words.text}`}
                 className="block w-full active:opacity-80"
                 data-testid="overview-pace"
               >
-                <HeroOrbit spent={pace.spent} state={pace.state} />
+                <HeroOrbit spent={pace.spent} state={pace.state} landing={forecast?.landing ?? null} />
               </button>
             ) : (
               <HeroOrbit spent={null} />
@@ -173,7 +188,16 @@ export function OverviewScreen() {
             </div>
           </div>
           <p id={lineId} aria-live="polite" className="m-0 mt-1 text-center text-[13px] leading-[18px] text-chu-phu tabular" data-testid="overview-sub">
-            {explain && words ? words.text : line}
+            {explain && cast ? (
+              <>
+                {cast.text}
+                {cast.value && <b className="font-semibold text-muc"> {cast.value}</b>}
+              </>
+            ) : explain && words ? (
+              words.text
+            ) : (
+              line
+            )}
           </p>
         </>
       }
@@ -189,7 +213,8 @@ export function OverviewScreen() {
           onPick={setPicked}
           onSwipe={calOpen ? changeMonth : undefined}
           label={`Lịch chi tiêu tháng ${monthNo}${calOpen ? '' : ', tuần này'}${cal.ref > 0 ? `, mức ngày ${formatCompact(cal.ref)}` : ''}`}
-          cellLabel={(c) => cellLabel(c, calPlan !== undefined && calPlan.flexMonth > 0)}
+          cellLabel={(c) => cellLabel(c, calPlan !== undefined && calPlan.flexMonth > 0) + (c.date === forecast?.runOut ? ', dự báo hết tiền để tiêu' : '')}
+          runOut={forecast?.runOut}
         />
         {/* Vuốt ngang là cách đổi tháng bằng tay; VoiceOver không vuốt được trên lịch nên có hai nút ẩn. */}
         {calOpen && (
