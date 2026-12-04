@@ -16,11 +16,11 @@ type Shown = Extract<AiResult<Review>, { ok: true }> & { key: string; sent: Revi
 
 export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: ReviewLine[] }) {
   const ui = useUI();
-  const req = reviewRequest(kind, lines);
   const ready = useLiveQuery(async () => {
     const [key, s] = await Promise.all([db.secrets.get('openai'), db.settings.get('app')]);
-    return { key: !!key, on: !!s?.ai?.features.review };
+    return { key: !!key, on: !!s?.ai?.features.review, tone: s?.ai?.tone };
   }, []);
+  const req = reviewRequest(kind, lines, ready?.tone);
   // Kết quả gắn với khóa và đúng các dòng đã gửi: số liệu đổi (sang ngày mới, thêm giao dịch) thì không hiện kết quả cũ.
   const [saved, setSaved] = useState<Shown | null>(null);
   const result = saved && saved.key === req.cacheKey ? saved : null;

@@ -347,3 +347,33 @@ describe('D-77 đọc ảnh', () => {
     expect(acceptPhoto(null, DEFAULT_CATEGORIES, today)).toBeNull();
   });
 });
+
+describe('D-78 giọng của Orbit', () => {
+  const lines = [
+    { label: 'Tổng chi', value: '2.450.000 ₫' },
+    { label: 'Ăn uống', value: '2.100.000 ₫' },
+  ];
+
+  it('chỉ đổi dòng giọng văn; số liệu gửi đi như nhau', () => {
+    const diu = reviewRequest('week', lines);
+    const khia = reviewRequest('week', lines, 'khia');
+    expect(diu.system).toContain('nhẹ nhàng');
+    expect(khia.system).toContain('cà khịa');
+    expect(khia.system).toContain('Không dùng emoji');
+    expect(khia.user).toBe(diu.user);
+    expect(reviewRequest('week', lines, 'thang').system).toContain('thẳng tính');
+  });
+
+  it('khóa lưu đệm theo giọng; Dịu giữ khóa cũ', () => {
+    const diu = reviewRequest('week', lines).cacheKey;
+    expect(reviewRequest('week', lines, 'diu').cacheKey).toBe(diu);
+    expect(diu).not.toMatch(/:diu$/);
+    expect(reviewRequest('week', lines, 'khia').cacheKey).toBe(`${diu}:khia`);
+    const answer = runQuery({ fn: 'total_expense', period: 'this_month' }, { txs: [tx({ amount: 45_000, date: '2026-12-02' })], categories: DEFAULT_CATEGORIES, today: '2026-12-04' });
+    const a = askAnswerRequest('tháng này chi bao nhiêu', answer);
+    const b = askAnswerRequest('tháng này chi bao nhiêu', answer, 'thang');
+    expect(b.cacheKey).toBe(`${a.cacheKey}:thang`);
+    expect(b.system).toContain('thẳng tính');
+    expect(b.user).toBe(a.user);
+  });
+});

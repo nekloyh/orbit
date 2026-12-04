@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { checkKey, deleteKey, saveKey, usageId } from '../../ai/client';
-import { type AiFeature, type AiSettings, DEFAULT_AI, FAIL_TEXT, LARGE_MODELS, SMALL_MODELS, looksLikeKey, maskKey } from '../../ai/openai';
+import { type AiFeature, type AiSettings, DEFAULT_AI, FAIL_TEXT, LARGE_MODELS, SMALL_MODELS, TONES, looksLikeKey, maskKey } from '../../ai/openai';
 import { formatNumber } from '../../domain/money';
 import { updateSettings } from '../../db/repo';
 import { db } from '../../db/schema';
@@ -139,6 +139,13 @@ export function AiPage({ onBack }: { onBack: () => void }) {
           </Row>
         ))}
         {!hasKey && <p className="chu-thich mt-2 mb-0 text-chu-phu">Lưu key để bật các tính năng AI.</p>}
+        {/* D-78: giọng của Nhận xét AI và Hỏi Orbit; số liệu không đổi theo giọng. */}
+        <div className="mt-2">
+          <SelectField label="Giọng nhận xét" value={ai.tone ?? 'diu'} options={TONES.map((t) => ({ value: t.id, label: t.label }))} onChange={(tone) => patch({ tone })} />
+          <p className="chu-thich m-0 mt-1 text-chu-phu" data-testid="ai-tone-sample">
+            Ví dụ: "{(TONES.find((t) => t.id === ai.tone) ?? TONES[0]).sample}" Số liệu như nhau ở mọi giọng.
+          </p>
+        </div>
       </section>
 
       <section className="mt-5 flex flex-col gap-4">

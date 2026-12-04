@@ -6,7 +6,8 @@ const PORT = 4173;
 /** Test giao diện trên bản build thật (có service worker): WebKit giả lập iPhone 12 mini, Chromium giả lập Galaxy S9+ (D-75), ở chế độ app đã cài. */
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 45_000,
+  // 04/12/2026: đủ 8 luồng, nhiều ca dài chạy 33–46 giây ngay ở bản 0.9.0 (đo bằng cùng máy), sát hạn 45 giây cũ.
+  timeout: 90_000,
   expect: { timeout: 7_000 },
   fullyParallel: true,
   // D-65: máy chạy test nửa số nhân (tối đa 8; máy 16 nhân: 3,3 → 2,5 phút một lượt). Máy CI 4 nhân: 3 luồng, chừa một nhân cho máy chủ xem thử.

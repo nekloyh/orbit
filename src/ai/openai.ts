@@ -3,9 +3,9 @@
  * Không gọi mạng, không đọc IndexedDB, để test được bằng Vitest. Lời gọi thật nằm ở client.ts.
  */
 
-import type { AiFeature, AiSettings } from '../domain/types';
+import type { AiFeature, AiSettings, AiTone } from '../domain/types';
 
-export type { AiFeature, AiSettings };
+export type { AiFeature, AiSettings, AiTone };
 export type AiTier = 'small' | 'large';
 
 /** Tác vụ nhỏ dùng model nhỏ; nhận xét dùng model lớn (D-03, D-20). */
@@ -18,6 +18,26 @@ export const FEATURE_TIER: Record<AiFeature, AiTier> = {
   photo: 'small',
   voice: 'small',
 };
+
+/**
+ * Giọng của Orbit (D-78): chỉ đổi dòng giọng văn trong lời nhắc của Nhận xét AI và Hỏi Orbit. Số liệu, bước kiểm số (D-33)
+ * và chi phí không đổi theo giọng.
+ */
+export const TONES: { id: AiTone; label: string; sample: string; prompt: string }[] = [
+  { id: 'diu', label: 'Dịu', sample: 'Tuần tới thử bớt vài ly xem sao.', prompt: 'Giọng thân thiện, nhẹ nhàng, động viên, không rao giảng.' },
+  { id: 'thang', label: 'Thẳng', sample: 'Đây là chỗ dễ cắt nhất.', prompt: 'Giọng thẳng, ngắn gọn như một người bạn thẳng tính: nói thẳng vấn đề, không vòng vo, không khen xã giao.' },
+  {
+    id: 'khia',
+    label: 'Cà khịa',
+    sample: 'Quán sắp khắc tên bạn lên ghế rồi.',
+    prompt:
+      'Giọng cà khịa vui kiểu bạn thân trêu nhau: hài hước, châm chọc nhẹ chuyện tiêu tiền. Không xúc phạm, không nói tục, không đụng tới ngoại hình, gia đình hay hoàn cảnh. Chỉ trêu khi có số để trêu; tiêu ít thì khen theo kiểu trêu.',
+  },
+];
+
+export function tonePrompt(tone: AiTone | undefined): string {
+  return (TONES.find((t) => t.id === tone) ?? TONES[0]).prompt;
+}
 
 /** Tính năng gửi ảnh hoặc ghi âm (D-77): chỉ bật khi người dùng tự bật, kể cả lúc lưu key hay cập nhật app (D-05, D-38). */
 export const OPT_IN_FEATURES: readonly AiFeature[] = ['photo', 'voice'];

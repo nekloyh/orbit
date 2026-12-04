@@ -164,6 +164,8 @@ export interface InsightLog {
 
 // ---------- AI (v0.2, SPEC-v0.2 §2.3) ----------
 
+export type AiTone = 'diu' | 'thang' | 'khia';
+
 /** photo, voice (v0.11, D-77): gửi ảnh hoặc ghi âm, nên tắt sẵn và không tự bật theo các tính năng khác. */
 export type AiFeature = 'parse' | 'categorize' | 'review' | 'ask' | 'habits' | 'photo' | 'voice';
 
@@ -174,6 +176,8 @@ export interface AiSettings {
   smallLimit: number; // token/ngày
   largeLimit: number;
   features: Record<AiFeature, boolean>;
+  /** Giọng của Nhận xét AI và Hỏi Orbit (D-78); không có = Dịu. */
+  tone?: AiTone;
 }
 
 /** Bí mật chỉ nằm trên máy (key OpenAI). Không vào file sao lưu, khôi phục không xóa, "Xóa toàn bộ dữ liệu" có xóa. */

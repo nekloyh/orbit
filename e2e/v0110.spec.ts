@@ -1,6 +1,6 @@
 /** v0.11 (SPEC-v0.10 mục 3, D-77): Nhập nhanh bằng ảnh và giọng nói. OpenAI giả lập bằng page.route; micro giả lập. */
 import { mockOpenAI, saveFakeKey, schemaName } from './ai-mock';
-import { back, expect, onboardWithPlan, openAdd, test } from './fixtures';
+import { back, expect, finishOnboarding, onboardWithPlan, openAdd, openTab, record, test } from './fixtures';
 
 // Ảnh PNG 2 × 2 thật (trình duyệt giải mã được để thu nhỏ).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
@@ -101,4 +101,32 @@ test('D-77: ảnh và giọng nói tắt sẵn; bật ngay trong bảng; ảnh c
   // Micro được trả lại ngay khi dừng.
   expect(await page.evaluate(() => (window as unknown as { micOff?: number }).micOff)).toBe(1);
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-nhap-nhanh-v0110.png' });
+});
+
+test('D-78: chọn giọng Cà khịa ở Cài đặt → AI; Hỏi Orbit gửi đúng giọng, số liệu và bước kiểm số như cũ', async ({ app: page }) => {
+  const ROUTE = { fn: 'top_category', period: 'this_month', month: 0, category: '(không)', wallet: '(không)' };
+  const calls = await mockOpenAI(page, {
+    chat: (body) => (schemaName(body) === 'chon_ham' ? ROUTE : { answer: 'Mua sắm ngốn nhất: 320.000 ₫, chiếm 100%. Ví đang giảm cân thay bạn.' }),
+  });
+  await finishOnboarding(page);
+  await record(page, '320', 'Mua sắm');
+  await saveFakeKey(page);
+  const tone = page.getByLabel('Giọng nhận xét');
+  await expect(tone).toHaveValue('diu');
+  await expect(page.getByTestId('ai-tone-sample')).toContainText('Tuần tới thử bớt vài ly xem sao.');
+  await tone.selectOption('khia');
+  await expect(page.getByTestId('ai-tone-sample')).toContainText('Quán sắp khắc tên bạn lên ghế rồi.');
+  await back(page);
+  await back(page);
+
+  await openTab(page, 'Thống kê');
+  await page.getByTestId('open-ask').click();
+  const ask = page.getByRole('region', { name: 'Hỏi Orbit' });
+  await ask.getByLabel('Hỏi về chi tiêu').fill('khoản nào ngốn tiền nhất?');
+  await ask.getByTestId('ask-submit').click();
+  await expect(ask.getByTestId('ask-text')).toHaveText('Mua sắm ngốn nhất: 320.000 ₫, chiếm 100%. Ví đang giảm cân thay bạn.');
+  const sent = calls.find((c) => c.body && schemaName(c.body) === 'tra_loi')!.body!;
+  const system = (sent.messages as { role: string; content: string }[])[0]!.content;
+  expect(system).toContain('cà khịa');
+  expect(system).toContain('Chỉ dùng số liệu được cho');
 });

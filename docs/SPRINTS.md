@@ -563,7 +563,7 @@ Phạm vi theo [SPEC-v0.10](SPEC-v0.10.md): số liệu biết nói và AI, duy�
 | 36 | `src/domain/forecast.ts`: nhịp một ngày, dự báo cuối tháng, ngày hết tiền, câu dự báo, dòng thử; 21 unit test | Xong |
 | 37 | Điểm hạ cánh và cung chấm trên vòng, câu dự báo khi chạm vòng, viền ngày hết tiền trên lịch; dòng thử ở màn Ghi (D-76) | Xong |
 | 38 | Nhập nhanh: ảnh và giọng nói, đổi số nói thành số viết; model nhỏ mặc định `gpt-5.4-mini` (D-77) | Xong |
-| 39 | Giọng của Orbit; phát hành v0.11.0 | Chưa làm |
+| 39 | Giọng của Orbit: Dịu, Thẳng, Cà khịa cho Nhận xét AI và Hỏi Orbit (D-78) | Xong |
 | 40 | Phát hiện P-01 đến P-05 | Chưa làm |
 | 41 | Kỷ lục K-01 đến K-03; phát hành v0.12.0 | Chưa làm |
 
@@ -574,3 +574,7 @@ Kiểm tra Sprint 36–37 (`pnpm gate`, 6,7 phút e2e): 479 unit test, build (g�
 Sprint 38: đo bằng key thật trước khi viết mã (2 ảnh mẫu tự tạo, 1 câu nói tổng hợp; tổng chưa tới 10.000 token). Ảnh: ba model nhỏ đều đọc đúng tổng tiền, 1.100–1.300 token, 1,3–3,5 giây; chọn `gpt-5.4-mini`. Giọng nói: `gpt-4o-mini-transcribe` 1–2 giây, khoảng 120 token; một lần trả số bằng chữ nên thêm `src/domain/spokenAmount.ts`. Test giao diện mới giả lập micro (MediaRecorder) và OpenAI; đạt ngay lượt đầu. Ảnh chụp lượt đầu cho thấy ba nút xuống hai hàng và chữ "Tách lại" bị bẻ dòng; đã sửa thành một hàng Nói · Chụp · Ảnh.
 
 Kiểm tra Sprint 38 (`pnpm gate`, 6,9 phút e2e): 492 unit test, build (gói chính 148,71 kB gzip; bảng Nhập nhanh 6,91 kB tải sau), e2e lặp 2 lần 188/188 đạt. Kiểm rò rỉ key: 0.
+
+Sprint 39: đo thật ba giọng trên cùng bộ số trước khi viết test (D-78). Lượt cổng đầu: unit và build đạt, e2e hỏng ba ca, cả ba hết hạn 45 giây cùng lúc khi máy tải load average 43 (Firefox và phần mềm bảo mật của máy công ty chạy cùng). Ba ca đó ở bản 0.9.0 đã chạy 33–42 giây. Nâng hạn mặc định của e2e lên 90 giây (`playwright.config.ts`) thay vì nới từng ca; bỏ phần nới riêng của ca v051.
+
+Kiểm tra Sprint 39: 494 unit test và build (gói chính 148,72 kB gzip) đạt trong `pnpm gate`; e2e lặp 2 lần chạy lại trên cùng bản build 190/190 đạt (7,3 phút, ca chậm nhất 55 giây). Kiểm rò rỉ key: 0.

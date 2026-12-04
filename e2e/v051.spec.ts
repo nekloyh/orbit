@@ -171,8 +171,6 @@ test('D-58 N9: gõ ghi chú khi bàn phím iOS mở: nút lưu nằm ngay trong 
 test('D-58 rà soát: sửa giao dịch không để gợi ý ghi chú thay số đã lưu; đổi sang tháng khác thì bỏ liên kết hóa đơn; đã ghi thu thì cảnh báo', async ({
   app: page,
 }) => {
-  // Ca dài nhất của bộ: chạy riêng 9 giây, nhưng khi đủ 8 luồng thì 43–46 giây, sát hạn mặc định 45 giây.
-  test.setTimeout(90_000);
   await onboardWithRentDue(page);
   await record(page, '30', 'Cà phê/Đồ uống', { note: 'cà phê sữa' });
   await record(page, '45', 'Cà phê/Đồ uống', { note: 'cà phê sữa' });

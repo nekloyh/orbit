@@ -11,7 +11,8 @@ import type { HabitWeekRow } from '../domain/habits';
 import { PERIODS, type PeriodKey, type Query, type QueryAnswer, QUERY_FN_INFO, QUERY_FNS, type QueryFn } from '../domain/query';
 import { mentionsSplitWord } from '../domain/splitSentence';
 import { normalizeText } from '../domain/text';
-import type { Category } from '../domain/types';
+import type { AiTone, Category } from '../domain/types';
+import { tonePrompt } from './openai';
 import { WALLETS } from '../domain/wallets';
 
 /** FNV-1a 32 bit: khóa lưu đệm ngắn cho một chuỗi. */
@@ -309,13 +310,14 @@ export interface Review {
   suggestion: string;
 }
 
-export function reviewRequest(kind: 'month' | 'week', lines: ReviewLine[]) {
+export function reviewRequest(kind: 'month' | 'week', lines: ReviewLine[], tone: AiTone = 'diu') {
   const text = lines.map((l) => `${l.label}: ${l.value}`).join('\n');
   return {
     system: [
       'Bạn là trợ lý tài chính cá nhân, viết nhận xét ngắn bằng tiếng Việt cho một người ở Việt Nam.',
       `Đây là số liệu ${kind === 'month' ? 'một tháng' : 'một tuần'} chi tiêu. Chỉ dựa vào số liệu được cho, không bịa số, không suy đoán điều không có.`,
-      'Viết số tiền kiểu 1.250.000 ₫ hoặc 1,25 triệu. Giọng thân thiện, thẳng, không rao giảng.',
+      'Viết số tiền kiểu 1.250.000 ₫ hoặc 1,25 triệu. Không dùng emoji.',
+      tonePrompt(tone),
       'title: một câu tóm tắt dưới 60 ký tự. points: 1 đến 3 ý, mỗi ý dưới 140 ký tự. suggestion: một việc cụ thể nên làm ở kỳ tới, dưới 160 ký tự.',
     ].join('\n'),
     user: text,
@@ -330,7 +332,8 @@ export function reviewRequest(kind: 'month' | 'week', lines: ReviewLine[]) {
         suggestion: { type: 'string' },
       },
     },
-    cacheKey: `review:${kind}:${hashText(text)}`,
+    // Giọng Dịu giữ khóa cũ (D-78): máy đang dùng không phải gọi lại AI cho kỳ đã nhận xét.
+    cacheKey: `review:${kind}:${hashText(text)}${tone === 'diu' ? '' : `:${tone}`}`,
   };
 }
 
@@ -421,19 +424,20 @@ function mainNumber(answer: QueryAnswer): string | null {
   return answer.big === null ? null : `${answer.big < 0 ? '−' : ''}${formatNumber(Math.abs(answer.big))} ₫`;
 }
 
-export function askAnswerRequest(question: string, answer: QueryAnswer) {
+export function askAnswerRequest(question: string, answer: QueryAnswer, tone: AiTone = 'diu') {
   const facts = answer.facts.map((f) => `${f.label}: ${f.value}`).join('\n');
   const main = mainNumber(answer);
   return {
     system: [
-      'Bạn trả lời câu hỏi về chi tiêu bằng một hoặc hai câu tiếng Việt ngắn, thân thiện, đi thẳng vào số.',
+      'Bạn trả lời câu hỏi về chi tiêu bằng một hoặc hai câu tiếng Việt ngắn, đi thẳng vào số.',
+      tonePrompt(tone),
       'Chỉ dùng số liệu được cho. Chép số y nguyên như trong số liệu (ví dụ 1.405.000 ₫, 71%), không làm tròn, không đổi sang "triệu", không tự tính thêm số mới.',
-      'Câu trả lời phải nêu số chính, giữ dấu − nếu có. Không nhắc tới hàm, dữ liệu hay AI.',
+      'Câu trả lời phải nêu số chính, giữ dấu − nếu có. Không nhắc tới hàm, dữ liệu hay AI. Không dùng emoji.',
     ].join('\n'),
     user: `Câu hỏi: ${question.trim()}\nKỳ: ${answer.period.label} (${answer.period.from} đến ${answer.period.to})\nSố liệu:\n${facts || '(không có số liệu)'}${main ? `\nSố chính: ${main}` : ''}`,
     schemaName: 'tra_loi',
     schema: { type: 'object', additionalProperties: false, required: ['answer'], properties: { answer: { type: 'string' } } },
-    cacheKey: `answer:${hashText(question.trim() + facts + answer.period.from + answer.period.to)}`,
+    cacheKey: `answer:${hashText(question.trim() + facts + answer.period.from + answer.period.to)}${tone === 'diu' ? '' : `:${tone}`}`,
   };
 }
 

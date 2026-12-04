@@ -184,6 +184,7 @@ const data = z.object({
             photo: z.boolean().optional(),
             voice: z.boolean().optional(),
           }),
+          tone: z.enum(['diu', 'thang', 'khia']).optional(),
         })
         .optional(),
     }),

@@ -120,7 +120,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
     let sentence = answer.headline;
     let by: Shown['by'] = 'device';
     if (model) {
-      const req = askAnswerRequest(question, answer);
+      const req = askAnswerRequest(question, answer, settings?.ai?.tone);
       const r = await askAI({ feature: 'ask', ...req, accept: (d) => acceptAnswer(d, question, answer) });
       if (id !== run.current) return;
       if (r.ok) {
