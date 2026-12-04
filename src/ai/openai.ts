@@ -15,17 +15,27 @@ export const FEATURE_TIER: Record<AiFeature, AiTier> = {
   review: 'large',
   ask: 'small',
   habits: 'large',
+  photo: 'small',
+  voice: 'small',
 };
 
-export const SMALL_MODELS = ['gpt-5-mini', 'gpt-4.1-mini', 'gpt-5.4-mini', 'gpt-5-nano'] as const;
+/** Tính năng gửi ảnh hoặc ghi âm (D-77): chỉ bật khi người dùng tự bật, kể cả lúc lưu key hay cập nhật app (D-05, D-38). */
+export const OPT_IN_FEATURES: readonly AiFeature[] = ['photo', 'voice'];
+
+/** Model chuyển giọng nói thành chữ (D-77): đo 04/12/2026, câu 6,5 giây mất 1–2 giây, khoảng 120 token. */
+export const TRANSCRIBE_MODEL = 'gpt-4o-mini-transcribe';
+
+export const SMALL_MODELS = ['gpt-5.4-mini', 'gpt-5-mini', 'gpt-4.1-mini', 'gpt-5-nano'] as const;
+/** Model nhỏ mặc định trước D-77; OpenAI đã đánh dấu Deprecated. Máy còn giữ model này thì chuyển sang mặc định mới. */
+export const RETIRED_SMALL_DEFAULT = 'gpt-5-mini';
 export const LARGE_MODELS = ['gpt-5', 'gpt-5.1', 'gpt-4.1', 'gpt-5.4'] as const;
 
 export const DEFAULT_AI: AiSettings = {
-  smallModel: 'gpt-5-mini',
+  smallModel: 'gpt-5.4-mini',
   largeModel: 'gpt-5',
   smallLimit: 300_000,
   largeLimit: 50_000,
-  features: { parse: false, categorize: false, review: false, ask: false, habits: false },
+  features: { parse: false, categorize: false, review: false, ask: false, habits: false, photo: false, voice: false },
 };
 
 export type AiFailReason = 'no-key' | 'off' | 'offline' | 'limit' | 'timeout' | 'auth' | 'rate' | 'http' | 'invalid';
@@ -61,6 +71,8 @@ export interface ChatRequest {
   schemaName: string;
   schema: object;
   maxTokens: number;
+  /** Ảnh kèm theo (data URL JPEG), cho tính năng đọc ảnh. */
+  image?: string;
 }
 
 /** Thân yêu cầu POST /v1/chat/completions với JSON Schema chặt. */
@@ -69,7 +81,7 @@ export function chatBody(r: ChatRequest): Record<string, unknown> {
     model: r.model,
     messages: [
       { role: 'system', content: r.system },
-      { role: 'user', content: r.user },
+      { role: 'user', content: r.image ? [{ type: 'text', text: r.user }, { type: 'image_url', image_url: { url: r.image } }] : r.user },
     ],
     response_format: { type: 'json_schema', json_schema: { name: r.schemaName, strict: true, schema: r.schema } },
     max_completion_tokens: r.maxTokens,
@@ -100,6 +112,9 @@ export function readChat(json: unknown): ChatParse {
 export function withinLimit(used: number, estimate: number, limit: number): boolean {
   return limit > 0 && used + estimate <= limit;
 }
+
+/** Token ước lượng cho một ảnh cạnh dài 1.024 điểm: đo 04/12/2026 được 1.100–1.300 token vào (D-77). */
+export const IMAGE_TOKENS = 1_500;
 
 /** Ước lượng token trước khi gọi: khoảng 1 token cho 3 ký tự tiếng Việt, cộng phần trả lời tối đa. */
 export function estimateTokens(text: string, maxOut: number): number {

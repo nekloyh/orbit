@@ -35,7 +35,7 @@ Bảng Nhập bằng câu thành **Nhập nhanh** với ba lối vào, chung m�
 
 - **Gõ câu**: như hiện nay.
 - **Ảnh**: Chụp ảnh hoặc Chọn ảnh (ô chọn tệp của máy). Máy thu ảnh về cạnh dài 1.024 điểm rồi gửi. AI trả loại ảnh, số tiền, ngày, nội dung, tên danh mục; hóa đơn nhiều dòng chỉ lấy tổng. Số tiền khớp một hóa đơn cố định chưa trả thì gợi ý gắn vào khoản đó.
-- **Giọng nói**: bấm Nói, nói một câu như khi gõ; lời nói thành chữ trong ô câu rồi tách khoản bằng bộ tách câu đã có. Cách chuyển lời thành chữ chốt ở Sprint 38 sau khi thử trên iPhone và Galaxy S9+.
+- **Giọng nói**: bấm Nói, nói một câu như khi gõ; ghi âm gửi OpenAI chuyển thành chữ (`gpt-4o-mini-transcribe`), số nói bằng chữ đổi sang số viết trên máy, rồi tách khoản bằng bộ tách câu đã có. Nhận dạng giọng nói của trình duyệt không chạy trong web app đã cài trên iPhone nên không dùng (D-77). Cần thử trên máy thật: có báo cáo micro trong app đã cài trên iOS hỏng sau khi đóng mở lại app.
 - **Riêng tư**: công tắc ảnh và công tắc giọng nói tắt sẵn kể cả khi đã có key; lần bật đầu nói rõ dữ liệu gửi tới OpenAI. Lời nhắc yêu cầu không trả tên người và số tài khoản. Ảnh và ghi âm không lưu trong máy, không vào file sao lưu.
 - **Phải đo trước khi chốt**: token và thời gian trên 10 ảnh thật; chọn lại model nhỏ mặc định vì trang model của OpenAI ghi `gpt-5-mini` là "Deprecated".
 

@@ -74,18 +74,18 @@ test('Q-04 có AI: model nhỏ chọn hàm (câu quy tắc trên máy không hi�
   await ask.getByTestId('ask-submit').click();
   await expect(ask.getByTestId('ask-text')).toHaveText('Bạn chi nhiều nhất cho Mua sắm: 320.000 ₫, chiếm 88%.');
   await expect(ask.getByTestId('ask-big')).toHaveText('320.000');
-  await expect(ask.getByTestId('ask-source')).toHaveText('Diễn đạt bằng AI · gpt-5-mini · 840 token');
+  await expect(ask.getByTestId('ask-source')).toHaveText('Diễn đạt bằng AI · gpt-5.4-mini · 840 token');
   await ask.getByRole('button', { name: 'Vì sao?' }).click();
   const why = ask.getByTestId('ask-why');
   await expect(why).toContainText('top_category');
-  await expect(why).toContainText('Hiểu câu hỏi bằngAI (gpt-5-mini)');
+  await expect(why).toContainText('Hiểu câu hỏi bằngAI (gpt-5.4-mini)');
   await expect(why).toContainText('Token AI840 token');
   await expect(ask.getByTestId('ask-sent')).toHaveCount(2);
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-hoi-orbit-ai.png' });
 
   const sent = chats(calls);
   expect(sent).toHaveLength(2);
-  expect(sent.map((c) => c.body!.model)).toEqual(['gpt-5-mini', 'gpt-5-mini']);
+  expect(sent.map((c) => c.body!.model)).toEqual(['gpt-5.4-mini', 'gpt-5.4-mini']);
   expect(userOf(sent[0]!.body!)).toBe(
     'Hôm nay: 2026-12-01\nDanh mục chi: Ăn uống; Cà phê/Đồ uống; Đi lại; Mua sắm; Hóa đơn & Nhà ở; Sức khỏe; Giải trí; Học tập; Hiếu hỉ/Quà; Khác\nDanh mục thu: Lương; Thưởng; Thu nhập phụ; Được cho/tặng; Khác\nCâu hỏi: khoản nào ngốn tiền nhất?',
   );
@@ -98,7 +98,7 @@ test('Q-04 có AI: model nhỏ chọn hàm (câu quy tắc trên máy không hi�
 
   // Hỏi lại đúng câu đó: lấy từ lưu đệm, không gọi thêm, nói rõ không tốn token.
   await ask.getByTestId('ask-submit').click();
-  await expect(ask.getByTestId('ask-source')).toHaveText('Diễn đạt bằng AI · gpt-5-mini · đã lưu, không tốn thêm token');
+  await expect(ask.getByTestId('ask-source')).toHaveText('Diễn đạt bằng AI · gpt-5.4-mini · đã lưu, không tốn thêm token');
   expect(chats(calls)).toHaveLength(2);
 });
 

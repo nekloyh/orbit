@@ -78,7 +78,7 @@ export function SplitSheet({
   history: Transaction[];
   /** Tên người đã biết, để câu gõ chữ thường vẫn nhận ra tên. */
   people?: string[];
-  /** Mở từ Nhập bằng câu: màn Thêm còn mở sau khi lưu, thông báo "Hoàn tác" vẫn phải hiện (D-57). */
+  /** Mở từ Nhập nhanh: màn Thêm còn mở sau khi lưu, thông báo "Hoàn tác" vẫn phải hiện (D-57). */
   keepToast?: boolean;
   onClose: () => void;
   /** Đã lưu: id lần chia và ví đã dùng (màn Thêm nhớ ví này cho lần sau). */

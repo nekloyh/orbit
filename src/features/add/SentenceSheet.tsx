@@ -3,19 +3,23 @@
  * Luôn tách trên máy trước để thấy kết quả ngay; có AI thì thay bằng kết quả AI (D-11). Câu có vay nợ không gửi lên AI.
  * G-10: phần "… chia 3", "… chia với Minh", "Lan trả … chia 3" tách riêng thành dòng Chia tiền (mở bảng Chia);
  * câu có phần chia tiền chỉ tách trên máy (D-48).
+ * D-77 Nhập nhanh: thêm Nói (ghi âm → chữ → tách như câu gõ) và Chụp ảnh, Chọn ảnh (AI đọc một khoản từ hóa đơn hoặc ảnh
+ * chuyển khoản). Hai tính năng gửi ảnh, ghi âm tắt sẵn; lần đầu bấm thì hỏi bật ngay trong bảng. Ảnh, ghi âm không lưu.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
+import { RECORD_ERROR_TEXT, shrinkImage, useVoiceClip } from '../../app/media';
 import { useUI } from '../../app/ui';
-import { askAI } from '../../ai/client';
-import { acceptParse, mentionsDebt, mentionsSplit, parseRequest } from '../../ai/features';
-import { FAIL_TEXT } from '../../ai/openai';
+import { askAI, getAiSettings, getKey, transcribe } from '../../ai/client';
+import { acceptParse, acceptPhoto, mentionsDebt, mentionsSplit, parseRequest, photoRequest } from '../../ai/features';
+import { type AiFailReason, FAIL_TEXT } from '../../ai/openai';
 import { addDays, formatDayShort } from '../../domain/dates';
 import { formatNumber, formatVND } from '../../domain/money';
 import { otherCategoryId, parseSentence, type SentenceItem } from '../../domain/parseSentence';
 import { extractSplits } from '../../domain/splitSentence';
+import { normalizeSpokenAmounts } from '../../domain/spokenAmount';
 import type { Category, Transaction } from '../../domain/types';
-import { addTransactions, deleteTransactions } from '../../db/repo';
+import { addTransactions, deleteTransactions, updateSettings } from '../../db/repo';
 import { db } from '../../db/schema';
 import { AmountSheet } from '../../ui/AmountField';
 import { Button } from '../../ui/controls';
@@ -23,7 +27,25 @@ import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
 import { type SplitDraft, SplitSheet, draftFromSentence } from '../split/SplitSheet';
 
-type Source = { by: 'device' } | { by: 'ai'; model: string; tokens: number; cached: boolean };
+type Source = { by: 'device' } | { by: 'ai'; model: string; tokens: number; cached: boolean } | { by: 'photo'; model: string; tokens: number };
+/** Khoản đã tách; khoản đọc từ ảnh có thể gắn một khoản cố định chưa trả cùng số tiền (D-77). */
+type Item = SentenceItem & { fixedItemId?: string };
+type Want = 'camera' | 'pick' | 'voice';
+export interface QuickBill {
+  id: string;
+  name: string;
+  amount: number;
+  categoryId: string;
+}
+
+const FAIL_WHAT: Partial<Record<AiFailReason, string>> = {
+  offline: 'Cần mạng để đọc',
+  limit: 'Đã hết hạn mức token hôm nay, chưa đọc được',
+  timeout: 'AI trả lời quá 20 giây, chưa đọc được',
+  auth: 'Key AI không hợp lệ, chưa đọc được',
+  rate: 'OpenAI đang giới hạn lượt gọi, chưa đọc được',
+};
+const failText = (what: 'ảnh' | 'giọng nói', reason: AiFailReason) => `${FAIL_WHAT[reason] ?? 'Chưa đọc được'} ${what}. Vẫn gõ câu được.`;
 
 export function SentenceSheet({
   categories,
@@ -31,6 +53,7 @@ export function SentenceSheet({
   people,
   loanPeople,
   walletId,
+  bills = [],
   onClose,
   onSaved,
 }: {
@@ -41,13 +64,15 @@ export function SentenceSheet({
   /** Tên người của khoản vay thường (không phải chia tiền): khoản nhắc tên này không lưu thành khoản chi (D-27). */
   loanPeople: string[];
   walletId: string;
+  /** Khoản cố định chưa trả của tháng: khoản đọc từ ảnh trùng số tiền thì gợi ý gắn vào (D-77). */
+  bills?: QuickBill[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const ui = useUI();
   const { today } = ui;
-  const [text, setText] = useState('');
-  const [items, setItems] = useState<SentenceItem[] | null>(null);
+  const [typed, setText] = useState('');
+  const [items, setItems] = useState<Item[] | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [source, setSource] = useState<Source>({ by: 'device' });
   const [note, setNote] = useState<string | null>(null); // vì sao không dùng AI
@@ -63,9 +88,33 @@ export function SentenceSheet({
   const isDone = (x: { splitId?: string }) => !!x.splitId && !!existing?.has(x.splitId);
   const run = useRef(0);
   const savingRef = useRef(false);
+  // D-77: key và công tắc ảnh, giọng nói (đọc trực tiếp để bật ngay trong bảng không phải chờ trang Cài đặt).
+  const ai = useLiveQuery(async () => ({ key: !!(await getKey()), s: await getAiSettings() }), []);
+  const [consent, setConsent] = useState<Want | null>(null);
+  const [reading, setReading] = useState<'photo' | 'voice' | null>(null);
+  const [heard, setHeard] = useState<number | null>(null); // token của lần chuyển giọng nói vừa rồi
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const pickRef = useRef<HTMLInputElement>(null);
+  const voice = useVoiceClip(
+    async (clip) => {
+      const id = ++run.current;
+      setReading('voice');
+      setNote(null);
+      const r = await transcribe(clip.blob, clip.filename);
+      if (id !== run.current) return;
+      setReading(null);
+      if (!r.ok) return setNote(failText('giọng nói', r.reason));
+      const t = normalizeSpokenAmounts(r.text);
+      setText(t);
+      setHeard(r.tokens);
+      void split(t);
+    },
+    (e) => setNote(RECORD_ERROR_TEXT[e]),
+  );
   const active = categories.filter((c) => !c.archived).sort((a, b) => a.order - b.order);
 
-  const split = async () => {
+  const split = async (said?: string) => {
+    const text = said ?? typed;
     const id = ++run.current;
     const { rest, clauses, skipped: notSplit } = extractSplits(text, { known: people });
     const found = clauses.flatMap((c) => {
@@ -110,7 +159,56 @@ export function SentenceSheet({
     }
   };
 
-  const update = (i: number, patch: Partial<SentenceItem>) => setItems((xs) => xs && xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const readPhoto = async (file: File) => {
+    const id = ++run.current;
+    setReading('photo');
+    setNote(null);
+    let image: string;
+    try {
+      image = await shrinkImage(file);
+    } catch {
+      setReading(null);
+      return setNote('Không mở được ảnh này. Thử ảnh khác.');
+    }
+    const r = await askAI({ feature: 'photo', ...photoRequest(categories, today), image, accept: (d) => acceptPhoto(d, categories, today) });
+    if (id !== run.current) return;
+    setReading(null);
+    if (!r.ok) return setNote(failText('ảnh', r.reason));
+    if (r.data.kind === 'unreadable') return setNote('Không thấy số tiền trong ảnh. Thử ảnh rõ hơn, hoặc gõ câu.');
+    const item = r.data.item;
+    const bill = item.kind === 'expense' ? bills.find((b) => b.amount === item.amount) : undefined;
+    setItems([bill ? { ...item, fixedItemId: bill.id, categoryId: bill.categoryId, note: item.note || bill.name } : item]);
+    setSplits([]);
+    setSkipped([]);
+    setHeard(null);
+    setSource({ by: 'photo', model: r.model, tokens: r.tokens });
+  };
+
+  // Ô chọn tệp phải mở ngay trong sự kiện chạm (iOS), nên bật công tắc chạy song song, không chờ.
+  const go = (what: Want) => {
+    if (what === 'camera') cameraRef.current?.click();
+    else if (what === 'pick') pickRef.current?.click();
+    else void voice.start();
+  };
+  const want = (what: Want) => {
+    setNote(null);
+    if (!ai?.s.features[what === 'voice' ? 'voice' : 'photo']) setConsent(what);
+    else go(what);
+  };
+  const allow = () => {
+    if (!consent || !ai) return;
+    const f = consent === 'voice' ? 'voice' : 'photo';
+    void updateSettings({ ai: { ...ai.s, features: { ...ai.s.features, [f]: true } } });
+    setConsent(null);
+    go(consent);
+  };
+  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // chọn lại đúng ảnh đó vẫn chạy
+    if (file) void readPhoto(file);
+  };
+
+  const update = (i: number, patch: Partial<Item>) => setItems((xs) => xs && xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const remove = (i: number) => setItems((xs) => xs && xs.filter((_, j) => j !== i));
   const valid = !!items && items.length > 0 && items.every((x) => x.amount > 0 && x.categoryId);
   const pending = splits.filter((x) => !isDone(x)).length;
@@ -124,7 +222,7 @@ export function SentenceSheet({
     let saved;
     try {
       saved = await addTransactions(
-        items.map((x) => ({ kind: x.kind, amount: x.amount, categoryId: x.categoryId, note: x.note, date: x.date, walletId })),
+        items.map((x) => ({ kind: x.kind, amount: x.amount, categoryId: x.categoryId, note: x.note, date: x.date, walletId, fixedItemId: x.fixedItemId })),
       );
     } catch {
       savingRef.current = false;
@@ -149,7 +247,7 @@ export function SentenceSheet({
 
   return (
     <Sheet
-      title="Nhập bằng câu"
+      title="Nhập nhanh"
       onClose={onClose}
       footer={
         items && items.length === 0 && splits.length > 0 ? (
@@ -166,21 +264,73 @@ export function SentenceSheet({
       <label className="flex flex-col gap-0.5">
         <span className="text-[13px] leading-[18px] font-semibold">Gõ một câu, nhiều khoản</span>
         <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
+          value={typed}
+          onChange={(e) => {
+            setText(e.target.value);
+            setHeard(null);
+          }}
           readOnly={locked}
           rows={2}
           placeholder="sáng phở 45, grab 60, tối siêu thị 320"
           className="min-h-[68px] w-full resize-none rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 py-2 text-[16px] leading-6 text-muc outline-none placeholder:text-chu-phu focus:border-b-2"
         />
       </label>
+      {ai?.key && (
+        // Ba nút một hàng trên khổ 375 (343 pt bề ngang): mỗi nút một phần ba, đệm ngang hẹp.
+        <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Nhập bằng giọng nói hoặc ảnh">
+          {voice.recording ? (
+            <Button variant="primary" size="md" onClick={voice.stop} className="px-2 whitespace-nowrap tabular" aria-label={`Dừng ghi âm, đã nghe ${voice.elapsed} giây`} data-testid="quick-stop">
+              <Icon name="stop" size={16} /> 0:{String(voice.elapsed).padStart(2, '0')}
+            </Button>
+          ) : (
+            <Button variant="secondary" size="md" disabled={busy || locked || !!reading} onClick={() => want('voice')} className="px-2 whitespace-nowrap" data-testid="quick-voice">
+              <Icon name="mic" size={18} /> Nói
+            </Button>
+          )}
+          <Button variant="secondary" size="md" disabled={busy || locked || !!reading || voice.recording} onClick={() => want('camera')} className="px-2 whitespace-nowrap" aria-label="Chụp ảnh" data-testid="quick-camera">
+            <Icon name="camera" size={18} /> Chụp
+          </Button>
+          <Button variant="secondary" size="md" disabled={busy || locked || !!reading || voice.recording} onClick={() => want('pick')} className="px-2 whitespace-nowrap" aria-label="Chọn ảnh" data-testid="quick-pick">
+            <Icon name="image" size={18} /> Ảnh
+          </Button>
+          <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onFile} data-testid="quick-camera-input" />
+          <input ref={pickRef} type="file" accept="image/*" hidden onChange={onFile} data-testid="quick-pick-input" />
+        </div>
+      )}
+      {consent && (
+        <div className="mt-3 flex flex-col gap-2 rounded-[20px] bg-nen-phim p-4" role="group" aria-label="Bật tính năng AI" data-testid="quick-consent">
+          <p className="chu m-0">
+            {consent === 'voice'
+              ? 'Đoạn ghi âm sẽ được gửi tới OpenAI để chuyển thành chữ. Ghi âm không lưu trong Orbit.'
+              : 'Ảnh sẽ được gửi tới OpenAI để đọc số tiền. Ảnh chuyển khoản có thể có tên và số tài khoản. Ảnh không lưu trong Orbit.'}
+          </p>
+          <div className="flex gap-2">
+            <Button size="md" onClick={allow} data-testid="quick-allow">
+              {consent === 'voice' ? 'Bật và nói' : 'Bật và chọn ảnh'}
+            </Button>
+            <Button variant="ghost" size="md" onClick={() => setConsent(null)}>
+              Để sau
+            </Button>
+          </div>
+        </div>
+      )}
+      {(voice.recording || reading) && (
+        <p className="chu-thich mt-2 mb-0 text-chu-phu" role="status" data-testid="quick-status">
+          {voice.recording ? 'Đang nghe… nói như khi gõ: phở 45, grab 60' : reading === 'photo' ? 'AI đang đọc ảnh…' : 'Đang chuyển thành chữ…'}
+        </p>
+      )}
       <div className="mt-3 flex items-center gap-3">
-        <Button variant="secondary" size="md" disabled={!text.trim() || busy || locked} onClick={() => void split()}>
+        <Button variant="secondary" size="md" disabled={!typed.trim() || busy || locked || !!reading || voice.recording} className="shrink-0 whitespace-nowrap" onClick={() => void split()}>
           {busy ? 'AI đang tách…' : items ? 'Tách lại' : 'Tách'}
         </Button>
         {items && (
           <span className="chu-thich text-chu-phu" data-testid="sentence-source">
-            {source.by === 'ai' ? `Tách bằng AI · ${source.model} · ${formatNumber(source.tokens)} token${source.cached ? ' (đã lưu)' : ''}` : 'Tách trên máy'}
+            {heard !== null && `Nghe bằng AI · ${formatNumber(heard)} token · `}
+            {source.by === 'photo'
+              ? `Đọc ảnh bằng AI · ${source.model} · ${formatNumber(source.tokens)} token · ảnh không được lưu`
+              : source.by === 'ai'
+                ? `Tách bằng AI · ${source.model} · ${formatNumber(source.tokens)} token${source.cached ? ' (đã lưu)' : ''}`
+                : 'Tách trên máy'}
           </span>
         )}
       </div>
@@ -291,6 +441,14 @@ export function SentenceSheet({
                   />
                 </label>
               </div>
+              {x.fixedItemId && (
+                <div className="flex items-center justify-between gap-2 text-[13px]" data-testid="sentence-bill">
+                  <span className="min-w-0 truncate">Trả khoản cố định "{bills.find((b) => b.id === x.fixedItemId)?.name}"</span>
+                  <button type="button" onClick={() => update(i, { fixedItemId: undefined })} className="press h-9 shrink-0 font-semibold underline underline-offset-4">
+                    Bỏ liên kết
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </section>

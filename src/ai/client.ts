@@ -12,6 +12,10 @@ import {
   type AiTier,
   DEFAULT_AI,
   FEATURE_TIER,
+  IMAGE_TOKENS,
+  OPT_IN_FEATURES,
+  RETIRED_SMALL_DEFAULT,
+  TRANSCRIBE_MODEL,
   chatBody,
   estimateTokens,
   failFromStatus,
@@ -51,6 +55,8 @@ export interface AiRequest<T> {
   cacheKey?: string;
   /** Bỏ qua lưu đệm và gọi lại (nút "Viết lại"). */
   refresh?: boolean;
+  /** Ảnh gửi kèm (data URL JPEG). Không lưu đệm, không ghi vào kết quả. */
+  image?: string;
 }
 
 // ---------- Key ----------
@@ -147,7 +153,7 @@ export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
     const today = todayISO();
     const maxTokens = req.maxTokens ?? (tier === 'small' ? 1_200 : 2_500);
     const limit = tier === 'small' ? s.smallLimit : s.largeLimit;
-    const estimate = estimateTokens(req.system + req.user, maxTokens);
+    const estimate = estimateTokens(req.system + req.user, maxTokens) + (req.image ? IMAGE_TOKENS : 0);
     if (!withinLimit(await usageToday(tier, today), estimate, limit)) return { ok: false, reason: 'limit' };
 
     // Hạn 20 giây tính cho cả lúc chờ phản hồi lẫn lúc đọc phần thân.
@@ -159,7 +165,7 @@ export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
       const res = await fetch(`${ENDPOINT}/chat/completions`, {
         method: 'POST',
         headers: authHeaders(key),
-        body: JSON.stringify(chatBody({ model, tier, system: req.system, user: req.user, schemaName: req.schemaName, schema: req.schema, maxTokens })),
+        body: JSON.stringify(chatBody({ model, tier, system: req.system, user: req.user, schemaName: req.schemaName, schema: req.schema, maxTokens, image: req.image })),
         signal: ctrl.signal,
       });
       status = res.status;
@@ -179,12 +185,58 @@ export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
     if (!parsed.ok) return { ok: false, reason: 'invalid', tokens: parsed.tokens };
     const data = req.accept(parsed.data);
     if (data === null) return { ok: false, reason: 'invalid', tokens: parsed.tokens };
-    if (req.cacheKey) {
+    if (req.cacheKey && !req.image) {
       await db.aiCache.put({ key: req.cacheKey, feature: req.feature, value: parsed.data, model, tokens: parsed.tokens, createdAt: Date.now(), user: req.user });
     }
     return { ok: true, data, model, tokens: parsed.tokens, cached: false, user: req.user };
   } catch (e) {
     // Chỉ in tên lỗi: thông điệp lỗi mạng không chứa key, nhưng không in gì thêm cho chắc.
+    console.error('Lỗi cổng AI', e instanceof Error ? e.name : 'không rõ');
+    return { ok: false, reason: 'http' };
+  }
+}
+
+/** Đang ghi âm thì không giới hạn độ dài ở đây; màn hình tự dừng sau 30 giây (D-77). Ước lượng token cho một lần chuyển. */
+const TRANSCRIBE_ESTIMATE = 600;
+
+/**
+ * Chuyển ghi âm thành chữ (Nhập nhanh bằng giọng nói, D-77): POST /v1/audio/transcriptions, tiếng Việt.
+ * Cùng các bước của askAI: key, công tắc "voice", mạng, hạn mức ngày của model nhỏ, hạn 20 giây, cộng token.
+ * Ghi âm không lưu ở đâu cả.
+ */
+export async function transcribe(audio: Blob, filename: string): Promise<{ ok: true; text: string; tokens: number } | { ok: false; reason: AiFailReason }> {
+  try {
+    const [key, s] = await Promise.all([getKey(), getAiSettings()]);
+    if (!key) return { ok: false, reason: 'no-key' };
+    if (!s.features.voice) return { ok: false, reason: 'off' };
+    if (offline()) return { ok: false, reason: 'offline' };
+    const today = todayISO();
+    if (!withinLimit(await usageToday('small', today), TRANSCRIBE_ESTIMATE, s.smallLimit)) return { ok: false, reason: 'limit' };
+    const form = new FormData();
+    form.append('file', audio, filename);
+    form.append('model', TRANSCRIBE_MODEL);
+    form.append('language', 'vi');
+    form.append('prompt', 'Ghi chép chi tiêu bằng tiếng Việt: tên món, số tiền như 45 nghìn, 1 triệu 2.');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    let res: Response;
+    try {
+      // Không đặt Content-Type: trình duyệt tự đặt kèm ranh giới của multipart.
+      res = await fetch(`${ENDPOINT}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal: ctrl.signal });
+    } catch {
+      if (!ctrl.signal.aborted) return { ok: false, reason: 'offline' };
+      await addUsage('small', TRANSCRIBE_ESTIMATE, today);
+      return { ok: false, reason: 'timeout' };
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) return { ok: false, reason: failFromStatus(res.status) };
+    const j = (await res.json().catch(() => null)) as { text?: unknown; usage?: { total_tokens?: number } } | null;
+    const tokens = j?.usage?.total_tokens ?? TRANSCRIBE_ESTIMATE;
+    await addUsage('small', tokens, today);
+    const text = typeof j?.text === 'string' ? j.text.trim() : '';
+    return text ? { ok: true, text, tokens } : { ok: false, reason: 'invalid' };
+  } catch (e) {
     console.error('Lỗi cổng AI', e instanceof Error ? e.name : 'không rõ');
     return { ok: false, reason: 'http' };
   }
@@ -198,10 +250,13 @@ export async function enableNewAiFeatures(): Promise<void> {
   const [key, s] = await Promise.all([getKey(), db.settings.get('app')]);
   const stored = s?.ai?.features as Partial<AiSettings['features']> | undefined;
   if (!key || !s?.ai || !stored || !Object.values(stored).some(Boolean)) return;
-  const missing = (Object.keys(DEFAULT_AI.features) as AiFeature[]).filter((f) => stored[f] === undefined);
-  if (!missing.length) return;
+  // Tính năng gửi ảnh, ghi âm không bao giờ tự bật (D-77).
+  const missing = (Object.keys(DEFAULT_AI.features) as AiFeature[]).filter((f) => stored[f] === undefined && !OPT_IN_FEATURES.includes(f));
+  const retired = s.ai.smallModel === RETIRED_SMALL_DEFAULT;
+  if (!missing.length && !retired) return;
   const features = { ...DEFAULT_AI.features, ...stored, ...Object.fromEntries(missing.map((f) => [f, true])) };
-  await db.settings.update('app', { ai: { ...s.ai, features } });
+  // D-77: model nhỏ mặc định cũ đã bị OpenAI đánh dấu Deprecated; máy còn giữ nó (chưa ai chọn khác) thì chuyển sang mặc định mới.
+  await db.settings.update('app', { ai: { ...s.ai, features, ...(retired ? { smallModel: DEFAULT_AI.smallModel } : {}) } });
 }
 
 /** Bỏ lưu đệm AI cũ hơn 120 ngày và bộ đếm cũ hơn 60 ngày. */

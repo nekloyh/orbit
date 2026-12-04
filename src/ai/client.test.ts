@@ -4,11 +4,11 @@ import { exportBackup, importBackup, parseBackupText } from '../db/backup';
 import * as repo from '../db/repo';
 import { db } from '../db/schema';
 import fixture from '../db/fixtures/backup-v1.json';
-import { aiAvailable, askAI, checkKey, deleteKey, enableNewAiFeatures, getKey, getAiSettings, pruneAi, saveKey, usageToday } from './client';
+import { aiAvailable, askAI, checkKey, deleteKey, enableNewAiFeatures, getKey, getAiSettings, pruneAi, saveKey, transcribe, usageToday } from './client';
 import { DEFAULT_AI, estimateTokens } from './openai';
 
 const KEY = 'sk-test-0000000000000000000000000000abcd';
-const ALL_ON = { parse: true, categorize: true, review: true, ask: true, habits: true };
+const ALL_ON = { parse: true, categorize: true, review: true, ask: true, habits: true, photo: true, voice: true };
 
 type FetchArgs = [string, RequestInit | undefined];
 
@@ -52,11 +52,11 @@ describe('A-02 cổng gọi AI', () => {
     await repo.updateSettings({ ai: { ...DEFAULT_AI, features: ALL_ON } });
     fetchMock.mockResolvedValueOnce(okChat({ items: [1] }, 450));
     const r = await askAI(req());
-    expect(r).toEqual({ ok: true, data: { items: [1] }, model: 'gpt-5-mini', tokens: 450, cached: false, user: 'phở 45' });
+    expect(r).toEqual({ ok: true, data: { items: [1] }, model: 'gpt-5.4-mini', tokens: 450, cached: false, user: 'phở 45' });
     const [url, init] = fetchMock.mock.calls[0] as FetchArgs;
     expect(url).toBe('https://api.openai.com/v1/chat/completions');
     expect((init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${KEY}`);
-    expect(JSON.parse(String(init?.body))).toMatchObject({ model: 'gpt-5-mini', reasoning_effort: 'minimal', store: false });
+    expect(JSON.parse(String(init?.body))).toMatchObject({ model: 'gpt-5.4-mini', reasoning_effort: 'none', store: false });
     expect(await usageToday('small')).toBe(450);
     expect(await usageToday('large')).toBe(0);
   });
@@ -152,6 +152,44 @@ describe('A-02 cổng gọi AI', () => {
   });
 });
 
+describe('D-77 ảnh và giọng nói', () => {
+  it('ảnh đi kèm trong nội dung người dùng, ước lượng cộng thêm token ảnh, không lưu đệm', async () => {
+    await saveKey(KEY);
+    await repo.updateSettings({ ai: { ...DEFAULT_AI, features: ALL_ON } });
+    fetchMock.mockResolvedValueOnce(okChat({ items: [1] }, 1_400));
+    const r = await askAI(req({ feature: 'photo', image: 'data:image/jpeg;base64,AAAA', cacheKey: 'khong-luu' }));
+    expect(r.ok).toBe(true);
+    const body = JSON.parse(String((fetchMock.mock.calls[0] as FetchArgs)[1]?.body));
+    expect(body.messages[1].content).toEqual([
+      { type: 'text', text: 'phở 45' },
+      { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAAA' } },
+    ]);
+    expect(await db.aiCache.count()).toBe(0);
+    expect(await usageToday('small')).toBe(1_400);
+  });
+
+  it('chuyển giọng nói: công tắc riêng, gửi multipart tiếng Việt, cộng token, chữ rỗng là không đọc được', async () => {
+    const clip = new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/mp4' });
+    await saveKey(KEY);
+    await repo.updateSettings({ ai: { ...DEFAULT_AI, features: { ...ALL_ON, voice: false } } });
+    expect(await transcribe(clip, 'noi.m4a')).toEqual({ ok: false, reason: 'off' });
+    await repo.updateSettings({ ai: { ...DEFAULT_AI, features: ALL_ON } });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ text: ' phở 45 nghìn ', usage: { total_tokens: 116 } }), { status: 200 }));
+    expect(await transcribe(clip, 'noi.m4a')).toEqual({ ok: true, text: 'phở 45 nghìn', tokens: 116 });
+    const [url, init] = fetchMock.mock.calls[0] as FetchArgs;
+    expect(url).toBe('https://api.openai.com/v1/audio/transcriptions');
+    const form = init?.body as FormData;
+    expect([form.get('model'), form.get('language')]).toEqual(['gpt-4o-mini-transcribe', 'vi']);
+    expect((form.get('file') as File).name).toBe('noi.m4a');
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBeUndefined();
+    expect(await usageToday('small')).toBe(116);
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ text: '' }), { status: 200 }));
+    expect(await transcribe(clip, 'noi.m4a')).toEqual({ ok: false, reason: 'invalid' });
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401 }));
+    expect(await transcribe(clip, 'noi.m4a')).toEqual({ ok: false, reason: 'auth' });
+  });
+});
+
 describe('D-38 tính năng AI mới sau khi cập nhật', () => {
   const V02 = { parse: true, categorize: false, review: true };
   const setV02 = async (features: Record<string, boolean>) => {
@@ -163,7 +201,20 @@ describe('D-38 tính năng AI mới sau khi cập nhật', () => {
     await saveKey(KEY);
     await setV02(V02);
     await enableNewAiFeatures();
-    expect((await getAiSettings()).features).toEqual({ parse: true, categorize: false, review: true, ask: true, habits: true });
+    // Đọc ảnh, giọng nói không tự bật (D-77).
+    expect((await getAiSettings()).features).toEqual({ parse: true, categorize: false, review: true, ask: true, habits: true, photo: false, voice: false });
+  });
+
+  it('D-77: máy còn giữ model nhỏ mặc định cũ thì chuyển sang mặc định mới; model tự chọn khác thì giữ', async () => {
+    await saveKey(KEY);
+    const s = await db.settings.get('app');
+    await db.settings.put({ ...s!, ai: { ...DEFAULT_AI, smallModel: 'gpt-5-mini', features: { ...ALL_ON, photo: false, voice: false } } });
+    await enableNewAiFeatures();
+    expect((await getAiSettings()).smallModel).toBe('gpt-5.4-mini');
+    expect((await getAiSettings()).features.photo).toBe(false);
+    await db.settings.put({ ...s!, ai: { ...DEFAULT_AI, smallModel: 'gpt-4.1-mini', features: ALL_ON } });
+    await enableNewAiFeatures();
+    expect((await getAiSettings()).smallModel).toBe('gpt-4.1-mini');
   });
 
   it('chưa có key, hoặc đã tắt hết, hoặc đã có công tắc: không đổi', async () => {
@@ -189,7 +240,7 @@ describe('Bảo mật key (SPEC-v0.2 §3)', () => {
     const text = JSON.stringify(file);
     expect(text).not.toContain(KEY);
     expect(text).not.toContain('abcd');
-    expect(text).toContain('"smallModel":"gpt-5-mini"'); // cài đặt AI (không có key) vẫn được sao lưu
+    expect(text).toContain('"smallModel":"gpt-5.4-mini"'); // cài đặt AI (không có key) vẫn được sao lưu
     await importBackup(parseBackupText(text));
     expect(await getKey()).toBe(KEY);
     expect(await db.aiUsage.count()).toBe(1);

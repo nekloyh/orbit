@@ -7,6 +7,7 @@ import {
   acceptAnswer,
   acceptCategory,
   acceptParse,
+  acceptPhoto,
   acceptReview,
   acceptRoute,
   acceptTips,
@@ -20,6 +21,7 @@ import {
   monthReviewLines,
   numbersIn,
   parseRequest,
+  photoRequest,
   reviewRequest,
   sentLines,
   weekReviewLines,
@@ -305,5 +307,43 @@ describe('H-07 gợi ý thói quen bằng AI', () => {
     expect(acceptTips({ tips: [' Đọc 5 phút trước khi ngủ. ', '', 'b', 'c', 'd'] })).toEqual(['Đọc 5 phút trước khi ngủ.', 'b', 'c']);
     expect(acceptTips({ tips: [] })).toBeNull();
     expect(acceptTips({})).toBeNull();
+  });
+});
+
+describe('D-77 đọc ảnh', () => {
+  const today = '2026-12-04';
+  const ok = { type: 'transfer', amount: 3_500_000, kind: 'expense', date: '2026-12-03', note: 'tiền nhà tháng 12', category: 'Hóa đơn & Nhà ở' };
+
+  it('lời nhắc chỉ có ngày và tên danh mục; schema cố định', () => {
+    const r = photoRequest(DEFAULT_CATEGORIES, today);
+    expect(r.user).toContain('Hôm nay: 2026-12-04');
+    expect(r.user).toContain('Hóa đơn & Nhà ở');
+    expect(r.schema.required).toEqual(['type', 'amount', 'kind', 'date', 'note', 'category']);
+  });
+
+  it('nhận một khoản, đổi tên danh mục thành id', () => {
+    expect(acceptPhoto(ok, DEFAULT_CATEGORIES, today)).toEqual({
+      kind: 'item',
+      item: { amount: 3_500_000, kind: 'expense', note: 'tiền nhà tháng 12', date: '2026-12-03', categoryId: 'hoa-don' },
+    });
+    const income = acceptPhoto({ ...ok, kind: 'income', category: 'Lương' }, DEFAULT_CATEGORIES, today);
+    expect(income?.kind === 'item' && income.item.categoryId).toBe('luong');
+  });
+
+  it('ngày lạ về hôm nay; ghi chú bỏ dãy số dài', () => {
+    for (const date of ['', '2026-12-05', '2026-09-01', '3/12/2026']) {
+      const r = acceptPhoto({ ...ok, date }, DEFAULT_CATEGORIES, today);
+      expect(r?.kind === 'item' && r.item.date).toBe(today);
+    }
+    const r = acceptPhoto({ ...ok, note: 'chuyển 0123 4567 8910 tiền nhà' }, DEFAULT_CATEGORIES, today);
+    expect(r?.kind === 'item' && r.item.note).toBe('chuyển tiền nhà');
+  });
+
+  it('không phải hóa đơn hay không có số tiền: không đọc được; sai dạng: null', () => {
+    expect(acceptPhoto({ ...ok, type: 'other' }, DEFAULT_CATEGORIES, today)).toEqual({ kind: 'unreadable' });
+    expect(acceptPhoto({ ...ok, amount: 0 }, DEFAULT_CATEGORIES, today)).toEqual({ kind: 'unreadable' });
+    expect(acceptPhoto({ ...ok, amount: 1.5 }, DEFAULT_CATEGORIES, today)).toBeNull();
+    expect(acceptPhoto({ ...ok, kind: 'x' }, DEFAULT_CATEGORIES, today)).toBeNull();
+    expect(acceptPhoto(null, DEFAULT_CATEGORIES, today)).toBeNull();
   });
 });

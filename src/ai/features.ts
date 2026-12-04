@@ -161,6 +161,64 @@ export function acceptParse(data: unknown, categories: Category[], today: string
   return out;
 }
 
+// ---------- D-77 đọc ảnh hóa đơn, ảnh chuyển khoản ----------
+
+const PHOTO_SYSTEM = [
+  'Bạn đọc một ảnh hóa đơn hoặc ảnh chụp màn hình giao dịch chuyển tiền và trả về đúng một khoản tiền.',
+  'type: "receipt" nếu là hóa đơn mua hàng, "transfer" nếu là giao dịch chuyển hoặc nhận tiền, "other" nếu không phải hai loại trên.',
+  'amount: số tiền đồng Việt Nam, số nguyên. Hóa đơn nhiều dòng thì lấy tổng phải trả cuối cùng, không cộng lại từng dòng, không lấy tiền khách đưa hay tiền thối. Không đọc được thì 0.',
+  'kind: "expense" nếu tiền ra khỏi ví người dùng, "income" nếu tiền vào.',
+  'date: ngày của giao dịch dạng YYYY-MM-DD nếu có trên ảnh, không có thì chuỗi rỗng.',
+  'note: mô tả ngắn tiếng Việt có dấu, tối đa 6 chữ. Chuyển tiền thì dựa vào nội dung chuyển khoản. Hóa đơn thì nói loại cửa hàng hoặc món chính.',
+  'Tuyệt đối không đưa vào note tên người, số tài khoản, số điện thoại, mã giao dịch.',
+  'category: đúng một tên trong danh sách danh mục của loại đó; không chắc thì "Khác".',
+].join('\n');
+
+/** Ảnh đi kèm qua `image` của askAI; phần chữ chỉ có ngày hôm nay và tên danh mục. Không lưu đệm. */
+export function photoRequest(categories: Category[], today: string) {
+  const expense = activeNames(categories, 'expense');
+  const income = activeNames(categories, 'income');
+  return {
+    system: PHOTO_SYSTEM,
+    user: `Hôm nay: ${today}\nDanh mục chi: ${expense.join('; ')}\nDanh mục thu: ${income.join('; ')}`,
+    schemaName: 'doc_anh',
+    maxTokens: 400,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['type', 'amount', 'kind', 'date', 'note', 'category'],
+      properties: {
+        type: { type: 'string', enum: ['receipt', 'transfer', 'other'] },
+        amount: { type: 'integer' },
+        kind: { type: 'string', enum: ['expense', 'income'] },
+        date: { type: 'string' },
+        note: { type: 'string' },
+        category: { type: 'string', enum: [...new Set([...expense, ...income])] },
+      },
+    },
+  };
+}
+
+export type PhotoRead = { kind: 'item'; item: SentenceItem } | { kind: 'unreadable' };
+
+/**
+ * Kiểm kết quả đọc ảnh. Ảnh không phải hóa đơn hay chuyển khoản, hoặc không có số tiền: "unreadable".
+ * Ngày lạ (sai dạng, ngày tới, cũ hơn 60 ngày) thì về hôm nay. Ghi chú bỏ mọi dãy từ 6 chữ số trở lên
+ * (số tài khoản, mã giao dịch), phòng khi model không theo lời nhắc. Sai dạng: null.
+ */
+export function acceptPhoto(data: unknown, categories: Category[], today: string): PhotoRead | null {
+  const it = data as Record<string, unknown> | null;
+  if (!it || typeof it !== 'object') return null;
+  const kind = it.kind === 'income' ? 'income' : it.kind === 'expense' ? 'expense' : null;
+  const amount = typeof it.amount === 'number' && Number.isInteger(it.amount) ? it.amount : NaN;
+  if (!kind || Number.isNaN(amount) || amount < 0 || amount >= 100_000_000_000) return null;
+  if (it.type === 'other' || amount === 0) return { kind: 'unreadable' };
+  const raw = typeof it.date === 'string' ? it.date : '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) && raw <= today && raw >= addDays(today, -60) ? raw : today;
+  const note = (typeof it.note === 'string' ? it.note : '').replace(/\d[\d\s.-]{4,}\d/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return { kind: 'item', item: { amount, kind, note, date, categoryId: categoryByName(categories, kind, it.category) ?? otherCategoryId(categories, kind) } };
+}
+
 // ---------- A-04 đoán danh mục ----------
 
 export function categorizeRequest(note: string, kind: 'expense' | 'income', categories: Category[]) {

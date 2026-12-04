@@ -7,8 +7,8 @@ const SENTENCE = 'sáng phở 45, grab 60, tối siêu thị 320';
 
 async function openSentence(page: Page) {
   const add = await openAdd(page);
-  await add.getByRole('button', { name: 'Nhập bằng câu' }).click();
-  return page.getByRole('dialog', { name: 'Nhập bằng câu' });
+  await add.getByRole('button', { name: 'Nhập nhanh' }).click();
+  return page.getByRole('dialog', { name: 'Nhập nhanh' });
 }
 
 async function splitText(page: Page, text: string) {
@@ -18,7 +18,7 @@ async function splitText(page: Page, text: string) {
   return sheet;
 }
 
-const items = (page: Page) => page.getByRole('dialog', { name: 'Nhập bằng câu' }).getByTestId('sentence-item');
+const items = (page: Page) => page.getByRole('dialog', { name: 'Nhập nhanh' }).getByTestId('sentence-item');
 
 test('A-03 không có AI: câu mẫu ra 3 khoản, sửa, bỏ, "Lưu N khoản" và hoàn tác đủ', async ({ app: page }) => {
   const calls = await mockOpenAI(page);
@@ -73,7 +73,7 @@ test('A-03 có AI: dùng kết quả AI, chỉ gửi câu và tên danh mục, c
   await back(page);
   await back(page);
   const sheet = await splitText(page, `${SENTENCE}, được thưởng 2tr`);
-  await expect(sheet.getByTestId('sentence-source')).toHaveText('Tách bằng AI · gpt-5-mini · 420 token');
+  await expect(sheet.getByTestId('sentence-source')).toHaveText('Tách bằng AI · gpt-5.4-mini · 420 token');
   await expect(items(page)).toHaveCount(4);
   await expect(sheet.getByLabel('Danh mục khoản 3')).toHaveValue('mua-sam');
   await expect(items(page).nth(2)).toContainText('Hôm qua');
@@ -83,7 +83,7 @@ test('A-03 có AI: dùng kết quả AI, chỉ gửi câu và tên danh mục, c
   const chat = calls.filter((c) => c.url.endsWith('/chat/completions'));
   expect(chat).toHaveLength(1);
   const body = chat[0]!.body!;
-  expect(body.model).toBe('gpt-5-mini');
+  expect(body.model).toBe('gpt-5.4-mini');
   const user = (body.messages as { role: string; content: string }[]).find((m) => m.role === 'user')!.content;
   // Đúng và chỉ đúng: ngày, tên danh mục, câu đã gõ. Không có ghi chú cũ, không có tên người.
   expect(body.messages as unknown[]).toHaveLength(2);

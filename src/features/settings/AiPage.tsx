@@ -20,6 +20,8 @@ const FEATURES: { id: AiFeature; label: string; sub: string }[] = [
   { id: 'review', label: 'Nhận xét tổng kết', sub: 'Gửi số tổng hợp, không gửi ghi chú hay tên người.' },
   { id: 'ask', label: 'Hỏi đáp chi tiêu', sub: 'Gửi câu hỏi, tên danh mục và số app đã tính; app tự tính mọi con số.' },
   { id: 'habits', label: 'Gợi ý thói quen', sub: 'Gửi tên thói quen, mục tiêu, số lần làm và chuỗi; không gửi gì của Tài chính.' },
+  { id: 'photo', label: 'Đọc ảnh hóa đơn', sub: 'Gửi ảnh bạn chụp hoặc chọn (có thể có tên, số tài khoản trên ảnh). Ảnh không lưu trong Orbit.' },
+  { id: 'voice', label: 'Nhập bằng giọng nói', sub: 'Gửi đoạn ghi âm khi bạn bấm Nói. Ghi âm không lưu trong Orbit.' },
 ];
 
 const SMALL_LIMITS = [50_000, 100_000, 300_000, 1_000_000, 2_000_000];
@@ -49,7 +51,8 @@ export function AiPage({ onBack }: { onBack: () => void }) {
     await saveKey(k);
     setDraft('');
     // D-05: lưu key mà chưa tính năng nào bật (lần đầu, hoặc sau khi khôi phục) thì bật sẵn tất cả, giữ model và hạn mức đã chọn.
-    if (!Object.values(ai.features).some(Boolean)) await patch({ features: { parse: true, categorize: true, review: true, ask: true, habits: true } });
+    // Đọc ảnh và giọng nói gửi ảnh, ghi âm nên luôn để người dùng tự bật (D-77).
+    if (!Object.values(ai.features).some(Boolean)) await patch({ features: { ...ai.features, parse: true, categorize: true, review: true, ask: true, habits: true } });
     ui.showToast({ text: 'Đã lưu key' });
   };
 

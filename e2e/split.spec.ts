@@ -104,8 +104,8 @@ test('G-10 người khác trả (gõ câu), gộp ròng hai chiều, nhắc qua 
   // Lần 2 bằng câu: "Lan trả cơm 150 chia 3" tách trên máy, mở bảng Chia điền sẵn người trả.
   const before = calls.length;
   const add = await openAdd(page);
-  await add.getByRole('button', { name: 'Nhập bằng câu' }).click();
-  const sentence = page.getByRole('dialog', { name: 'Nhập bằng câu' });
+  await add.getByRole('button', { name: 'Nhập nhanh' }).click();
+  const sentence = page.getByRole('dialog', { name: 'Nhập nhanh' });
   await sentence.getByLabel('Gõ một câu, nhiều khoản').fill('Lan trả cơm 150 chia 3, phở 45');
   await sentence.getByRole('button', { name: 'Tách', exact: true }).click();
   await expect(sentence.getByTestId('sentence-note')).toContainText('Câu có chia tiền nên chỉ tách trên máy (không gửi tên người lên AI).');
@@ -246,8 +246,8 @@ test('G-10 riêng tư: ghi chú hay câu có chia tiền không gửi lên AI; "
 
   // Câu nhiều khoản: "Lưu 1 khoản" không đóng bảng khi còn dòng chia tiền chưa chia.
   const add2 = await openAdd(page);
-  await add2.getByRole('button', { name: 'Nhập bằng câu' }).click();
-  const sentence = page.getByRole('dialog', { name: 'Nhập bằng câu' });
+  await add2.getByRole('button', { name: 'Nhập nhanh' }).click();
+  const sentence = page.getByRole('dialog', { name: 'Nhập nhanh' });
   await sentence.getByLabel('Gõ một câu, nhiều khoản').fill('phở 45, lẩu 600 chia với Minh, Lan trả');
   await sentence.getByRole('button', { name: 'Tách', exact: true }).click();
   const row = sentence.getByTestId('sentence-split');

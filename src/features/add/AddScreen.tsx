@@ -610,7 +610,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
           ) : (
             <button
               type="button"
-              aria-label="Nhập bằng câu"
+              aria-label="Nhập nhanh"
               onClick={() => setSheet('sentence')}
               className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-chu-phu"
               data-testid="open-sentence"
@@ -1156,6 +1156,7 @@ export function AddScreen({ route, onClose }: { route: AddRoute; onClose: () => 
               people={people}
               loanPeople={loanPeople}
               walletId={walletId ?? lastWallet}
+              bills={unpaidBills.map((b) => ({ id: b.item.id, name: b.item.name, amount: b.item.amount, categoryId: b.item.categoryId }))}
               onClose={() => setSheet(null)}
               onSaved={onClose}
             />

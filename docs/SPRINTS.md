@@ -562,7 +562,7 @@ Phạm vi theo [SPEC-v0.10](SPEC-v0.10.md): số liệu biết nói và AI, duy�
 |---|---|---|
 | 36 | `src/domain/forecast.ts`: nhịp một ngày, dự báo cuối tháng, ngày hết tiền, câu dự báo, dòng thử; 21 unit test | Xong |
 | 37 | Điểm hạ cánh và cung chấm trên vòng, câu dự báo khi chạm vòng, viền ngày hết tiền trên lịch; dòng thử ở màn Ghi (D-76) | Xong |
-| 38 | Nhập nhanh: ảnh và giọng nói; chọn lại model nhỏ | Chưa làm |
+| 38 | Nhập nhanh: ảnh và giọng nói, đổi số nói thành số viết; model nhỏ mặc định `gpt-5.4-mini` (D-77) | Xong |
 | 39 | Giọng của Orbit; phát hành v0.11.0 | Chưa làm |
 | 40 | Phát hiện P-01 đến P-05 | Chưa làm |
 | 41 | Kỷ lục K-01 đến K-03; phát hành v0.12.0 | Chưa làm |
@@ -570,3 +570,7 @@ Phạm vi theo [SPEC-v0.10](SPEC-v0.10.md): số liệu biết nói và AI, duy�
 Sprint 36–37: thêm dự báo làm gói chính lên 164,23 kB gzip, vượt trần B-05 (162,8 kB). Tab Giao dịch và Thống kê chuyển sang gói tải sau (vẫn dựng ngay lúc mở app, nằm trong bộ nhớ offline); gói chính còn 148,53 kB. Ba lượt cổng đầu mỗi lượt hỏng một ca khác nhau: lượt 1 ba ca Hỏi Orbit báo "Đang mất mạng" (`navigator.onLine` sai trong lúc chạy; chạy lại riêng 3 lần đều đạt); lượt 2 và 3 là hai ca dài hết giờ (v051 D-58 hạn 45 giây, v070 D-63/D-69 hạn 60 giây). Đo một lượt e2e đầy đủ: bản 0.9.0 mất 3,2 phút, ca v070 43,2 giây; mã mới 3,4 phút, ca v070 44,6 giây. Hai ca vốn đã sát hạn từ trước, không phải do thay đổi của sprint này; đã nới lên 90 giây kèm số đo.
 
 Kiểm tra Sprint 36–37 (`pnpm gate`, 6,7 phút e2e): 479 unit test, build (gói chính 148,53 kB gzip, giới hạn 162,8 kB; Giao dịch 14,55 kB và Thống kê 2,41 kB tải sau), e2e lặp 2 lần 186/186 đạt. Không đổi lời gọi OpenAI nào; kiểm rò rỉ key: 0. Chưa phát hành: chờ thử trên máy hoặc gộp vào v0.10.0 cùng các chỉnh sau khi chủ dự án xem.
+
+Sprint 38: đo bằng key thật trước khi viết mã (2 ảnh mẫu tự tạo, 1 câu nói tổng hợp; tổng chưa tới 10.000 token). Ảnh: ba model nhỏ đều đọc đúng tổng tiền, 1.100–1.300 token, 1,3–3,5 giây; chọn `gpt-5.4-mini`. Giọng nói: `gpt-4o-mini-transcribe` 1–2 giây, khoảng 120 token; một lần trả số bằng chữ nên thêm `src/domain/spokenAmount.ts`. Test giao diện mới giả lập micro (MediaRecorder) và OpenAI; đạt ngay lượt đầu. Ảnh chụp lượt đầu cho thấy ba nút xuống hai hàng và chữ "Tách lại" bị bẻ dòng; đã sửa thành một hàng Nói · Chụp · Ảnh.
+
+Kiểm tra Sprint 38 (`pnpm gate`, 6,9 phút e2e): 492 unit test, build (gói chính 148,71 kB gzip; bảng Nhập nhanh 6,91 kB tải sau), e2e lặp 2 lần 188/188 đạt. Kiểm rò rỉ key: 0.

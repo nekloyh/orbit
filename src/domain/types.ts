@@ -164,7 +164,8 @@ export interface InsightLog {
 
 // ---------- AI (v0.2, SPEC-v0.2 §2.3) ----------
 
-export type AiFeature = 'parse' | 'categorize' | 'review' | 'ask' | 'habits';
+/** photo, voice (v0.11, D-77): gửi ảnh hoặc ghi âm, nên tắt sẵn và không tự bật theo các tính năng khác. */
+export type AiFeature = 'parse' | 'categorize' | 'review' | 'ask' | 'habits' | 'photo' | 'voice';
 
 /** Cài đặt AI: nằm trong file sao lưu (không có key). */
 export interface AiSettings {

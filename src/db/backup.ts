@@ -181,6 +181,8 @@ const data = z.object({
             review: z.boolean(),
             ask: z.boolean(),
             habits: z.boolean(),
+            photo: z.boolean().optional(),
+            voice: z.boolean().optional(),
           }),
         })
         .optional(),
