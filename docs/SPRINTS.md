@@ -634,7 +634,7 @@ Thiết kế duyệt ngày 04/12/2026 trên [trang nghiên cứu lần 3](https:
 |---|---|---|
 | 42 | Sửa 4 lỗi bộ tách câu trên máy; 30 câu có đáp án thành test; khoản chưa chắc, tổng, nhóm theo ngày (`src/domain/quick.ts`) | Xong |
 | 43 | Màn Ghi: Nói và Ảnh ở chỗ nút Lưu, vòng tròn lúc nghe, Gõ câu; một khoản điền vào màn Ghi; trang Kiểm tra N khoản, sửa khoản bằng màn Ghi; tối đa 5 ảnh; bỏ bảng Nhập nhanh | Xong |
-| 44 | Soát trên iPhone 12 mini và Galaxy S9+ (ảnh chụp từng màn), nút Quay lại Android; phát hành v0.13.0 khi được duyệt | Chưa làm |
+| 44 | Soát trên iPhone 12 mini và Galaxy S9+ (ảnh chụp từng màn), nút Quay lại Android; phát hành v0.13.0 khi được duyệt | Xong |
 
 Sprint 42: cả 30 câu đạt ngay sau khi sửa (37 unit test mới). Hai khoản viết liền chỉ cắt khi cả hai số có đơn vị và giữa hai số có chữ, nên "xem phim 2 vé 180 nghìn" vẫn là một khoản. "N hôm trước" chỉ nhận tới 31 ngày.
 
@@ -645,4 +645,26 @@ Sprint 43: bảng Nhập nhanh (`SentenceSheet.tsx`) bỏ hẳn. Phần đọc c
 Lượt cổng đầu của Sprint 43 hỏng 6 ca ở `e2e/ai-features.spec.ts` (A-03, A-05, A-06): file này mở bảng cũ bằng tên nút "Nhập nhanh" nên lần dò các ca dùng bảng cũ đã sót. Viết lại theo luồng mới. Cùng lúc: câu một khoản chỉ tách được trên máy (vay nợ, AI lỗi, hết token) vẫn điền vào màn Ghi, lý do hiện dưới các núm; câu báo lỗi gọn lại thành "… đã dùng cách trên máy. Kiểm lại từng khoản."
 
 Kiểm tra Sprint 43 (`pnpm gate`, 6,5 phút e2e): 550 unit test, build (gói chính 153,33 kB gzip, giới hạn 162,8 kB; Kiểm tra 3,45 kB, phần đọc 3,26 kB, Gõ câu 1,07 kB tải sau), e2e lặp 2 lần 198/198 đạt. Kiểm rò rỉ key: 0.
+
+Sprint 44: ca e2e Galaxy S9+ mới cho Nhập nhanh: Nói, Ảnh nằm trong khung nhìn khổ 412; Quay lại lúc đang nghe thì hủy nghe, màn Ghi vẫn mở; sửa khoản → Kiểm tra → màn Ghi → đóng, mỗi lần Quay lại một lớp, lịch sử về 0. Đạt ngay lượt đầu. Ảnh chụp hai khổ máy: không tràn ngang, viền cam hiện đúng.
+
+## Phát hành v0.13.0 (04/12/2026): Nhập nhanh trên màn Ghi
+
+App: https://nekloyh.github.io/orbit/
+
+### Cần thử trên iPhone (v0.13.0)
+
+1. Cập nhật như mọi lần: chấm đỏ ở bánh răng → "Cập nhật" (nên sao lưu trước). Cài đặt → Phiên bản là 0.13.0. Không cài lại app.
+2. Bấm +: lúc chưa gõ số, chỗ nút Lưu là nút Nói, núm máy ảnh bên trái, "Gõ câu" ở góc trên. Gõ một chữ số: về "Lưu khoản chi".
+3. Nói "cà phê ba mươi lăm nghìn", bấm Xong: số, danh mục, ghi chú điền sẵn ngay trên màn Ghi, có nhãn "AI điền" và "Nghe được: …". Bấm Lưu.
+4. Nói "sáng ăn phở bốn mươi lăm nghìn, hôm qua đi grab sáu chục": mở trang Kiểm tra 2 khoản, chia Hôm nay, Hôm qua. Chạm núm đổi danh mục; chạm dòng sửa bằng màn Ghi (‹ để quay lại); vuốt trái để xóa. Lưu, có Hoàn tác.
+5. Đang nghe chỉ có vòng tròn, không đếm giây. ✕ hủy. Đóng hẳn app, mở lại, thử Nói lần nữa (chỗ dễ lỗi micro của app đã cài).
+6. Núm máy ảnh: chụp một hóa đơn thật → điền vào màn Ghi. Chọn 2–3 ảnh trong Thư viện một lượt → trang Kiểm tra, mỗi ảnh một khoản.
+7. "Gõ câu": gõ "phở 45, grab 60" → trang Kiểm tra.
+
+### Cần thử trên Galaxy S9+ (v0.13.0)
+
+1. Cập nhật như trên iPhone. Thử mục 3–4; nút Quay lại: trang Kiểm tra → màn Ghi → đóng, từng lớp một.
+
+Kiểm tra phát hành (`pnpm gate`, 13,2 phút e2e): 550 unit test, build (gói chính 153,35 kB gzip, giới hạn 162,8 kB) đạt; e2e 190/200, hỏng 10 lượt của 6 ca chạy lâu (layout đi qua mọi màn, D-41, D-63 hai ca, Hết vòng, D-70), cùng nhóm đã hỏng vì hết giờ ở cổng Sprint 42. Mã app từ Sprint 43 (198/198 đạt) tới đây chỉ đổi số phiên bản. Chạy lại riêng 6 ca với 8 luồng vẫn hỏng (ca D-63 mất 23,8 giây); chạy một ca với 1 luồng đạt trong 3,6 giây; chạy 6 ca lặp 2 lần với 2 luồng: 12/12 đạt. Kết luận: tranh tài nguyên khi 8 trình duyệt WebKit chạy cùng lúc trên máy công ty, không phải lỗi mã. Kiểm rò rỉ key: 0.
 

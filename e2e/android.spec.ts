@@ -3,7 +3,8 @@
  * Chạy trong project `galaxy-s9plus` của playwright.config.ts; project iPhone bỏ qua file này.
  */
 import { test as base, expect, type Page } from '@playwright/test';
-import { NOW, addScreen, onboardWithPlan, openAdd, openTab } from './fixtures';
+import { mockOpenAI, saveFakeKey } from './ai-mock';
+import { NOW, addScreen, back, onboardWithPlan, openAdd, openTab, settle } from './fixtures';
 
 const test = base.extend<{ app: Page }>({
   /** App đã cài trên Android: display-mode standalone (giả lập qua navigator.standalone), không vùng an toàn, giờ cố định. */
@@ -79,5 +80,76 @@ test('D-75: nút Quay lại của Android đóng lớp trên cùng (thẻ chọn
   await page.getByRole('button', { name: 'Quay lại' }).last().click();
   await page.getByRole('button', { name: 'Quay lại' }).last().click();
   await expect(page.getByRole('region', { name: 'Cài đặt' })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (history.state as { orbit?: number } | null)?.orbit ?? 0)).toBe(0);
+});
+
+test('D-81: Nhập nhanh trên khổ 412 — Nói, Ảnh vừa một hàng; Quay lại lùi từng lớp: đang nghe → màn Ghi, sửa khoản → Kiểm tra → màn Ghi → đóng', async ({ app: page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) }, configurable: true });
+    class FakeRecorder {
+      static isTypeSupported = (m: string) => m === 'audio/webm';
+      state = 'inactive';
+      mimeType = 'audio/webm';
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() {
+        this.state = 'recording';
+      }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob([new Uint8Array([0, 1, 2, 3])], { type: 'audio/webm' }) });
+        this.onstop?.();
+      }
+    }
+    (window as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRecorder;
+  });
+  await mockOpenAI(page, {
+    chat: () => ({
+      items: [
+        { note: 'ăn phở', amount: 45_000, kind: 'expense', category: 'Ăn uống', dayOffset: 0 },
+        { note: 'đi grab', amount: 60_000, kind: 'expense', category: 'Đi lại', dayOffset: -1 },
+      ],
+    }),
+  });
+  await page.route('https://api.openai.com/v1/audio/transcriptions', (route) => route.fulfill({ json: { text: 'ăn phở 45 nghìn, hôm qua đi grab 60 nghìn', usage: { total_tokens: 90 } } }));
+  await onboardWithPlan(page, { income: '6200' });
+  await saveFakeKey(page);
+  await page.getByRole('switch', { name: 'Nhập bằng giọng nói' }).click();
+  await back(page);
+  await back(page);
+
+  const add = await openAdd(page);
+  await expect(add.getByTestId('quick-voice')).toBeInViewport();
+  await expect(add.getByTestId('quick-photo')).toBeInViewport();
+  await noSideScroll(page);
+  await page.screenshot({ path: 'test-results/screens/galaxy-s9plus-ghi-noi-anh.png' });
+
+  // Đang nghe: Quay lại hủy nghe, màn Ghi vẫn mở.
+  await add.getByTestId('quick-voice').click();
+  await expect(add.getByTestId('quick-hero')).toHaveAttribute('data-step', 'listen');
+  await page.goBack();
+  await expect(add.getByTestId('quick-hero')).toHaveCount(0);
+  await expect(add.getByTestId('quick-voice')).toBeVisible();
+
+  // Nghe xong: trang Kiểm tra; sửa khoản → Quay lại về danh sách → Quay lại về màn Ghi → Quay lại đóng màn Ghi.
+  await add.getByTestId('quick-voice').click();
+  await add.getByTestId('quick-done').click();
+  const review = page.getByTestId('review');
+  await expect(review.getByTestId('review-title')).toHaveText('Kiểm tra 2 khoản');
+  await noSideScroll(page);
+  await settle(page);
+  await page.screenshot({ path: 'test-results/screens/galaxy-s9plus-kiem-tra.png' });
+  await review.getByTestId('review-item').first().click();
+  const edit = page.getByRole('dialog', { name: 'Sửa khoản' });
+  await expect(edit.getByTestId('add-save')).toBeInViewport();
+  await page.goBack();
+  await expect(edit).toHaveCount(0);
+  await expect(review).toBeVisible();
+  await page.goBack();
+  await expect(review).toHaveCount(0);
+  await expect(addScreen(page)).toBeVisible();
+  await page.goBack();
+  await expect(addScreen(page)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (history.state as { orbit?: number } | null)?.orbit ?? 0)).toBe(0);
 });
