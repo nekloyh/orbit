@@ -565,7 +565,7 @@ Phạm vi theo [SPEC-v0.10](SPEC-v0.10.md): số liệu biết nói và AI, duy�
 | 38 | Nhập nhanh: ảnh và giọng nói, đổi số nói thành số viết; model nhỏ mặc định `gpt-5.4-mini` (D-77) | Xong |
 | 39 | Giọng của Orbit: Dịu, Thẳng, Cà khịa cho Nhận xét AI và Hỏi Orbit (D-78) | Xong |
 | 40 | Phát hiện P-01 đến P-05 ở đầu Xem lại tuần (D-79) | Xong |
-| 41 | Kỷ lục K-01 đến K-03 (D-80); phát hành v0.12.0 chờ chủ dự án duyệt | Xong |
+| 41 | Kỷ lục K-01 đến K-03 (D-80); phát hành v0.12.0 | Xong |
 
 Sprint 36–37: thêm dự báo làm gói chính lên 164,23 kB gzip, vượt trần B-05 (162,8 kB). Tab Giao dịch và Thống kê chuyển sang gói tải sau (vẫn dựng ngay lúc mở app, nằm trong bộ nhớ offline); gói chính còn 148,53 kB. Ba lượt cổng đầu mỗi lượt hỏng một ca khác nhau: lượt 1 ba ca Hỏi Orbit báo "Đang mất mạng" (`navigator.onLine` sai trong lúc chạy; chạy lại riêng 3 lần đều đạt); lượt 2 và 3 là hai ca dài hết giờ (v051 D-58 hạn 45 giây, v070 D-63/D-69 hạn 60 giây). Đo một lượt e2e đầy đủ: bản 0.9.0 mất 3,2 phút, ca v070 43,2 giây; mã mới 3,4 phút, ca v070 44,6 giây. Hai ca vốn đã sát hạn từ trước, không phải do thay đổi của sprint này; đã nới lên 90 giây kèm số đo.
 
@@ -586,3 +586,41 @@ Kiểm tra Sprint 40 (`pnpm gate`, 7,0 phút e2e): 502 unit test, build (gói ch
 Sprint 41: Kỷ lục tính trên máy, không gọi OpenAI. Bản đầu báo "Kỷ lục mới" lại mỗi ngày khi chuỗi kéo dài thêm; sửa trước khi chạy cổng: ghi nhớ cả ngày đầu của chuỗi và tháng giữ kỷ lục, mỗi chuỗi, mỗi tháng báo một lần. Báo kỷ lục bỏ qua khi Hết vòng đang chờ hiện (checkRound trả về kết quả, không đọc trạng thái giao diện cũ).
 
 Kiểm tra Sprint 41 (`pnpm gate`, 6,9 phút e2e): 513 unit test, build (gói chính 148,93 kB gzip; Kỷ lục 1,31 kB tải sau), e2e lặp 2 lần 194/194 đạt. Kiểm rò rỉ key: 0.
+
+## Phát hành v0.12.0 (04/12/2026): số liệu biết nói và AI
+
+App: https://nekloyh.github.io/orbit/
+
+Gộp v0.10, v0.11, v0.12 thành một lần cập nhật:
+- dự báo cuối tháng trên vòng Tổng quan, dòng thử ở màn Ghi (D-76);
+- Nhập nhanh bằng ảnh và giọng nói (D-77);
+- ba giọng cho Nhận xét AI và Hỏi Orbit (D-78);
+- Phát hiện ở Xem lại tuần (D-79);
+- Kỷ lục ở Thống kê (D-80).
+
+| Bộ test | Số ca | Kết quả |
+|---|---|---|
+| Unit (Vitest) | 513 | Đạt |
+| Giao diện (Playwright WebKit, iPhone 12 mini 375×812; OpenAI giả lập bằng `page.route`) | 95 | Đạt |
+| Giao diện (Playwright Chromium, Galaxy S9+ 412×774) | 2 | Đạt |
+| Giao diện lặp 2 lần (`--repeat-each 2`) | 194/194 | Đạt |
+| Gói JS chính | 148,93 kB gzip (v0.9.0: 162,77 kB; giới hạn 162,8 kB) | Đạt |
+
+Đã gọi OpenAI thật khi làm Sprint 38–39 (đọc ảnh, chuyển giọng nói, ba giọng). Model nhỏ, lớn mặc định nằm trong phần token miễn phí; model chuyển giọng nói tính phí riêng.
+
+### Cần thử trên iPhone (v0.12.0)
+
+1. Cập nhật như mọi lần: chấm đỏ ở bánh răng → "Cập nhật" (nên sao lưu trước). Cài đặt → Phiên bản là 0.12.0. Không cài lại app.
+2. Tổng quan: chạm vòng. Có từ 5 ngày ghi trong 2 tuần gần nhất thì hiện cung chấm và vòng tròn rỗng chỗ cuối tháng sẽ dừng, kèm câu "Với nhịp này, cuối tháng …". Chạm lần nữa về câu "Hôm nay còn tiêu được".
+3. Màn Ghi: gõ số tiền khoản chi hôm nay, dưới các núm hiện câu "Lưu xong, hôm nay còn …" trước khi bấm lưu.
+4. Màn Ghi → "Nhập nhanh" → Nói: lần đầu bật quyền, nói "sáng ăn phở bốn mươi lăm nghìn, đi grab sáu chục", bấm dừng: hai dòng tách đúng số. Đóng hẳn app, mở lại, thử Nói lần nữa (chỗ dễ lỗi micro của app đã cài trên iPhone).
+5. "Nhập nhanh" → Chụp: chụp một hóa đơn thật; số tiền tổng, ngày, danh mục điền sẵn để sửa trước khi lưu.
+6. Cài đặt → AI → Giọng nhận xét: đổi sang Cà khịa, mở Hỏi Orbit hỏi một câu.
+7. Ngân sách → thẻ Xem lại tuần: đầu trang có khối "Phát hiện" (nếu tuần đó có mẫu đạt ngưỡng).
+8. Thống kê → cuối trang: mục "Kỷ lục" gập sẵn, chạm để mở. Mở app vào ngày sau khi chuỗi dài hơn kỷ lục cũ thì có thông báo "Kỷ lục mới" một lần.
+
+### Cần thử trên Galaxy S9+ (v0.12.0)
+
+1. Cập nhật như trên iPhone. Mục 4 (Nói) và 8 (Kỷ lục) thử lại trên Chrome; nút Quay lại đóng bảng Nhập nhanh.
+
+Kiểm tra phát hành (`pnpm gate`, 7,0 phút e2e): 513 unit test, build (gói chính 148,93 kB gzip), e2e lặp 2 lần 194/194 đạt. Kiểm rò rỉ key: 0.
