@@ -2,37 +2,54 @@
  * Mục gập được (D-74): tiêu đề nhóm là một nút. Gập thì chỉ còn dòng tiêu đề và một con số tóm tắt bên phải
  * ("Sắp tới · còn 5 việc"); mở thì hiện cả nhóm. Trạng thái gập nhớ trên máy (localStorage), không vào file sao lưu:
  * đây là thói quen nhìn của người dùng, không phải dữ liệu.
+ * `defaultFolded` (D-80, mục Kỷ lục): gập sẵn; mục đó nhớ việc đã mở ở một danh sách riêng.
  */
 import { type ReactNode, useId, useState } from 'react';
 import { Icon } from './Icon';
 
 const KEY = 'orbit.folds';
+const OPEN_KEY = 'orbit.unfolds';
 
-function readFolded(): string[] {
+function readList(key: string): string[] {
   try {
-    const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    const v: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
   } catch {
     return [];
   }
 }
 
-function writeFolded(id: string, folded: boolean) {
+function writeList(key: string, id: string, on: boolean) {
   try {
-    const set = new Set(readFolded());
-    if (folded) set.add(id);
+    const set = new Set(readList(key));
+    if (on) set.add(id);
     else set.delete(id);
-    localStorage.setItem(KEY, JSON.stringify([...set]));
+    localStorage.setItem(key, JSON.stringify([...set]));
   } catch {
     /* trình duyệt chặn lưu trữ: vẫn gập được trong phiên này */
   }
 }
 
-export function FoldSection({ id, title, summary, children, testId }: { id: string; title: string; summary?: ReactNode; children: ReactNode; testId?: string }) {
-  const [folded, setFolded] = useState(() => readFolded().includes(id));
+export function FoldSection({
+  id,
+  title,
+  summary,
+  children,
+  testId,
+  defaultFolded = false,
+}: {
+  id: string;
+  title: string;
+  summary?: ReactNode;
+  children: ReactNode;
+  testId?: string;
+  defaultFolded?: boolean;
+}) {
+  const [folded, setFolded] = useState(() => (defaultFolded ? !readList(OPEN_KEY).includes(id) : readList(KEY).includes(id)));
   const bodyId = useId();
   const toggle = () => {
-    writeFolded(id, !folded);
+    if (defaultFolded) writeList(OPEN_KEY, id, folded);
+    else writeList(KEY, id, !folded);
     setFolded(!folded);
   };
   return (

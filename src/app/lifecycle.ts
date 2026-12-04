@@ -43,12 +43,25 @@ async function nextCard(now: number, current: Card | null): Promise<Card | null>
 }
 
 /** Hết vòng (D-67): lần mở đầu tiên của tháng mới, nếu tháng trước có kế hoạch và chưa xem. Chỉ ở tracker Tài chính. */
-async function checkRound(today: string, setRound: (f: (r: string | null) => string | null) => void): Promise<void> {
+async function checkRound(today: string, setRound: (f: (r: string | null) => string | null) => void): Promise<boolean> {
   const settings = await getSettings();
-  if (!settings.onboardingDone || settings.activeTracker === 'habits') return;
+  if (!settings.onboardingDone || settings.activeTracker === 'habits') return false;
   const prev = addMonths(monthOf(today), -1);
   const due = roundDue(today, settings.roundSeen, await db.monthPlans.get(prev));
   if (due) setRound((r) => r ?? due);
+  return due !== null;
+}
+
+/**
+ * Kỷ lục mới (D-80): báo bằng thông báo một lần, khi khởi động hoặc sang ngày mới. Không báo khi Hết vòng đang chờ hiện
+ * (lần mở sau sẽ báo) hay đang ở Thói quen. Mã tính kỷ lục là gói riêng, tải sau.
+ */
+async function checkRecord(today: string, showToast: (t: { text: string }) => void): Promise<void> {
+  const settings = await getSettings();
+  if (!settings.onboardingDone || settings.activeTracker === 'habits') return;
+  const { checkNewRecord } = await import('./records');
+  const text = await checkNewRecord(today);
+  if (text) showToast({ text });
 }
 
 export function useAppLifecycle(tracker: TrackerId): void {
@@ -89,7 +102,8 @@ export function useAppLifecycle(tracker: TrackerId): void {
         p.checkForUpdate();
         const card = await nextCard(now, reason === 'resume' ? latest.current.ui.card : null);
         latest.current.ui.setCard(card);
-        await checkRound(today, latest.current.ui.setRound);
+        const roundDueNow = await checkRound(today, latest.current.ui.setRound);
+        if (reason !== 'resume' && !roundDueNow && latest.current.ui.round === null) await checkRecord(today, latest.current.ui.showToast);
       } catch (e) {
         console.error('Lỗi tác vụ khi mở app', e);
       } finally {

@@ -565,7 +565,7 @@ Phạm vi theo [SPEC-v0.10](SPEC-v0.10.md): số liệu biết nói và AI, duy�
 | 38 | Nhập nhanh: ảnh và giọng nói, đổi số nói thành số viết; model nhỏ mặc định `gpt-5.4-mini` (D-77) | Xong |
 | 39 | Giọng của Orbit: Dịu, Thẳng, Cà khịa cho Nhận xét AI và Hỏi Orbit (D-78) | Xong |
 | 40 | Phát hiện P-01 đến P-05 ở đầu Xem lại tuần (D-79) | Xong |
-| 41 | Kỷ lục K-01 đến K-03; phát hành v0.12.0 | Chưa làm |
+| 41 | Kỷ lục K-01 đến K-03 (D-80); phát hành v0.12.0 chờ chủ dự án duyệt | Xong |
 
 Sprint 36–37: thêm dự báo làm gói chính lên 164,23 kB gzip, vượt trần B-05 (162,8 kB). Tab Giao dịch và Thống kê chuyển sang gói tải sau (vẫn dựng ngay lúc mở app, nằm trong bộ nhớ offline); gói chính còn 148,53 kB. Ba lượt cổng đầu mỗi lượt hỏng một ca khác nhau: lượt 1 ba ca Hỏi Orbit báo "Đang mất mạng" (`navigator.onLine` sai trong lúc chạy; chạy lại riêng 3 lần đều đạt); lượt 2 và 3 là hai ca dài hết giờ (v051 D-58 hạn 45 giây, v070 D-63/D-69 hạn 60 giây). Đo một lượt e2e đầy đủ: bản 0.9.0 mất 3,2 phút, ca v070 43,2 giây; mã mới 3,4 phút, ca v070 44,6 giây. Hai ca vốn đã sát hạn từ trước, không phải do thay đổi của sprint này; đã nới lên 90 giây kèm số đo.
 
@@ -582,3 +582,7 @@ Kiểm tra Sprint 39: 494 unit test và build (gói chính 148,72 kB gzip) đạ
 Sprint 40: Phát hiện tính trên máy, không gọi OpenAI. Ca e2e đầu dùng mẫu P-01 bị luật không lặp 4 tuần chặn (đúng thiết kế), nên đổi dữ liệu thử sang P-04. Câu phát hiện để cỡ 15 đậm cho đúng thang chữ D-61. Cùng lượt: lời hỏi bật đọc ảnh nói rõ OpenAI có thể dùng ảnh để huấn luyện khi tài khoản đang chia sẻ dữ liệu để nhận token miễn phí; lời hỏi bật giọng nói và Cài đặt → AI nói rõ model chuyển giọng nói tính phí riêng (không nằm trong phần miễn phí, ảnh chụp hạn mức ngày 04/12/2026).
 
 Kiểm tra Sprint 40 (`pnpm gate`, 7,0 phút e2e): 502 unit test, build (gói chính 148,71 kB gzip), e2e lặp 2 lần 192/192 đạt. Kiểm rò rỉ key: 0.
+
+Sprint 41: Kỷ lục tính trên máy, không gọi OpenAI. Bản đầu báo "Kỷ lục mới" lại mỗi ngày khi chuỗi kéo dài thêm; sửa trước khi chạy cổng: ghi nhớ cả ngày đầu của chuỗi và tháng giữ kỷ lục, mỗi chuỗi, mỗi tháng báo một lần. Báo kỷ lục bỏ qua khi Hết vòng đang chờ hiện (checkRound trả về kết quả, không đọc trạng thái giao diện cũ).
+
+Kiểm tra Sprint 41 (`pnpm gate`, 6,9 phút e2e): 513 unit test, build (gói chính 148,93 kB gzip; Kỷ lục 1,31 kB tải sau), e2e lặp 2 lần 194/194 đạt. Kiểm rò rỉ key: 0.

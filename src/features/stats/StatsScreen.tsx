@@ -3,17 +3,21 @@
  * cột 6 tháng gần nhất (đơn vị triệu ₫), và tỷ trọng theo danh mục.
  * D-66 (bản final v0.7): cột bo tròn trên tờ giấy, tháng đang xem màu Nắng và chỉ cột đó có số; danh mục là dòng 56
  * có emoji, thanh mảnh dưới tên, số tiền và phần trăm bên phải.
+ * D-80: mục Kỷ lục gập sẵn ở cuối, không phụ thuộc tháng đang xem.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useCategoryMap } from '../../app/hooks';
+import { loadRecords } from '../../app/records';
 import { useUI } from '../../app/ui';
-import { addMonths, formatMonthName, monthEnd, monthStart } from '../../domain/dates';
+import { addMonths, formatDM, formatMonthName, monthEnd, monthStart } from '../../domain/dates';
+import type { Records } from '../../domain/records';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { type StatType, categoryShares, elapsedDays, monthSeries, monthTotal } from '../../domain/stats';
 import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
 import { DropButton, ProgressBar, Segmented } from '../../ui/controls';
+import { FoldSection } from '../../ui/FoldSection';
 import { Icon } from '../../ui/Icon';
 import { GroupHeader, ListGroup, ListRow } from '../../ui/List';
 import { TabScroll } from '../../ui/TabFrame';
@@ -177,6 +181,45 @@ export function StatsScreen() {
           </ListGroup>
         )}
       </section>
+      <RecordsSection today={today} />
     </TabScroll>
+  );
+}
+
+/** Kỷ lục (D-80): chuỗi ngày trong mức, tuần tiêu nhẹ nhất, tháng nhiều ngày không chi; kỷ lục bên phải, chuỗi đang chạy bên dưới. */
+function RecordsSection({ today }: { today: string }) {
+  const r: Records | undefined = useLiveQuery(() => loadRecords(today), [today]);
+  if (!r) return null;
+  const { streak, lightWeek, zeroMonth } = r;
+  const rows: { key: string; title: string; sub: string; value: string }[] = [
+    {
+      key: 'streak',
+      title: 'Ngày liền trong mức',
+      sub: streak.best === 0 ? 'Ngày có ghi và không quá hạn mức' : streak.current > 0 ? `Đang chạy ${streak.current} ngày` : 'Chưa có chuỗi đang chạy',
+      value: streak.best > 0 ? `${streak.best} ngày` : '—',
+    },
+    {
+      key: 'week',
+      title: 'Tuần tiêu nhẹ nhất',
+      sub: lightWeek ? `Tuần từ ${formatDM(lightWeek.start)}` : 'Tuần trọn, có ghi từ 5 ngày',
+      value: lightWeek ? formatCompact(lightWeek.amount) : '—',
+    },
+    {
+      key: 'zero',
+      title: 'Ngày không chi trong tháng',
+      sub: zeroMonth && zeroMonth.days > 0 ? `Tháng ${Number(zeroMonth.month.slice(5, 7))}` : 'Ngày không có khoản chi nào',
+      value: zeroMonth && zeroMonth.days > 0 ? `${zeroMonth.days} ngày` : '—',
+    },
+  ];
+  return (
+    <div className="mt-2">
+      <FoldSection id="records" title="Kỷ lục" summary={streak.current > 0 ? `đang ${streak.current} ngày liền` : undefined} testId="records-section" defaultFolded>
+        <ListGroup>
+          {rows.map((row) => (
+            <ListRow key={row.key} title={row.title} sub={row.sub} value={row.value} testId={`record-${row.key}`} ariaLabel={`${row.title}: ${row.value === '—' ? 'chưa có' : row.value}. ${row.sub}`} />
+          ))}
+        </ListGroup>
+      </FoldSection>
+    </div>
   );
 }
