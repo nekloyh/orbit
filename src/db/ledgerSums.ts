@@ -92,6 +92,47 @@ function addDelta(out: Map<string, number>, t: Transaction | undefined, sign: 1 
   for (const [k, v] of sumDeltas(t)) out.set(k, (out.get(k) ?? 0) + sign * v);
 }
 
+/** Một dòng transactions đổi: thêm (chỉ `new`), sửa (cả hai), xóa (chỉ `old`). */
+export interface TxChange {
+  old?: Transaction;
+  new?: Transaction;
+}
+
+/**
+ * Một giao dịch IndexedDB đã hoàn tất có ghi vào transactions, dayMarks hoặc monthPlans. `from`: `rev` ngay trước giao
+ * dịch này, `rev`: giá trị mới (`from` khác `rev` mình đang biết = có thẻ khác đã ghi xen vào).
+ * `cleared`: bảng transactions bị xóa hết (`clear()`) trong giao dịch này, trước các thay đổi trong `changes`.
+ * Ghi chỉ vào dayMarks/monthPlans thì `changes` rỗng (vẫn báo để người nghe theo kịp `rev`).
+ */
+export interface TxChangeBatch {
+  from: number;
+  rev: number;
+  cleared: boolean;
+  changes: TxChange[];
+}
+
+type TxChangeListener = (batch: TxChangeBatch) => void;
+const listeners = new Set<TxChangeListener>();
+
+/**
+ * Nghe các thay đổi của transactions qua kết nối này, phát khi giao dịch IndexedDB HOÀN TẤT (giao dịch hủy thì không
+ * phát). Thay đổi từ thẻ khác không đi qua đây: so `rev` để biết. Trả hàm hủy nghe.
+ */
+export function onTransactionsChanged(listener: TxChangeListener): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+function emit(batch: TxChangeBatch): void {
+  for (const l of [...listeners]) {
+    try {
+      l(batch);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+}
+
 function failed(res: DBCoreMutateResponse, i: number): boolean {
   return res.failures[i] != null;
 }
@@ -107,6 +148,18 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
     // (Promise.all) không làm mất cập nhật của nhau, và giá trị cũ đọc trước khi ghi không bị lệnh khác chen vào.
     // Không dùng async/await: chuỗi .then trên promise của Dexie giữ được vùng giao dịch (PSD) mà tầng dưới cần.
     const queues = new WeakMap<DBCoreTransaction, Promise<unknown>>();
+
+    // Luồng thay đổi: gom theo giao dịch IndexedDB, phát ở sự kiện `complete` (chỉ có khi giao dịch đã ghi xong).
+    const batches = new WeakMap<DBCoreTransaction, TxChangeBatch>();
+    function batchOf(trans: DBCoreTransaction): TxChangeBatch {
+      let b = batches.get(trans);
+      if (!b) {
+        const batch: TxChangeBatch = { from: -1, rev: 0, cleared: false, changes: [] };
+        batches.set(trans, (b = batch));
+        (trans as unknown as IDBTransaction).addEventListener('complete', () => emit(batch));
+      }
+      return b;
+    }
     function serial<T>(trans: DBCoreTransaction, job: () => Promise<T>): Promise<T> {
       const prev = queues.get(trans);
       const next = prev ? prev.then(job) : job();
@@ -138,6 +191,9 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
           .getMany({ trans, keys: ids })
           .then((rows: (LedgerSum | undefined)[]) => {
             const rev = (rows[0]?.value ?? 0) + 1;
+            const batch = batchOf(trans);
+            if (batch.from < 0) batch.from = rev - 1;
+            batch.rev = rev;
             const values: LedgerSum[] = [{ id: REV_ID, value: rev }];
             if (clearSums) values.push({ id: COUNT_ID, value: count }, { id: EPOCH_ID, value: rev });
             else if (rows[1] && count !== 0) values.push({ id: COUNT_ID, value: rows[1].value + count });
@@ -163,10 +219,12 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
       if (req.type === 'add') {
         return table.mutate(req).then((res) => {
           const d = new Map<string, number>();
+          const changes = batchOf(trans).changes;
           let added = 0;
           req.values.forEach((v, i) => {
             if (failed(res, i)) return;
             addDelta(d, v as Transaction, 1);
+            changes.push({ new: v as Transaction });
             added++;
           });
           return after(res, d, added);
@@ -181,6 +239,7 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
             const current = new Map<unknown, Transaction | undefined>();
             keys.forEach((k, i) => current.has(k) || current.set(k, olds[i]));
             const d = new Map<string, number>();
+            const changes = batchOf(trans).changes;
             let count = 0;
             keys.forEach((k, i) => {
               if (failed(res, i)) return;
@@ -189,6 +248,7 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
               addDelta(d, prev, -1);
               addDelta(d, next, 1);
               count += (next ? 1 : 0) - (prev ? 1 : 0);
+              if (prev || next) changes.push({ ...(prev ? { old: prev } : {}), ...(next ? { new: next } : {}) });
               current.set(k, next);
             });
             return after(res, d, count);
@@ -197,13 +257,25 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
       }
 
       // deleteRange
-      if (req.range.type === ANY) return table.mutate(req).then((res) => after(res, new Map(), 0, res.numFailures === 0));
+      if (req.range.type === ANY)
+        return table.mutate(req).then((res) => {
+          if (res.numFailures === 0) {
+            const b = batchOf(trans);
+            b.cleared = true;
+            b.changes.length = 0;
+          }
+          return after(res, new Map(), 0, res.numFailures === 0);
+        });
       if (req.range.type === NEVER) return table.mutate(req).then((res) => after(res, new Map()));
       return table.query({ trans, values: true, query: { index: pk, range: req.range } }).then(({ result }) =>
         table.mutate(req).then((res) => {
           const d = new Map<string, number>();
           if (res.numFailures > 0) return after(res, d);
-          for (const t of result as Transaction[]) addDelta(d, t, -1);
+          const changes = batchOf(trans).changes;
+          for (const t of result as Transaction[]) {
+            addDelta(d, t, -1);
+            changes.push({ old: t });
+          }
           return after(res, d, -result.length);
         }),
       );

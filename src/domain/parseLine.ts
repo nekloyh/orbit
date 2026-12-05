@@ -220,15 +220,30 @@ export function historyCategory(noteKey: string, txs: Transaction[], active: Set
   return best;
 }
 
+/**
+ * Lịch sử tra sẵn theo ghi chú (NoteIndex, src/domain/noteIndex.ts): `historyCategory(noteKey, active)` trả đúng kết quả
+ * của hàm `historyCategory` cùng tên trên cả bảng giao dịch, mà không duyệt từng giao dịch.
+ */
+export interface NoteHistory {
+  historyCategory(noteKey: string, active: Set<string>): string | null;
+}
+
+/** Lịch sử để đoán danh mục: mảng giao dịch, hoặc chỉ mục tra sẵn. */
+export type History = Transaction[] | NoteHistory;
+
+function categoryFromHistory(noteKey: string, history: History, active: Set<string>): string | null {
+  return Array.isArray(history) ? historyCategory(noteKey, history, active) : history.historyCategory(noteKey, active);
+}
+
 /** Đoán danh mục cho một ghi chú (không cần số tiền): lịch sử của đúng ghi chú đó trước, từ khóa sau. */
-export function guessCategory(note: string, categories: Category[], history: Transaction[]): string | null {
+export function guessCategory(note: string, categories: Category[], history: History): string | null {
   const noteKey = normalizeText(note);
   if (!noteKey) return null;
   const active = new Set(categories.filter((c) => !c.archived).map((c) => c.id));
-  return historyCategory(noteKey, history, active) ?? keywordCategory(noteKey, active);
+  return categoryFromHistory(noteKey, history, active) ?? keywordCategory(noteKey, active);
 }
 
-export function parseLine(line: string, categories: Category[], history: Transaction[]): ParsedLine | null {
+export function parseLine(line: string, categories: Category[], history: History): ParsedLine | null {
   const tokens = line.trim().split(/\s+/).filter(Boolean);
   // Ưu tiên số có đơn vị ("45k", "1tr5"); nếu không có thì lấy số cuối cùng ("2 ly trà sữa 60" → 60).
   let chosen: { i: number; amount: number; used: number } | null = null;
@@ -245,7 +260,7 @@ export function parseLine(line: string, categories: Category[], history: Transac
   const note = [...tokens.slice(0, chosen.i), ...tokens.slice(chosen.i + chosen.used)].join(' ');
   const noteKey = normalizeText(note);
   const active = new Set(categories.filter((c) => !c.archived).map((c) => c.id));
-  const fromHistory = noteKey ? historyCategory(noteKey, history, active) : null;
+  const fromHistory = noteKey ? categoryFromHistory(noteKey, history, active) : null;
   let categoryId = fromHistory ?? (noteKey ? keywordCategory(noteKey, active) : null);
   let kind = categories.find((c) => c.id === categoryId)?.type ?? 'expense';
   // "tiền lãi vay": từ khóa "tiền lãi" là danh mục thu, nhưng lãi vay là tiền mình trả.

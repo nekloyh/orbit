@@ -15,6 +15,7 @@ import { ledgerQuery, ledgerQueryKey, ledgerWindowStart, nextLedgerWindow } from
 import { formatNumber, formatSigned, formatVND } from '../../domain/money';
 import { categoriesByUsage } from '../../domain/suggest';
 import { normalizeText } from '../../domain/text';
+import { createTextSearch } from '../../domain/textSearch';
 import type { Transaction } from '../../domain/types';
 import { deleteTransaction, duplicateTransaction, restoreTransaction } from '../../db/repo';
 import { db } from '../../db/schema';
@@ -148,19 +149,26 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
     [recent],
   );
 
+  // Ô tìm: chuẩn hóa "ghi chú + tên hiển thị" một lần cho mỗi lần nạp; mỗi phím chỉ so trên các chuỗi khác nhau.
+  const searchIndex = useMemo(
+    () => (q !== '' && data ? createTextSearch(data.txs, (t) => `${t.note} ${txName(t, lookup)}`) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, lookup, q !== ''],
+  );
   const txs = useMemo(() => {
     const all = data?.txs ?? [];
-    return all.filter((t) => {
+    const hit = q && searchIndex ? searchIndex.match(q) : null;
+    return all.filter((t, i) => {
       if (lq.kind === 'since' && t.date < lq.from) return false;
       if (month && monthOf(t.date) !== month) return false;
       if (filter === 'expense' && t.kind !== 'expense' && t.kind !== 'refund') return false;
       if (filter === 'income' && t.kind !== 'income') return false;
       if (filter !== 'all' && filter !== 'expense' && filter !== 'income' && t.categoryId !== filter) return false;
-      if (q && !normalizeText(`${t.note} ${txName(t, lookup)}`).includes(q)) return false;
+      if (hit && !hit(i)) return false;
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, filter, q, month, lookup, key]);
+  }, [data, filter, q, month, searchIndex, key]);
   const marks = useMemo(
     () =>
       (narrowed && filter !== 'all') || q
