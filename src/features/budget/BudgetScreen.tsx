@@ -5,11 +5,11 @@
  * Những số đã có ở Tổng quan (đã tiêu, còn lại, hôm nay nên tiêu) không nhắc lại ở đây (SPEC-v0.8: một sự thật ở một chỗ).
  */
 import type { ReactNode } from 'react';
-import { useCategoryMap, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePlan, useSettings, useWalletBalances } from '../../app/hooks';
+import { useCategoryMap, useDebts, useGoals, useLinkedSums, useMonthTxs, usePlan, useSettings, useWalletBalances } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { billsOf, computeBudget, fixedTotal, incomeStatus, limitStatuses } from '../../domain/budget';
 import { addMonths, formatDMShort, formatDue, formatMonthName, monthOf, toISODate } from '../../domain/dates';
-import { debtNetTotals, debtStatuses, goalStatuses, openDebts } from '../../domain/ledgers';
+import { debtNetTotalsFrom, debtStatusesFrom, goalStatusesFrom, openDebts } from '../../domain/ledgers';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import type { MonthPlan, Transaction } from '../../domain/types';
 import { walletName } from '../../domain/wallets';
@@ -79,11 +79,11 @@ function RealMoney() {
   const balances = useWalletBalances();
   const debts = useDebts();
   const goals = useGoals();
-  const linked = useLinkedTxs();
+  const linked = useLinkedSums();
   if (!balances) return null;
   const inWallets = Object.values(balances).reduce((a, b) => a + b, 0);
-  const owe = debtNetTotals(debts, linked, ui.today).borrowed;
-  const funds = goalStatuses(
+  const owe = debtNetTotalsFrom(debts, linked, ui.today).borrowed;
+  const funds = goalStatusesFrom(
     goals.filter((g) => !g.archived),
     linked,
   ).reduce((a, s) => a + s.balance, 0);
@@ -143,7 +143,7 @@ function Upcoming({ plan, txs, today, month }: { plan: MonthPlan | null; txs: Tr
   const settings = useSettings();
   const cats = useCategoryMap();
   const debts = useDebts();
-  const linked = useLinkedTxs();
+  const linked = useLinkedSums();
   const items: Item[] = [];
   const done: string[] = [];
   const tone = (late: boolean, soon: boolean) => (late ? 'font-semibold text-vuot' : soon ? 'font-semibold text-muc' : '');
@@ -205,7 +205,7 @@ function Upcoming({ plan, txs, today, month }: { plan: MonthPlan | null; txs: Tr
   }
   // Khoản vay có hẹn trong tháng đang xem (tháng này thì cả khoản đã quá hẹn); khoản chia tiền ở trang Chia tiền.
   const current = monthOf(today);
-  for (const s of openDebts(debtStatuses(debts, linked, today))) {
+  for (const s of openDebts(debtStatusesFrom(debts, linked, today))) {
     const due = s.debt.dueDate;
     if (s.debt.split || !due || (monthOf(due) !== month && !(month === current && due < today))) continue;
     const lent = s.debt.direction === 'lent';

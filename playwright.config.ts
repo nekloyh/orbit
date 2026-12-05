@@ -31,7 +31,7 @@ export default defineConfig({
       // Máy của người dùng duy nhất. Ở chế độ app đã cài, trang chiếm toàn màn hình 375×812;
       // tai thỏ (50px) và thanh Home (34px) được giả lập trong fixtures.ts.
       name: 'iphone-12-mini',
-      testIgnore: /android\.spec\.ts/,
+      testIgnore: [/android\.spec\.ts/, /perf\.spec\.ts/],
       use: { ...devices['iPhone 12 Mini'], viewport: { width: 375, height: 812 } },
     },
     {
@@ -46,6 +46,23 @@ export default defineConfig({
         isMobile: true,
         hasTouch: true,
         userAgent: 'Mozilla/5.0 (Linux; Android 10; SM-G965F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+      },
+    },
+    {
+      // v0.15: cổng hiệu năng (SPEC-v0.14 mục 2): số dòng đọc từ transactions lúc mở và lúc lưu không tăng theo lịch sử,
+      // tỉ số thời gian 20.000 / 2.000 khoản. Chromium khổ Galaxy S9+ (cần CDP để giả lập CPU chậm), chặn service worker
+      // để mọi lần mở đều chạy mã thật. Các ca trong file chạy nối tiếp (xem e2e/perf.spec.ts).
+      name: 'perf',
+      testMatch: /perf\.spec\.ts/,
+      fullyParallel: false,
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 412, height: 774 },
+        deviceScaleFactor: 3.5,
+        isMobile: true,
+        hasTouch: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 10; SM-G965F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+        serviceWorkers: 'block',
       },
     },
   ],

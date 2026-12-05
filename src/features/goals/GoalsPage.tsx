@@ -2,9 +2,9 @@
  * Trang Quỹ (D-74): núm Quỹ trên khối Trăng của Ngân sách mở trang này (trước đây là nhóm Quỹ ngay trên tab).
  * Mỗi quỹ một dòng có vòng nhỏ: Nắng khi đang góp, Cực quang khi đã đủ. Chạm một quỹ để góp, rút, sửa.
  */
-import { useGoals, useLinkedTxs } from '../../app/hooks';
+import { useGoals, useLinkedSums } from '../../app/hooks';
 import { useUI } from '../../app/ui';
-import { goalStatuses } from '../../domain/ledgers';
+import { goalStatusesFrom } from '../../domain/ledgers';
 import { floorTo, formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { Button, EmptyState, TextAction } from '../../ui/controls';
 import { ListGroup, ListRow } from '../../ui/List';
@@ -18,8 +18,8 @@ const shortDown = (n: number) => short(n >= 1_000_000 ? floorTo(n, 100_000) : n 
 export function GoalsPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();
   const goals = useGoals().filter((g) => !g.archived);
-  const linked = useLinkedTxs();
-  const statuses = goalStatuses(goals, linked);
+  const linked = useLinkedSums();
+  const statuses = goalStatusesFrom(goals, linked);
   const create = () => ui.openSheet({ name: 'new-goal' });
   return (
     <Page title="Quỹ" onBack={onBack} right={statuses.length > 0 ? <TextAction onClick={create}>+ Quỹ</TextAction> : undefined}>

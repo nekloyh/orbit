@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from '../defaults';
+import { linkedSumsOf } from '../ledgers';
 import { plan, tx } from '../testing';
 import type { Goal, InsightLog } from '../types';
 import { afterTxInsight, openInsight, pick } from './engine';
@@ -33,6 +34,8 @@ function ctx(partial: Partial<InsightContext> & { today: string }): InsightConte
     logs: [],
     // Mặc định ngày sớm nhất lấy từ chính txs của test, như khi cả lịch sử đều được nạp.
     firstDate: (partial.txs ?? []).reduce<string | null>((m, t) => (m === null || t.date < m ? t.date : m), null),
+    // Tổng quỹ, khoản vay mặc định tính từ chính txs của test, như ledgerSums tính từ cả bảng.
+    linked: linkedSumsOf(partial.txs ?? []),
     ...partial,
   };
 }

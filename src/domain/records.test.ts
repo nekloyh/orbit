@@ -120,11 +120,11 @@ describe('Báo kỷ lục tháng', () => {
 
 describe('đệm kỷ lục (v0.15)', () => {
   const records: Records = { streak: { current: 2, best: 5, bestEnd: '2026-11-20' }, lightWeek: null, zeroMonth: { month: '2026-11', days: 3, months: 2 } };
-  const cache = { today: '2026-12-10', rev: 7, epoch: 3, records, checked: true };
+  const cache = { today: '2026-12-10', rev: 7, epoch: 3, records, checked: true, announced: true };
 
   it('đọc lại được đệm đã ghi; JSON hỏng hay sai hình dạng thì coi như chưa có', () => {
     expect(parseRecordsCache(JSON.parse(JSON.stringify(cache)))).toEqual(cache);
-    for (const bad of [null, 1, 'x', {}, { ...cache, rev: '7' }, { ...cache, epoch: undefined }, { ...cache, checked: undefined }, { ...cache, records: { streak: {} } }, { ...cache, records: { streak: records.streak } }]) {
+    for (const bad of [null, 1, 'x', {}, { ...cache, rev: '7' }, { ...cache, epoch: undefined }, { ...cache, checked: undefined }, { ...cache, announced: undefined }, { ...cache, records: { streak: {} } }, { ...cache, records: { streak: records.streak } }]) {
       expect(parseRecordsCache(bad)).toBeNull();
     }
   });
@@ -143,7 +143,7 @@ describe('đệm kỷ lục (v0.15)', () => {
 
   it('tính lại ở tab Thống kê giữ dấu đã kiểm khi cùng ngày, cùng dữ liệu; bỏ khi sang ngày hoặc dữ liệu bị thay', () => {
     expect(refreshedCache(cache, '2026-12-10', 8, 3, records)).toEqual({ ...cache, rev: 8 });
-    expect(refreshedCache(cache, '2026-12-11', 8, 3, records).checked).toBe(false);
+    expect(refreshedCache(cache, '2026-12-11', 8, 3, records)).toMatchObject({ checked: false, announced: false });
     expect(refreshedCache(cache, '2026-12-10', 8, 4, records).checked).toBe(false);
     expect(refreshedCache(null, '2026-12-10', 8, 3, records).checked).toBe(false);
   });

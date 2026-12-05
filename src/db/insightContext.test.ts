@@ -1,8 +1,12 @@
-/** loadInsightContext (v0.15): nạp đúng tập của sliceForInsights và ngày sớm nhất, không đọc cả bảng giao dịch. */
+/**
+ * loadInsightContext (v0.15): nạp đúng tập của sliceForInsights, tổng quỹ / khoản vay của cả lịch sử (ledgerSums) và ngày
+ * sớm nhất, không đọc cả bảng giao dịch.
+ */
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addDays, diffDays } from '../domain/dates';
 import { insightWindowStart, sliceForInsights } from '../domain/insights/window';
+import { linkedSumsOf } from '../domain/ledgers';
 import type { Transaction } from '../domain/types';
 import * as repo from './repo';
 import { db } from './schema';
@@ -52,9 +56,10 @@ describe('loadInsightContext', () => {
     expect(ctx.txs).toEqual([]);
     expect(ctx.firstDate).toBeNull();
     expect(ctx.today).toBe(TODAY);
+    expect(ctx.linked).toEqual({ goals: {}, debts: {} });
   });
 
-  it('nạp giao dịch từ đầu khoảng ngày cộng giao dịch gắn quỹ/khoản vay, theo thứ tự khóa chính, kèm ngày sớm nhất', async () => {
+  it('nạp giao dịch từ đầu khoảng ngày theo thứ tự khóa chính, tổng quỹ / khoản vay của cả lịch sử, ngày sớm nhất', async () => {
     const txs = history(7);
     await db.transactions.bulkAdd(txs);
     const all = await db.transactions.toArray();
@@ -63,8 +68,10 @@ describe('loadInsightContext', () => {
     expect(from).toBe('2026-09-01');
     expect(ctx.txs).toEqual(sliceForInsights(all, from));
     expect(ctx.txs.length).toBeLessThan(all.length);
-    expect(ctx.txs.some((t) => t.date < from && t.goalId)).toBe(true);
-    expect(ctx.txs.some((t) => t.date < from && t.debtId)).toBe(true);
+    expect(ctx.txs.every((t) => t.date >= from)).toBe(true);
+    // Giao dịch gắn quỹ / khoản vay cũ không nạp nữa, nhưng vẫn có trong tổng.
+    expect(all.some((t) => t.date < from && t.goalId) && all.some((t) => t.date < from && t.debtId)).toBe(true);
+    expect(ctx.linked).toEqual(linkedSumsOf(all));
     expect(ctx.firstDate).toBe(txs.map((t) => t.date).sort()[0]);
   });
 

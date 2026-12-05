@@ -160,8 +160,9 @@ export function newRecordText(r: Records, seen: RecordsSeen | null, today: strin
 
 /**
  * Đệm kỷ lục (v0.15): tính cần cả lịch sử nên chỉ tính khi cần. `rev`: bộ đếm sửa đổi lúc chụp dữ liệu (ledgerSums).
- * `epoch`: lần gần nhất dữ liệu bị thay cả (khôi phục sao lưu, xóa toàn bộ). `checked`: lần kiểm "Kỷ lục mới" khi mở app
- * của ngày `today` đã chạy xong (đã báo hoặc đã ghi nhớ) trên đúng dữ liệu đó.
+ * `epoch`: lần gần nhất dữ liệu bị thay cả (khôi phục sao lưu, xóa toàn bộ). `checked`: lần đọc cả lịch sử của ngày
+ * `today` (tính kỷ lục, kiểm tổng từng ví) đã chạy trên đúng dữ liệu đó. `announced`: đã xét báo "Kỷ lục mới" (đã báo
+ * hoặc đã ghi nhớ) cho ngày đó; chưa được báo (đang ở Thói quen, Hết vòng đang chờ) thì giữ false để báo sau từ đệm.
  */
 export interface RecordsCache {
   today: string;
@@ -169,6 +170,7 @@ export interface RecordsCache {
   epoch: number;
   records: Records;
   checked: boolean;
+  announced: boolean;
 }
 
 /** Đọc đệm từ JSON; sai hình dạng thì coi như chưa có. */
@@ -176,7 +178,7 @@ export function parseRecordsCache(v: unknown): RecordsCache | null {
   if (!v || typeof v !== 'object') return null;
   const c = v as Partial<RecordsCache>;
   const r = c.records as Partial<Records> | undefined;
-  if (typeof c.today !== 'string' || typeof c.rev !== 'number' || typeof c.epoch !== 'number' || typeof c.checked !== 'boolean') return null;
+  if (typeof c.today !== 'string' || typeof c.rev !== 'number' || typeof c.epoch !== 'number' || typeof c.checked !== 'boolean' || typeof c.announced !== 'boolean') return null;
   if (!r || typeof r !== 'object' || !r.streak || typeof r.streak.best !== 'number' || typeof r.streak.current !== 'number') return null;
   if (!('lightWeek' in r) || !('zeroMonth' in r)) return null;
   return c as RecordsCache;
@@ -192,7 +194,8 @@ export function needsRefresh(cache: RecordsCache | null, today: string, rev: num
   return !cache || cache.today !== today || cache.rev !== rev;
 }
 
-/** Đệm mới sau khi tính ở tab Thống kê: giữ dấu đã kiểm nếu vẫn cùng ngày, cùng dữ liệu. */
+/** Đệm mới sau khi tính ở tab Thống kê: giữ dấu đã kiểm, đã báo nếu vẫn cùng ngày, cùng dữ liệu. */
 export function refreshedCache(prev: RecordsCache | null, today: string, rev: number, epoch: number, records: Records): RecordsCache {
-  return { today, rev, epoch, records, checked: !!prev && prev.today === today && prev.epoch === epoch && prev.checked };
+  const same = !!prev && prev.today === today && prev.epoch === epoch;
+  return { today, rev, epoch, records, checked: same && prev.checked, announced: same && prev.announced };
 }

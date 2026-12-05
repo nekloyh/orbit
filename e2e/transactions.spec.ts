@@ -197,10 +197,10 @@ function windowBackup() {
 /** Chiều cao khối dòng của 3 tháng đầu: 28 tiêu đề ngày (42) và 90 dòng (56). */
 const WINDOW_HEIGHT = 28 * 42 + 90 * 56;
 
-async function restoreWindowBackup(page: Page) {
+async function restoreWindowBackup(page: Page, backup = windowBackup()) {
   await finishOnboarding(page);
   await openBackupPage(page);
-  await page.getByTestId('restore-input').setInputFiles({ name: 'orbit-window.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(windowBackup())) });
+  await page.getByTestId('restore-input').setInputFiles({ name: 'orbit-window.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByTestId('restore-confirm').click();
   await expect(page.getByTestId('toast')).toContainText('Đã khôi phục');
   await back(page);
@@ -286,4 +286,19 @@ test('v0.15: chọn chip Thu nhập thấy ngay khoản thu cũ hơn 3 tháng, k
   await expect(page.getByTestId('tx-row')).toHaveCount(1);
   await page.getByLabel('Tìm theo ghi chú').fill('không có đâu');
   await expect(page.getByText('Không có giao dịch khớp')).toBeVisible();
+});
+
+test('v0.15: khoản cũ nhiều năm chỉ cách một lần nạp thêm, cuộn tới cuối là thấy', async ({ app: page }) => {
+  // 30 khoản hôm nay và một khoản tháng 6/2019: giữa hai bên là hơn bảy năm trống. Nạp thêm nhảy thẳng tới khối 3 tháng
+  // chứa khoản cũ (bước tính ở domain/ledgerWindow.ts, có unit test), nên khoản cũ hiện trong thời gian chờ thường.
+  const backup = windowBackup();
+  const today = backup.data.transactions.slice(0, 30).map((t, i) => ({ ...t, id: `h${i}`, date: '2026-12-01', note: `hôm nay ${i}` }));
+  const old = { ...backup.data.transactions[0]!, id: 'old-2019', date: '2019-06-10', note: 'khoản năm 2019' };
+  backup.data.transactions = [...today, old];
+  await restoreWindowBackup(page, backup);
+  const list = page.getByTestId('ledger-list');
+  await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await expect(page.getByText('khoản năm 2019', { exact: true })).toBeVisible();
+  expect(await rowsHeight(list)).toBe(2 * 42 + 31 * 56);
 });

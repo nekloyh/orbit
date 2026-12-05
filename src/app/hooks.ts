@@ -5,7 +5,8 @@ import { monthEnd, monthStart } from '../domain/dates';
 import type { Category, Debt, Goal, Habit, HabitLog, MonthPlan, QuickAdd, Recurring, Settings, Transaction } from '../domain/types';
 import { type Wallet, activeWallets, balancesFromNets, setWalletRegistry, walletListOf } from '../domain/wallets';
 import type { TxLookup } from '../features/ledger/txDisplay';
-import { readWalletNets } from '../db/repo';
+import { type LinkedSums, emptyLinkedSums } from '../domain/ledgers';
+import { readLinkedSums, readWalletNets } from '../db/repo';
 import { db } from '../db/schema';
 
 export function useSettings(): Settings | undefined {
@@ -60,7 +61,17 @@ export function useAllTxs(): Transaction[] | undefined {
   return useLiveQuery(() => db.transactions.toArray());
 }
 
-/** Giao dịch gắn khoản vay hoặc quỹ (để tính số dư). */
+const NO_LINKED: LinkedSums = emptyLinkedSums();
+
+/**
+ * Số dư từng quỹ, gốc và phần đã trả của từng khoản vay (v0.15): đọc tổng cộng sẵn trong ledgerSums (dòng `g:`, `dp:`,
+ * `dd:`), không đọc transactions. Đang tải thì là tổng rỗng (mọi số dư 0), như useLinkedTxs trước đây trả [].
+ */
+export function useLinkedSums(): LinkedSums {
+  return useLiveQuery(readLinkedSums, [], NO_LINKED);
+}
+
+/** Giao dịch gắn khoản vay hoặc quỹ: chỉ cho trang cần từng khoản (Chia tiền: khoản lẻ theo người). Số dư thì dùng useLinkedSums. */
 export function useLinkedTxs(): Transaction[] {
   return useLiveQuery(
     async () => {
