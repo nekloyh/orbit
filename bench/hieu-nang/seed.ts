@@ -3,14 +3,14 @@
  * IndexedDB của trình duyệt bằng `seedInPage`.
  *
  * Gieo thẳng vào IndexedDB thì đi vòng qua middleware của Dexie (src/db/ledgerSums.ts), nên bộ sinh phải tự ghi các dòng
- * `ledgerSums` đúng như middleware sẽ ghi: `w:<ví>` = `walletNets` của mọi giao dịch, `rev` > 0. Cơ sở dữ liệu phải đã được
+ * `ledgerSums` đúng như middleware sẽ ghi: mọi dòng tổng (`w:`, `g:`, `dp:`, `dd:`) = `sumRowsOf` của mọi giao dịch, `rev` > 0. Cơ sở dữ liệu phải đã được
  * app tạo ở schema version 5 (mở app một lần trước khi gieo).
  *
  * Mật độ: mỗi tháng 7 khoản cấu trúc (lương, 3 hóa đơn, góp quỹ, chuyển ví, đôi khi vay nợ), phần còn lại rải đều theo
  * ngày. Cùng tỉ lệ số khoản / số năm thì cùng mật độ (2.000 / 1 năm và 20.000 / 10 năm).
  */
 import type { DayMark, Debt, Goal, MonthPlan, Transaction } from '../../src/domain/types';
-import { walletNets } from '../../src/domain/wallets';
+import { sumRowsOf } from '../../src/db/ledgerSums';
 
 export interface Seed {
   txs: Transaction[];
@@ -127,7 +127,7 @@ export function makeSeed(total: number, years: number, today = '2026-12-01', see
     }
   }
   const kept = txs.slice(0, Math.max(total, 0));
-  const ledgerSums = [...Object.entries(walletNets(kept)).map(([w, value]) => ({ id: `w:${w}`, value })), { id: 'rev', value: 1 }];
+  const ledgerSums = [...Object.entries(sumRowsOf(kept)).map(([id, value]) => ({ id, value })), { id: 'rev', value: 1 }];
   return { txs: kept, plans, marks, goals, debts, ledgerSums, installedAt: +start, today };
 }
 

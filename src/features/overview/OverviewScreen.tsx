@@ -6,14 +6,14 @@
  * Nền đất: việc cần làm tới hạn (D-58), hàng tuần có hôm nay (hoặc cả tháng), danh sách khoản của ngày đang chọn.
  */
 import { useId, useMemo, useState } from 'react';
-import { useDayMark, useDebts, useLinkedTxs, useMonthTxs, usePlan, useSettings, useTxLookup, useTxsSince } from '../../app/hooks';
+import { useDayMark, useDebts, useLinkedSums, useMonthTxs, usePlan, useSettings, useTxLookup, useTxsSince } from '../../app/hooks';
 import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
 import { billsOf, computeBudget, flexMonthOf, monthTotals, todayLeft } from '../../domain/budget';
 import { type CalendarCell, calendarMonth, dayNet, defaultDay } from '../../domain/calendar';
 import { addDays, addMonths, dayHeadingParts, formatDMShort, monthOf, toISODate, WEEKDAYS_VI, weekday } from '../../domain/dates';
 import { forecastOf, forecastWords } from '../../domain/forecast';
-import { debtStatuses } from '../../domain/ledgers';
+import { debtStatusesFrom } from '../../domain/ledgers';
 import { formatCompact, formatNumber, formatSigned } from '../../domain/money';
 import { paceOf, paceWords } from '../../domain/orbit';
 import { type Todo, dueTodos } from '../../domain/todo';
@@ -338,11 +338,11 @@ function TodoSection() {
   const plan = usePlan(month);
   const txs = useMonthTxs(month);
   const debts = useDebts();
-  const linked = useLinkedTxs();
+  const linked = useLinkedSums();
   const settings = useSettings();
   const todos = useMemo(() => {
     if (plan === undefined || !txs || !settings) return [];
-    return dueTodos(plan, txs, debtStatuses(debts, linked, today), today, toISODate(new Date(settings.installedAt)));
+    return dueTodos(plan, txs, debtStatusesFrom(debts, linked, today), today, toISODate(new Date(settings.installedAt)));
   }, [plan, txs, debts, linked, today, settings]);
   const [all, setAll] = useState(false);
   if (todos.length === 0) return null;

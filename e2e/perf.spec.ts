@@ -28,12 +28,13 @@ interface Times {
 }
 
 /**
- * Trần tuyệt đối số dòng transactions, ở cả hai lịch sử (đo 06/12/2026, hôm nay giả 01/12/2026: mở 732 / 1.295,
- * lưu 693 / 833). Khoảng ngày của nhận xét bắt đầu từ đầu tháng −3, nên số này đổi theo ngày trong tháng; giờ giả cố
- * định nên số đo tất định.
+ * Trần tuyệt đối số dòng transactions, ở cả hai lịch sử (đo 06/12/2026, hôm nay giả 01/12/2026, sau khi số dư quỹ và
+ * khoản vay lấy từ ledgerSums: mở 676 / 675, lưu 679 / 678; trước đó mở 732 / 1.295, lưu 693 / 833). Chỉ còn các lần đọc
+ * theo khoảng ngày (tháng này, khoảng của nhận xét từ đầu tháng −3), nên số này đổi theo ngày trong tháng; giờ giả cố định
+ * nên số đo tất định. Trần chừa khoảng 18%.
  */
-const OPEN_CAP = 1_500;
-const SAVE_CAP = 1_000;
+const OPEN_CAP = 800;
+const SAVE_CAP = 800;
 /** Tỉ số thời gian cho phép (SPEC-v0.14 mục 2). */
 const SAVE_RATIO = 3;
 const SETTLED_RATIO = 3;
@@ -140,14 +141,10 @@ test('20.000 khoản / 10 năm (cùng mật độ): số dòng đọc lúc lưu 
 });
 
 /**
- * CHƯA ĐẠT (đo 06/12/2026): lúc mở, giao dịch gắn quỹ hoặc khoản vay (`where('goalId').above('')`,
- * `where('debtId').above('')`) được đọc 4 lần: useLinkedTxs ở Tổng quan và ở hai khối của tab Ngân sách dựng sẵn, cộng
- * loadInsightContext. Tập đó lớn theo lịch sử (mỗi tháng một lần góp quỹ): 14 dòng ở 2.000 / 1 năm, 155 dòng ở
- * 20.000 / 10 năm, nên 732 → 1.295 dòng. Lúc lưu chỉ đọc tập đó một lần (693 → 833, trong ngưỡng).
- * `test.fail`: ca vẫn chạy, và báo đỏ khi đã sửa xong để nhớ bỏ dòng này.
+ * Trước đây (đo 06/12/2026) giao dịch gắn quỹ hoặc khoản vay được đọc cả 4 lần lúc mở (Tổng quan, hai khối của tab Ngân
+ * sách, loadInsightContext) và tăng theo lịch sử: 732 → 1.295 dòng. Nay số dư quỹ và khoản vay lấy từ ledgerSums.
  */
 test('20.000 khoản / 10 năm (cùng mật độ): số dòng đọc lúc mở không tăng theo lịch sử', async () => {
-  test.fail(true, 'giao dịch gắn quỹ/khoản vay đọc 4 lần lúc mở và tăng theo lịch sử');
   const { small, big } = counts;
   expect(big!.open, 'mở: 20.000 ≤ 2.000 × 1,25 + 50').toBeLessThanOrEqual(small!.open * 1.25 + 50);
 });

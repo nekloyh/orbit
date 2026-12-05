@@ -1,12 +1,14 @@
 /**
  * Test vi sai cho ngữ cảnh nhận xét nạp theo khoảng ngày (v0.15): với lịch sử sinh ngẫu nhiên có hạt giống, mọi quy tắc
- * phải cho đúng cùng kết quả giữa ngữ cảnh đủ lịch sử và ngữ cảnh đã cắt bằng sliceForInsights. Các test "lưới bắt được"
- * ở cuối chứng minh test này đủ nhạy: cắt ngắn hơn một tháng, bỏ giao dịch gắn quỹ/khoản vay, bỏ mốc quanh ngày của
- * giao dịch, hay không dùng firstDate đều làm lộ chỗ lệch.
+ * phải cho đúng cùng kết quả giữa ngữ cảnh đủ lịch sử (mọi giao dịch, tổng quỹ / khoản vay tính từ chúng) và ngữ cảnh đã
+ * cắt (giao dịch của sliceForInsights, tổng quỹ / khoản vay tính từ CẢ lịch sử như ledgerSums giữ sẵn). Các test "lưới
+ * bắt được" ở cuối chứng minh test này đủ nhạy: cắt ngắn hơn một tháng, tính tổng quỹ / khoản vay chỉ từ phần đã cắt, bỏ
+ * mốc quanh ngày của giao dịch, hay không dùng firstDate đều làm lộ chỗ lệch.
  */
 import { describe, expect, it } from 'vitest';
 import { addDays, addMonths, dateInMonth, dayOf, diffDays, monthEnd, monthOf, monthStart, toISODate } from '../dates';
 import { DEFAULT_CATEGORIES } from '../defaults';
+import { type LinkedSums, linkedSumsOf } from '../ledgers';
 import type { DayMark, Debt, Goal, MonthPlan, QuickAdd, Recurring, Settings, Transaction, TxKind } from '../types';
 import { AFTER_TX_RULES, ON_OPEN_RULES } from './engine';
 import { historyDays } from './helpers';
@@ -261,11 +263,12 @@ function firstDateOf(txs: Transaction[]): string | null {
   return first;
 }
 
-function ctxOf(w: World, today: string, txs: Transaction[], firstDate: string | null): InsightContext {
+function ctxOf(w: World, today: string, txs: Transaction[], firstDate: string | null, linked: LinkedSums = linkedSumsOf(txs)): InsightContext {
   return {
     now: new Date(`${today}T12:00:00`).getTime(),
     today,
     txs,
+    linked,
     firstDate,
     plans: w.plans,
     categories: DEFAULT_CATEGORIES,
@@ -286,9 +289,11 @@ interface Variant {
   useAround: boolean;
   /** Ngữ cảnh cắt lấy firstDate từ đâu: cả cơ sở dữ liệu (đúng) hay chỉ phần đã cắt (sai). */
   firstDateFromCut: boolean;
+  /** Ngữ cảnh cắt lấy tổng quỹ / khoản vay từ đâu: cả lịch sử như ledgerSums (đúng) hay chỉ phần đã cắt (sai). */
+  linkedFromCut: boolean;
 }
 
-const CORRECT: Variant = { windowStart: insightWindowStart, slice: sliceForInsights, useAround: true, firstDateFromCut: false };
+const CORRECT: Variant = { windowStart: insightWindowStart, slice: sliceForInsights, useAround: true, firstDateFromCut: false, linkedFromCut: false };
 
 type RuleFn = (ctx: InsightContext, t: Transaction) => RuleResult;
 const ruleId = (fn: { name: string }) => fn.name.toUpperCase().replace(/^([A-Z])(\d)/, '$1-$2');
@@ -336,7 +341,7 @@ function run(worlds: World[], v: Variant): Outcome {
 
       // Quy tắc khi mở app.
       const cut = v.slice(full, v.windowStart(today));
-      const cutCtx = ctxOf(w, today, cut, v.firstDateFromCut ? firstDateOf(cut) : firstDate);
+      const cutCtx = ctxOf(w, today, cut, v.firstDateFromCut ? firstDateOf(cut) : firstDate, linkedSumsOf(v.linkedFromCut ? cut : full));
       for (const rule of ON_OPEN_RULES) compare(ruleId(rule), rule(fullCtx), rule(cutCtx), w, today);
       // historyDays phải đúng bằng cách tính cũ (quét cả lịch sử).
       let oldFirst = toInstall(w);
@@ -369,7 +374,7 @@ function run(worlds: World[], v: Variant): Outcome {
         const fCtx = ctxOf(w, today, withT, fd);
         const from = v.useAround ? minDate(v.windowStart(today), v.windowStart(t.date)) : v.windowStart(today);
         const c = v.slice(withT, from);
-        const cCtx = ctxOf(w, today, c, v.firstDateFromCut ? firstDateOf(c) : fd);
+        const cCtx = ctxOf(w, today, c, v.firstDateFromCut ? firstDateOf(c) : fd, linkedSumsOf(v.linkedFromCut ? c : withT));
         for (const rule of AFTER_TX_RULES as RuleFn[]) compare(ruleId(rule), rule(fCtx, t), rule(cCtx, t), w, today, t.date);
       }
     }
@@ -400,13 +405,14 @@ describe('insightWindowStart, sliceForInsights', () => {
     }
   });
 
-  it('giữ giao dịch từ mốc, cộng giao dịch gắn quỹ hoặc khoản vay, giữ thứ tự', () => {
+  it('chỉ giữ giao dịch từ mốc (kể cả giao dịch gắn quỹ, khoản vay: số dư lấy từ tổng cộng sẵn), giữ thứ tự', () => {
     const a = mk('a', 'expense', 1, '2026-08-31', 'an-uong', '');
     const b = mk('b', 'expense', 1, '2026-09-01', 'an-uong', '');
     const c = { ...mk('c', 'save', 1, '2025-01-01', 'an-uong', ''), goalId: 'g' };
     const d = { ...mk('d', 'lend', 1, '2025-01-01', 'an-uong', ''), debtId: 'x' };
     const e = { ...mk('e', 'expense', 1, '2025-01-01', 'an-uong', ''), goalId: '' };
-    expect(sliceForInsights([d, a, e, c, b], '2026-09-01')).toEqual([d, c, b]);
+    const f = { ...mk('f', 'save', 1, '2026-10-01', 'an-uong', ''), goalId: 'g' };
+    expect(sliceForInsights([d, a, f, e, c, b], '2026-09-01')).toEqual([f, b]);
   });
 });
 
@@ -439,8 +445,8 @@ describe('lưới bắt được: cắt sai cách thì test vi sai lộ chỗ l�
     expect(rules).toContain('S-05');
   });
 
-  it('bỏ giao dịch gắn quỹ và khoản vay cũ thì số dư quỹ, khoản vay lệch', () => {
-    const rules = lacking({ slice: (txs, from) => txs.filter((t) => t.date >= from) });
+  it('tính tổng quỹ, khoản vay chỉ từ phần đã cắt (không từ cả lịch sử) thì số dư quỹ, khoản vay lệch', () => {
+    const rules = lacking({ linkedFromCut: true });
     expect(rules).toContain('W-06');
     expect(rules).toContain('S-07');
   });
@@ -484,11 +490,11 @@ describe('ca biên: lịch sử cũ nằm ngoài khoảng nạp (cài lại rồ
     const cut = sliceForInsights(full, insightWindowStart(today));
     const fullCtx = ctxOf(w, today, full, fd);
     for (const rule of ON_OPEN_RULES) {
-      expect(rule(ctxOf(w, today, cut, fd)), ruleId(rule)).toEqual(rule(fullCtx));
+      expect(rule(ctxOf(w, today, cut, fd, linkedSumsOf(full))), ruleId(rule)).toEqual(rule(fullCtx));
       // firstDate lấy từ phần đã cắt thì sai: chứng tỏ quy tắc thật sự cần firstDate.
       if (broken.includes(ruleId(rule))) {
         expect(fired(rule(fullCtx)), ruleId(rule)).toBe(true);
-        expect(rule(ctxOf(w, today, cut, firstDateOf(cut))), ruleId(rule)).not.toEqual(rule(fullCtx));
+        expect(rule(ctxOf(w, today, cut, firstDateOf(cut), linkedSumsOf(full))), ruleId(rule)).not.toEqual(rule(fullCtx));
       }
     }
   };

@@ -127,5 +127,5 @@ export async function dailyRecordCheck(
 
 async function verifyAndWarn(snapshot?: LedgerSnapshot): Promise<void> {
   const { fixed } = await verifyLedgerSums(snapshot);
-  if (fixed.length > 0) console.warn('ledgerSums lệch, đã sửa các ví:', fixed);
+  if (fixed.length > 0) console.warn('ledgerSums lệch, đã sửa các dòng:', fixed);
 }
