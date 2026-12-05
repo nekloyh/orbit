@@ -31,7 +31,8 @@ export function HabitTips({ rows }: { rows: HabitWeekRow[] }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState(false);
   const run = useRef(0);
-  const offline = offlineHabitTips(rows, ready?.tone);
+  // G8: đợi cài đặt nạp xong mới vẽ mẹo, để mẹo không hiện giọng Dịu rồi mới đổi sang giọng đã chọn.
+  const offline = ready ? offlineHabitTips(rows, ready.tone) : [];
 
   useEffect(() => {
     let alive = true;
@@ -60,6 +61,7 @@ export function HabitTips({ rows }: { rows: HabitWeekRow[] }) {
 
   const canAI = !!ready?.key && ready.on && rows.length > 0;
   const tips = result ? result.data : offline;
+  if (!ready) return null;
 
   return (
     <section className="mt-6 flex flex-col" data-testid="habit-tips">

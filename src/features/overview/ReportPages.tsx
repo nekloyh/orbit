@@ -44,8 +44,13 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
     [month],
   );
   const marks = useLiveQuery(() => db.dayMarks.where('date').between(monthStart(month), monthEnd(month), true, true).toArray(), [month]);
+  // Ngày bắt đầu dùng (như ReviewPage): nhận xét không so với tháng trước nếu tháng đó nằm trước hoặc bị cắt bởi ngày này.
+  const settings = useSettings();
+  const first = useLiveQuery(async () => (await db.transactions.orderBy('date').first())?.date ?? null, []);
   const title = `Tổng kết ${formatMonthShort(month)}`;
-  if (!txs || !marks || plan === undefined) return <Page title={title} onBack={onBack}>{null}</Page>;
+  if (!txs || !marks || plan === undefined || !settings || first === undefined) return <Page title={title} onBack={onBack}>{null}</Page>;
+  const installed = toISODate(new Date(settings.installedAt));
+  const startDate = first && first < installed ? first : installed;
   const s = monthSummary(month, txs, plan ?? undefined, today);
   const ongoing = month >= monthOf(today);
   const prevMonth = addMonths(month, -1);
@@ -115,7 +120,7 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
       <AiReview
         kind="month"
         lines={lines}
-        local={monthReviewInput({ month, today, txs, marks, plan: plan ?? undefined, income: s.income, expense: s.expense, prevExpense: s.prevExpense, nameOf: name })}
+        local={monthReviewInput({ month, today, txs, marks, plan: plan ?? undefined, income: s.income, expense: s.expense, prevExpense: s.prevExpense, startDate, nameOf: name })}
       />
     </Page>
   );
@@ -225,6 +230,7 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
           topIncrease: increase,
           daysLogged: r.daysLogged,
           planWeekly: usePlanCompare ? r.planWeekly : null,
+          startDate: start,
           nameOf: (id) => cats.get(id)?.name ?? 'Khác',
         })}
       />
