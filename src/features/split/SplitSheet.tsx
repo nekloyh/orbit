@@ -10,11 +10,11 @@ import { useDebts, useWallets } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { addDays, formatDayShort } from '../../domain/dates';
 import { formatNumber, formatVND } from '../../domain/money';
-import { guessCategory } from '../../domain/parseLine';
+import { type History, guessCategory } from '../../domain/parseLine';
 import { otherCategoryId } from '../../domain/parseSentence';
 import { defaultGroupName, groupKey, knownPeople, personKey, splitProblem, splitShares, suggestedGroups } from '../../domain/split';
 import { mentionsSplitWord, parseSplitSentence } from '../../domain/splitSentence';
-import type { Category, SplitMode, Transaction } from '../../domain/types';
+import type { Category, SplitMode } from '../../domain/types';
 import { createSplit, deleteSplit, saveSplitGroup } from '../../db/splits';
 import { db } from '../../db/schema';
 import { AmountSheet } from '../../ui/AmountField';
@@ -46,7 +46,7 @@ interface PersonRow {
 /** Bản nháp từ một câu chia tiền: đoán danh mục theo ghi chú, ngày theo "hôm qua". */
 export function draftFromSentence(
   text: string,
-  ctx: { today: string; walletId: string; categories: Category[]; history: Transaction[]; known?: string[] },
+  ctx: { today: string; walletId: string; categories: Category[]; history: History; known?: string[] },
 ): SplitDraft | null {
   const s = parseSplitSentence(text, { known: ctx.known });
   if (!s) return null;
@@ -75,7 +75,7 @@ export function SplitSheet({
 }: {
   draft: SplitDraft;
   categories: Category[];
-  history: Transaction[];
+  history: History;
   /** Tên người đã biết, để câu gõ chữ thường vẫn nhận ra tên. */
   people?: string[];
   /** Mở từ Nhập nhanh: màn Thêm còn mở sau khi lưu, thông báo "Hoàn tác" vẫn phải hiện (D-57). */

@@ -1,16 +1,33 @@
 /**
  * Q-03 trang "Hỏi Orbit": ô hỏi, chip câu mẫu, câu trả lời có số lớn, bảng số liệu và "Vì sao?".
  * Mọi số do app tính (Q-01). Có AI (Q-04): model nhỏ chọn hàm, rồi diễn đạt từ số tổng hợp; câu AI sai số thì dùng câu trên máy.
+ * Loại câu chỉ có trên máy (gói H: kỳ mới, so hai kỳ bất kỳ, theo ghi chú, ngân sách, quỹ, vay nợ) không gọi AI.
+ * Mỗi câu hỏi chỉ đọc các khoảng ngày nó cần (chỉ mục date), số dư ví từ ledgerSums, quỹ và vay nợ qua chỉ mục goalId/debtId.
  */
 import { useRef, useState } from 'react';
-import { useCategories, usePeopleNames, useSettings } from '../../app/hooks';
+import { useCategories, useGoals, usePeopleNames, useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { askAI } from '../../ai/client';
 import { acceptAnswer, acceptRoute, askAnswerRequest, askRouteRequest, mentionsDebt, mentionsSplit } from '../../ai/features';
 import { type AiFailReason, FAIL_TEXT } from '../../ai/openai';
 import { formatNumber } from '../../domain/money';
-import { QUERY_FN_INFO, type Query, type QueryAnswer, SAMPLE_QUESTIONS, mentionsOwnWallet, parseQuestion, runQuery, unsupportedReason } from '../../domain/query';
-import { walletName } from '../../domain/wallets';
+import {
+  ASK_FN_INFO,
+  type Query,
+  type QueryAnswer,
+  type QueryContext,
+  SAMPLE_QUESTIONS,
+  isLocalQuery,
+  mentionsOwnWallet,
+  noteQueryFor,
+  queryNeeds,
+  resolvePeriod,
+  runQuery,
+  understandQuestion,
+} from '../../domain/query';
+import type { Category, Settings, Transaction } from '../../domain/types';
+import { balancesFromNets, walletListOf, walletName } from '../../domain/wallets';
+import { readWalletNets } from '../../db/repo';
 import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
 import { Button, Chip, SectionTitle } from '../../ui/controls';
@@ -41,11 +58,39 @@ interface Shown {
 const reached = (r: AiFailReason) => r === 'timeout' || r === 'auth' || r === 'rate' || r === 'http' || r === 'invalid';
 const NOT_UNDERSTOOD = 'Orbit chưa hiểu câu hỏi này. Thử hỏi theo một câu mẫu ở trên.';
 
+/** Đọc đúng dữ liệu câu hỏi cần (queryNeeds), không đọc cả bảng giao dịch. */
+async function loadContext(q: Query, today: string, categories: Category[], settings: Settings | undefined): Promise<QueryContext> {
+  const need = queryNeeds(q, today);
+  const [lists, plan, goals, goalTxs, debts, debtTxs, nets] = await Promise.all([
+    Promise.all(need.ranges.map(([from, to]) => db.transactions.where('date').between(from, to, true, true).toArray())),
+    need.plan ? db.monthPlans.get(need.plan) : undefined,
+    need.goals ? db.goals.toArray() : [],
+    need.goals ? db.transactions.where('goalId').above('').toArray() : [],
+    need.debts ? db.debts.toArray() : [],
+    need.debts ? db.transactions.where('debtId').above('').toArray() : [],
+    need.wallets ? readWalletNets() : null,
+  ]);
+  // Các khoảng có thể chồng nhau: mỗi giao dịch chỉ tính một lần.
+  const byId = new Map<string, Transaction>();
+  for (const t of [...lists.flat(), ...goalTxs, ...debtTxs]) byId.set(t.id, t);
+  return {
+    txs: [...byId.values()],
+    categories,
+    today,
+    walletOpening: settings?.walletOpening,
+    ...(nets ? { walletBalances: balancesFromNets(nets, settings?.walletOpening, walletListOf(settings?.wallets)) } : {}),
+    plan: plan ?? null,
+    goals,
+    debts,
+  };
+}
+
 export function AskPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();
   const categories = useCategories();
   const settings = useSettings();
   const people = usePeopleNames();
+  const goals = useGoals();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -60,17 +105,40 @@ export function AskPage({ onBack }: { onBack: () => void }) {
     setWhy(false);
     const today = ui.today;
 
-    // Vay nợ, kỳ chưa hỗ trợ, so hai kỳ không liền nhau, xếp hạng khoản thu: nói rõ, không hỏi AI.
-    const limit = unsupportedReason(question, categories, today);
-    if (limit) {
-      setShown({ question, answer: null, text: limit, by: 'device', ai: null, note: null });
+    // Vay nợ theo kỳ, kỳ chưa hỗ trợ, so hai kỳ khác loại, xếp hạng khoản thu: nói rõ, không hỏi AI.
+    const understood = understandQuestion(question, categories, today, goals);
+    if (understood.unsupported) {
+      setShown({ question, answer: null, text: understood.unsupported, by: 'device', ai: null, note: null });
       return;
     }
 
     setBusy(true);
-    const txs = await db.transactions.toArray();
-    const ctx = { txs, categories, walletOpening: settings?.walletOpening, today };
-    let query: Query | null = parseQuestion(question, categories, today);
+    const load = (q: Query) => loadContext(q, today, categories, settings);
+    const onDevice = (answer: QueryAnswer) => {
+      setBusy(false);
+      setShown({ question, answer, text: answer.headline, by: 'device', ai: null, note: null });
+    };
+    // Loại câu chỉ có trên máy: bộ định tuyến AI không biết các hàm này, nên không gọi AI.
+    if (understood.query && isLocalQuery(understood.query)) {
+      const ctx = await load(understood.query);
+      if (id !== run.current) return;
+      onDevice(runQuery(understood.query, ctx));
+      return;
+    }
+    // Danh mục đoán theo từ khóa mà kỳ đó có khoản ghi đúng cụm người dùng nói: trả lời theo ghi chú, trên máy.
+    let loaded: { query: Query; ctx: QueryContext } | null = null;
+    if (understood.query && understood.noteAlt) {
+      const ctx = await load(understood.query);
+      if (id !== run.current) return;
+      const byNote = noteQueryFor(understood.query, understood.noteAlt, ctx.txs, today);
+      if (byNote) {
+        onDevice(runQuery(byNote, ctx));
+        return;
+      }
+      loaded = { query: understood.query, ctx };
+    }
+
+    let query: Query | null = understood.query;
     let note: string | null = null;
     let model: string | null = null;
     let tokens = 0;
@@ -116,6 +184,9 @@ export function AskPage({ onBack }: { onBack: () => void }) {
       setShown({ question, answer: null, text: NOT_UNDERSTOOD, by: 'device', ai: use(), note: note ?? askedAi });
       return;
     }
+    // AI có thể chọn kỳ khác với quy tắc trên máy: khi đó đọc lại đúng khoảng ngày của câu hỏi AI chọn.
+    const ctx = loaded?.query === query ? loaded.ctx : await load(query);
+    if (id !== run.current) return;
     const answer = runQuery(query, ctx);
     let sentence = answer.headline;
     let by: Shown['by'] = 'device';
@@ -192,8 +263,8 @@ export function AskPage({ onBack }: { onBack: () => void }) {
           )}
           {a && a.rows.length > 0 && (
             <dl className="m-0 mt-3 border-t border-ke-nhat">
-              {a.rows.map((r) => (
-                <div key={r.label} className="flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[15px] last:border-b-0">
+              {a.rows.map((r, i) => (
+                <div key={i} className="flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[15px] last:border-b-0">
                   <dt className="text-chu-phu">{r.label}</dt>
                   <dd className="m-0 text-right font-semibold tabular">{r.value}</dd>
                 </div>
@@ -211,7 +282,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
             </p>
           )}
           {!a && (
-            <p className="chu-thich m-0 mt-1 text-chu-phu">Orbit hiểu: tổng chi, tổng thu, chi nhiều nhất, khoản lớn nhất, trung bình mỗi ngày, so với kỳ trước, số dư ví.</p>
+            <p className="chu-thich m-0 mt-1 text-chu-phu">Orbit hiểu: tổng chi, tổng thu, chi nhiều nhất, khoản lớn nhất, trung bình mỗi ngày, so hai kỳ, số dư ví, hỏi theo ghi chú ("trà sữa", "grab"), còn tiêu được bao nhiêu, quỹ và vay nợ.</p>
           )}
           {a && (
             <>
@@ -221,8 +292,9 @@ export function AskPage({ onBack }: { onBack: () => void }) {
               {why && (
                 <div className="border-t border-ke-nhat pt-2" data-testid="ask-why">
                   <dl className="m-0">
-                    <WhyRow label="Hàm đã chạy" value={`${a.query.fn} (${QUERY_FN_INFO[a.query.fn]})`} />
+                    <WhyRow label="Hàm đã chạy" value={`${a.query.fn} (${ASK_FN_INFO[a.query.fn]})`} />
                     <WhyRow label="Kỳ" value={`${a.period.label}: ${a.period.from} đến ${a.period.to}`} />
+                    {a.query.against && <WhyRow label="Kỳ để so" value={againstLabel(a.query, ui.today)} />}
                     {a.query.categoryId && <WhyRow label="Danh mục" value={categories.find((c) => c.id === a.query.categoryId)?.name ?? a.query.categoryId} />}
                     {a.query.fn === 'wallet_balance' && <WhyRow label="Ví" value={a.query.walletId ? walletName(a.query.walletId) : 'Tất cả ví'} />}
                     <WhyRow label="Hiểu câu hỏi bằng" value={shown.ai?.routed ? `AI (${shown.ai.model})` : 'quy tắc trên máy'} />
@@ -256,6 +328,12 @@ export function AskPage({ onBack }: { onBack: () => void }) {
       )}
     </Page>
   );
+}
+
+/** Kỳ để so của câu so sánh hai kỳ bất kỳ, như dòng "Kỳ". */
+function againstLabel(q: Query, today: string): string {
+  const p = resolvePeriod(q.against!.period, today, q.against!.month, q.against!.days);
+  return `${p.label}: ${p.from} đến ${p.to}`;
 }
 
 function WhyRow({ label, value }: { label: string; value: string }) {

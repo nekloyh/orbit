@@ -10,6 +10,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
+import { useNoteIndex } from '../../app/noteIndex';
 import { RECORD_ERROR_TEXT, useVoiceClip } from '../../app/media';
 import { useCategories, useDebts, useGoals, useLinkedSums, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince, useWallets } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
@@ -20,7 +21,7 @@ import { usableWallet } from '../../domain/wallets';
 import { KIND_LABELS } from '../../domain/exportFormats';
 import { type DebtStatus, debtStatusesFrom, goalBalanceFrom, openDebts } from '../../domain/ledgers';
 import { type KeypadKey, formatCompact, formatNumber, formatVND } from '../../domain/money';
-import { guessCategory, parseLine } from '../../domain/parseLine';
+import { type History, guessCategory, parseLine } from '../../domain/parseLine';
 import { type Words, dailyRate, tryWords } from '../../domain/forecast';
 import { categoriesByUsage, noteSuggestions } from '../../domain/suggest';
 import type { QuickItem } from '../../domain/quick';
@@ -255,7 +256,8 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   const loanPeople = useMemo(() => debts.filter((d) => !d.split).map((d) => d.person), [debts]);
   const people = usePeopleNames();
   const knownLoanPeople = [...new Set([...loanPeople, ...newPeople])];
-  const allTxs = useLiveQuery(async () => (noteFocus ? db.transactions.toArray() : undefined), [noteFocus]);
+  // Lịch sử cho gợi ý ghi chú: chỉ mục ghi chú của cả bảng (src/app/noteIndex.ts), dựng ở lần đầu chọn ô ghi chú.
+  const noteIndex = useNoteIndex(noteFocus);
 
   // F-40: xếp danh mục theo số lần dùng, tính một lần khi mở màn để chip không đổi chỗ dưới ngón tay.
   const catType = kind === 'income' ? 'income' : 'expense';
@@ -532,10 +534,13 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   }, [sheet, ui.sheet, typeMenu, dateMenu, walletMenu, busy, review, typing, itemEdit, consent]);
 
   // Gợi ý khi gõ ghi chú (F-43) và nhập một dòng "phở 45k" (F-63).
-  const history = allTxs ?? recent ?? [];
+  // Trong lúc chỉ mục đang dựng: 30 ngày gần đây.
+  const history: History = noteIndex ?? recent ?? [];
   // Gợi ý theo lịch sử chỉ cho khoản chi, khoản thu thường (không cho chi từ quỹ, hoàn tiền).
   const canSuggest = noteFocus && (tab === 'chi' || (tab === 'thu' && kind === 'income')) && note.trim() !== '';
-  const suggestions = canSuggest ? noteSuggestions(note, history, categories, 3).filter((s) => s.kind === kind) : [];
+  const suggestions = canSuggest
+    ? (noteIndex ? noteIndex.suggest(note, categories, 3) : noteSuggestions(note, recent ?? [], categories, 3)).filter((s) => s.kind === kind)
+    : [];
   // Ghi chú là câu chia tiền ("trà sữa 120 chia 3"): không gợi ý "Điền" (sẽ lấy nhầm số 3), bấm Chia để đọc cả câu.
   // Cùng quy tắc với mentionsSplitWord (domain/splitSentence), viết lại ở đây để gói chính không mang bộ tách câu.
   const splitNote = /(?:^|[^\p{L}])chia(?![\p{L}])/iu.test(note.normalize('NFC'));

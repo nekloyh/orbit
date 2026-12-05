@@ -13,7 +13,8 @@ import { otherCategoryId, parseSentence } from '../../domain/parseSentence';
 import { markUnsure, type QuickItem } from '../../domain/quick';
 import { extractSplits } from '../../domain/splitSentence';
 import { normalizeSpokenAmounts } from '../../domain/spokenAmount';
-import type { Category, Transaction } from '../../domain/types';
+import type { History } from '../../domain/parseLine';
+import type { Category } from '../../domain/types';
 import { type SplitDraft, draftFromSentence } from '../split/SplitSheet';
 
 export interface QuickBill {
@@ -25,7 +26,7 @@ export interface QuickBill {
 
 export interface QuickCtx {
   categories: Category[];
-  history: Transaction[];
+  history: History;
   /** Tên người trong sổ (vay nợ, chia tiền, nhóm): câu có tên này không gửi lên AI. */
   people: string[];
   /** Tên người của khoản vay thường: khoản nhắc tên này không lưu thành khoản chi (D-27). */
