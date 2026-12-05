@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build": "tsc --noEmit -p tsconfig.json && vite build && node scripts/bundle-size.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
@@ -18,7 +18,8 @@
     "e2e:docker": "bash scripts/e2e-docker.sh",
     "gate": "vitest run && pnpm build && playwright test --repeat-each 2",
     "icons": "python3 scripts/gen-icons.py",
-    "ai:smoke": "node scripts/ai-smoke.ts"
+    "ai:smoke": "node scripts/ai-smoke.ts",
+    "perf": "pnpm build && playwright test -c bench/hieu-nang/playwright.config.ts"
   },
   "dependencies": {
     "@tanstack/react-virtual": "3.14.30",
