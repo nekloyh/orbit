@@ -95,3 +95,22 @@ export function walletNet(txs: Transaction[], walletId: string): number {
 export function openingFromActual(txs: Transaction[], walletId: string, actual: number): number {
   return actual - walletNet(txs, walletId);
 }
+
+/** Tổng thay đổi theo từng ví qua mọi giao dịch (chưa cộng số dư đầu). Ví bị chạm tới đều có mặt, kể cả khi tổng bằng 0. */
+export function walletNets(txs: readonly Transaction[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const t of txs) for (const [id, v] of walletDelta(t)) out[id] = (out[id] ?? 0) + v;
+  return out;
+}
+
+/**
+ * Như `walletBalances` nhưng nhận tổng thay đổi đã cộng sẵn của từng ví (bảng ledgerSums, v0.15) thay vì cả danh sách
+ * giao dịch: `balancesFromNets(walletNets(txs), opening, list)` bằng đúng `walletBalances(txs, opening, list)`.
+ */
+export function balancesFromNets(nets: Record<string, number>, opening: Record<string, number> = {}, list: readonly Wallet[] = registry): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const w of [...DEFAULT_WALLETS, ...list]) out[w.id] = opening[w.id] ?? 0;
+  for (const [id, v] of Object.entries(opening)) out[id] ??= v;
+  for (const [id, v] of Object.entries(nets)) out[id] = (out[id] ?? 0) + v;
+  return out;
+}

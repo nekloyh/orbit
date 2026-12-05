@@ -3,7 +3,7 @@ import { monthTotals } from './budget';
 import { dayFlows, dayNet } from './calendar';
 import { categoryShares } from './stats';
 import { tx } from './testing';
-import { activeWallets, openingFromActual, setWalletRegistry, usableWallet, walletBalances, walletDelta, walletListOf, walletName, walletNameProblem, walletNet } from './wallets';
+import { activeWallets, balancesFromNets, openingFromActual, setWalletRegistry, usableWallet, walletBalances, walletDelta, walletListOf, walletName, walletNameProblem, walletNet, walletNets } from './wallets';
 
 describe('B-02 số dư theo ví (SPEC-v0.2 §4)', () => {
   const txs = [
@@ -118,5 +118,27 @@ describe('D-59 danh sách ví tùy chỉnh', () => {
     expect(walletNameProblem('techcombank', list)).toBe('Đã có ví tên này');
     expect(walletNameProblem('Techcombank', list, 'bank')).toBeNull();
     expect(walletNameProblem('MoMo', list)).toBeNull(); // trùng ví đã ẩn thì được
+  });
+});
+
+describe('balancesFromNets (v0.15): số dư từ tổng thay đổi cộng sẵn', () => {
+  it('cho đúng kết quả của walletBalances với mọi loại giao dịch, ví lạ, số dư đầu và danh sách ví tự đặt', () => {
+    const list = [{ id: 'cash', name: 'Tiền mặt' }, { id: 'tcb', name: 'Techcombank' }, { id: 'old', name: 'Ví cũ', archived: true }];
+    const txs = [
+      tx({ kind: 'income', amount: 10_000_000, date: '2026-12-01', walletId: 'bank' }),
+      tx({ kind: 'expense', amount: 45_000, date: '2026-12-01', walletId: 'tcb' }),
+      tx({ kind: 'transfer', amount: 300_000, date: '2026-12-02', walletId: 'bank', toWalletId: 'momo', categoryId: null }),
+      tx({ kind: 'transfer', amount: 1_000, date: '2026-12-02', walletId: 'cash', toWalletId: 'cash', categoryId: null }),
+      tx({ kind: 'save', amount: 1_000_000, date: '2026-12-02', walletId: 'bank', goalId: 'tet' }),
+      tx({ kind: 'lend', amount: 300_000, date: '2026-12-03', walletId: 'old', debtId: 'd1' }),
+      tx({ kind: 'repay', amount: 200_000, date: '2026-12-05', walletId: 'ewallet', debtId: 'd2' }),
+      tx({ kind: 'refund', amount: 5_000, date: '2026-12-05', walletId: 'ghost' }),
+      tx({ kind: 'expense', amount: 5_000, date: '2026-12-06', walletId: 'ghost' }),
+    ];
+    const opening = { cash: 1_000_000, tcb: 50_000, lost: 7 };
+    for (const [o, l] of [[undefined, undefined], [opening, undefined], [opening, list], [{}, list]] as const) {
+      expect(balancesFromNets(walletNets(txs), o, l)).toEqual(walletBalances(txs, o, l));
+    }
+    expect(balancesFromNets({})).toEqual(walletBalances([]));
   });
 });

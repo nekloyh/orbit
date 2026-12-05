@@ -1,0 +1,170 @@
+/**
+ * Bảng ledgerSums (schema version 5, v0.15): số liệu suy ra từ dữ liệu, giữ sẵn để lúc mở app và lúc lưu không phải đọc
+ * cả bảng transactions. Không vào file sao lưu.
+ *
+ * - `w:<ví>`: tổng thay đổi của ví qua mọi giao dịch (= `walletNets` ở src/domain/wallets.ts). Chưa có dòng = 0.
+ * - `rev`: bộ đếm, tăng 1 mỗi lần có ghi vào transactions, dayMarks hoặc monthPlans (đệm Kỷ lục dựa vào nó).
+ * - `epoch`: giá trị `rev` lúc bảng transactions bị xóa hết lần gần nhất (khôi phục file sao lưu, xóa toàn bộ dữ liệu):
+ *   dữ liệu đã được thay cả, đệm Kỷ lục của hôm nay không còn dùng được.
+ *
+ * Cập nhật bằng một middleware DBCore, nên mọi đường ghi (add, bulkPut, update, where().delete(), clear()...) đều cập
+ * nhật tổng trong CÙNG giao dịch IndexedDB: giao dịch hủy thì tổng cũng quay lui. Middleware ở mức mặc định (10), nằm trên
+ * Observability và Cache của Dexie (mức 0), nên ghi vào ledgerSums qua tầng dưới vẫn báo cho liveQuery.
+ */
+import type { DBCore, DBCoreKeyRange, DBCoreMutateRequest, DBCoreMutateResponse, DBCoreTable, DBCoreTransaction, Middleware } from 'dexie';
+import type { Transaction } from '../domain/types';
+import { walletDelta } from '../domain/wallets';
+
+export interface LedgerSum {
+  id: string;
+  value: number;
+}
+
+export const LEDGER_SUMS = 'ledgerSums';
+export const REV_ID = 'rev';
+export const EPOCH_ID = 'epoch';
+export const WALLET_PREFIX = 'w:';
+/** Khoảng khóa của mọi dòng `w:*` (để đọc số dư mà dòng `rev` đổi không làm chạy lại). */
+export const WALLET_LOWER = WALLET_PREFIX;
+export const WALLET_UPPER = WALLET_PREFIX + '￿';
+
+/** Bảng mà ghi vào thì tăng `rev`. */
+const WATCHED = new Set(['transactions', 'dayMarks', 'monthPlans']);
+
+// DBCoreRangeType là const enum, không dùng được với isolatedModules.
+const RANGE = 2;
+const ANY = 3;
+const NEVER = 4;
+const WALLET_RANGE: DBCoreKeyRange = { type: RANGE, lower: WALLET_LOWER, lowerOpen: false, upper: WALLET_UPPER, upperOpen: false };
+
+/** Đổi các dòng `w:*` thành { ví: tổng }. */
+export function netsFromRows(rows: readonly LedgerSum[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) if (r.id.startsWith(WALLET_PREFIX)) out[r.id.slice(WALLET_PREFIX.length)] = r.value;
+  return out;
+}
+
+function addDelta(out: Map<string, number>, t: Transaction | undefined, sign: 1 | -1): void {
+  if (!t) return;
+  for (const [id, v] of walletDelta(t)) out.set(id, (out.get(id) ?? 0) + sign * v);
+}
+
+function failed(res: DBCoreMutateResponse, i: number): boolean {
+  return res.failures[i] != null;
+}
+
+export const ledgerSumsMiddleware: Middleware<DBCore> = {
+  stack: 'dbcore',
+  name: 'LedgerSums',
+  create(down: DBCore): Partial<DBCore> {
+    // Cơ sở dữ liệu chưa có bảng (đang nâng cấp từ bản cũ): không làm gì.
+    if (!down.schema.tables.some((t) => t.name === LEDGER_SUMS)) return down;
+
+    // Cập nhật tổng là đọc–sửa–ghi: xếp hàng mọi lệnh ghi của cùng một giao dịch IndexedDB, để hai lệnh chạy song song
+    // (Promise.all) không làm mất cập nhật của nhau, và giá trị cũ đọc trước khi ghi không bị lệnh khác chen vào.
+    // Không dùng async/await: chuỗi .then trên promise của Dexie giữ được vùng giao dịch (PSD) mà tầng dưới cần.
+    const queues = new WeakMap<DBCoreTransaction, Promise<unknown>>();
+    function serial<T>(trans: DBCoreTransaction, job: () => Promise<T>): Promise<T> {
+      const prev = queues.get(trans);
+      const next = prev ? prev.then(job) : job();
+      queues.set(
+        trans,
+        next.then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
+      return next;
+    }
+
+    /** Cộng chênh lệch vào các dòng `w:*` và tăng `rev`; `clearWallets` thì xóa mọi dòng `w:*` trước và ghi `epoch`. */
+    function write(trans: DBCoreTransaction, deltas: Map<string, number>, clearWallets = false): Promise<void> {
+      const sums = down.table(LEDGER_SUMS);
+      const ids = [REV_ID];
+      const adds = [1];
+      for (const [w, v] of deltas) {
+        if (v === 0) continue;
+        ids.push(WALLET_PREFIX + w);
+        adds.push(v);
+      }
+      const update = () =>
+        sums
+          .getMany({ trans, keys: ids })
+          .then((rows: (LedgerSum | undefined)[]) => {
+            const values = ids.map((id, i) => ({ id, value: (rows[i]?.value ?? 0) + adds[i]! }));
+            if (clearWallets) values.push({ id: EPOCH_ID, value: values[0]!.value });
+            return sums.mutate({ trans, type: 'put', values });
+          })
+          .then((res) => {
+            if (res.numFailures) throw Object.values(res.failures)[0];
+          });
+      return clearWallets ? sums.mutate({ trans, type: 'deleteRange', range: WALLET_RANGE }).then(update) : update();
+    }
+
+    function mutateTransactions(table: DBCoreTable, req: DBCoreMutateRequest): Promise<DBCoreMutateResponse> {
+      const { trans } = req;
+      const pk = table.schema.primaryKey;
+      const after = (res: DBCoreMutateResponse, deltas: Map<string, number>, clearWallets = false) =>
+        write(trans, deltas, clearWallets).then(() => res);
+
+      if (req.type === 'add') {
+        return table.mutate(req).then((res) => {
+          const d = new Map<string, number>();
+          req.values.forEach((v, i) => failed(res, i) || addDelta(d, v as Transaction, 1));
+          return after(res, d);
+        });
+      }
+
+      if (req.type === 'put' || req.type === 'delete') {
+        const keys: unknown[] = req.type === 'delete' ? req.keys : (req.keys ?? req.values.map((v) => pk.extractKey!(v)));
+        return table.getMany({ trans, keys }).then((olds: (Transaction | undefined)[]) =>
+          table.mutate(req).then((res) => {
+            // Theo thứ tự lệnh, nhớ giá trị hiện tại của từng khóa: một khóa xuất hiện hai lần vẫn tính đúng.
+            const current = new Map<unknown, Transaction | undefined>();
+            keys.forEach((k, i) => current.has(k) || current.set(k, olds[i]));
+            const d = new Map<string, number>();
+            keys.forEach((k, i) => {
+              if (failed(res, i)) return;
+              const next = req.type === 'put' ? (req.values[i] as Transaction) : undefined;
+              addDelta(d, current.get(k), -1);
+              addDelta(d, next, 1);
+              current.set(k, next);
+            });
+            return after(res, d);
+          }),
+        );
+      }
+
+      // deleteRange
+      if (req.range.type === ANY) return table.mutate(req).then((res) => after(res, new Map(), res.numFailures === 0));
+      if (req.range.type === NEVER) return table.mutate(req).then((res) => after(res, new Map()));
+      return table.query({ trans, values: true, query: { index: pk, range: req.range } }).then(({ result }) =>
+        table.mutate(req).then((res) => {
+          const d = new Map<string, number>();
+          if (res.numFailures === 0) for (const t of result as Transaction[]) addDelta(d, t, -1);
+          return after(res, d);
+        }),
+      );
+    }
+
+    return {
+      ...down,
+      transaction(stores, mode, options) {
+        // Mọi giao dịch ghi vào bảng được theo dõi đều gồm cả ledgerSums, không cần sửa từng db.transaction('rw', …).
+        if (mode === 'readwrite' && !stores.includes(LEDGER_SUMS) && stores.some((s) => WATCHED.has(s))) stores = [...stores, LEDGER_SUMS];
+        return down.transaction(stores, mode, options);
+      },
+      table(name) {
+        const table = down.table(name);
+        if (!WATCHED.has(name)) return table;
+        return {
+          ...table,
+          mutate: (req) =>
+            serial(req.trans, () =>
+              name === 'transactions' ? mutateTransactions(table, req) : table.mutate(req).then((res) => write(req.trans, new Map()).then(() => res)),
+            ),
+        };
+      },
+    };
+  },
+};

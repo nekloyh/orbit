@@ -53,15 +53,45 @@ async function checkRound(today: string, setRound: (f: (r: string | null) => str
 }
 
 /**
+ * Chạy khi máy rảnh, ngoài đường khởi động; trình duyệt không có requestIdleCallback (Safari) thì đợi khoảng 1,5 s.
+ * Luôn có setTimeout dự phòng: có môi trường nhận requestIdleCallback mà không bao giờ gọi lại.
+ */
+function whenIdle(fn: () => void): void {
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  const idle = typeof requestIdleCallback === 'function';
+  if (idle) requestIdleCallback(once, { timeout: 3000 });
+  setTimeout(once, idle ? 3000 : 1500);
+}
+
+let recordCheckPending = false;
+
+/**
  * Kỷ lục mới (D-80): báo bằng thông báo một lần, khi khởi động hoặc sang ngày mới. Không báo khi Hết vòng đang chờ hiện
  * (lần mở sau sẽ báo) hay đang ở Thói quen. Mã tính kỷ lục là gói riêng, tải sau.
+ * v0.15: tính kỷ lục đọc cả lịch sử, nên chạy lúc máy rảnh, mỗi ngày một lần (có đệm), và lần đọc đó dùng luôn để kiểm
+ * tổng từng ví trong ledgerSums.
  */
-async function checkRecord(today: string, showToast: (t: { text: string }) => void): Promise<void> {
-  const settings = await getSettings();
-  if (!settings.onboardingDone || settings.activeTracker === 'habits') return;
-  const { checkNewRecord } = await import('./records');
-  const text = await checkNewRecord(today);
-  if (text) showToast({ text });
+function scheduleRecordCheck(today: string, canAnnounce: () => Promise<boolean>, showToast: (t: { text: string }) => void): void {
+  if (recordCheckPending) return;
+  recordCheckPending = true;
+  whenIdle(() => {
+    void (async () => {
+      try {
+        const { dailyRecordCheck } = await import('./records');
+        const text = await dailyRecordCheck(today, canAnnounce);
+        if (text) showToast({ text });
+      } catch (e) {
+        console.error('Lỗi kiểm kỷ lục', e);
+      } finally {
+        recordCheckPending = false;
+      }
+    })();
+  });
 }
 
 export function useAppLifecycle(tracker: TrackerId): void {
@@ -103,7 +133,17 @@ export function useAppLifecycle(tracker: TrackerId): void {
         const card = await nextCard(now, reason === 'resume' ? latest.current.ui.card : null);
         latest.current.ui.setCard(card);
         const roundDueNow = await checkRound(today, latest.current.ui.setRound);
-        if (reason !== 'resume' && !roundDueNow && latest.current.ui.round === null) await checkRecord(today, latest.current.ui.showToast);
+        if (reason !== 'resume') {
+          // Điều kiện báo xét ngay lúc này như trước v0.15 (chưa xong onboarding thì lần này không báo, không ghi nhớ),
+          // và xét lại lúc chạy (đã mở Hết vòng hay chuyển sang Thói quen trong lúc chờ thì thôi).
+          const s = await getSettings();
+          const allowed = !roundDueNow && latest.current.ui.round === null && !!s.onboardingDone && s.activeTracker !== 'habits';
+          scheduleRecordCheck(
+            today,
+            async () => allowed && latest.current.ui.round === null && (await getSettings()).activeTracker !== 'habits',
+            (t) => latest.current.ui.showToast(t),
+          );
+        }
       } catch (e) {
         console.error('Lỗi tác vụ khi mở app', e);
       } finally {
