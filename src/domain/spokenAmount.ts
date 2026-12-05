@@ -85,8 +85,58 @@ export function spokenNumber(words: string[]): { value: number; scaled: boolean 
 
 const WORD = /[\p{L}]+/gu;
 
+/** Chữ số gõ không dấu → chữ có dấu. "muoi", "mot", "lam" tùy chữ đứng trước (xem `accentWord`). */
+const PLAIN: Record<string, string> = {
+  mot: 'một', hai: 'hai', ba: 'ba', bon: 'bốn', tu: 'tư', nam: 'năm', lam: 'lăm', sau: 'sáu', bay: 'bảy', tam: 'tám', chin: 'chín',
+  muoi: 'mươi', tram: 'trăm', linh: 'linh', le: 'lẻ', ruoi: 'rưỡi', chuc: 'chục', nghin: 'nghìn', ngan: 'ngàn', trieu: 'triệu',
+};
+const PLAIN_SCALE = new Set(['nghin', 'ngan', 'trieu']);
+const PLAIN_DIGIT = new Set(['hai', 'ba', 'bon', 'tu', 'nam', 'sau', 'bay', 'tam', 'chin']);
+
+function accentWord(w: string, prev: string | undefined): string {
+  if (w === 'muoi') return prev !== undefined && PLAIN_DIGIT.has(prev) ? 'mươi' : 'mười';
+  if (w === 'mot') return prev === 'muoi' ? 'mốt' : 'một';
+  return PLAIN[w]!;
+}
+
+/**
+ * Câu gõ hoặc nghe ra không dấu ("do xang tam muoi nghin"): chỉ đọc cụm chữ số kết thúc bằng "nghin", "ngan", "trieu"
+ * (sau "trieu" được thêm một chữ số hoặc "ruoi": "mot trieu hai"). Không có chữ hàng nghìn thì không đọc, vì "muoi"
+ * (muối), "tam" (tạm), "lam" (làm), "ba" (bà) là chữ thường gặp. Câu có dấu thì không đụng tới.
+ */
+function plainSpokenAmounts(src: string): string {
+  if (/[\u0300-\u036f]/.test(src.normalize('NFD')) || /đ/i.test(src)) return src;
+  const tokens = [...src.matchAll(/[a-z]+/gi)].map((m) => ({ w: m[0].toLowerCase(), start: m.index!, end: m.index! + m[0].length }));
+  let out = '';
+  let at = 0;
+  let i = 0;
+  while (i < tokens.length) {
+    if (!(tokens[i]!.w in PLAIN)) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j + 1 < tokens.length && tokens[j + 1]!.w in PLAIN && /^\s+$/.test(src.slice(tokens[j]!.end, tokens[j + 1]!.start))) j++;
+    // Cụm kết thúc ở chữ hàng nghìn cuối cùng, cộng một chữ số hoặc "ruoi" sau "trieu".
+    let e = -1;
+    for (let k = j; k >= i; k--) if (PLAIN_SCALE.has(tokens[k]!.w)) { e = k; break; }
+    if (e >= 0 && e < j && (tokens[e + 1]!.w === 'ruoi' || (tokens[e]!.w === 'trieu' && PLAIN_DIGIT.has(tokens[e + 1]!.w)))) e++;
+    let done = false;
+    for (let s0 = i; e >= 0 && s0 < e && !done; s0++) {
+      const words = tokens.slice(s0, e + 1).map((t, n, all) => accentWord(t.w, n > 0 ? all[n - 1]!.w : undefined));
+      const n = spokenNumber(words);
+      if (!n || !n.scaled) continue;
+      out += src.slice(at, tokens[s0]!.start) + formatNumber(n.value);
+      at = tokens[e]!.end;
+      done = true;
+    }
+    i = done ? e + 1 : j + 1;
+  }
+  return out + src.slice(at);
+}
+
 export function normalizeSpokenAmounts(text: string): string {
-  const src = text.normalize('NFC');
+  const src = plainSpokenAmounts(text.normalize('NFC'));
   const tokens = [...src.matchAll(WORD)].map((m) => ({ w: m[0].toLowerCase(), start: m.index!, end: m.index! + m[0].length }));
   let out = '';
   let at = 0;
@@ -104,6 +154,8 @@ export function normalizeSpokenAmounts(text: string): string {
     for (let k = j; k >= i && !done; k--) {
       const words = tokens.slice(i, k + 1).map((t) => t.w);
       if (!words.some((w) => STRUCT.has(w))) continue;
+      // "lăm", "mốt" đứng một mình không phải số ("băm lăm" là 35, bộ này chưa đọc được "băm").
+      if (words.length === 1 && (words[0] === 'lăm' || words[0] === 'mốt')) continue;
       const n = spokenNumber(words);
       if (!n) continue;
       const before = src.slice(at, tokens[i].start);
@@ -114,7 +166,8 @@ export function normalizeSpokenAmounts(text: string): string {
       i = k + 1;
       done = true;
     }
-    if (!done) i = j + 1;
+    // Không đọc được từ chữ này thì thử từ chữ kế: "cuối năm mười triệu" bỏ "năm", đọc "mười triệu".
+    if (!done) i++;
   }
   return out + src.slice(at);
 }

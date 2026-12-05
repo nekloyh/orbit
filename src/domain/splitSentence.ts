@@ -213,7 +213,8 @@ export function extractSplits(
   opts: SplitParseOptions = {},
 ): { rest: string; clauses: { text: string; dayOffset: number }[]; skipped: string[] } {
   const known = opts.known ?? [];
-  const parts = splitSentence(text);
+  // Không tách ở "với", "còn": "chia 3 với Minh" đọc như trước v0.14; phần còn lại để parseSentence tự tách.
+  const parts = splitSentence(text, { withWords: false });
   const parses = (t: string) => CHIA_WORD.test(t) && parseSplitSentence(t, opts) !== null;
   // dayWord: phần này tự có chữ chỉ ngày (hoặc được thêm vào), nên phần sau nó theo ngày đó.
   const kept: { text: string; joinNext: string | null; offset: number; dayWord: boolean }[] = [];

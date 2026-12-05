@@ -388,3 +388,26 @@ describe('D-60 tổng vay nợ dùng chung', () => {
     expect(page).toEqual({ owedToMe: 5_000, iOwe: 20_000 });
   });
 });
+
+describe('Chữ "với" trong câu chia tiền (bản soát v0.14)', () => {
+  it('"chia 3 với Minh", "chia đều với Minh", "chia đôi với Lan" đọc như trước v0.14', () => {
+    expect(extractSplits('lẩu 600 chia 3 với Minh')).toEqual({ rest: '', clauses: [{ text: 'lẩu 600 chia 3 với Minh', dayOffset: 0 }], skipped: [] });
+    expect(parseSplitSentence('lẩu 600 chia 3 với Minh')).toMatchObject({ total: 600_000, count: 3, people: ['Minh'] });
+    expect(extractSplits('grab 90 chia đều với Minh').clauses).toEqual([{ text: 'grab 90 chia đều với Minh', dayOffset: 0 }]);
+    expect(parseSplitSentence('grab 90 chia đều với Minh')).toMatchObject({ total: 90_000, count: 2, people: ['Minh'] });
+    expect(extractSplits('lẩu 600 chia đôi với Lan').clauses).toEqual([{ text: 'lẩu 600 chia đôi với Lan', dayOffset: 0 }]);
+    expect(parseSplitSentence('lẩu 600 chia đôi với Lan')).toMatchObject({ count: 2, people: ['Lan'] });
+  });
+  it('câu nhiều khoản: tên sau "với … và …" vẫn thuộc câu chia tiền', () => {
+    const r = extractSplits('phở 45, lẩu 600 chia 3 với Minh và Lan');
+    expect(r).toEqual({ rest: 'phở 45', clauses: [{ text: 'lẩu 600 chia 3 với Minh, Lan', dayOffset: 0 }], skipped: [] });
+    expect(parseSplitSentence(r.clauses[0]!.text)).toMatchObject({ count: 3, people: ['Minh', 'Lan'] });
+  });
+  it('extractSplits không tách ở "với", "còn": phần còn lại giữ nguyên để bộ tách câu đọc', () => {
+    expect(extractSplits('cơm 35 với canh 10, lẩu 600 chia 3')).toEqual({ rest: 'cơm 35 với canh 10', clauses: [{ text: 'lẩu 600 chia 3', dayOffset: 0 }], skipped: [] });
+    expect(extractSplits('cơm 35 còn nước 8, grab 90 chia đôi')).toMatchObject({ rest: 'cơm 35 còn nước 8' });
+  });
+  it('"lẩu 1.200 chia 4": tổng là 1.200 ₫ như bộ tách câu (cờ chưa chắc chưa có chỗ hiện ở trang Chia)', () => {
+    expect(parseSplitSentence('lẩu 1.200 chia 4')).toMatchObject({ total: 1_200, count: 4 });
+  });
+});

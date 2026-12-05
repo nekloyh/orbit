@@ -17,7 +17,8 @@ import {
 import { type InsightCard, useUI } from './ui';
 
 /**
- * Ghi một giao dịch rồi chạy quy tắc sau giao dịch. Thanh thông báo hiện "Đã lưu · Hoàn tác" (F-06).
+ * Ghi một giao dịch, hiện thông báo "Đã lưu · Hoàn tác" (F-06) ngay, rồi mới chạy quy tắc sau giao dịch: quy tắc đọc cả
+ * lịch sử nên ở 20.000 khoản mất gần 2 giây, không được chặn thông báo (v0.14, D-84).
  * Tối đa 1 thông điệp (E-01 quy tắc 1). D-63: thông báo chỉ một dòng, nên thông điệp nằm ở mục "Lưu ý" của Ngân sách
  * và dòng lưu ý trên dải Trăng của Tổng quan, kèm chấm đỏ trên tab; VoiceOver đọc "Có lưu ý mới" cùng thông báo.
  * Thông điệp đã ghi là đã hiện, nên thông điệp mới không thay thông điệp đang chờ quan trọng hơn (số ưu tiên nhỏ hơn).
@@ -28,29 +29,32 @@ export function useRecorder() {
     async (create: () => Promise<Transaction>, label: string, undo?: (t: Transaction) => Promise<void>, text?: string, keep?: boolean) => {
       const now = Date.now();
       const t = await create();
-      let card: InsightCard | undefined;
-      try {
-        const ctx = await loadInsightContext(now);
-        const { afterTxInsight } = await import('../domain/insights/engine');
-        const insight = afterTxInsight(ctx, t);
-        if (insight) card = { type: 'insight', insight, logId: await logInsight(insight, now) };
-      } catch (e) {
-        console.error('Lỗi khi chạy quy tắc sau giao dịch', e);
-      }
-      if (card) {
-        const next = card;
-        setCard((c) => (c?.type === 'insight' && outranks(c.insight.ruleId, next.insight.ruleId) ? c : next));
-      }
+      let undone = false;
       showToast({
         text: text ?? `Đã lưu ${formatVND(t.amount)} · ${label}`,
-        notice: card !== undefined,
+        txId: t.id,
         keep,
         undo: async () => {
+          undone = true;
           if (undo) await undo(t);
           else await deleteTransaction(t.id);
           setCard((c) => (c?.type === 'insight' && c.insight.txId === t.id ? null : c));
         },
       });
+      void (async () => {
+        try {
+          const ctx = await loadInsightContext(now);
+          const { afterTxInsight } = await import('../domain/insights/engine');
+          const insight = afterTxInsight(ctx, t);
+          // Đã hoàn tác trong lúc tính thì bỏ: không ghi nhật ký, không hiện lưu ý cho khoản không còn.
+          if (!insight || undone) return;
+          const next: InsightCard = { type: 'insight', insight, logId: await logInsight(insight, now) };
+          if (undone) return;
+          setCard((c) => (c?.type === 'insight' && outranks(c.insight.ruleId, next.insight.ruleId) ? c : next));
+        } catch (e) {
+          console.error('Lỗi khi chạy quy tắc sau giao dịch', e);
+        }
+      })();
       return t;
     },
     [showToast, setCard],
