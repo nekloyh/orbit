@@ -1,7 +1,7 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+const PORT = Number(process.env.E2E_PORT ?? 4173);
 
 /** Test giao diện trên bản build thật (có service worker): WebKit giả lập iPhone 12 mini, Chromium giả lập Galaxy S9+ (D-75), ở chế độ app đã cài. */
 export default defineConfig({
