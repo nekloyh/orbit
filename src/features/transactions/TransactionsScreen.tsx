@@ -11,7 +11,7 @@ import { useCategories, useTxLookup } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { dayNet } from '../../domain/calendar';
 import { addDays, dayHeadingParts, formatMonthLabel, monthOf } from '../../domain/dates';
-import { extendLedgerWindow, hasOlder, ledgerQuery, ledgerQueryKey, ledgerWindowStart } from '../../domain/ledgerWindow';
+import { ledgerQuery, ledgerQueryKey, ledgerWindowStart, nextLedgerWindow } from '../../domain/ledgerWindow';
 import { formatNumber, formatSigned, formatVND } from '../../domain/money';
 import { categoriesByUsage } from '../../domain/suggest';
 import { normalizeText } from '../../domain/text';
@@ -112,12 +112,21 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
   }, [key]);
   /** Dữ liệu đang có đúng là của truy vấn hiện tại (lúc vừa đổi lọc, dữ liệu cũ vẫn hiện, lọc lại trong bộ nhớ). */
   const ready = data?.key === key;
-  // Ngày sớm nhất trong sổ, chỉ đọc khóa chỉ mục: biết khi nào đã nạp hết.
-  const earliest = useLiveQuery(async () => {
-    const [t, m] = await Promise.all([db.transactions.orderBy('date').limit(1).keys(), db.dayMarks.orderBy(':id').limit(1).primaryKeys()]);
+  // Mục mới nhất còn cũ hơn đầu khoảng (giao dịch hoặc ngày không tiêu), chỉ đọc khóa chỉ mục: biết còn gì để nạp
+  // thêm và nạp thêm tới đâu. Chỉ cần khi đang nạp theo khoảng ngày.
+  const sinceFrom = lq.kind === 'since' ? lq.from : null;
+  const older = useLiveQuery(async () => {
+    if (sinceFrom === null) return { from: null, date: null };
+    const [t, m] = await Promise.all([
+      db.transactions.where('date').below(sinceFrom).reverse().limit(1).keys(),
+      db.dayMarks.where('date').below(sinceFrom).reverse().limit(1).primaryKeys(),
+    ]);
     const dates = [...t, ...m].map(String).sort();
-    return dates[0] ?? null;
-  });
+    return { from: sinceFrom, date: dates[dates.length - 1] ?? null };
+  }, [sinceFrom]);
+  /** Đầu khoảng kế tiếp khi nạp thêm; `null` khi đã nạp hết hoặc chưa biết. */
+  const olderKnown = older?.from === sinceFrom;
+  const nextFrom = sinceFrom !== null && olderKnown ? nextLedgerWindow(sinceFrom, older.date) : null;
 
   // Thứ tự chip theo giao dịch 30 ngày gần đây; giữ nguyên trong phiên, chỉ tính lại khi danh mục đổi.
   // Đọc một lần (không theo dõi), nên lưu một khoản không làm đọc lại.
@@ -179,15 +188,16 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
     estimateSize: (i) => (rows[i]?.type === 'day' ? DAY_H : TX_H),
     overscan: 12,
   });
-  // Nạp thêm 3 tháng khi cuộn gần hết, hoặc khi danh sách (sau lọc) chưa đầy màn hình: khi đó dòng cuối đã dựng chính là
-  // dòng cuối danh sách. Dòng cũ hơn chỉ nối vào cuối nên vị trí cuộn không đổi. Chạy lại mỗi khi khoảng mới nạp xong
-  // (`more` đổi), nên khoảng trống nhiều tháng không có giao dịch cũng không làm danh sách dừng giữa chừng.
-  const more = ready && hasOlder(lq, earliest);
+  // Nạp thêm khi cuộn gần hết, hoặc khi danh sách (sau lọc) chưa đầy màn hình: khi đó dòng cuối đã dựng chính là dòng
+  // cuối danh sách. Khoảng mới nhảy thẳng tới khối 3 tháng chứa mục cũ kế tiếp, nên các tháng trống không tốn bước nào.
+  // Dòng cũ hơn chỉ nối vào cuối nên vị trí cuộn không đổi. Chạy lại mỗi khi khoảng mới nạp xong (`more` đổi), nên
+  // danh sách sau lọc còn ngắn cũng không dừng giữa chừng.
+  const more = ready && nextFrom !== null;
   const items = virtualizer.getVirtualItems();
   const lastRendered = items.length > 0 ? items[items.length - 1]!.index : -1;
   useEffect(() => {
-    if (more && lastRendered >= rows.length - 1 - LOAD_AHEAD) setWin({ session, from: extendLedgerWindow(from) });
-  }, [more, lastRendered, rows.length, session, from]);
+    if (more && nextFrom && lastRendered >= rows.length - 1 - LOAD_AHEAD) setWin({ session, from: nextFrom });
+  }, [more, nextFrom, lastRendered, rows.length, session]);
   useEffect(() => {
     parentRef.current?.scrollTo({ top: 0 });
   }, [filter, q, month]);
@@ -271,7 +281,7 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
         )}
 
         <div ref={parentRef} className="scroll-pb-nav min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="ledger-list">
-          {ready && earliest !== undefined && !more && rows.length === 0 && (
+          {ready && (sinceFrom === null || olderKnown) && !more && rows.length === 0 && (
             <section className="mt-3 flex flex-col items-start gap-2.5 px-5 pt-3">
               <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{narrowed ? 'Không có giao dịch khớp' : 'Chưa có giao dịch nào'}</h2>
               <p className="m-0 text-[13px] leading-5 text-chu-phu">{narrowed ? 'Thử bỏ bớt bộ lọc hoặc từ tìm kiếm.' : 'Khoản đầu tiên bạn ghi sẽ hiện ở đây, nhóm theo ngày.'}</p>

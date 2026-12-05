@@ -21,9 +21,18 @@ export function ledgerWindowStart(today: string): string {
   return monthStart(addMonths(monthOf(today), -(WINDOW_STEP_MONTHS - 1)));
 }
 
-/** Lùi đầu khoảng nạp thêm 3 tháng. */
-export function extendLedgerWindow(from: string): string {
-  return monthStart(addMonths(monthOf(from), -WINDOW_STEP_MONTHS));
+/**
+ * Đầu khoảng mới khi nạp thêm. `older`: ngày của mục mới nhất còn cũ hơn `from` (giao dịch hoặc ngày đánh dấu không
+ * tiêu), `null` khi không còn gì: khi đó đã nạp hết, trả `null`. Không lùi từng 3 tháng qua các tháng trống mà nhảy
+ * thẳng tới khối 3 tháng (tính theo lưới bắt đầu từ `from`) chứa `older`, nên một khoản cũ nhiều năm chỉ tốn một bước.
+ */
+export function nextLedgerWindow(from: string, older: string | null): string | null {
+  if (older === null || older >= from) return null;
+  const f = monthOf(from);
+  const o = monthOf(older);
+  const months = (Number(f.slice(0, 4)) - Number(o.slice(0, 4))) * 12 + Number(f.slice(5, 7)) - Number(o.slice(5, 7));
+  const steps = Math.max(1, Math.ceil(months / WINDOW_STEP_MONTHS));
+  return monthStart(addMonths(f, -steps * WINDOW_STEP_MONTHS));
 }
 
 /**
@@ -54,13 +63,4 @@ export function ledgerQueryKey(q: LedgerQuery): string {
     case 'since':
       return `since:${q.from}`;
   }
-}
-
-/**
- * Còn phần cũ hơn chưa nạp không. `earliest`: ngày sớm nhất có trong sổ (giao dịch hoặc ngày đánh dấu không tiêu),
- * `null` khi sổ trống, `undefined` khi chưa biết (lúc đó chưa nạp thêm; màn hình đợi biết rồi mới quyết).
- */
-export function hasOlder(q: LedgerQuery, earliest: string | null | undefined): boolean {
-  if (q.kind !== 'since' || earliest == null) return false;
-  return earliest < q.from;
 }
