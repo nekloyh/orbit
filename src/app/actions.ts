@@ -43,7 +43,8 @@ export function useRecorder() {
       });
       void (async () => {
         try {
-          const ctx = await loadInsightContext(now);
+          // Quy tắc sau giao dịch tính quanh ngày của khoản vừa ghi, có thể là một ngày cũ.
+          const ctx = await loadInsightContext(now, t.date);
           const { afterTxInsight } = await import('../domain/insights/engine');
           const insight = afterTxInsight(ctx, t);
           // Đã hoàn tác trong lúc tính thì bỏ: không ghi nhật ký, không hiện lưu ý cho khoản không còn.

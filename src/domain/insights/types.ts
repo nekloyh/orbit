@@ -73,7 +73,13 @@ export interface Insight {
 export interface InsightContext {
   now: number;
   today: string;
+  /**
+   * Từ v0.15 chỉ gồm giao dịch có ngày từ đầu khoảng nạp (insightWindowStart) cộng mọi giao dịch gắn quỹ hoặc khoản vay;
+   * quy tắc cần cả lịch sử thì dùng firstDate.
+   */
   txs: Transaction[];
+  /** Ngày của giao dịch sớm nhất trong cả cơ sở dữ liệu; null khi chưa có giao dịch nào. */
+  firstDate: string | null;
   plans: MonthPlan[];
   categories: Category[];
   goals: Goal[];

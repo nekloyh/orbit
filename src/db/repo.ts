@@ -3,6 +3,7 @@ import { leftoverOf, monthTotals, planFromPrevious } from '../domain/budget';
 import { addMonths, monthEnd, monthStart, toISODate, todayISO } from '../domain/dates';
 import { DEFAULT_CATEGORIES, SALARY_CATEGORY_ID } from '../domain/defaults';
 import type { Insight, InsightContext } from '../domain/insights/types';
+import { insightWindowStart } from '../domain/insights/window';
 import { advanceRecurring } from '../domain/recurring';
 import { newId } from '../domain/text';
 import { DEFAULT_WALLET_ID, MAX_WALLETS, type Wallet, openingFromActual, usableWallet, walletListOf, walletNameProblem } from '../domain/wallets';
@@ -440,23 +441,46 @@ export async function pruneInsightLogs(now = Date.now()): Promise<void> {
   await db.insightLogs.where('shownAt').below(now - 120 * 86_400_000).delete();
 }
 
-export async function loadInsightContext(now = Date.now()): Promise<InsightContext> {
-  const [txs, plans, categories, goals, debts, quickAdds, recurrings, dayMarks, settings, logs] = await Promise.all([
-    db.transactions.toArray(),
-    db.monthPlans.toArray(),
-    db.categories.toArray(),
-    db.goals.toArray(),
-    db.debts.toArray(),
-    db.quickAdds.toArray(),
-    db.recurrings.toArray(),
-    db.dayMarks.toArray(),
-    db.settings.get('app'),
-    db.insightLogs.toArray(),
-  ]);
+/**
+ * Ngữ cảnh cho quy tắc nhận xét (v0.15): không đọc cả bảng giao dịch. Chỉ nạp giao dịch từ đầu khoảng ngày
+ * (insightWindowStart của hôm nay, lùi thêm theo `aroundDate` khi quy tắc sau giao dịch chạy cho một khoản ghi ngày cũ),
+ * cộng mọi giao dịch gắn quỹ hoặc khoản vay, và ngày của giao dịch sớm nhất. Đúng tập của sliceForInsights.
+ */
+export async function loadInsightContext(now = Date.now(), aroundDate?: string): Promise<InsightContext> {
+  const today = todayISO(new Date(now));
+  let from = insightWindowStart(today);
+  if (aroundDate) {
+    const around = insightWindowStart(aroundDate);
+    if (around < from) from = around;
+  }
+  const tables = [db.transactions, db.monthPlans, db.categories, db.goals, db.debts, db.quickAdds, db.recurrings, db.dayMarks, db.settings, db.insightLogs];
+  const [recent, goalTxs, debtTxs, first, plans, categories, goals, debts, quickAdds, recurrings, dayMarks, settings, logs] =
+    await db.transaction('r', tables, () =>
+      Promise.all([
+        db.transactions.where('date').aboveOrEqual(from).toArray(),
+        db.transactions.where('goalId').above('').toArray(),
+        db.transactions.where('debtId').above('').toArray(),
+        db.transactions.orderBy('date').first(),
+        db.monthPlans.toArray(),
+        db.categories.toArray(),
+        db.goals.toArray(),
+        db.debts.toArray(),
+        db.quickAdds.toArray(),
+        db.recurrings.toArray(),
+        db.dayMarks.toArray(),
+        db.settings.get('app'),
+        db.insightLogs.toArray(),
+      ]),
+    );
+  const byId = new Map<string, Transaction>();
+  for (const t of [...recent, ...goalTxs, ...debtTxs]) byId.set(t.id, t);
+  // Giữ thứ tự khóa chính như toArray(): S-02 (find) và S-01 (sắp xếp ổn định) phụ thuộc thứ tự giao dịch.
+  const txs = [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return {
     now,
-    today: todayISO(new Date(now)),
+    today,
     txs,
+    firstDate: first?.date ?? null,
     plans,
     categories,
     goals,

@@ -25,7 +25,8 @@ const DAY_MS = 86_400_000;
 
 /** W-08 / F-33: ≥ 7 ngày chưa xuất file sao lưu. */
 export function w08(ctx: InsightContext): Insight | null {
-  if (ctx.txs.length === 0) return null;
+  // Chưa có giao dịch nào trong cả cơ sở dữ liệu (ctx.txs chỉ là khoảng ngày gần đây nên có thể rỗng dù có lịch sử).
+  if (ctx.firstDate === null) return null;
   const ref = ctx.settings.lastBackupAt ?? ctx.settings.installedAt;
   const days = Math.floor((ctx.now - ref) / DAY_MS);
   if (days < 7) return null;
