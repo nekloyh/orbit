@@ -86,14 +86,21 @@ const DAY_WORDS: [RegExp, number][] = [
 ];
 /** Buổi ở đầu phần, có thể kèm "qua"/"nay": "tối qua" là tối hôm qua, "sáng nay" là hôm nay. */
 const TIME_WORDS = /^(?:buổi\s+)?(?:sáng|trưa|chiều|tối|đêm|khuya)(?:\s+(qua|nay))?(?=\s|$)\s*/i;
+/**
+ * Câu gõ không dấu: buổi chỉ nhận khi có "qua"/"nay" đi kèm ("toi qua", "sang nay"), vì "sang", "toi" một mình là chữ
+ * khác (sang, tôi). "toi qua nha ban" (tôi qua nhà bạn) không phải tối qua.
+ */
+const PLAIN_TIME_WORDS = /^(?:buoi\s+)?(?:sang|trua|chieu|toi|dem|khuya)\s+(qua|nay)(?!\s+(?:nha|cho|ben|do|day|kia|lay|choi|don|tham)(?:\s|$))(?=\s|$)\s*/i;
 /** "hôm qua", "hôm nay", "hôm kia" nằm giữa phần ("phở hôm qua 45"). */
 const DAY_INSIDE = /(?:^|\s)(?:hôm|hom)\s+(qua|nay|kia|kìa)(?=\s|$)/i;
 const DAY_OFFSET: Record<string, number> = { qua: -1, nay: 0, kia: -2, kìa: -2 };
 
 const WEEKDAY: Record<string, number> = { '2': 1, hai: 1, '3': 2, ba: 2, '4': 3, tu: 3, '5': 4, nam: 4, '6': 5, sau: 5, '7': 6, bay: 6 };
 const LEAD_WEEKDAY = /^(?:(tuan truoc|tuan nay) )?(?:thu (2|3|4|5|6|7|hai|ba|tu|nam|sau|bay)|(chu nhat))(?: (tuan truoc|tuan nay))?(?= |$)/;
-const LEAD_DAY_MONTH = /^(?:ngay )?(\d{1,2})\/(\d{1,2})(?= |$)/;
-const LEAD_DAY = /^ngay (\d{1,2})(?= |$)/;
+/** "3/12", "ngày 3/12", "ngày 3 tháng 12". */
+const LEAD_DAY_MONTH = /^(?:ngay )?(\d{1,2})\/(\d{1,2})(?= |$)|^ngay (\d{1,2}) thang (\d{1,2})(?= |$)/;
+/** "ngày 20", "ngày 3 tháng trước", "ngày 1 tháng này". */
+const LEAD_DAY = /^ngay (\d{1,2})(?: thang (truoc|nay))?(?= |$)/;
 
 interface Lead {
   rest: string;
@@ -133,7 +140,7 @@ function leadDate(rest: string, today: string, plain: boolean): Lead | null {
   // "1/2 kg thịt bò": "d/m" theo sau là đơn vị đo hoặc từ đếm là phân số, không phải ngày.
   if (m && !m[0].startsWith('ngay') && countedAt(words, 1)) m = null;
   if (m) {
-    const [day, month] = [Number(m[1]), Number(m[2])];
+    const [day, month] = [Number(m[1] ?? m[3]), Number(m[2] ?? m[4])];
     if (month < 1 || month > 12) return null;
     let ym = `${today.slice(0, 4)}-${String(month).padStart(2, '0')}`;
     if (day < 1 || day > daysInMonth(ym)) return null;
@@ -145,10 +152,53 @@ function leadDate(rest: string, today: string, plain: boolean): Lead | null {
     const day = Number(m[1]);
     if (day < 1 || day > 31) return null;
     // Lùi từng tháng tới tháng có ngày đó và không sau hôm nay ("ngày 31" vào 05/12 là 31/10).
+    if (m[2]) {
+      const ym = m[2] === 'truoc' ? addMonths(monthOf(today), -1) : monthOf(today);
+      if (day > daysInMonth(ym)) return null;
+      const off = diffDays(dateInMonth(ym, day), today);
+      return off > 0 ? { rest: drop(m[0]), dayOffset: 0, unsureDate: true } : { rest: drop(m[0]), dayOffset: off };
+    }
     let ym = monthOf(today);
     for (let k = 0; k < 12 && (day > daysInMonth(ym) || dateInMonth(ym, day) > today); k++) ym = addMonths(ym, -1);
     if (day > daysInMonth(ym) || dateInMonth(ym, day) > today) return null;
     return { rest: drop(m[0]), dayOffset: diffDays(dateInMonth(ym, day), today) };
+  }
+  return null;
+}
+
+/** Chữ dẫn trước ngày nằm giữa hoặc cuối vế: "hôm 25/11", "vào thứ 7", "tối chủ nhật". */
+const DATE_INTRO = new Set(['hom', 'vao', 'hoi']);
+const TIME_INTRO = new Set(['buoi', 'sang', 'trua', 'chieu', 'toi', 'dem', 'khuya']);
+
+/**
+ * Ngày nằm giữa hoặc cuối vế ("ăn lẩu 520k tối chủ nhật", "đóng tiền nước hôm 25/11 hết 102k", "trả góp ngày 20 2tr").
+ * Chặt hơn ngày ở đầu vế vì giữa câu có nhiều chữ trông giống ngày:
+ * - "thứ N" phải có buổi, "hôm" hoặc "vào" ngay trước, hoặc "tuần trước/tuần này" đi kèm ("con thứ 2" không phải ngày);
+ * - "d/m" phải có "hôm", "vào", "hồi" hoặc "ngày" ngay trước ("giảm 1/2 giá" không phải ngày);
+ * - "ngày N" không được theo sau bởi đơn vị tiền hay từ đếm, và không đứng sau một số ("2 ngày 1 đêm").
+ * "chủ nhật" và "tuần trước thứ N" là ngày ở mọi chỗ.
+ */
+function insideDate(rest: string, today: string, plain: boolean): Lead | null {
+  const words = rest.split(/\s+/);
+  const keys = words.map((w) => normalizeText(w));
+  for (let j = 1; j < words.length; j++) {
+    const k = keys[j]!;
+    if (!['thu', 'chu', 'tuan', 'ngay'].includes(k) && !/^\d{1,2}\/\d{1,2}$/.test(k)) continue;
+    const lead = leadDate(words.slice(j).join(' '), today, plain);
+    if (!lead) continue;
+    const used = words.length - j - (lead.rest ? lead.rest.split(/\s+/).length : 0);
+    let from = j;
+    while (from > 0 && j - from < 2 && (DATE_INTRO.has(keys[from - 1]!) || TIME_INTRO.has(keys[from - 1]!))) from--;
+    const intro = keys.slice(from, j);
+    let ok: boolean;
+    if (k === 'ngay') {
+      const n = words[j + 1] ?? '';
+      ok = !/^\d/.test(keys[j - 1]!) && (/\//.test(n) || used > 2 || (unitWord(words[j + 2]) === undefined && !countedAt(words, j + 2)));
+    } else if (k === 'chu' || k === 'tuan') ok = true;
+    else if (k === 'thu') ok = intro.length > 0 || used > 2;
+    else ok = intro.some((w) => DATE_INTRO.has(w));
+    if (!ok) continue;
+    return { ...lead, rest: [...words.slice(0, from), ...(lead.rest ? [lead.rest] : [])].join(' ') };
   }
   return null;
 }
@@ -178,7 +228,7 @@ export function stripLead(part: string, today?: string, plain?: boolean): Lead {
       rest = rest.replace(day[0], '').trim();
       continue;
     }
-    const time = TIME_WORDS.exec(rest);
+    const time = TIME_WORDS.exec(rest) ?? (isPlain ? PLAIN_TIME_WORDS.exec(rest) : null);
     if (time) {
       if (time[1]) [dayOffset, unsureDate] = [DAY_OFFSET[time[1].toLowerCase()]!, false];
       rest = rest.slice(time[0].length).trim();
@@ -186,6 +236,8 @@ export function stripLead(part: string, today?: string, plain?: boolean): Lead {
     }
     break;
   }
+  const inner = today && dayOffset === null ? insideDate(rest, today, isPlain) : null;
+  if (inner) ({ rest, dayOffset, unsureDate = false } = inner);
   const ago = DAYS_AGO.exec(rest);
   const n = ago ? daysAgo(ago[1]!) : null;
   if (ago && n !== null) {

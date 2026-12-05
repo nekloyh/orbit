@@ -275,3 +275,97 @@ describe('Bản soát v0.14: ngày', () => {
     expect(dates('thu 7 tuan truoc di an 400k')).toEqual(['2026-11-28']);
   });
 });
+
+describe('Vòng 2: đơn giá "một/mỗi/1 + từ đếm" đứng sau số tiền', () => {
+  it('nhân với số lượng của đúng từ đếm đó', () => {
+    expect(amounts('10 quả trứng gà 3 nghìn một quả')).toEqual([30_000]);
+    expect(amounts('2 ly cà phê 25k 1 ly')).toEqual([50_000]);
+    expect(amounts('3 vé xem phim 90k mỗi vé')).toEqual([270_000]);
+    expect(amounts('4 tô bún một tô 40k')).toEqual([160_000]);
+  });
+  it('không có số lượng đi cùng thì không nhân', () => {
+    expect(amounts('trứng gà 3 nghìn một quả')).toEqual([3_000]);
+    expect(amounts('2 ly cà phê 50k một người')).toEqual([50_000]);
+  });
+});
+
+describe('Vòng 2: chữ chỉ ngày ở giữa hoặc cuối vế', () => {
+  it('cuối vế, sau buổi hoặc "vào"', () => {
+    expect(read('ăn lẩu nướng 520k tối chủ nhật').items[0]).toMatchObject({ date: '2026-11-29', note: 'ăn lẩu nướng' });
+    expect(dates('cf 30k sáng thứ 3')).toEqual(['2026-12-01']);
+    expect(read('mua giày vào thứ 7 tuần trước 600k').items[0]).toMatchObject({ date: '2026-11-28', note: 'mua giày' });
+    expect(dates('đi siêu thị chủ nhật tuần trước 800k')).toEqual(['2026-11-29']);
+  });
+  it('giữa vế sau "hôm", "ngày", "vào"', () => {
+    expect(read('đóng tiền nước hôm 25/11 hết 102k').items[0]).toMatchObject({ date: '2026-11-25', note: 'đóng tiền nước hết' });
+    expect(dates('đặt bánh ngày 1/12 300k')).toEqual(['2026-12-01']);
+    expect(dates('trả góp ngày 20 2tr')).toEqual(['2026-11-20']);
+    expect(dates('sửa xe vào 3/12 hết 250k')).toEqual(['2026-12-03']);
+  });
+  it('"ngày N tháng M", "ngày N tháng trước"', () => {
+    expect(read('ăn phở ngày 3 tháng trước 50k').items[0]).toMatchObject({ date: '2026-11-03', note: 'ăn phở' });
+    expect(dates('ngày 3 tháng 11 mua sách 120k')).toEqual(['2026-11-03']);
+    expect(dates('ngày 9 tháng này đóng học 1tr')).toEqual([TODAY]);
+    expect(read('ngày 9 tháng này đóng học 1tr').items[0]!.unsure).toBe(true);
+  });
+  it('câu không dấu: buổi chỉ đọc khi có "qua"/"nay"', () => {
+    expect(read('toi qua an lau 250k').items[0]).toMatchObject({ date: '2026-12-04', note: 'an lau' });
+    expect(read('sang nay pho 40k').items[0]).toMatchObject({ date: TODAY, note: 'pho' });
+    expect(read('toi qua nha ban an 200k').items[0]).toMatchObject({ date: TODAY, note: 'toi qua nha ban an' });
+  });
+  it('những chữ trông giống ngày mà không phải', () => {
+    expect(read('học phí con thứ 2 3tr').items[0]).toMatchObject({ date: TODAY, amount: 3_000_000 });
+    expect(read('tiền điện tháng 11 650k').items[0]).toMatchObject({ date: TODAY, note: 'tiền điện tháng 11' });
+    expect(read('mua 1/2 kg thịt 80k').items[0]).toMatchObject({ date: TODAY, note: 'mua 1/2 kg thịt' });
+    expect(read('7h tối ăn phở 30k').items[0]).toMatchObject({ date: TODAY, amount: 30_000 });
+    expect(read('19h30 xem phim 120k').items[0]).toMatchObject({ date: TODAY, amount: 120_000 });
+    expect(read('tiền phòng 2 ngày 1 đêm 800k').items[0]).toMatchObject({ date: TODAY, amount: 800_000 });
+    expect(read('giảm 1/2 giá áo 150k').items[0]).toMatchObject({ date: TODAY, amount: 150_000 });
+  });
+});
+
+describe('Vòng 2: dấu phẩy, dấu chấm nhóm nghìn kèm đ, ₫, vnd, đồng', () => {
+  it('số đồng viết đủ', () => {
+    expect(amounts('cơm sườn 45,000đ')).toEqual([45_000]);
+    expect(amounts('điện 1,250,000 đồng')).toEqual([1_250_000]);
+    expect(amounts('nước 120,000 VND')).toEqual([120_000]);
+    expect(amounts('trà 25.000₫')).toEqual([25_000]);
+    expect(amounts('phở 45.000 ₫')).toEqual([45_000]);
+    expect(amounts('cơm 45,000')).toEqual([45_000]);
+  });
+  it('dấu phẩy thập phân vẫn như cũ', () => {
+    expect(amounts('xăng 2,5tr')).toEqual([2_500_000]);
+    expect(amounts('sửa xe 1,2 triệu')).toEqual([1_200_000]);
+  });
+  it('số tiền dưới 1.000 ₫ luôn gắn chưa chắc', () => {
+    expect(read('gửi xe 500đ').items[0]).toMatchObject({ amount: 500, unsure: true });
+    expect(read('kẹo 2 đồng').items[0]).toMatchObject({ amount: 2, unsure: true });
+    expect(parseLine('gửi xe 500đ', cats, [])?.unsure).toBe(true);
+  });
+});
+
+describe('Vòng 2: khách trả tiền là khoản thu', () => {
+  it('khách chuyển khoản, khách trả', () => {
+    expect(kinds('khách chuyển khoản tiền hàng 2tr3')).toEqual(['income']);
+    expect(kinds('khách trả tiền hàng 500k')).toEqual(['income']);
+    expect(kinds('trả tiền hàng cho khách 500k')).toEqual(['expense']);
+    expect(kinds('mời khách ăn trưa 300k')).toEqual(['expense']);
+  });
+});
+
+describe('Vòng 2: số nói bằng chữ không dấu', () => {
+  it('cụm số có chữ hàng nghìn trở lên thì đọc', () => {
+    expect(amounts('sang nay do xang tam muoi nghin an pho bon muoi lam nghin')).toEqual([80_000, 45_000]);
+    expect(amounts('tien nha bon trieu')).toEqual([4_000_000]);
+    expect(amounts('cafe hai muoi nghin')).toEqual([20_000]);
+    expect(amounts('sua xe mot trieu hai')).toEqual([1_200_000]);
+  });
+  it('chữ thường không dấu không thành số', () => {
+    expect(normalizeSpokenAmounts('mua muoi 10k')).toBe('mua muoi 10k');
+    expect(normalizeSpokenAmounts('tam biet ban 50k')).toBe('tam biet ban 50k');
+    expect(normalizeSpokenAmounts('lam ba muoi phut 30k')).toBe('lam ba muoi phut 30k');
+    expect(normalizeSpokenAmounts('ba tram nghin')).toBe('300.000');
+    // Câu có dấu: chữ không dấu lẫn vào không đổi.
+    expect(normalizeSpokenAmounts('đi tram xang hai nghin')).toBe('đi tram xang hai nghin');
+  });
+});
