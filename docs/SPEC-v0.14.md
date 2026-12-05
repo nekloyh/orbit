@@ -34,6 +34,8 @@ Không làm vì số đo không ủng hộ: SQLite hay vỏ native vì tốc đ�
 
 Giữ trong CI: (1) đếm số dòng đọc từ cơ sở dữ liệu lúc khởi động và lúc lưu ở 20.000 khoản, có ngưỡng; (2) tỉ số thời gian 20.000 / 2.000 của mỗi việc không vượt 3; (3) chunk khởi đầu không vượt 160 KB gzip.
 
+Sau v0.15 (đo lại cùng cách, D-103): Lưu ở 0 / 2.000 / 20.000 khoản mất 35 / 39 / 41 ms; mở app tới khi yên 194 / 259 / 311 ms, riêng lần mở đầu tiên của ngày 209 / 412 / 1.202 ms. Ba phép đo trên đã ở trong CI.
+
 ## 3. Kiến trúc (D-84)
 
 Bọc bằng Capacitor hay viết lại bằng React Native chốt bằng phép thử 2–3 ngày trên hai máy thử:
@@ -105,6 +107,8 @@ Việc với model:
 | v0.19 | Giọng nói và ảnh chuyển khoản trên máy | Tinh chỉnh model giọng nói; đọc chữ bằng ML Kit rồi tách bằng luật | Giọng nói: 100 câu thật từ ít nhất 10 người, trên 85% khoản đúng và trên 95% đúng số tiền. Ảnh: 40 ảnh thật, đúng số tiền từ 90% |
 
 v0.14 đã xong (D-97 – D-100): tách câu đúng 98% trên các bộ đã dùng để chỉnh luật; trên 100 câu niêm phong chưa từng dùng để chỉnh là 91% câu đúng, 2,5% khoản sai ngầm (luật cũ: 76% và 9,7%). Lưu ở 20.000 khoản còn 34 ms.
+
+v0.15 đã xong (D-101 – D-103): ở 20.000 khoản, mở app yên trong 311 ms; số dòng đọc lúc mở và lúc lưu không tăng theo lịch sử (676 dòng ở lịch sử 1 năm, 675 ở 10 năm). Cổng nằm trong CI (`e2e/perf.spec.ts`).
 
 Đợt thử kín trên Google Play mở ngay sau v0.14.
 
