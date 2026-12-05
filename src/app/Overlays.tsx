@@ -192,7 +192,7 @@ function ToastView() {
         className="anim-toast-in pointer-events-auto mx-auto flex min-h-12 max-w-lg items-center gap-2 rounded-[24px] bg-muc py-[7px] pr-2 pl-[18px] text-vang shadow-[0_10px_24px_-12px_rgba(23,23,43,0.5)]"
       >
         <span className="line-clamp-2 flex-1 text-[13px] leading-[17px] font-semibold">{toast.text}</span>
-        {(toast.notice || (toast.txId !== undefined && card?.type === 'insight' && card.insight.txId === toast.txId)) && <span className="sr-only">Có lưu ý mới ở Ngân sách.</span>}
+        {toast.txId !== undefined && card?.type === 'insight' && card.insight.txId === toast.txId && <span className="sr-only">Có lưu ý mới ở Ngân sách.</span>}
         {toast.undo && (
           <button
             type="button"

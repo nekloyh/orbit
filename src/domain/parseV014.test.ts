@@ -5,6 +5,7 @@ import { incomeCue, parseLine } from './parseLine';
 import { parseSentence } from './parseSentence';
 import { markUnsure } from './quick';
 import { normalizeSpokenAmounts } from './spokenAmount';
+import { tx } from './testing';
 
 const cats = DEFAULT_CATEGORIES;
 /** Thứ Bảy. */
@@ -141,5 +142,136 @@ describe('Tiếng lóng và số lượng nhân đơn giá', () => {
       expect(r.items, text).toEqual([]);
       expect(r.skipped, text).toHaveLength(1);
     }
+  });
+});
+
+/** Thứ Tư. */
+const WED = '2026-12-02';
+const readOn = (text: string, today: string) => parseSentence(normalizeSpokenAmounts(text), cats, [], today);
+const rows = (text: string) => read(text).items.map((i) => [i.amount, i.note, i.unsure === true]);
+
+describe('Bản soát v0.14: "mỗi" và "x" chỉ nhân với đúng số lượng', () => {
+  it('số đứng trước không đi với danh từ sau "mỗi" thì không nhân', () => {
+    expect(amounts('tiền nhà tháng 12 mỗi người 1tr5')).toEqual([1_500_000]);
+    expect(amounts('học thêm lớp 10 mỗi buổi 200k')).toEqual([200_000]);
+  });
+  it('số lượng đi cùng danh từ sau "mỗi" thì nhân', () => {
+    expect(amounts('5 người mỗi người 50k')).toEqual([250_000]);
+    expect(amounts('2 tô phở mỗi tô 45k')).toEqual([90_000]);
+  });
+  it('"x": số lượng nằm trong 2 từ trước dấu nhân, hoặc đứng ngay trước từ đếm', () => {
+    expect(amounts('bánh bao 3 cái x 12k')).toEqual([36_000]);
+    expect(amounts('trứng 10 x 3k')).toEqual([30_000]);
+    expect(amounts('mua 3 hộp sữa tươi x 30k')).toEqual([90_000]);
+    expect(amounts('lớp 10 học thêm x 200k')).toEqual([200_000]);
+  });
+});
+
+describe('Bản soát v0.14: "cành", "xị" chỉ là đơn vị ở cuối vế; bỏ dạng không dấu', () => {
+  it('"canh" là món canh, không phải nghìn đồng', () => {
+    expect(rows('cơm 35 canh 10')).toEqual([
+      [35_000, 'cơm', true],
+      [10_000, 'canh', true],
+    ]);
+  });
+  it('"cành", "xị" có danh từ theo sau là từ đếm', () => {
+    expect(amounts('mua 2 cành mai 1tr')).toEqual([1_000_000]);
+    expect(amounts('mua 1 xị rượu 50k')).toEqual([50_000]);
+    expect(rows('mua 10 xi măng 500')).toEqual([[500_000, 'mua 10 xi măng', false]]);
+  });
+  it('ở cuối vế vẫn là đơn vị', () => {
+    expect(amounts('nhậu 2 xị')).toEqual([200_000]);
+    expect(amounts('nhậu 2 xị, cơm 30')).toEqual([200_000, 30_000]);
+    expect(amounts('bún bò 45 cành')).toEqual([45_000]);
+  });
+  it('"xi" không dấu sau số: không đoán thành 2.000 ₫', () => {
+    expect(read('nhau 2 xi').items).toEqual([]);
+  });
+});
+
+describe('Bản soát v0.14: dấu hiệu khoản thu', () => {
+  it('những câu chi trông giống khoản thu', () => {
+    for (const text of [
+      'nhận hàng shopee 250k',
+      'nhận hàng lazada 180k',
+      'nhận phòng khách sạn 800k',
+      'nhận đồ giặt ủi 60k',
+      'lãi vay ngân hàng 2tr',
+      'lãi suất 500k',
+      'tiền lãi vay 1tr',
+      'lãi thẻ tín dụng 300k',
+      'lãi trả góp điện thoại 400k',
+      'được giảm giá còn 150k',
+      'được khuyến mãi trà sữa 60k',
+      'được tặng voucher mua áo 300k',
+      'được sale áo khoác 400k',
+      'được miễn phí ship mua sách 150k',
+      'được freeship đồ ăn 120k',
+      'bán trú tháng 12 1tr2',
+      'thu âm bài hát 500k',
+      'hoàn tiền cho khách 200k',
+      'phí nhận hàng 20k',
+    ]) {
+      expect(kinds(text), text).toEqual(['expense']);
+    }
+  });
+  it('"nhận" là thu khi theo sau là tiền, lương, thưởng, cọc…', () => {
+    for (const text of ['nhận tiền thưởng 2tr', 'nhận cọc thuê nhà 4tr', 'nhận chuyển khoản 500k', 'nhận lại tiền cọc 3tr', 'nhận hoa hồng 1tr', 'thu tiền nhà 3tr']) {
+      expect(kinds(text), text).toEqual(['income']);
+    }
+    expect(kinds('lãi tiết kiệm 210k')).toEqual(['income']);
+    expect(kinds('lãi cho vay 300k')).toEqual(['income']);
+  });
+  it('lịch sử của người dùng khớp thì không áp dấu hiệu thu', () => {
+    const history = [tx({ amount: 200_000, date: '2026-12-01', note: 'nhận hàng shopee', categoryId: 'mua-sam' })];
+    expect(parseLine('nhận hàng shopee 250k', cats, history)).toMatchObject({ kind: 'expense', categoryId: 'mua-sam' });
+    const sold = [tx({ amount: 200_000, date: '2026-12-01', note: 'bán vé', categoryId: 'giai-tri' })];
+    expect(parseLine('bán vé 300k', cats, sold)).toMatchObject({ kind: 'expense', categoryId: 'giai-tri' });
+  });
+});
+
+describe('Bản soát v0.14: số lượng trước từ đếm không phải số tiền', () => {
+  it('vế chỉ có số lượng gộp vào vế sau', () => {
+    expect(rows('ăn 2 tô phở với 1 ly trà 100k')).toEqual([[100_000, 'ăn 2 tô phở với 1 ly trà', false]]);
+    expect(amounts('mua 2 cái áo với giá 300k')).toEqual([300_000]);
+    expect(parseLine('xem phim 2 vé', cats, [])).toBeNull();
+    expect(read('cà phê 2 ly')).toEqual({ items: [], skipped: ['cà phê 2 ly'] });
+  });
+  it('"tháng 11", "lớp 10" không phải số tiền; số đứng trước "tháng 11" vẫn là số tiền', () => {
+    expect(rows('điện 500 tháng 11')).toEqual([[500_000, 'điện tháng 11', false]]);
+    expect(read('tiền nhà tháng 12').items).toEqual([]);
+  });
+  it('số ngay sau "mua" là số lượng, không phải chỗ cắt', () => {
+    expect(rows('mua 10 trứng 35')).toEqual([[35_000, 'mua 10 trứng', false]]);
+  });
+});
+
+describe('Bản soát v0.14: ngày', () => {
+  it('thứ sau "sáng/trưa/chiều/tối"', () => {
+    expect(readOn('tối chủ nhật nhậu 300k', WED).items[0]).toMatchObject({ date: '2026-11-29', note: 'nhậu' });
+    expect(readOn('sáng thứ 7 cf 30k', WED).items[0]).toMatchObject({ date: '2026-11-28', note: 'cf' });
+  });
+  it('"1/2 kg" không phải ngày', () => {
+    expect(read('1/2 kg thịt bò 150k').items[0]).toMatchObject({ date: TODAY, note: '1/2 kg thịt bò', amount: 150_000 });
+    expect(dates('3/12 đóng tiền điện 540k')).toEqual(['2026-12-03']);
+  });
+  it('"tuần này" ra ngày tương lai thì dùng hôm nay và gắn chưa chắc, cả phần sau', () => {
+    const r = readOn('thứ 6 tuần này ăn lẩu 350k, grab 50k', WED);
+    expect(r.items.map((i) => [i.date, i.unsure])).toEqual([
+      [WED, true],
+      [WED, true],
+    ]);
+    expect(readOn('thứ 2 tuần này cf 30k', WED).items[0]).toMatchObject({ date: '2026-11-30' });
+    expect(readOn('thứ 2 tuần này cf 30k', WED).items[0]!.unsure).toBeUndefined();
+  });
+  it('"ngày 31" lùi tới tháng có ngày 31', () => {
+    expect(dates('ngày 31 tiền nhà 3tr')).toEqual(['2026-10-31']);
+    expect(readOn('ngày 30 tiền nhà 3tr', '2026-03-05').items[0]!.date).toBe('2026-01-30');
+  });
+  it('"thu" không dấu trong câu có dấu không phải "thứ"', () => {
+    expect(read('thu 2 triệu tiền nhà').items[0]).toMatchObject({ amount: 2_000_000, date: TODAY });
+    expect(read('thu 2 trieu tien nha').items[0]).toMatchObject({ amount: 2_000_000, date: TODAY });
+    expect(dates('thu 3 di an 200k')).toEqual(['2026-12-01']);
+    expect(dates('thu 7 tuan truoc di an 400k')).toEqual(['2026-11-28']);
   });
 });

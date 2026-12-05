@@ -79,9 +79,10 @@ export interface Toast {
   id: number;
   text: string;
   undo?: () => Promise<unknown> | void;
-  /** Có thông điệp mới ở mục Lưu ý (D-63): VoiceOver đọc thêm một câu, vì thông báo không còn chứa thông điệp. */
-  notice?: boolean;
-  /** Giao dịch vừa lưu. Lưu ý của giao dịch này tính xong sau khi thông báo đã hiện (v0.14) thì VoiceOver vẫn được báo. */
+  /**
+   * Giao dịch vừa lưu. Lưu ý của giao dịch này tính xong sau khi thông báo đã hiện (v0.14) thì VoiceOver vẫn được báo
+   * (D-63: thông báo không còn chứa thông điệp nên VoiceOver đọc thêm một câu).
+   */
   txId?: string;
   /** Vẫn hiện khi màn Thêm đang mở (lỗi lưu trong bảng con của màn Thêm). */
   keep?: boolean;
