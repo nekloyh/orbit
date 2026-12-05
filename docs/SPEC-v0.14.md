@@ -1,0 +1,180 @@
+# Orbit v0.14 – v0.19 — Lên store, AI hai tầng, model trên máy
+
+Ngày 05/12/2026. Trang nghiên cứu đã duyệt: [Nghiên cứu Orbit v0.14](https://claude.ai/artifact/CaZ7uq3vUMy11P3KU72Anx). Quyết định từ D-82 đến D-90. Sổ model: [MODELS.md](MODELS.md).
+
+Gốc: chủ dự án đánh giá phần sườn đã dùng được và hỏi có nên làm startup. Kết luận là không gọi vốn; Orbit thành dự án miễn phí trên store để lấy kinh nghiệm và làm hồ sơ. Sau đó chủ dự án đặt ba yêu cầu: chạy được trên máy người dùng, nâng kiến trúc, và có model nhỏ tự build. Một đợt nghiên cứu mười nhóm (bốn nhóm đọc tài liệu, hai nhóm phản biện, bốn nhóm đo đạc) cho ra tài liệu này.
+
+Kết quả thô, script và bộ thử nằm ngoài repo, ở `~/Projects/orbit-research/` (`perf`, `tagger`, `clf`, `asr`).
+
+## 1. Mục đích và phạm vi (D-82, D-83)
+
+- Dự án miễn phí, không gọi vốn. Phần AI, ML và backend nhắm vào công việc mới; mobile và frontend làm đẹp cho freelance và startup.
+- Đích: Google Play trước, App Store sau.
+- Sàn thiết bị: tầm trung trở lên. Máy thử: Galaxy S9+ và iPhone 12 mini.
+- Không có máy chủ của dự án, không có dịch vụ trả phí.
+
+## 2. Hiệu năng (D-84)
+
+Đo trên máy phát triển, Chromium, bản build thật, khung hình Galaxy S9+, CPU giảm tốc 6 lần:
+
+| Số giao dịch | Bấm Lưu đến khi hiện thông báo | Khởi động đến khi yên |
+|---|---|---|
+| 0 | 63 ms | không đáng kể |
+| 2.000 | 284 ms | không đáng kể |
+| 20.000 | 1.989 ms | khoảng 3,4 s |
+
+- Nguyên nhân: đọc toàn bảng `transactions` 3 lần lúc khởi động (`loadInsightContext`, `checkNewRecord`, và truy vấn chung của Giao dịch, Ngân sách, Thống kê) và 2 lần sau mỗi lần lưu.
+- `useRecorder` ghi xong còn chờ `loadInsightContext` rồi mới hiện thông báo.
+- Bốn tab tài chính đều được dựng lúc khởi động. Tab Giao dịch nạp toàn bộ giao dịch vào bộ nhớ dù danh sách đã ảo hóa.
+- Gợi ý ghi chú và tìm kiếm quét toàn bộ lịch sử ở mỗi phím.
+- Các số tổng của tháng mất 0,003–0,07 ms: không cần tối ưu.
+- Bundle khởi đầu 153 KB gzip; eruda ở chunk riêng.
+
+Không làm vì số đo không ủng hộ: SQLite hay vỏ native vì tốc độ, Web Worker, thêm chỉ mục, Preact.
+
+Giữ trong CI: (1) đếm số dòng đọc từ cơ sở dữ liệu lúc khởi động và lúc lưu ở 20.000 khoản, có ngưỡng; (2) tỉ số thời gian 20.000 / 2.000 của mỗi việc không vượt 3; (3) chunk khởi đầu không vượt 160 KB gzip.
+
+## 3. Kiến trúc (D-84)
+
+Bọc bằng Capacitor hay viết lại bằng React Native chốt bằng phép thử 2–3 ngày trên hai máy thử:
+
+1. Bọc bản hiện tại bằng Capacitor, nạp 20.000 giao dịch.
+2. Trên Galaxy S9+: đo khởi động nguội, độ mượt khi cuộn Giao dịch, thời gian Lưu.
+3. Thử plugin nhận dạng giọng nói và đọc chữ của máy với tiếng Việt trên cả hai máy.
+
+Cổng: khởi động nguội dưới 2,5 giây và cuộn mượt. Đạt thì bọc. Trượt sau khi đã sửa hiệu năng (mục 2), hoặc App Store từ chối bản bọc, thì xét viết lại; `src/domain` không phụ thuộc React, Dexie hay DOM nên mang sang được.
+
+## 4. AI hai tầng (D-85)
+
+| Tính năng | Tầng trên máy (mặc định) | Tầng API (key riêng) |
+|---|---|---|
+| Tách câu thành khoản | Luật đã sửa | Như hiện nay |
+| Gợi ý danh mục | Lịch sử, model 179 KB, từ khóa | Như hiện nay |
+| Hỏi đáp trên dữ liệu | Luật | Như hiện nay |
+| Nhận xét, mẹo thói quen | Mẫu câu theo ba giọng | Như hiện nay |
+| Giọng nói | Chưa có; chờ cổng v0.19 | Như hiện nay |
+| Ảnh chuyển khoản | Chưa có; chờ cổng v0.19 | Như hiện nay |
+| Hóa đơn giấy | Không làm | Như hiện nay |
+
+Thứ tự đánh đổi khi chọn model: độ chính xác, độ phủ thiết bị, tốc độ. App tự chọn theo máy; chọn tay nằm trong cài đặt nâng cao.
+
+## 5. Model và benchmark (D-86, D-87, D-88)
+
+Số đo dưới đây chạy trên dữ liệu do model viết; con số tuyệt đối đều lạc quan.
+
+**Tách câu** (250 câu và 95 câu niêm phong):
+
+| Phương án | Đúng cả câu | Lỗi im lặng | Cần xem lại |
+|---|---|---|---|
+| Luật hiện tại | 77–79% | 9–10% | 14–17% |
+| Luật + khoảng 120 dòng sửa | 98–99% | 0–0,3% | 12–14% |
+| Model gắn nhãn 0,4–1,4 MB | 86–90% | 1,4–2,9% | 18–29% |
+
+**Danh mục** (421 ghi chú, lúc mới cài): từ khóa hiện tại đúng 59%; thêm model ước 66% (xấu nhất) đến 76% (thận trọng).
+
+**Giọng nói** (81 câu, giọng tổng hợp): Zipformer 70k giờ ra đúng 68% số khoản sau chuẩn hóa, 58% khi có tạp âm; PhoWhisper-base 34% và 23%. Trần của bộ tách câu với văn bản đúng là 89,3%.
+
+Việc với model:
+
+- Mọi phương án chấm trên cùng benchmark trong repo. Benchmark ghi rõ là dữ liệu tổng hợp.
+- Bộ phân loại danh mục: n-gram ký tự 3–5, 16.384 ô, 8 chiều, int8, 179 KB; suy luận TypeScript thuần 2,3 KB, 22 micro giây mỗi ghi chú.
+- Giọng nói: tinh chỉnh PhoWhisper cỡ nhỏ khi có ghi âm thật. Dù dùng model nào, app cần chèn dấu ngắt giữa các khoản, bảng tiếng lóng, và danh sách từ gợi ý lấy từ danh mục của người dùng.
+- Giấy phép: chỉ Apache, MIT, BSD. Xem [MODELS.md](MODELS.md).
+
+### 5.1 Ngân sách dung lượng và điều kiện máy (D-91, D-93)
+
+| Mức | Dung lượng | RAM lúc chạy | Cách đến máy | Dành cho |
+|---|---|---|---|---|
+| Đóng kèm | Tổng dưới 5 MB | Không đáng kể | Nằm trong app | Mọi máy: phân loại danh mục, bảng từ, luật |
+| Gói chuẩn | Tới 100 MB mỗi gói | Dưới khoảng 600 MB | Tải khi bật tính năng, hỏi trước, mặc định chờ Wi-Fi | Máy từ 4 GB RAM: giọng nói cỡ tiny, base hoặc Zipformer |
+| Gói chính xác cao | Tới 300 MB | Trên 1 GB | Tải khi người dùng chọn | Máy từ 8 GB RAM: giọng nói cỡ small trở lên |
+
+- Thứ tự ưu tiên là độ chính xác: nếu máy đủ điều kiện, app đề xuất gói chính xác cao trước.
+- Mỗi tính năng AI khai báo điều kiện máy (phiên bản hệ điều hành, RAM). Máy không đủ thì tính năng đó ẩn đi hoặc chỉ còn tầng API; app không hạ chất lượng để chạy cho bằng được.
+- Các con số trên là nhận định từ số đo trên máy bàn (Zipformer 70k giờ 77 MB, PhoWhisper-base 80 MB), chưa đo trên điện thoại.
+
+## 6. Lộ trình (D-89)
+
+| Bản | Cải tiến đo được | Việc | Cổng |
+|---|---|---|---|
+| v0.14 | Tách câu đúng từ khoảng 78% lên trên 95% trên benchmark; Lưu ở 20.000 khoản từ 1.989 ms xuống dưới 150 ms | Sửa luật tách câu (mục 6.1), đưa benchmark vào CI, hiện thông báo trước khi chạy nhận xét, dựng tab Giao dịch và Thống kê khi mở lần đầu | 30 câu của Sprint 42 vẫn 30/30 |
+| v0.15 | Khởi động ở 20.000 khoản yên trong dưới 0,6 s | Số dư ví lưu sẵn và cập nhật cùng lần ghi; kỷ lục tính một lần mỗi ngày; nhận xét và danh sách nạp theo khoảng ngày; ba phép đo CI của mục 2 | Số dòng đọc lúc mở và lúc lưu không còn tăng theo lịch sử |
+| v0.16 | Mọi tính năng chữ chạy khi không có key | Mẫu câu cho nhận xét và mẹo, hỏi đáp bằng luật, chỉ mục ghi chú | Mỗi phím dưới 2 ms ở 50.000 khoản |
+| v0.17 | Có mặt trên Google Play | Phép thử mục 3, đóng gói, chuyển dữ liệu qua file sao lưu, chính sách quyền riêng tư, khai mục tính năng tài chính | Cổng mục 3 |
+| v0.18 | Gợi ý danh mục cho ghi chú mới | Đưa model 179 KB vào app, ngưỡng tự tin cao; đường ống model (mục 7) | Khi có dữ liệu thật: bỏ nếu ghi chú mới dưới 10% số lần nhập hoặc model đúng dưới 90% khi trả lời |
+| v0.19 | Giọng nói và ảnh chuyển khoản trên máy | Tinh chỉnh model giọng nói; đọc chữ bằng ML Kit rồi tách bằng luật | Giọng nói: 100 câu thật từ ít nhất 10 người, trên 85% khoản đúng và trên 95% đúng số tiền. Ảnh: 40 ảnh thật, đúng số tiền từ 90% |
+
+Đợt thử kín trên Google Play mở ngay sau v0.14.
+
+### 6.1 Sửa luật tách câu trong v0.14
+
+Bản sửa đã thử trên bản sao: `~/Projects/orbit-research/tagger/rules_fixed/patch.py`.
+
+| Nhóm lỗi | Ví dụ | Cách sửa |
+|---|---|---|
+| Số nói dưới 10 nghìn bị nhân 1.000 | "gửi xe năm nghìn" thành 5.000.000; gõ "3.300" thành 3,3 triệu | Không đổi thang số đã có dấu chấm nhóm |
+| Hai khoản không dấu ngăn, nhất là trên đường giọng nói | "phở 40 cf 20"; số nói đổi thành "45.000" không kèm đơn vị | Coi số có dấu chấm nhóm là số tiền; cắt ở số trần chỉ khi số tiền cuối cũng trần |
+| Ngày theo thứ và ngày tuyệt đối | "thứ 7 tuần trước", "3/12", "ngày 2" | Bộ đọc ngày trong bước tách đầu câu |
+| Khoản thu bị ghi thành chi | "mẹ cho 500k", "nhận lãi", "bán …" | Thêm dấu hiệu thu nhập; giữ "đi chợ" không bị nhầm thành "dì cho" |
+| Tiếng lóng | chục, triệu rưỡi, cành, xị, băm | Bảng từ; còn "băm lăm", "trăm rưởi", "hai lít", "năm mười triệu" chưa sửa được |
+| Số lượng × đơn giá | "mỗi ly 30k", "3 cái x 12k" | Nhân lại |
+| Sai số tiền không tự bị gắn cờ khi không có mạng | | Thêm dấu hiệu "chưa chắc" theo số tiền, không chỉ theo danh mục "Khác" |
+
+## 7. Backend cho hồ sơ (D-90)
+
+1. **Làm cùng v0.18:** đường ống model. Dữ liệu, huấn luyện, chấm benchmark, đóng gói, phát hành có phiên bản và mã kiểm tra; app tải model theo một tệp kê khai trên hosting tĩnh, có quay lui.
+2. **Sau khi có model riêng:** máy chủ suy luận tự dựng, tương thích API của OpenAI; app cho nhập địa chỉ máy chủ.
+3. **Chỉ thiết kế:** máy chủ đồng bộ mã hóa đầu cuối.
+
+## 8. Loại khỏi kế hoạch
+
+- Viết lại bằng Flutter, Kotlin Multiplatform hoặc lõi Rust.
+- SQLite, Web Worker, Preact vì lý do tốc độ.
+- Bộ gắn nhãn tách khoản, LLM nhỏ và model nhìn-hiểu trên máy.
+- Hóa đơn giấy trên máy; dự báo chi tiêu bằng model.
+- Đọc thông báo ngân hàng trên Android, cho tới khi rõ chính sách của Google Play.
+- Máy chủ của dự án và dịch vụ trả phí.
+
+## 9. Còn mở
+
+### Kỹ thuật
+
+| # | Việc | Chi tiết | Hướng xử lý |
+|---|---|---|---|
+| M-01 | Bọc hay viết lại | Chưa có số đo nào trong WebView hay trên điện thoại thật | Phép thử mục 3, làm sau v0.15 để không đo nhầm chỗ chậm đã biết |
+| M-02 | Lỗi nhân 1.000 chưa tái hiện trên repo | Hai nhóm đo tái hiện trên bản sao mã | Việc đầu tiên của v0.14: viết test hỏng trước, rồi sửa |
+| M-03 | Kết quả đo chưa được soát lại | Mã benchmark và bộ thử chưa ai review | Soát khi chép vào repo; chạy lại và so với số trong tài liệu này |
+| M-04 | Tính năng cần máy mới hơn Galaxy S9+ | Đã chốt (D-91): tính năng chạy tốt và chính xác được ưu tiên hơn số người dùng phục vụ được. Còn lại: xác định từng tính năng cần Android nào | Mỗi tính năng AI khai báo điều kiện máy; máy không đủ thì ẩn tính năng đó hoặc chỉ còn tầng API. Xem phiên bản Android của S9+ khi làm phép thử mục 3 |
+| M-05 | Tầng trên máy kém API bao nhiêu | Chưa chạy API trên cùng benchmark; chỉ có 30 câu của D-81. Đã duyệt chạy (D-92) | Chạy 345 câu và 421 ghi chú qua API bằng key của chủ dự án, trong hạn mức ngày của tài khoản OpenAI; quá hạn mức thì chạy tiếp hôm sau. Làm sau khi benchmark vào repo (M-03) |
+| M-06 | Hiệu năng trên điện thoại thật | Mọi số đo là máy bàn giả lập CPU chậm; lần mở đầu sau khi cài chưa đo | Đo trong phép thử mục 3 |
+
+### Model và dữ liệu
+
+| # | Việc | Chi tiết | Hướng xử lý |
+|---|---|---|---|
+| M-07 | Dữ liệu thật | Cần khoảng 100 câu ghi âm, 40 ảnh chuyển khoản đã che thông tin, ghi chú thật của 3–5 người | Chủ dự án tìm sau; trong lúc đó các cổng v0.18 và v0.19 đóng băng |
+| M-08 | Nguồn gốc Zipformer 70k giờ | Giấy phép ghi Apache-2.0, trang mô tả trống | Trợ lý soạn câu hỏi, chủ dự án gửi tác giả |
+| M-09 | Nhận dạng giọng nói có sẵn của iOS và Android cho tiếng Việt | Không tìm được nguồn xác nhận | Thử bằng plugin trong phép thử mục 3 |
+| M-10 | Đọc chữ tiếng Việt: Apple Vision, và độ chính xác của ML Kit trên ảnh chuyển khoản | Phần ảnh chưa có thí nghiệm nào | ML Kit: thử khi có ảnh. Apple Vision: để tới khi làm App Store |
+| M-11 | Model giọng nói lớn hơn và tinh chỉnh | Mới thử cỡ tiny và base, chưa tinh chỉnh | Luồng nghiên cứu, bắt đầu khi có ghi âm thật |
+| M-12 | Ngân sách dung lượng model | Đã chốt ba mức (D-93, mục 5.1). Các con số là nhận định, chưa đo trên điện thoại | Đo RAM và thời gian tải thật trong phép thử mục 3; lệch nhiều thì sửa mức |
+| M-20 | Model phục vụ người dùng: chạy trên máy, qua API, hay cả hai, cho từng tính năng | Chủ dự án tự nghiên cứu lại (05/12/2026). Trong lúc chờ, mục 4, mục 5.1 và các bản v0.18, v0.19 là đề xuất, chưa phải kế hoạch chốt. Đề xuất đang treo của trợ lý: giọng nói ở bản phát hành chỉ chạy qua API bằng key riêng, giọng nói trên máy thành luồng nghiên cứu, và hướng dẫn dùng nút micro của bàn phím cho người không có key | Chờ kết quả của chủ dự án. v0.14 đến v0.17 không phụ thuộc việc này |
+
+### Phát hành
+
+Chưa chặn việc nào; chủ dự án để sau (05/12/2026).
+
+| # | Việc | Chi tiết | Hướng xử lý |
+|---|---|---|---|
+| M-13 | Tài khoản Google Play | Phí một lần; cần nhóm thử kín 14 ngày, con số 12 người chưa xác nhận | Chủ dự án tạo tài khoản; đọc lại yêu cầu ngay trong Play Console |
+| M-14 | Tên gói và khóa ký | Không đổi được sau lần tải lên đầu tiên; giữ nguyên thì đổi nền tảng về sau vẫn là bản cập nhật thường | Chốt trước lần tải lên đầu |
+| M-15 | Chính sách quyền riêng tư và địa chỉ web | Google Play bắt buộc có trang chính sách | Viết trang tĩnh; chủ dự án quyết có mua tên miền riêng không |
+| M-16 | App Store | Cần phí hằng năm và đường build không có máy Mac | Chủ dự án xử lý sau |
+
+### Chưa nghiên cứu
+
+| # | Việc | Chi tiết | Hướng xử lý |
+|---|---|---|---|
+| M-17 | Giao diện cho người lạ và cho Android | App thiết kế cho iPhone 12 mini của chủ dự án. Chưa xét: hướng dẫn đầu tiên cho bản store (bản hiện tại bắt cài vào màn hình chính), cảm giác Android, màn chọn tầng AI và tải model, cỡ chữ lớn và trình đọc màn hình, màn hình rộng, ảnh chụp cho trang store | Một đợt nghiên cứu nhỏ kèm soát từng màn trên Galaxy S9+ |
+| M-18 | Marketing và phân phối | Chưa xét: tên "Orbit" có trùng trên store không, một câu định vị, nội dung trang store và từ khóa, trang giới thiệu, kênh tới người dùng Việt Nam, nơi tìm nhóm thử, bài viết kỹ thuật và trang benchmark cho hồ sơ | Một đợt nghiên cứu nhỏ, chạy song song v0.14 |
+| M-19 | Nghiên cứu người dùng | Mới có một người dùng | Dùng nhóm thử kín: hỏi 5 người sau tuần đầu |
