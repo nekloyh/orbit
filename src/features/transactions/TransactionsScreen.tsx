@@ -2,6 +2,7 @@
  * Giao dịch (thiết kế "Transactions"; F-10, F-11, F-12, F-42, N-01): mọi tháng, nhóm theo ngày, cuộn ảo,
  * chip lọc (Tất cả, Chi tiêu, Thu nhập, danh mục), tìm theo ghi chú, lọc theo tháng, vuốt để nhân bản/xóa.
  * D-66 (bản final v0.7): tiêu đề ngày như Tổng quan (tên ngày đậm, ngày tháng và tổng chữ 13 phụ), dòng 56 có emoji danh mục.
+ * v0.15: không đọc cả bảng nữa; phần cần đọc do `ledgerQuery` (domain/ledgerWindow.ts) chọn, cuộn gần hết thì nạp thêm.
  */
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -10,6 +11,7 @@ import { useCategories, useTxLookup } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { dayNet } from '../../domain/calendar';
 import { addDays, dayHeadingParts, formatMonthLabel, monthOf } from '../../domain/dates';
+import { extendLedgerWindow, hasOlder, ledgerQuery, ledgerQueryKey, ledgerWindowStart } from '../../domain/ledgerWindow';
 import { formatNumber, formatSigned, formatVND } from '../../domain/money';
 import { categoriesByUsage } from '../../domain/suggest';
 import { normalizeText } from '../../domain/text';
@@ -30,6 +32,8 @@ type Filter = 'all' | 'expense' | 'income' | string;
 /** Tiêu đề nhóm (GroupHeader): 18 trên + 18 chữ + 6 dưới. Dòng: 56 như mọi danh sách v0.7. */
 const DAY_H = 42;
 const TX_H = 56;
+/** Nạp thêm khi dòng cuối đã dựng (đã gồm 12 dòng overscan) cách cuối danh sách không quá ngần này dòng. */
+const LOAD_AHEAD = 12;
 
 function buildRows(txs: Transaction[], noSpendDays: string[]): Row[] {
   const byDay = new Map<string, Transaction[]>();
@@ -76,23 +80,67 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
     requestAnimationFrame(() => chipsRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
   }, [ui.ledger]);
 
-  const data = useLiveQuery(async () => {
-    const [txs, marks] = await Promise.all([db.transactions.toArray(), db.dayMarks.toArray()]);
-    return { txs, marks: marks.map((m) => m.date) };
-  });
-  const recent = useMemo(() => (data?.txs ?? []).filter((t) => t.date >= addDays(today, -30)), [data, today]);
-  const chipCats = useMemo(
-    () => [...categoriesByUsage(categories, recent, 'expense', today), ...categoriesByUsage(categories, recent, 'income', today)],
-    // thứ tự chip giữ nguyên trong phiên, chỉ đổi khi danh mục đổi
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [categories, today, data === undefined],
-  );
-
   const q = normalizeText(query);
   const narrowed = filter !== 'all' || q !== '' || month !== null;
+
+  // Khoảng nạp gắn với bộ lọc đang chọn: đổi lọc, tìm hay tháng thì trở lại 3 tháng đầu (danh sách cũng cuộn lên đầu).
+  const session = `${filter}|${q}|${month ?? ''}`;
+  const [win, setWin] = useState<{ session: string; from: string } | null>(null);
+  const from = win?.session === session ? win.from : ledgerWindowStart(today);
+  const lq = ledgerQuery({ filter, month, searching: q !== '', from });
+  const key = ledgerQueryKey(lq);
+  const data = useLiveQuery(async () => {
+    const txs =
+      lq.kind === 'all'
+        ? db.transactions.toArray()
+        : lq.kind === 'month'
+          ? db.transactions.where('date').between(lq.from, lq.to, true, true).toArray()
+          : lq.kind === 'category'
+            ? db.transactions.where('categoryId').equals(lq.categoryId).toArray()
+            : db.transactions.where('date').aboveOrEqual(lq.from).toArray();
+    // Ngày "không tiêu gì" chỉ hiện khi không lọc (xem `marks` dưới), và chỉ trong khoảng đã nạp.
+    const marks =
+      lq.kind === 'since'
+        ? db.dayMarks.where('date').aboveOrEqual(lq.from).primaryKeys()
+        : lq.kind === 'month'
+          ? db.dayMarks.where('date').between(lq.from, lq.to, true, true).primaryKeys()
+          : [];
+    return { key, txs: await txs, marks: (await marks) as string[] };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  /** Dữ liệu đang có đúng là của truy vấn hiện tại (lúc vừa đổi lọc, dữ liệu cũ vẫn hiện, lọc lại trong bộ nhớ). */
+  const ready = data?.key === key;
+  // Ngày sớm nhất trong sổ, chỉ đọc khóa chỉ mục: biết khi nào đã nạp hết.
+  const earliest = useLiveQuery(async () => {
+    const [t, m] = await Promise.all([db.transactions.orderBy('date').limit(1).keys(), db.dayMarks.orderBy(':id').limit(1).primaryKeys()]);
+    const dates = [...t, ...m].map(String).sort();
+    return dates[0] ?? null;
+  });
+
+  // Thứ tự chip theo giao dịch 30 ngày gần đây; giữ nguyên trong phiên, chỉ tính lại khi danh mục đổi.
+  // Đọc một lần (không theo dõi), nên lưu một khoản không làm đọc lại.
+  const [recent, setRecent] = useState<Transaction[]>([]);
+  useEffect(() => {
+    let live = true;
+    void db.transactions
+      .where('date')
+      .aboveOrEqual(addDays(today, -30))
+      .toArray()
+      .then((list) => live && setRecent(list));
+    return () => {
+      live = false;
+    };
+  }, [categories, today]);
+  const chipCats = useMemo(
+    () => [...categoriesByUsage(categories, recent, 'expense', today), ...categoriesByUsage(categories, recent, 'income', today)],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recent],
+  );
+
   const txs = useMemo(() => {
     const all = data?.txs ?? [];
     return all.filter((t) => {
+      if (lq.kind === 'since' && t.date < lq.from) return false;
       if (month && monthOf(t.date) !== month) return false;
       if (filter === 'expense' && t.kind !== 'expense' && t.kind !== 'refund') return false;
       if (filter === 'income' && t.kind !== 'income') return false;
@@ -100,10 +148,20 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
       if (q && !normalizeText(`${t.note} ${txName(t, lookup)}`).includes(q)) return false;
       return true;
     });
-  }, [data, filter, q, month, lookup]);
-  const marks = useMemo(() => (narrowed && filter !== 'all') || q ? [] : (data?.marks ?? []).filter((d) => !month || monthOf(d) === month), [data, narrowed, filter, q, month]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, filter, q, month, lookup, key]);
+  const marks = useMemo(
+    () =>
+      (narrowed && filter !== 'all') || q
+        ? []
+        : (data?.marks ?? []).filter((d) => (!month || monthOf(d) === month) && (lq.kind !== 'since' || d >= lq.from)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, narrowed, filter, q, month, key],
+  );
   const rows = useMemo(() => buildRows(txs, marks), [txs, marks]);
-  const months = useMemo(() => [...new Set((data?.txs ?? []).map((t) => monthOf(t.date)))].sort().reverse(), [data]);
+  // Bảng chọn tháng: lấy các ngày có giao dịch từ khóa chỉ mục `date` (không đọc dòng), chỉ khi bảng đang mở.
+  const dateKeys = useLiveQuery(async () => (filterSheet ? db.transactions.orderBy('date').uniqueKeys() : null), [filterSheet]);
+  const months = useMemo(() => [...new Set((dateKeys ?? []).map((d) => monthOf(String(d))))].reverse(), [dateKeys]);
 
   const parentRef = useRef<HTMLDivElement>(null);
   // Khóa theo danh tính dòng: tiêu đề ngày (42) và dòng giao dịch (56) cao khác nhau, nên khi lọc hay sửa ngày mà số dòng
@@ -119,6 +177,15 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
     estimateSize: (i) => (rows[i]?.type === 'day' ? DAY_H : TX_H),
     overscan: 12,
   });
+  // Nạp thêm 3 tháng khi cuộn gần hết, hoặc khi danh sách (sau lọc) chưa đầy màn hình: khi đó dòng cuối đã dựng chính là
+  // dòng cuối danh sách. Dòng cũ hơn chỉ nối vào cuối nên vị trí cuộn không đổi. Chạy lại mỗi khi khoảng mới nạp xong
+  // (`more` đổi), nên khoảng trống nhiều tháng không có giao dịch cũng không làm danh sách dừng giữa chừng.
+  const more = ready && hasOlder(lq, earliest);
+  const items = virtualizer.getVirtualItems();
+  const lastRendered = items.length > 0 ? items[items.length - 1]!.index : -1;
+  useEffect(() => {
+    if (more && lastRendered >= rows.length - 1 - LOAD_AHEAD) setWin({ session, from: extendLedgerWindow(from) });
+  }, [more, lastRendered, rows.length, session, from]);
   useEffect(() => {
     parentRef.current?.scrollTo({ top: 0 });
   }, [filter, q, month]);
@@ -202,7 +269,7 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
         )}
 
         <div ref={parentRef} className="scroll-pb-nav min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="ledger-list">
-          {data && rows.length === 0 && (
+          {ready && earliest !== undefined && !more && rows.length === 0 && (
             <section className="mt-3 flex flex-col items-start gap-2.5 px-5 pt-3">
               <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{narrowed ? 'Không có giao dịch khớp' : 'Chưa có giao dịch nào'}</h2>
               <p className="m-0 text-[13px] leading-5 text-chu-phu">{narrowed ? 'Thử bỏ bớt bộ lọc hoặc từ tìm kiếm.' : 'Khoản đầu tiên bạn ghi sẽ hiện ở đây, nhóm theo ngày.'}</p>
@@ -248,7 +315,7 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
         </div>
       </Paper>
 
-      {filterSheet && (
+      {filterSheet && dateKeys && (
         <Sheet title="Bộ lọc" onClose={() => setFilterSheet(false)}>
           <h3 className="m-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Tháng</h3>
           <ul className="m-0 list-none p-0">

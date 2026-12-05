@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { back, editScreen, expect, finishOnboarding, openBackupPage, openTab, pickCategory, record, test, typeKeys } from './fixtures';
 
 test('F-11: sửa số tiền; xóa có hoàn tác', async ({ app: page }) => {
@@ -143,4 +144,145 @@ test('F-10 + F-32: nhập 1.000 giao dịch, danh sách cuộn ảo mượt', as
   await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await expect(page.getByText('khoản 0', { exact: true })).toBeVisible();
   expect(Date.now() - started).toBeLessThan(2000);
+});
+
+/**
+ * v0.15: danh sách nạp theo khoảng ngày. 90 khoản tháng 10–11/2026 trên 28 ngày (trong 3 tháng đầu), một khoản cũ
+ * tháng 5/2026 (Đi lại), một khoản thu tháng 1/2025 (Lương). Từ tháng 4/2026 lùi về tháng 1/2025 không có gì: danh sách
+ * phải tự lùi qua các khoảng trống.
+ */
+function windowBackup() {
+  const tx = (id: string, date: string, categoryId: string, note: string, kind = 'expense', i = 0) => ({
+    id,
+    kind,
+    amount: 10_000 + i * 1_000,
+    categoryId,
+    walletId: 'cash',
+    note,
+    date,
+    createdAt: 1_790_000_000_000 + i,
+    updatedAt: 1_790_000_000_000 + i,
+  });
+  const recent = Array.from({ length: 90 }, (_, i) =>
+    tx(`r${i}`, `2026-${i % 2 ? '10' : '11'}-${String((i % 28) + 1).padStart(2, '0')}`, ['an-uong', 'ca-phe', 'mua-sam'][i % 3]!, `gần ${i}`, 'expense', i),
+  );
+  const cats = [
+    ['an-uong', 'Ăn uống', '🍜', 'expense'],
+    ['ca-phe', 'Cà phê/Đồ uống', '☕', 'expense'],
+    ['di-lai', 'Đi lại', '🛵', 'expense'],
+    ['mua-sam', 'Mua sắm', '🛍️', 'expense'],
+    ['luong', 'Lương', '💰', 'income'],
+  ].map(([id, name, icon, type], order) => ({ id, name, icon, type, order, archived: false }));
+  return {
+    app: 'orbit',
+    version: 1,
+    exportedAt: 1_796_000_000_000,
+    data: {
+      transactions: [...recent, tx('old-may', '2026-05-15', 'di-lai', 'xe tháng năm'), tx('old-2025', '2025-01-10', 'luong', 'lương rất cũ', 'income', 5)],
+      categories: cats,
+      monthPlans: [],
+      dayMarks: [],
+      quickAdds: [],
+      recurrings: [],
+      debts: [],
+      goals: [],
+      insightLogs: [],
+      settings: [
+        { id: 'app', installedAt: 1_790_000_000_000, mutedRules: [], onboardingDone: true, lastKind: 'expense', schemaVersion: 1, lastBackupAt: 1_796_000_000_000 },
+      ],
+    },
+  };
+}
+
+/** Chiều cao khối dòng của 3 tháng đầu: 28 tiêu đề ngày (42) và 90 dòng (56). */
+const WINDOW_HEIGHT = 28 * 42 + 90 * 56;
+
+async function restoreWindowBackup(page: Page) {
+  await finishOnboarding(page);
+  await openBackupPage(page);
+  await page.getByTestId('restore-input').setInputFiles({ name: 'orbit-window.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(windowBackup())) });
+  await page.getByTestId('restore-confirm').click();
+  await expect(page.getByTestId('toast')).toContainText('Đã khôi phục');
+  await back(page);
+  await back(page);
+  await openTab(page, 'Giao dịch');
+  await expect(page.getByTestId('tx-row').first()).toBeVisible();
+}
+
+/** Chiều cao khối dòng của cuộn ảo (không tính khoảng chừa cho thanh điều hướng). */
+function rowsHeight(list: Locator) {
+  return list.evaluate((el) => parseFloat((el.querySelector(':scope > div.relative') as HTMLElement).style.height));
+}
+
+test('v0.15: mở tab chỉ nạp 3 tháng; cuộn xuống thì nạp thêm, không nhảy, tới tận khoản cũ nhất', async ({ app: page }) => {
+  await restoreWindowBackup(page);
+  const list = page.getByTestId('ledger-list');
+  await page.waitForTimeout(300);
+  expect(await rowsHeight(list)).toBe(WINDOW_HEIGHT);
+  // Tới cuối 3 tháng đầu thì khoản tháng 5 được nối vào cuối; vị trí cuộn và dòng đang thấy giữ nguyên.
+  const target = await list.evaluate((el) => {
+    el.scrollTo({ top: el.scrollHeight });
+    return el.scrollTop;
+  });
+  expect(target).toBeGreaterThan(0);
+  const topRow = () =>
+    list.evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      const rows = [...el.querySelectorAll('[data-testid="tx-row"]')].filter((r) => r.getBoundingClientRect().bottom > top + 1);
+      rows.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      return rows[0]?.textContent ?? '';
+    });
+  // Cuộn ảo dựng các dòng ở vị trí mới sau sự kiện cuộn: đợi có dòng rồi mới ghi dòng đang thấy.
+  await expect.poll(topRow).not.toBe('');
+  const seen = await topRow();
+  await expect.poll(() => rowsHeight(list)).toBeGreaterThan(WINDOW_HEIGHT);
+  expect(Math.abs((await list.evaluate((el) => el.scrollTop)) - target)).toBeLessThanOrEqual(1);
+  expect(await topRow()).toBe(seen);
+  // Cuộn tiếp: qua khoảng trống nhiều tháng, tới khoản năm 2025, và không còn nạp thêm.
+  await expect(async () => {
+    await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await expect(page.getByText('lương rất cũ', { exact: true })).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await expect(page.getByText('xe tháng năm', { exact: true })).toHaveCount(1);
+  expect(await rowsHeight(list)).toBe(WINDOW_HEIGHT + 2 * (42 + 56));
+});
+
+test('v0.15: lọc danh mục, tìm theo ghi chú và chọn tháng thấy khoản cũ ngay', async ({ app: page }) => {
+  await restoreWindowBackup(page);
+  const list = page.getByTestId('ledger-list');
+  const chips = page.getByRole('group', { name: 'Lọc giao dịch' });
+  await chips.getByRole('button', { name: 'Đi lại', exact: true }).click();
+  await expect(page.getByTestId('tx-row')).toHaveCount(1);
+  await expect(page.getByTestId('tx-row')).toContainText('xe tháng năm');
+  await chips.getByRole('button', { name: 'Tất cả', exact: true }).click();
+  await expect.poll(() => rowsHeight(list)).toBe(WINDOW_HEIGHT);
+  await page.getByRole('button', { name: 'Tìm giao dịch' }).click();
+  await page.getByLabel('Tìm theo ghi chú').fill('rat cu');
+  await expect(page.getByTestId('tx-row')).toHaveCount(1);
+  await expect(page.getByTestId('tx-row')).toContainText('lương rất cũ');
+  // Thoát tìm: trở lại 3 tháng đầu.
+  await page.getByRole('button', { name: 'Hủy' }).click();
+  await expect.poll(() => rowsHeight(list)).toBe(WINDOW_HEIGHT);
+  // Bảng chọn tháng vẫn liệt kê mọi tháng có giao dịch.
+  await page.getByRole('button', { name: /^Bộ lọc/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Bộ lọc' });
+  await expect(sheet.getByRole('button', { name: /^Tháng/ })).toHaveText(['Tháng 11/2026', 'Tháng 10/2026', 'Tháng 5/2026', 'Tháng 1/2025']);
+  await sheet.getByRole('button', { name: 'Tháng 1/2025' }).click();
+  await expect(page.getByTestId('tx-row')).toHaveCount(1);
+  await expect(page.getByTestId('tx-row')).toContainText('lương rất cũ');
+});
+
+test('v0.15: lọc Thu nhập còn ít hơn một màn hình thì tự nạp tới khoản cũ, không kẹt', async ({ app: page }) => {
+  await restoreWindowBackup(page);
+  const chips = page.getByRole('group', { name: 'Lọc giao dịch' });
+  await chips.getByRole('button', { name: 'Thu nhập', exact: true }).click();
+  // Không cần cuộn: 3 tháng đầu không có khoản thu nào, danh sách tự lùi qua các khoảng trống.
+  await expect(page.getByTestId('tx-row')).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.getByTestId('tx-row')).toContainText('lương rất cũ');
+  await expect(page.getByText('Không có giao dịch khớp')).toHaveCount(0);
+  // Lọc không khớp khoản nào trong cả sổ: lùi hết rồi báo không có.
+  await chips.getByRole('button', { name: 'Cà phê/Đồ uống', exact: true }).click();
+  await page.getByRole('button', { name: 'Tìm giao dịch' }).click();
+  await page.getByLabel('Tìm theo ghi chú').fill('không có đâu');
+  await expect(page.getByText('Không có giao dịch khớp')).toBeVisible();
 });
