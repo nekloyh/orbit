@@ -254,8 +254,8 @@ const TIP_TEXT: Record<AiTone, {
     streakWeekly: (n, w, need, left) => `"${n}": chuỗi ${w} tuần, còn thiếu ${need} lần, tuần còn ${left} ngày.`,
     drop: (n, p, l) => `"${n}" giảm từ ${p} xuống ${l} lần. Gắn nó vào sau một việc bạn làm hằng ngày.`,
     stalled: (n) => `"${n}": 7 ngày qua chưa làm lần nào. Bắt đầu lại thật nhỏ, chỉ 2 phút.`,
-    keep: (n, l, g) => `"${n}": ${l}/${g} lần trong 7 ngày qua. Giữ nhịp.`,
-    fixTime: (n, l, g) => `"${n}": ${l}/${g} lần trong 7 ngày qua. Chọn một giờ cố định, ví dụ ngay sau bữa tối.`,
+    keep: (n, l, g) => `"${n}": ${l} lần trong 7 ngày qua, mục tiêu ${g}. Giữ nhịp.`,
+    fixTime: (n, l, g) => `"${n}": ${l} lần trong 7 ngày qua, mục tiêu ${g}. Chọn một giờ cố định, ví dụ ngay sau bữa tối.`,
   },
   khia: {
     streakDaily: (n, d) => `"${n}" đang có chuỗi ${d} ngày, bỏ hôm nay là tiếc hùi hụi đấy.`,
