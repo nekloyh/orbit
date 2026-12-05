@@ -1,6 +1,6 @@
-# Orbit — sản phẩm hiện tại (v0.15.0)
+# Orbit — sản phẩm hiện tại (v0.16.0)
 
-App làm gì và theo quy tắc nào, tính tới bản 0.15.0. Hướng đi tiếp theo: [SPEC-v0.14.md](SPEC-v0.14.md). Lý do của từng lựa chọn: [DECISIONS-v0.2-v0.13.md](DECISIONS-v0.2-v0.13.md).
+App làm gì và theo quy tắc nào, tính tới bản 0.16.0. Hướng đi tiếp theo: [SPEC-v0.14.md](SPEC-v0.14.md). Lý do của từng lựa chọn: [DECISIONS-v0.2-v0.13.md](DECISIONS-v0.2-v0.13.md).
 
 Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. Chú thích mã còn ghi `SPEC-v0.x §n` là chỉ các file đó; đọc bản gốc bằng `git show v0.13.0:docs/SPEC-v0.x.md`. Mã nguồn và test là nguồn đúng nhất; chỗ nào tài liệu này lệch với mã thì sửa tài liệu.
 
@@ -146,15 +146,17 @@ Trạng thái "đã trả" của khoản cố định, số gốc khoản vay, s
 - Không nằm trong file sao lưu: key (`secrets`), bộ đếm token (`aiUsage`), kết quả AI lưu đệm (`aiCache`), ảnh, ghi âm, và phần nhớ trong localStorage (mục gập, kỷ lục đã báo).
 - Khôi phục thay toàn bộ dữ liệu trong một giao dịch IndexedDB; file lỗi bị từ chối và dữ liệu hiện tại giữ nguyên. Khôi phục không xóa key; "Xóa toàn bộ dữ liệu" xóa cả key.
 
-## 7. AI (tính tới v0.13)
+## 7. AI: hai tầng (D-85)
 
-Gọi thẳng OpenAI bằng key của người dùng; key chỉ nằm trong IndexedDB của máy. Hướng hai tầng từ v0.14 ở [SPEC-v0.14.md](SPEC-v0.14.md).
+Tầng trên máy là mặc định và chạy đủ khi không có key (v0.16): tách câu (D-97, D-100), gợi ý ghi chú và danh mục từ lịch sử (chỉ mục ghi chú, D-104), nhận xét tháng, tuần và mẹo thói quen theo ba giọng (D-105), Hỏi Orbit bằng luật (D-106). Tầng API gọi thẳng OpenAI bằng key của người dùng; key chỉ nằm trong IndexedDB của máy. Đọc ảnh và giọng nói hiện chỉ có ở tầng API.
 
 - Mọi lời gọi qua `src/ai/client.ts`: kiểm công tắc, key, mạng, hạn mức ngày; cộng token; hủy sau 20 giây; lỗi thì màn hình dùng cách trên máy.
 - Model nhỏ mặc định `gpt-5.4-mini`, model lớn `gpt-5`, mức suy luận thấp nhất, `store: false`. Giọng nói dùng `gpt-4o-mini-transcribe`.
 - Công tắc Đọc ảnh và Giọng nói tắt sẵn kể cả khi đã có key. Các công tắc khác bật sẵn khi lưu key lần đầu.
 - Không gửi lên AI: câu có chữ vay, mượn, nợ; câu có chữ "chia"; câu có tên người trong sổ vay nợ hoặc trong các lần chia; tên ví tự đặt.
 - Câu trả lời của Hỏi Orbit phải khớp số app tính (số, dấu, chiều so sánh, đơn vị); sai thì dùng câu trên máy.
+- Hỏi Orbit trên máy hiểu: tổng chi, tổng thu (theo danh mục), danh mục lớn nhất, khoản chi lớn nhất, trung bình ngày, so hai kỳ, số dư ví, hỏi theo ghi chú và đếm lần, còn tiêu được bao nhiêu, số dư quỹ, ai nợ ai. Kỳ: hôm nay, hôm qua, hôm kia, N ngày qua, tuần này, tuần trước, tháng này, tháng trước, tháng N, năm nay, năm ngoái. Loại câu hỏi thêm ở v0.16 không gọi AI.
+- Nhận xét trên máy ở trang Tháng và trang Tuần luôn hiện; nút "Nhận xét bằng AI" chỉ có khi có key và công tắc bật. Giọng (Dịu, Thẳng, Cà khịa) chọn ở Cài đặt → AI, dùng được khi chưa có key.
 - Nhập nhanh: AI tách mọi câu; bản nháp trên máy hiện lúc chờ và dùng khi mất mạng. Khoản chưa chắc có viền cam. 30 câu có đáp án là test cố định ở `src/domain/quick.test.ts`.
 - Bộ tách câu trên máy (v0.14, D-97, D-100): số có dấu chấm hoặc dấu phẩy nhóm là số đồng đầy đủ; đọc "chục", "rưỡi", "củ", và "cành", "xị" khi đứng cuối vế; nhân số lượng với đơn giá khi cùng danh từ ("3 ly mỗi ly 30k", "3 cái x 12k"); ngày ở đầu, giữa, cuối vế có chữ dẫn ("thứ 7 tuần trước", "hôm 25/11", "tối chủ nhật"); khoản thu ("mẹ cho 500k", "nhận lương", "bán …"); cắt ở số trần khi cả câu không có đơn vị ("phở 40 cf 20"). Khoản đoán, ngày tương lai, số tiền dưới 1.000 ₫ có viền cam.
 - Test e2e giả lập OpenAI bằng `page.route`. Chỉ `pnpm ai:smoke` gọi API thật. Test kiểm `dist` không chứa chuỗi giống key.

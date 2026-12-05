@@ -110,6 +110,8 @@ v0.14 đã xong (D-97 – D-100): tách câu đúng 98% trên các bộ đã dù
 
 v0.15 đã xong (D-101 – D-103): ở 20.000 khoản, mở app yên trong 311 ms; số dòng đọc lúc mở và lúc lưu không tăng theo lịch sử (676 dòng ở lịch sử 1 năm, 675 ở 10 năm). Cổng nằm trong CI (`e2e/perf.spec.ts`).
 
+v0.16 đã xong (D-104 – D-106): nhận xét tháng, tuần và mẹo thói quen có bản trên máy theo ba giọng; Hỏi Orbit trả lời thêm bảy loại câu hỏi không cần key; mỗi phím ở 50.000 khoản mất 0,01–0,4 ms (cổng 2 ms).
+
 Đợt thử kín trên Google Play mở ngay sau v0.14.
 
 ### 6.1 Sửa luật tách câu trong v0.14
@@ -148,6 +150,9 @@ Bản sửa đã thử trên bản sao: `~/Projects/orbit-research/tagger/rules_
 | # | Việc | Chi tiết | Hướng xử lý |
 |---|---|---|---|
 | M-01 | Bọc hay viết lại | Chưa có số đo nào trong WebView hay trên điện thoại thật | Phép thử mục 3, làm sau v0.15 để không đo nhầm chỗ chậm đã biết |
+| M-21 | Trang Tuần tính khoản cố định vào so sánh với kế hoạch tuần | `weeklyReview` (`src/domain/summary.ts`) cộng tiền nhà, hóa đơn cố định vào tổng tuần rồi so với kế hoạch tuần chỉ gồm tiền linh hoạt, nên dòng "vượt Y" bị phóng đại ở tuần đóng tiền nhà. Có từ trước v0.16; nhận xét trên máy đã tự so đúng loại (D-105) | Sửa ở `summary.ts` kèm test, trong một bản PATCH |
+| M-22 | Trang Tháng so với tháng trước chỉ dùng một phần | Tháng đầu cài app giữa chừng vẫn được dùng làm mốc so sánh ở dòng "Chi nhiều/ít hơn X%". Nhận xét trên máy đã bỏ qua kỳ như vậy (D-105) | Cùng luật: kỳ trước nằm trước ngày bắt đầu dùng thì không so |
+| M-23 | Cờ chưa chắc không hiện ở bảng Chia tiền và nút Điền | "lẩu 1.200 chia 4" nay đọc là 1.200 ₫ và hai chỗ này không có chỗ hiện viền cam (D-100) | Thêm cờ vào `SplitSentence` và dòng xem trước của nút Điền |
 | M-04 | Tính năng cần máy mới hơn Galaxy S9+ | Đã chốt (D-91): tính năng chạy tốt và chính xác được ưu tiên hơn số người dùng phục vụ được. Còn lại: xác định từng tính năng cần Android nào | Mỗi tính năng AI khai báo điều kiện máy; máy không đủ thì ẩn tính năng đó hoặc chỉ còn tầng API. Xem phiên bản Android của S9+ khi làm phép thử mục 3 |
 | M-05 | Tầng trên máy kém API bao nhiêu | Chưa chạy API trên cùng benchmark; chỉ có 30 câu của D-81. Đã duyệt chạy (D-92) | Chạy 345 câu và 421 ghi chú qua API bằng key của chủ dự án, trong hạn mức ngày của tài khoản OpenAI; quá hạn mức thì chạy tiếp hôm sau. Benchmark tách câu đã ở `bench/tach-cau` |
 | M-06 | Hiệu năng trên điện thoại thật | Mọi số đo là máy bàn giả lập CPU chậm; lần mở đầu sau khi cài chưa đo | Đo trong phép thử mục 3 |
