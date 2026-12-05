@@ -17,6 +17,7 @@ import {
 } from './query';
 import { setWalletRegistry } from './wallets';
 import { plan, tx } from './testing';
+import type { Transaction } from './types';
 
 const cats = DEFAULT_CATEGORIES;
 const TODAY = '2026-12-10'; // thứ Năm
@@ -217,8 +218,10 @@ describe('Q-02 hiểu câu hỏi trên máy', () => {
     ['Khoản ăn uống lớn nhất tháng này', { fn: 'largest_expense', period: 'this_month', categoryId: 'an-uong' }],
     ['Ăn uống tháng này so với tháng trước', { fn: 'compare', period: 'this_month', categoryId: 'an-uong' }],
     ['Danh mục nào lớn nhất tháng này?', { fn: 'top_category', period: 'this_month' }],
-    // "thứ", "thú" không phải "thu"; danh mục chi thắng từ khóa thu.
-    ['Thứ 7 tuần trước ăn uống hết bao nhiêu', { fn: 'total_expense', period: 'last_week', categoryId: 'an-uong' }],
+    // "thứ", "thú" không phải "thu"; danh mục chi thắng từ khóa thu. Thứ trong tuần là kỳ chưa hỗ trợ (bản soát v0.16, H3):
+    // trước đây câu này trả tổng cả tuần trước.
+    ['Thứ 7 tuần trước ăn uống hết bao nhiêu', null],
+    ['Tuần trước thú y hết bao nhiêu', { fn: 'note_total', period: 'last_week', notes: [{ key: 'thu y', label: 'thú y' }] }],
     ['tháng này tiền nước bao nhiêu', { fn: 'total_expense', period: 'this_month', categoryId: 'hoa-don' }],
     ['tháng này đi chợ hết bao nhiêu', { fn: 'total_expense', period: 'this_month', categoryId: 'an-uong' }],
     // Không hiểu thì nói chưa hiểu, không trả lời bằng tổng chi.
@@ -420,7 +423,8 @@ describe('Gói H: hiểu câu hỏi loại mới', () => {
       categoryId: 'di-lai',
       notes: [
         { key: 'di grab', label: 'đi grab' },
-        { key: 'grab', label: 'grab' },
+        // Câu có dấu: "grab" được coi là viết đúng dấu khi so ghi chú.
+        { key: 'grab', label: 'grab', accented: true },
       ],
     });
     expect(pq('thang truoc di grab may lan')).toMatchObject({ fn: 'note_total', period: 'last_month', count: true, notes: [{ key: 'di grab' }, { key: 'grab' }] });
@@ -608,5 +612,308 @@ describe('Gói H: hàm chạy trên máy, câu trả lời có số', () => {
     expect(queryNeeds(pq('tiền mặt còn bao nhiêu')!, TODAY)).toMatchObject({ ranges: [], wallets: true });
     expect(queryNeeds(pq('Tổng các quỹ')!, TODAY)).toMatchObject({ ranges: [], goals: true });
     expect(queryNeeds(pq('Ai đang nợ tôi?')!, TODAY)).toMatchObject({ ranges: [], debts: true });
+  });
+});
+
+// ---------- v0.16 sửa theo bản soát mã (H1–H4) ----------
+
+describe('Gói H sửa lỗi: so ghi chú, "thiếu", kỳ viết bằng chữ, "bữa"', () => {
+  const D = '2026-12-06';
+  const L = [
+    tx({ amount: 1_200_000, date: '2026-12-01', categoryId: 'hoa-don', note: 'Hóa đơn điện' }),
+    tx({ amount: 300_000, date: '2026-12-02', categoryId: 'hoa-don', note: 'hóa đơn nước' }),
+    tx({ amount: 250_000, date: '2026-12-02', categoryId: 'hoa-don', note: 'tiền điện thoại' }),
+    tx({ amount: 900_000, date: '2026-12-03', categoryId: 'hoa-don', note: 'tiền điện' }),
+    tx({ amount: 80_000, date: '2026-12-03', categoryId: 'an-uong', note: 'ăn sáng lần 2' }),
+    tx({ amount: 2_000_000, date: '2026-12-03', categoryId: 'hoa-don', note: 'trả góp lần 3' }),
+    tx({ amount: 120_000, date: '2026-12-04', categoryId: 'ca-phe', note: 'cafe với Sơn' }),
+    tx({ amount: 450_000, date: '2026-12-04', categoryId: 'an-uong', note: 'hải sản' }),
+    tx({ amount: 60_000, date: '2026-12-04', categoryId: 'suc-khoe', note: 'thuốc cảm' }),
+    tx({ amount: 50_000, date: '2026-12-05', categoryId: 'ca-phe', note: 'tra sua với Lan' }),
+    tx({ amount: 45_000, date: '2026-12-05', categoryId: 'ca-phe', note: 'trà sữa' }),
+    tx({ amount: 70_000, date: '2026-12-05', categoryId: 'an-uong', note: 'đi chợ' }),
+    tx({ amount: 500_000, date: '2026-12-05', categoryId: 'hieu-hi', note: 'quà cho mẹ' }),
+    tx({ amount: 200_000, date: '2026-12-05', categoryId: 'an-uong', note: 'ship nhanh' }),
+    tx({ amount: 35_000, date: '2026-12-06', categoryId: 'di-lai', note: 'GrabBike' }),
+    tx({ amount: 99_000, date: '2026-12-06', categoryId: 'an-uong', note: 'grabfood' }),
+    tx({ amount: 99_000, date: '2026-11-25', categoryId: 'an-uong', note: 'ăn với chị Hai' }),
+    tx({ amount: 150_000, date: '2026-12-02', categoryId: 'an-uong', note: 'kèm rau' }),
+    tx({ amount: 310_000, date: '2026-12-02', categoryId: 'mua-sam', note: 'sơn móng' }),
+  ];
+  const goals = [
+    { id: 'g1', name: 'Quỹ Tết', target: 10_000_000, archived: false, createdAt: 0 },
+    { id: 'g2', name: 'Quỹ khẩn cấp', target: 0, archived: false, createdAt: 1 },
+  ];
+  const debts = [{ id: 'd1', person: 'Lan', direction: 'borrowed' as const, note: '', createdAt: 0 }];
+  const all = [
+    ...L,
+    tx({ amount: 3_000_000, date: '2026-11-01', kind: 'borrow', debtId: 'd1' }),
+    tx({ amount: 4_000_000, date: '2026-11-01', kind: 'save', goalId: 'g1' }),
+    tx({ amount: 1_000_000, date: '2026-11-01', kind: 'save', goalId: 'g2' }),
+  ];
+  const u = (q: string) => understandQuestion(q, cats, D, goals);
+  /** Như trang Hỏi Orbit (không có AI): theo ghi chú nếu noteQueryFor nhận, không thì câu hỏi gốc. */
+  const answer = (q: string, txs: typeof all = all) => {
+    const x = u(q);
+    if (!x.query) return null;
+    const byNote = x.noteAlt ? noteQueryFor(x.query, x.noteAlt, txs, D) : null;
+    return runQuery(byNote ?? x.query, { txs, categories: cats, today: D, goals, debts });
+  };
+  const line = (q: string, txs?: typeof all) => answer(q, txs)?.headline ?? null;
+
+  describe('H1 so ghi chú theo từng từ', () => {
+    it('câu có dấu: từ ghi chú có dấu phải trùng cả dấu', () => {
+      expect(line('Tháng này mua hoa hết bao nhiêu?')).not.toContain('ghi chú');
+      expect(line('Tháng này chi cho Lan bao nhiêu')).toBe('Tháng này chi 50.000 ₫ cho 1 khoản có ghi chú "lan" (tính đến hôm nay).');
+      expect(line('Tháng này mua son hết bao nhiêu?')).not.toContain('ghi chú');
+      expect(line('Tháng này kem hết bao nhiêu')).toBe('Tháng này không thấy khoản nào có ghi chú "kem".');
+      expect(line('Tháng này cam hết bao nhiêu')).toBe('Tháng này không thấy khoản nào có ghi chú "cam".');
+      expect(line('Tháng này Sơn bao nhiêu')).toBe('Tháng này chi 430.000 ₫ cho 2 khoản có ghi chú "sơn" (tính đến hôm nay).');
+    });
+
+    it('bỏ luật tiền tố, chỉ giữ chỗ nối kiểu "GrabBike"', () => {
+      expect(line('Tháng này mua nhẫn hết bao nhiêu')).not.toContain('ghi chú');
+      expect(line('Tháng này đi grab mấy lần?')).toBe('Tháng này có 1 khoản chi có ghi chú "grab", tổng 35.000 ₫ (tính đến hôm nay).');
+    });
+
+    it('ghi chú gõ không dấu vẫn khớp câu có dấu; câu không dấu so bỏ dấu', () => {
+      expect(line('Tháng này trà sữa hết bao nhiêu?')).toBe('Tháng này chi 95.000 ₫ cho 2 khoản có ghi chú "trà sữa" (tính đến hôm nay).');
+      expect(line('thang nay tra sua het bao nhieu')).toBe('Tháng này chi 95.000 ₫ cho 2 khoản có ghi chú "tra sua" (tính đến hôm nay).');
+    });
+
+    it('thay câu trả lời theo danh mục chỉ khi có khoản khớp đúng dấu', () => {
+      const onlyPlain = all.filter((t) => t.note !== 'trà sữa');
+      const x = u('Tháng này trà sữa hết bao nhiêu?');
+      expect(x.noteAlt).toBeDefined();
+      expect(noteQueryFor(x.query!, x.noteAlt!, onlyPlain, D)).toBeNull();
+      expect(line('Tháng này trà sữa hết bao nhiêu?', onlyPlain)).toBe('Tháng này chi cho Cà phê/Đồ uống 170.000 ₫ (tính đến hôm nay).');
+    });
+  });
+
+  describe('H2 "thiếu" không phải lúc nào cũng là nợ', () => {
+    it('câu có "quỹ" xét quỹ trước; còn thiếu so với mục tiêu', () => {
+      expect(u('Quỹ Tết mình còn thiếu bao nhiêu?').query).toEqual({ fn: 'fund_balance', period: 'today', goalId: 'g1', shortfall: true });
+      expect(line('Quỹ Tết mình còn thiếu bao nhiêu?')).toBe('Quỹ Tết còn thiếu 6.000.000 ₫ để đạt mục tiêu 10.000.000 ₫.');
+      expect(line('Quỹ Tết còn thiếu bao nhiêu?')).toBe('Quỹ Tết còn thiếu 6.000.000 ₫ để đạt mục tiêu 10.000.000 ₫.');
+      expect(line('Quỹ khẩn cấp còn thiếu bao nhiêu')).toBe('Quỹ khẩn cấp chưa đặt mục tiêu; hiện có 1.000.000 ₫.');
+      expect(line('quỹ mua xe còn thiếu bao nhiêu')).toBe('Không thấy quỹ nào tên "mua xe".');
+    });
+
+    it('"thiếu … bao nhiêu" không nêu quỹ thì chưa hiểu; "thiếu ai" vẫn là nợ', () => {
+      expect(u('Mình thiếu bao nhiêu tiền nữa để mua xe?')).toEqual({ query: null, unsupported: null });
+      expect(u('Tôi còn thiếu ai tiền không').query).toEqual({ fn: 'debt_balance', period: 'today', direction: 'borrowed' });
+      expect(u('mình thiếu ai không').query).toEqual({ fn: 'debt_balance', period: 'today', direction: 'borrowed' });
+      expect(u('Tôi còn nợ bao nhiêu?').query).toEqual({ fn: 'debt_balance', period: 'today', direction: 'borrowed' });
+    });
+  });
+
+  describe('H3 kỳ viết bằng chữ', () => {
+    it.each<[string, Query]>([
+      ['Hai ngày nay chi bao nhiêu', { fn: 'total_expense', period: 'last_days', days: 2 }],
+      ['ba ngay qua an uong het bao nhieu', { fn: 'total_expense', period: 'last_days', days: 3, categoryId: 'an-uong' }],
+      ['Mười ngày qua chi bao nhiêu', { fn: 'total_expense', period: 'last_days', days: 10 }],
+      ['Bảy ngày gần đây chi bao nhiêu', { fn: 'total_expense', period: 'last_days', days: 7 }],
+    ])('"%s"', (q, expected) => {
+      expect(u(q).query).toEqual(expected);
+    });
+
+    it.each([
+      'Hai tuần qua chi bao nhiêu',
+      'Một tuần qua chi bao nhiêu',
+      'Nửa tháng qua chi bao nhiêu',
+      'Thứ 7 tuần trước chi bao nhiêu',
+      'Mấy tuần qua chi bao nhiêu',
+      'Vài ngày qua chi bao nhiêu',
+      'Một ngày qua chi bao nhiêu',
+      'thu 7 tuan truoc chi bao nhieu',
+      'Chủ nhật tuần này ăn uống hết bao nhiêu',
+      'Hai ngày trước chi bao nhiêu',
+    ])('"%s": kỳ chưa hỗ trợ, nói rõ các kỳ dùng được', (q) => {
+      const x = u(q);
+      expect(x.query).toBeNull();
+      expect(x.unsupported).toContain('các kỳ');
+    });
+
+    it('còn chữ chỉ thời gian hay số đếm thì không tìm ghi chú', () => {
+      expect(u('Tháng này ăn với chị Hai hết bao nhiêu').query?.fn).not.toBe('note_total');
+      expect(u('Tháng này đồ Tết hết bao nhiêu').query).toBeNull();
+      expect(u('Tháng này chi mấy lần trong tuần').query).toBeNull();
+      expect(u('Thứ bảy chi bao nhiêu').query).toBeNull();
+      expect(u('Tháng này mua 2 cái áo hết bao nhiêu').query?.fn).not.toBe('note_total');
+    });
+  });
+
+  it('H4 "mấy bữa" như "mấy lần"', () => {
+    expect(u('Tháng này ăn hải sản mấy bữa').query).toMatchObject({ fn: 'note_total', count: true, notes: [{ key: 'an hai san' }, { key: 'hai san' }] });
+    expect(line('Tháng này ăn hải sản mấy bữa')).toBe('Tháng này có 1 khoản chi có ghi chú "hải sản", tổng 450.000 ₫ (tính đến hôm nay).');
+  });
+});
+
+// ---------- H5: sinh câu hỏi từ khuôn, kiểm câu trả lời theo ghi chú bằng một cách tính riêng ----------
+
+describe('H5 câu hỏi sinh từ khuôn: câu trả lời theo ghi chú cộng đúng các khoản có cụm đó', () => {
+  const D = '2026-12-06'; // Chủ nhật; tuần này 30/11–6/12
+  const notes: [string, number, string, string?, Transaction['kind']?][] = [
+    ['2026-12-01', 1_200_000, 'hoa-don', 'Hóa đơn điện'],
+    ['2026-12-02', 300_000, 'hoa-don', 'hóa đơn nước'],
+    ['2026-12-03', 900_000, 'hoa-don', 'tiền điện'],
+    ['2026-11-04', 850_000, 'hoa-don', 'tien dien thang 10'],
+    ['2026-12-04', 120_000, 'ca-phe', 'cafe với Sơn'],
+    ['2026-12-02', 310_000, 'mua-sam', 'sơn móng'],
+    ['2026-12-05', 90_000, 'mua-sam', 'son môi'],
+    ['2026-12-04', 450_000, 'an-uong', 'hải sản'],
+    ['2026-11-27', 380_000, 'an-uong', 'hai san Vung Tau'],
+    ['2026-12-05', 50_000, 'ca-phe', 'tra sua với Lan'],
+    ['2026-12-06', 45_000, 'ca-phe', 'trà sữa'],
+    ['2026-11-24', 55_000, 'ca-phe', 'Trà Sữa Phúc Long'],
+    ['2026-12-06', 35_000, 'di-lai', 'GrabBike'],
+    ['2026-12-06', 99_000, 'an-uong', 'grabfood'],
+    ['2026-11-30', 60_000, 'di-lai', 'Grab đi làm'],
+    ['2026-12-02', 150_000, 'an-uong', 'kèm rau'],
+    ['2026-12-03', 30_000, 'an-uong', 'kem Tràng Tiền'],
+    ['2026-12-04', 60_000, 'suc-khoe', 'thuốc cảm'],
+    ['2026-12-05', 40_000, 'an-uong', 'cam vắt'],
+    ['2026-12-05', 200_000, 'an-uong', 'ship nhanh'],
+    ['2026-10-10', 5_000_000, 'mua-sam', 'nhẫn cưới'],
+    ['2026-12-01', 250_000, 'hieu-hi', 'hoa tặng mẹ'],
+    ['2026-12-06', 20_000, 'ca-phe', 'trà sữa', 'refund'],
+    ['2026-12-03', 2_000_000, 'thu-nhap-phu', 'bán hải sản', 'income'],
+    ['2026-11-25', 99_000, 'an-uong', 'ăn với chị Hai'],
+    ['2026-12-05', 70_000, 'an-uong', 'cá kho'],
+    ['2026-12-01', 65_000, 'an-uong', 'dau an'],
+    ['2026-11-29', 120_000, 'mua-sam', 'ô dù'],
+    ['2026-12-05', 300_000, 'thu-nhap-phu', 'Lan trả tiền ship', 'income'],
+  ];
+  const T = notes.map(([date, amount, categoryId, note, kind]) => tx({ date, amount, categoryId, note: note ?? '', kind: kind ?? 'expense' }));
+  const goals = [{ id: 'g1', name: 'Quỹ Tết', target: 10_000_000, archived: false, createdAt: 0 }];
+  const debts = [{ id: 'd1', person: 'Lan', direction: 'borrowed' as const, note: '', createdAt: 0 }];
+  const all = [...T, tx({ amount: 3_000_000, date: '2026-11-01', kind: 'borrow', debtId: 'd1' }), tx({ amount: 4_000_000, date: '2026-11-01', kind: 'save', goalId: 'g1' })];
+
+  // Cách so riêng của test, viết thẳng từ quyết định H1.
+  const strip = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase();
+  const marked = (s: string) => strip(s) !== s.normalize('NFC').toLowerCase();
+  const sameWord = (t: string, q: string, accented: boolean): 'exact' | 'plain' | null =>
+    t === q ? 'exact' : (!accented || !marked(t)) && strip(t) === strip(q) ? 'plain' : null;
+  const oracle = (note: string, phrase: string, accented: boolean) => {
+    const raw = note.normalize('NFC').match(/[\p{L}\p{N}]+/gu) ?? [];
+    const ph = phrase.normalize('NFC').toLowerCase().split(' ');
+    let best: 'exact' | 'plain' | null = null;
+    for (let i = 0; i + ph.length <= raw.length; i++) {
+      let all: 'exact' | 'plain' | null = 'exact';
+      ph.forEach((q, j) => {
+        const w = raw[i + j]!;
+        let m = sameWord(w.toLowerCase(), q, accented);
+        if (!m && j === ph.length - 1 && q.length >= 3 && w.length > q.length && w[q.length] === w[q.length]!.toUpperCase() && w[q.length] !== w[q.length]!.toLowerCase()) {
+          m = sameWord(w.slice(0, q.length).toLowerCase(), q, accented);
+        }
+        all = !m || !all ? null : m === 'plain' ? 'plain' : all;
+      });
+      if (all === 'exact') return 'exact';
+      best ??= all;
+    }
+    return best;
+  };
+  const money = (v: string) => Number(v.replace(/[^\d]/g, ''));
+  const row = (a: { rows: { label: string; value: string }[] }, label: string) => a.rows.find((r) => r.label === label)?.value;
+
+  const periods: [string, string, string][] = [
+    ['tháng này', 'thang nay', 'this_month'],
+    ['tuần trước', 'tuan truoc', 'last_week'],
+    ['tuần này', 'tuan nay', 'this_week'],
+    ['hôm qua', 'hom qua', 'yesterday'],
+    ['hôm nay', 'hom nay', 'today'],
+    ['7 ngày qua', '7 ngay qua', 'last_days'],
+    ['hai ngày nay', 'hai ngay nay', 'last_days'],
+    ['tháng trước', 'thang truoc', 'last_month'],
+    ['năm nay', 'nam nay', 'this_year'],
+  ];
+  const objects: [string, string][] = [
+    ['ăn uống', 'an uong'],
+    ['cà phê', 'ca phe'],
+    ['trà sữa', 'tra sua'],
+    ['grab', 'grab'],
+    ['hải sản', 'hai san'],
+    ['tiền điện', 'tien dien'],
+    ['Sơn', 'Son'],
+    ['hoa', 'hoa'],
+    ['kem', 'kem'],
+    ['nhẫn', 'nhan'],
+    ['son', 'son'],
+    ['cam', 'cam'],
+    ['cá', 'ca'],
+    ['dầu ăn', 'dau an'],
+    ['ô', 'o'],
+    ['ship', 'ship'],
+    ['quỹ Tết', 'quy Tet'],
+    ['Lan', 'Lan'],
+  ];
+  const forms = [
+    (p: string, o: string) => `${p} ${o} hết bao nhiêu`,
+    (p: string, o: string) => `${p} ${o} mấy lần`,
+    (p: string, o: string) => `${o} ${p} bao nhiêu tiền`,
+    (p: string, o: string) => `${p} chi cho ${o} bao nhiêu`,
+    (p: string, o: string) => `${p} ${o} được bao nhiêu`,
+    (p: string, o: string) => `${p} có bao nhiêu khoản ${o}`,
+  ];
+  const plainForms = [
+    (p: string, o: string) => `${p} ${o} het bao nhieu`,
+    (p: string, o: string) => `${p} ${o} may lan`,
+    (p: string, o: string) => `${o} ${p} bao nhieu tien`,
+    (p: string, o: string) => `${p} chi cho ${o} bao nhieu`,
+    (p: string, o: string) => `${p} ${o} duoc bao nhieu`,
+    (p: string, o: string) => `${p} co bao nhieu khoan ${o}`,
+  ];
+  const cases: { q: string; period: string }[] = [];
+  for (const [pm, pp, key] of periods)
+    for (const [om, op] of objects) {
+      for (const f of forms) cases.push({ q: f(pm, om), period: key });
+      for (const f of plainForms) cases.push({ q: f(pp, op), period: key });
+    }
+
+  it(`${cases.length} câu: kỳ đúng, theo ghi chú thì nêu cụm và số khoản, cộng đúng các khoản có cụm`, () => {
+    expect(cases.length).toBeGreaterThanOrEqual(150);
+    const problems: string[] = [];
+    let byNote = 0;
+    for (const { q, period } of cases) {
+      const x = understandQuestion(q, cats, D, goals);
+      if (!x.query) continue;
+      const alt = x.noteAlt ? noteQueryFor(x.query, x.noteAlt, all, D) : null;
+      const query = alt ?? x.query;
+      const a = runQuery(query, { txs: all, categories: cats, today: D, goals, debts });
+      const bad = (why: string) => problems.push(`${q} → ${a.headline} (${why})`);
+      const totals = ['total_expense', 'total_income', 'note_total'].includes(query.fn);
+      if (totals && a.period.key !== period) bad(`kỳ ${a.period.key}`);
+      // Mọi câu đều nêu một đối tượng: trả lời bằng tổng hay số khoản của mọi khoản là bỏ qua đối tượng.
+      // Trừ hai câu không dấu đọc được theo nghĩa khác: "nhan duoc" là "nhận được", "ca tháng này" là "cả tháng này".
+      const otherReading = / nhan duoc /.test(` ${q} `) || /^ca /.test(q);
+      if (totals && !query.categoryId && !query.notes?.length && !otherReading) bad('bỏ qua đối tượng');
+      const inPeriod = all.filter((t) => t.date >= a.period.from && t.date <= a.period.to);
+      if (query.fn === 'total_expense' && query.categoryId) {
+        const v = inPeriod.reduce((s, t) => s + (t.categoryId !== query.categoryId ? 0 : t.kind === 'expense' ? t.amount : t.kind === 'refund' ? -t.amount : 0), 0);
+        if (a.big !== Math.max(0, v)) bad(`tổng danh mục phải là ${v}`);
+      }
+      if (query.fn !== 'note_total') continue;
+      const phrase = row(a, 'Ghi chú có')?.replace(/"/g, '');
+      if (phrase !== undefined) {
+        byNote++;
+        const income = !!row(a, 'Tổng thu');
+        const accented = marked(q);
+        if (!strip(q).includes(strip(phrase))) bad('cụm không có trong câu hỏi');
+        if (!a.headline.includes(`"${phrase}"`) || !/\d+ khoản/.test(a.headline)) bad('không nêu cụm hay số khoản');
+        const hits = inPeriod.filter((t) => t.kind === (income ? 'income' : 'expense')).map((t) => [t, oracle(t.note, phrase, accented)] as const);
+        const items = hits.filter(([, m]) => m).map(([t]) => t);
+        const sum = items.reduce((s, t) => s + t.amount, 0);
+        if (money(row(a, income ? 'Tổng thu' : 'Tổng chi')!) !== sum) bad(`tổng phải là ${sum}`);
+        if (row(a, 'Số khoản') !== `${items.length} khoản`) bad(`số khoản phải là ${items.length}`);
+        if (alt && !hits.some(([, m]) => m === 'exact')) bad('thay câu theo danh mục mà chỉ khớp bỏ dấu');
+      } else if (a.big !== null) {
+        // Đếm theo danh mục (hoặc mọi khoản chi).
+        const items = inPeriod.filter((t) => t.kind === 'expense' && (!query.categoryId || t.categoryId === query.categoryId));
+        if (money(row(a, 'Tổng chi')!) !== items.reduce((s, t) => s + t.amount, 0) || row(a, 'Số khoản') !== `${items.length} khoản`) bad('đếm theo danh mục sai');
+        if (query.notes?.length && !a.headline.includes('không thấy')) bad('đã tìm ghi chú mà không nói không thấy');
+      }
+    }
+    expect(problems).toEqual([]);
+    expect(byNote).toBeGreaterThan(50);
   });
 });
