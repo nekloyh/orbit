@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from '../defaults';
+import { linkedSumsOf } from '../ledgers';
 import { plan, tx } from '../testing';
 import type { Goal, InsightLog } from '../types';
 import { afterTxInsight, openInsight, pick } from './engine';
@@ -31,6 +32,10 @@ function ctx(partial: Partial<InsightContext> & { today: string }): InsightConte
       lastBackupAt: new Date('2026-11-09T08:00:00').getTime(),
     },
     logs: [],
+    // Mặc định ngày sớm nhất lấy từ chính txs của test, như khi cả lịch sử đều được nạp.
+    firstDate: (partial.txs ?? []).reduce<string | null>((m, t) => (m === null || t.date < m ? t.date : m), null),
+    // Tổng quỹ, khoản vay mặc định tính từ chính txs của test, như ledgerSums tính từ cả bảng.
+    linked: linkedSumsOf(partial.txs ?? []),
     ...partial,
   };
 }
@@ -154,7 +159,7 @@ describe('quy tắc khi mở app', () => {
     const old = { ...c, settings: { ...c.settings, lastBackupAt: c.now - 8 * 24 * HOUR } };
     expect(w08(old)?.text).toBe('Đã 8 ngày chưa sao lưu dữ liệu');
     expect(w08(c)).toBeNull();
-    expect(w08({ ...never, txs: [] })).toBeNull();
+    expect(w08({ ...never, txs: [], firstDate: null })).toBeNull();
   });
 
   it('W-04: hóa đơn còn ≤ 3 ngày, chưa trả', () => {

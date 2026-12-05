@@ -1,3 +1,4 @@
+import type { LinkedSums } from '../ledgers';
 import type {
   Category,
   DayMark,
@@ -73,7 +74,15 @@ export interface Insight {
 export interface InsightContext {
   now: number;
   today: string;
+  /**
+   * Từ v0.15 chỉ gồm giao dịch có ngày từ đầu khoảng nạp (insightWindowStart); quy tắc cần cả lịch sử thì dùng firstDate
+   * (ngày sớm nhất) hoặc linked (số dư quỹ, khoản vay).
+   */
   txs: Transaction[];
+  /** Tổng của quỹ và khoản vay qua CẢ lịch sử (ledgerSums), không chỉ phần trong txs. */
+  linked: LinkedSums;
+  /** Ngày của giao dịch sớm nhất trong cả cơ sở dữ liệu; null khi chưa có giao dịch nào. */
+  firstDate: string | null;
   plans: MonthPlan[];
   categories: Category[];
   goals: Goal[];

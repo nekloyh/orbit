@@ -1,6 +1,6 @@
-# Orbit — sản phẩm hiện tại (v0.14.0)
+# Orbit — sản phẩm hiện tại (v0.15.0)
 
-App làm gì và theo quy tắc nào, tính tới bản 0.14.0. Hướng đi tiếp theo: [SPEC-v0.14.md](SPEC-v0.14.md). Lý do của từng lựa chọn: [DECISIONS-v0.2-v0.13.md](DECISIONS-v0.2-v0.13.md).
+App làm gì và theo quy tắc nào, tính tới bản 0.15.0. Hướng đi tiếp theo: [SPEC-v0.14.md](SPEC-v0.14.md). Lý do của từng lựa chọn: [DECISIONS-v0.2-v0.13.md](DECISIONS-v0.2-v0.13.md).
 
 Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. Chú thích mã còn ghi `SPEC-v0.x §n` là chỉ các file đó; đọc bản gốc bằng `git show v0.13.0:docs/SPEC-v0.x.md`. Mã nguồn và test là nguồn đúng nhất; chỗ nào tài liệu này lệch với mã thì sửa tài liệu.
 
@@ -105,7 +105,7 @@ Bộ máy ở `src/domain/insights/`; tên, ưu tiên, thời gian chờ từng 
 | B-01 | 0.2 | Số bốn chữ số có nút "Hay là 2.500 ₫?" |
 | B-02, B-03 | 0.2 | Số dư theo ví; chuyển tiền giữa ví |
 | B-04 | 0.2 | Thống kê mở Giao dịch đã lọc |
-| B-05 | 0.2 | Gói JS chính tối đa 162,8 kB gzip |
+| B-05 | 0.2 | JavaScript khởi đầu tối đa 160 kB gzip; `pnpm build` kiểm (D-103) |
 | A-01 | 0.2 | Cài đặt → AI: key, model, giới hạn token, công tắc từng tính năng |
 | A-02 | 0.2 | Một cổng gọi AI (`src/ai/client.ts`) |
 | A-03 | 0.2 | Nhập bằng câu, nay là Nhập nhanh trên màn Ghi |
@@ -139,7 +139,9 @@ Trạng thái "đã trả" của khoản cố định, số gốc khoản vay, s
 
 ## 6. Dữ liệu
 
-- Kiểu dữ liệu: `src/domain/types.ts`. Bảng và các bước nâng cấp: `src/db/schema.ts` (IndexedDB version 4). File sao lưu: `src/db/backup.ts` (version 3, nhập được file version 1 và 2; mẫu ở `src/db/fixtures`).
+- Kiểu dữ liệu: `src/domain/types.ts`. Bảng và các bước nâng cấp: `src/db/schema.ts` (IndexedDB version 5). File sao lưu: `src/db/backup.ts` (version 3, nhập được file version 1 và 2; mẫu ở `src/db/fixtures`).
+- Bảng `ledgerSums` (version 5, D-101) giữ sẵn số liệu suy ra: tổng theo ví, số dư quỹ, gốc và đã trả của khoản vay, số dòng, bộ đếm sửa đổi. Một middleware của Dexie cập nhật nó trong cùng giao dịch với mọi lần ghi; app tự kiểm và sửa mỗi ngày một lần. Bảng không vào file sao lưu.
+- Lúc mở app và lúc lưu, app chỉ đọc giao dịch theo khoảng ngày (D-102): số dòng đọc không tăng theo độ dài lịch sử.
 - Số version của IndexedDB và của file sao lưu tách nhau. Thêm trường không bắt buộc thì không tăng version file.
 - Không nằm trong file sao lưu: key (`secrets`), bộ đếm token (`aiUsage`), kết quả AI lưu đệm (`aiCache`), ảnh, ghi âm, và phần nhớ trong localStorage (mục gập, kỷ lục đã báo).
 - Khôi phục thay toàn bộ dữ liệu trong một giao dịch IndexedDB; file lỗi bị từ chối và dữ liệu hiện tại giữ nguyên. Khôi phục không xóa key; "Xóa toàn bộ dữ liệu" xóa cả key.
@@ -183,6 +185,7 @@ Token màu, cỡ chữ và lớp dùng chung ở `src/index.css`; màu dải tr�
 - Unit (Vitest) cho `src/domain`, `src/db`, `src/ai` và các cổng tĩnh trong `src/ui`.
 - e2e (Playwright): WebKit giả lập iPhone 12 mini chạy cả bộ; Chromium 412 × 774 chạy `e2e/android.spec.ts`.
 - Benchmark tách câu ở `bench/tach-cau`, chạy cùng `pnpm test`, đáp án do model viết và model khác soát (D-99), chưa có người soát. `bo-1`, `bo-2`, `bo-3` (445 câu) đã dùng để chỉnh luật: ngưỡng đúng trên 95% câu, sai ngầm không quá 1%. `bo-4-niem-phong` (100 câu) không được dùng để chỉnh luật và là con số báo cáo: 91% câu đúng, 2,5% sai ngầm (D-100).
+- Cổng hiệu năng (D-103): `e2e/perf.spec.ts` đếm số dòng đọc từ IndexedDB lúc mở và lúc lưu ở hai lịch sử dài ngắn khác nhau; `pnpm build` hỏng khi JavaScript khởi đầu vượt 160 kB gzip; `pnpm perf` in bảng số đo.
 - `pnpm gate` = unit, build, e2e lặp hai lần. Máy đang tải nặng thì các ca e2e dài có thể hết giờ; chạy lại với ít luồng hơn trước khi kết luận là lỗi.
 - Đổi schema: tăng version Dexie, thêm bước nâng cấp file sao lưu, thêm file mẫu của version cũ vào test.
 

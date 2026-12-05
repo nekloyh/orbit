@@ -12,7 +12,7 @@ import {
   weekStart,
   weekday,
 } from '../dates';
-import { debtStatuses, goalBalance, openDebts } from '../ledgers';
+import { debtStatusesFrom, goalBalanceFrom, openDebts } from '../ledgers';
 import { floorTo, formatCompact, formatPercent, formatVND } from '../money';
 import { walletName } from '../wallets';
 import { weeklyReview } from '../summary';
@@ -25,7 +25,8 @@ const DAY_MS = 86_400_000;
 
 /** W-08 / F-33: ≥ 7 ngày chưa xuất file sao lưu. */
 export function w08(ctx: InsightContext): Insight | null {
-  if (ctx.txs.length === 0) return null;
+  // Chưa có giao dịch nào trong cả cơ sở dữ liệu (ctx.txs chỉ là khoảng ngày gần đây nên có thể rỗng dù có lịch sử).
+  if (ctx.firstDate === null) return null;
   const ref = ctx.settings.lastBackupAt ?? ctx.settings.installedAt;
   const days = Math.floor((ctx.now - ref) / DAY_MS);
   if (days < 7) return null;
@@ -78,7 +79,7 @@ export function w10(ctx: InsightContext): Insight | null {
 
 /** W-06: khoản vay quá ngày hẹn trả. */
 export function w06(ctx: InsightContext): Insight[] {
-  return openDebts(debtStatuses(ctx.debts, ctx.txs, ctx.today))
+  return openDebts(debtStatusesFrom(ctx.debts, ctx.linked, ctx.today))
     .filter((s) => s.overdueDays !== null)
     .sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0))
     .map((s) => ({
@@ -178,7 +179,7 @@ export function s04(ctx: InsightContext): Insight | null {
   if (amount <= 0) return null;
   const goal =
     goals.find((g) => g.template === 'tet' && (!g.deadline || g.deadline >= ctx.today)) ??
-    [...goals].sort((a, b) => b.target - goalBalance(b.id, ctx.txs) - (a.target - goalBalance(a.id, ctx.txs)))[0]!;
+    [...goals].sort((a, b) => b.target - goalBalanceFrom(ctx.linked, b.id) - (a.target - goalBalanceFrom(ctx.linked, a.id)))[0]!;
   const unsavedNote = m.unsaved > 0 ? ` (gồm ${formatCompact(m.unsaved)} tiết kiệm kế hoạch chưa góp)` : '';
   return {
     ruleId: 'S-04',
@@ -266,7 +267,7 @@ export function s07(ctx: InsightContext): Insight | null {
       actions: [{ type: 'create-goal', label: 'Lập quỹ', template: 'emergency', target: 3 * fixed }],
     };
   }
-  const months = goalBalance(goal.id, ctx.txs) / fixed;
+  const months = goalBalanceFrom(ctx.linked, goal.id) / fixed;
   if (months >= 3) return null;
   return {
     ruleId: 'S-07',

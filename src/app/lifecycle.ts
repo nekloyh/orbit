@@ -53,15 +53,49 @@ async function checkRound(today: string, setRound: (f: (r: string | null) => str
 }
 
 /**
- * Kỷ lục mới (D-80): báo bằng thông báo một lần, khi khởi động hoặc sang ngày mới. Không báo khi Hết vòng đang chờ hiện
- * (lần mở sau sẽ báo) hay đang ở Thói quen. Mã tính kỷ lục là gói riêng, tải sau.
+ * Chạy khi máy rảnh, ngoài đường khởi động; trình duyệt không có requestIdleCallback (Safari) thì đợi khoảng 1,5 s.
+ * Luôn có setTimeout dự phòng: có môi trường nhận requestIdleCallback mà không bao giờ gọi lại.
  */
-async function checkRecord(today: string, showToast: (t: { text: string }) => void): Promise<void> {
-  const settings = await getSettings();
-  if (!settings.onboardingDone || settings.activeTracker === 'habits') return;
-  const { checkNewRecord } = await import('./records');
-  const text = await checkNewRecord(today);
-  if (text) showToast({ text });
+function whenIdle(fn: () => void): void {
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  const idle = typeof requestIdleCallback === 'function';
+  if (idle) requestIdleCallback(once, { timeout: 3000 });
+  setTimeout(once, idle ? 3000 : 1500);
+}
+
+let recordCheckPending = false;
+
+/**
+ * Kỷ lục mới (D-80): báo bằng thông báo một lần. Không báo khi Hết vòng đang chờ hiện hay đang ở Thói quen; khi được báo
+ * lại trong ngày (quay về Tài chính, mở lại app) thì báo từ đệm. Mã tính kỷ lục là gói riêng, tải sau.
+ * v0.15: chạy lúc máy rảnh. Đọc cả lịch sử nhiều nhất một lần mỗi ngày (tính kỷ lục và kiểm tổng từng ví trong
+ * ledgerSums); các lần khác chỉ đếm dòng để phát hiện tổng lệch.
+ */
+function scheduleRecordCheck(
+  today: string,
+  opts: { onboarded: boolean; resume: boolean; canAnnounce: () => Promise<boolean> },
+  showToast: (t: { text: string }) => void,
+): void {
+  if (recordCheckPending || !opts.onboarded) return;
+  recordCheckPending = true;
+  whenIdle(() => {
+    void (async () => {
+      try {
+        const { dailyRecordCheck } = await import('./records');
+        const text = await dailyRecordCheck(today, opts);
+        if (text) showToast({ text });
+      } catch (e) {
+        console.error('Lỗi kiểm kỷ lục', e);
+      } finally {
+        recordCheckPending = false;
+      }
+    })();
+  });
 }
 
 export function useAppLifecycle(tracker: TrackerId): void {
@@ -103,7 +137,19 @@ export function useAppLifecycle(tracker: TrackerId): void {
         const card = await nextCard(now, reason === 'resume' ? latest.current.ui.card : null);
         latest.current.ui.setCard(card);
         const roundDueNow = await checkRound(today, latest.current.ui.setRound);
-        if (reason !== 'resume' && !roundDueNow && latest.current.ui.round === null) await checkRecord(today, latest.current.ui.showToast);
+        // Điều kiện báo xét ngay lúc này như trước v0.15 (chưa xong onboarding thì không đọc, không báo), và xét lại lúc
+        // chạy (đã mở Hết vòng hay chuyển sang Thói quen trong lúc chờ thì thôi).
+        const s = await getSettings();
+        const allowed = !roundDueNow && latest.current.ui.round === null && s.activeTracker !== 'habits';
+        scheduleRecordCheck(
+          today,
+          {
+            onboarded: !!s.onboardingDone,
+            resume: reason === 'resume',
+            canAnnounce: async () => allowed && latest.current.ui.round === null && (await getSettings()).activeTracker !== 'habits',
+          },
+          (t) => latest.current.ui.showToast(t),
+        );
       } catch (e) {
         console.error('Lỗi tác vụ khi mở app', e);
       } finally {

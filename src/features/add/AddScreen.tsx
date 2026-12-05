@@ -11,14 +11,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
 import { RECORD_ERROR_TEXT, useVoiceClip } from '../../app/media';
-import { useCategories, useDebts, useGoals, useLinkedTxs, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince, useWallets } from '../../app/hooks';
+import { useCategories, useDebts, useGoals, useLinkedSums, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince, useWallets } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
 import { billsOf, computeBudget, incomeStatus, keptIncomeMonth } from '../../domain/budget';
 import { addDays, formatDayShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
 import { INCOME_WALLET_ID, SALARY_CATEGORY_ID } from '../../domain/defaults';
 import { usableWallet } from '../../domain/wallets';
 import { KIND_LABELS } from '../../domain/exportFormats';
-import { type DebtStatus, debtStatuses, goalBalance, openDebts } from '../../domain/ledgers';
+import { type DebtStatus, debtStatusesFrom, goalBalanceFrom, openDebts } from '../../domain/ledgers';
 import { type KeypadKey, formatCompact, formatNumber, formatVND } from '../../domain/money';
 import { guessCategory, parseLine } from '../../domain/parseLine';
 import { type Words, dailyRate, tryWords } from '../../domain/forecast';
@@ -144,7 +144,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   const quickAdds = useQuickAdds();
   const goals = useGoals();
   const debts = useDebts();
-  const linked = useLinkedTxs();
+  const linked = useLinkedSums();
   const record = useRecorder();
 
   // D-58: mọi khoản tiền ghi ở một màn. Loại đầu tiên theo việc mở màn: hóa đơn, thu nhập dự kiến, khoản nợ, quỹ.
@@ -250,7 +250,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, settings === undefined]);
   const activeGoals = goals.filter((g) => !g.archived);
-  const statuses = useMemo(() => debtStatuses(debts, linked, today), [debts, linked, today]);
+  const statuses = useMemo(() => debtStatusesFrom(debts, linked, today), [debts, linked, today]);
   const openList = openDebts(statuses);
   const loanPeople = useMemo(() => debts.filter((d) => !d.split).map((d) => d.person), [debts]);
   const people = usePeopleNames();
@@ -1188,7 +1188,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
               <div className="flex flex-wrap gap-2" role="group" aria-label="Quỹ">
                 {shownGoals.map((g) => (
                   <Chip key={g.id} selected={g.id === target} onClick={() => setTarget(g.id)}>
-                    {g.name} <span className="opacity-70">{formatCompact(goalBalance(g.id, linked))}</span>
+                    {g.name} <span className="opacity-70">{formatCompact(goalBalanceFrom(linked, g.id))}</span>
                   </Chip>
                 ))}
                 {!editing && kind === 'save' && newGoal && (

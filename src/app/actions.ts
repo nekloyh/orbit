@@ -17,8 +17,8 @@ import {
 import { type InsightCard, useUI } from './ui';
 
 /**
- * Ghi một giao dịch, hiện thông báo "Đã lưu · Hoàn tác" (F-06) ngay, rồi mới chạy quy tắc sau giao dịch: quy tắc đọc cả
- * lịch sử nên ở 20.000 khoản mất gần 2 giây, không được chặn thông báo (v0.14, D-84).
+ * Ghi một giao dịch, hiện thông báo "Đã lưu · Hoàn tác" (F-06) ngay, rồi mới chạy quy tắc sau giao dịch: việc
+ * nạp ngữ cảnh và tính quy tắc không được chặn thông báo (v0.14, D-98). Từ v0.15 ngữ cảnh chỉ nạp theo khoảng ngày.
  * Tối đa 1 thông điệp (E-01 quy tắc 1). D-63: thông báo chỉ một dòng, nên thông điệp nằm ở mục "Lưu ý" của Ngân sách
  * và dòng lưu ý trên dải Trăng của Tổng quan, kèm chấm đỏ trên tab; VoiceOver đọc "Có lưu ý mới" cùng thông báo.
  * Thông điệp đã ghi là đã hiện, nên thông điệp mới không thay thông điệp đang chờ quan trọng hơn (số ưu tiên nhỏ hơn).
@@ -43,7 +43,8 @@ export function useRecorder() {
       });
       void (async () => {
         try {
-          const ctx = await loadInsightContext(now);
+          // Quy tắc sau giao dịch tính quanh ngày của khoản vừa ghi, có thể là một ngày cũ.
+          const ctx = await loadInsightContext(now, t.date);
           const { afterTxInsight } = await import('../domain/insights/engine');
           const insight = afterTxInsight(ctx, t);
           // Đã hoàn tác trong lúc tính thì bỏ: không ghi nhật ký, không hiện lưu ý cho khoản không còn.

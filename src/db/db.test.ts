@@ -492,7 +492,8 @@ describe('DL-01 nâng cấp IndexedDB lên version 4', () => {
     old.close();
     const next = new OrbitDB(name);
     await next.open();
-    expect(next.verno).toBe(4);
+    expect(next.verno).toBe(5);
+    expect(await next.ledgerSums.get('w:cash')).toEqual({ id: 'w:cash', value: -45_000 });
     expect(await next.transactions.get('t1')).toMatchObject({ note: 'phở' });
     expect(await next.habits.count()).toBe(1);
     expect([await next.splits.count(), await next.splitGroups.count(), await next.transactions.where('splitId').equals('x').count()]).toEqual([0, 0, 0]);
@@ -528,7 +529,7 @@ describe('DL-01 nâng cấp IndexedDB lên version 3', () => {
 
     const next = new OrbitDB(name);
     await next.open();
-    expect(next.verno).toBe(4);
+    expect(next.verno).toBe(5);
     expect(await next.transactions.get('t1')).toMatchObject({ amount: 45_000, note: 'phở' });
     expect((await next.secrets.get('openai'))?.value).toBe('sk-test-khong-phai-key-that');
     expect((await next.aiUsage.get('2026-11-30:small'))?.tokens).toBe(420);
