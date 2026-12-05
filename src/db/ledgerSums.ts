@@ -6,6 +6,9 @@
  * - `rev`: bộ đếm, tăng 1 mỗi lần có ghi vào transactions, dayMarks hoặc monthPlans (đệm Kỷ lục dựa vào nó).
  * - `epoch`: giá trị `rev` lúc bảng transactions bị xóa hết lần gần nhất (khôi phục file sao lưu, xóa toàn bộ dữ liệu):
  *   dữ liệu đã được thay cả, đệm Kỷ lục của hôm nay không còn dùng được.
+ * - `n`: số dòng của transactions. So với `count()` (đếm sẵn của IndexedDB, không đọc dòng nào) để phát hiện lệch do một
+ *   kết nối không qua middleware (thẻ hay bản cache còn chạy v0.14: Dexie vẫn mở được cơ sở dữ liệu đã lên version 5).
+ *   Chưa có dòng = chưa biết (không tự tạo từ chênh lệch); bước nâng cấp, `clear()` và verifyLedgerSums ghi giá trị đúng.
  *
  * Cập nhật bằng một middleware DBCore, nên mọi đường ghi (add, bulkPut, update, where().delete(), clear()...) đều cập
  * nhật tổng trong CÙNG giao dịch IndexedDB: giao dịch hủy thì tổng cũng quay lui. Middleware ở mức mặc định (10), nằm trên
@@ -23,6 +26,7 @@ export interface LedgerSum {
 export const LEDGER_SUMS = 'ledgerSums';
 export const REV_ID = 'rev';
 export const EPOCH_ID = 'epoch';
+export const COUNT_ID = 'n';
 export const WALLET_PREFIX = 'w:';
 /** Khoảng khóa của mọi dòng `w:*` (để đọc số dư mà dòng `rev` đổi không làm chạy lại). */
 export const WALLET_LOWER = WALLET_PREFIX;
@@ -77,11 +81,14 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
       return next;
     }
 
-    /** Cộng chênh lệch vào các dòng `w:*` và tăng `rev`; `clearWallets` thì xóa mọi dòng `w:*` trước và ghi `epoch`. */
-    function write(trans: DBCoreTransaction, deltas: Map<string, number>, clearWallets = false): Promise<void> {
+    /**
+     * Cộng chênh lệch vào các dòng `w:*`, tăng `rev`, cộng `count` vào `n` (nếu đã có dòng `n`).
+     * `clearWallets` (bảng transactions vừa bị xóa hết): xóa mọi dòng `w:*` trước, đặt `n` = 0 và ghi `epoch`.
+     */
+    function write(trans: DBCoreTransaction, deltas: Map<string, number>, count = 0, clearWallets = false): Promise<void> {
       const sums = down.table(LEDGER_SUMS);
-      const ids = [REV_ID];
-      const adds = [1];
+      const ids = [REV_ID, COUNT_ID];
+      const adds = [1, count];
       for (const [w, v] of deltas) {
         if (v === 0) continue;
         ids.push(WALLET_PREFIX + w);
@@ -91,8 +98,11 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
         sums
           .getMany({ trans, keys: ids })
           .then((rows: (LedgerSum | undefined)[]) => {
-            const values = ids.map((id, i) => ({ id, value: (rows[i]?.value ?? 0) + adds[i]! }));
-            if (clearWallets) values.push({ id: EPOCH_ID, value: values[0]!.value });
+            const rev = (rows[0]?.value ?? 0) + 1;
+            const values: LedgerSum[] = [{ id: REV_ID, value: rev }];
+            if (clearWallets) values.push({ id: COUNT_ID, value: count }, { id: EPOCH_ID, value: rev });
+            else if (rows[1] && count !== 0) values.push({ id: COUNT_ID, value: rows[1].value + count });
+            for (let i = 2; i < ids.length; i++) values.push({ id: ids[i]!, value: (rows[i]?.value ?? 0) + adds[i]! });
             return sums.mutate({ trans, type: 'put', values });
           })
           .then((res) => {
@@ -104,14 +114,19 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
     function mutateTransactions(table: DBCoreTable, req: DBCoreMutateRequest): Promise<DBCoreMutateResponse> {
       const { trans } = req;
       const pk = table.schema.primaryKey;
-      const after = (res: DBCoreMutateResponse, deltas: Map<string, number>, clearWallets = false) =>
-        write(trans, deltas, clearWallets).then(() => res);
+      const after = (res: DBCoreMutateResponse, deltas: Map<string, number>, count = 0, clearWallets = false) =>
+        write(trans, deltas, count, clearWallets).then(() => res);
 
       if (req.type === 'add') {
         return table.mutate(req).then((res) => {
           const d = new Map<string, number>();
-          req.values.forEach((v, i) => failed(res, i) || addDelta(d, v as Transaction, 1));
-          return after(res, d);
+          let added = 0;
+          req.values.forEach((v, i) => {
+            if (failed(res, i)) return;
+            addDelta(d, v as Transaction, 1);
+            added++;
+          });
+          return after(res, d, added);
         });
       }
 
@@ -123,26 +138,30 @@ export const ledgerSumsMiddleware: Middleware<DBCore> = {
             const current = new Map<unknown, Transaction | undefined>();
             keys.forEach((k, i) => current.has(k) || current.set(k, olds[i]));
             const d = new Map<string, number>();
+            let count = 0;
             keys.forEach((k, i) => {
               if (failed(res, i)) return;
+              const prev = current.get(k);
               const next = req.type === 'put' ? (req.values[i] as Transaction) : undefined;
-              addDelta(d, current.get(k), -1);
+              addDelta(d, prev, -1);
               addDelta(d, next, 1);
+              count += (next ? 1 : 0) - (prev ? 1 : 0);
               current.set(k, next);
             });
-            return after(res, d);
+            return after(res, d, count);
           }),
         );
       }
 
       // deleteRange
-      if (req.range.type === ANY) return table.mutate(req).then((res) => after(res, new Map(), res.numFailures === 0));
+      if (req.range.type === ANY) return table.mutate(req).then((res) => after(res, new Map(), 0, res.numFailures === 0));
       if (req.range.type === NEVER) return table.mutate(req).then((res) => after(res, new Map()));
       return table.query({ trans, values: true, query: { index: pk, range: req.range } }).then(({ result }) =>
         table.mutate(req).then((res) => {
           const d = new Map<string, number>();
-          if (res.numFailures === 0) for (const t of result as Transaction[]) addDelta(d, t, -1);
-          return after(res, d);
+          if (res.numFailures > 0) return after(res, d);
+          for (const t of result as Transaction[]) addDelta(d, t, -1);
+          return after(res, d, -result.length);
         }),
       );
     }

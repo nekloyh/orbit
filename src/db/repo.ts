@@ -23,7 +23,7 @@ import type {
   Transaction,
   TxKind,
 } from '../domain/types';
-import { LEDGER_SUMS, REV_ID, WALLET_LOWER, WALLET_PREFIX, WALLET_UPPER, netsFromRows } from './ledgerSums';
+import { COUNT_ID, LEDGER_SUMS, type LedgerSum, REV_ID, WALLET_LOWER, WALLET_PREFIX, WALLET_UPPER, netsFromRows } from './ledgerSums';
 import { SCHEMA_VERSION, db } from './schema';
 
 export { WALLETS, walletName } from '../domain/wallets';
@@ -413,8 +413,12 @@ export async function addTransfer(from: string, to: string, amount: number, date
   return addTransaction({ kind: 'transfer', amount, categoryId: null, date, note, walletId: from, toWalletId: to }, now);
 }
 
-/** Đặt số dư hiện tại của ví bằng số thực có: lưu lại số dư đầu tương ứng (số thực − tổng thay đổi của ví, lấy từ ledgerSums). */
+/**
+ * Đặt số dư hiện tại của ví bằng số thực có: lưu lại số dư đầu tương ứng (số thực − tổng thay đổi của ví, lấy từ
+ * ledgerSums). Kiểm tổng trước (một lần đọc cả bảng, việc hiếm): tổng đang lệch mà dùng thì lệch bị "nướng" vào số dư đầu.
+ */
 export async function setWalletActual(walletId: string, actual: number): Promise<void> {
+  await verifyLedgerSums();
   await db.transaction('rw', db.settings, db.ledgerSums, async () => {
     const net = (await db.ledgerSums.get(WALLET_PREFIX + walletId))?.value ?? 0;
     const current = (await db.settings.get('app')) ?? defaultSettings(Date.now());
@@ -433,35 +437,47 @@ export async function readLedgerRev(): Promise<number> {
   return (await db.ledgerSums.get(REV_ID))?.value ?? 0;
 }
 
-/** Cả bảng giao dịch và tổng từng ví đọc trong CÙNG một giao dịch, nên khớp nhau đúng một thời điểm. */
+/** Cả bảng giao dịch, tổng từng ví và `rev` đọc trong CÙNG một giao dịch, nên khớp nhau đúng một thời điểm. */
 export interface LedgerSnapshot {
   txs: Transaction[];
   nets: Record<string, number>;
+  rev: number;
+}
+
+/** Chụp cả bảng giao dịch cùng tổng và `rev` (gọi được bên trong một giao dịch đọc có transactions và ledgerSums). */
+export async function readLedgerSnapshot(): Promise<LedgerSnapshot> {
+  return db.transaction('r', db.transactions, db.ledgerSums, () =>
+    Promise.all([db.transactions.toArray(), readWalletNets(), readLedgerRev()]).then(([txs, nets, rev]) => ({ txs, nets, rev })),
+  );
 }
 
 /**
- * Tính lại tổng từng ví từ cả bảng, so với ledgerSums; lệch thì sửa và trả danh sách ví lệch (để ghi console.warn).
- * Sửa bằng cách cộng phần chênh (đúng − đang lưu lúc chụp), nên những lần ghi xen vào giữa lúc chụp và lúc sửa
- * (đã tự cập nhật tổng) không bị ghi đè. Lệch có thể đến từ một thẻ đang chạy bản cũ không có middleware.
+ * Lệch số dòng: dòng `n` khác `count()` của transactions (đếm của IndexedDB, không đọc dòng nào), hoặc chưa có `n`.
+ * Dấu hiệu một kết nối không qua middleware (bản v0.14) đã ghi vào bảng; khi đó nên chạy verifyLedgerSums ngay.
  */
-export async function verifyLedgerSums(snapshot?: LedgerSnapshot): Promise<string[]> {
-  const snap =
-    snapshot ??
-    (await db.transaction('r', db.transactions, db.ledgerSums, async () => ({ txs: await db.transactions.toArray(), nets: await readWalletNets() })));
+export async function ledgerCountDrift(): Promise<boolean> {
+  const [n, count] = await db.transaction('r', db.transactions, db.ledgerSums, () => Promise.all([db.ledgerSums.get(COUNT_ID), db.transactions.count()]));
+  return n?.value !== count;
+}
+
+/**
+ * Tính lại tổng từng ví (và số dòng `n`) từ ảnh chụp, so với ledgerSums; lệch thì ghi GIÁ TRỊ TUYỆT ĐỐI và trả các ví
+ * lệch (để ghi console.warn). Chỉ ghi khi dữ liệu chưa đổi từ lúc chụp (cùng `rev`, cùng số dòng): chạy hai lần từ cùng
+ * ảnh chụp (hai thẻ) không sửa hai lần; có ghi, khôi phục sao lưu hay xóa toàn bộ xen vào thì bỏ qua (`skipped`) để lần
+ * sau làm lại. Ghi tuyệt đối cũng sửa được giá trị không hữu hạn.
+ */
+export async function verifyLedgerSums(snapshot?: LedgerSnapshot): Promise<{ fixed: string[]; skipped: boolean }> {
+  const snap = snapshot ?? (await readLedgerSnapshot());
   const want = walletNets(snap.txs);
-  const fixes: [string, number][] = [];
-  for (const id of new Set([...Object.keys(want), ...Object.keys(snap.nets)])) {
-    const diff = (want[id] ?? 0) - (snap.nets[id] ?? 0);
-    if (diff !== 0) fixes.push([id, diff]);
-  }
-  if (fixes.length === 0) return [];
-  await db.transaction('rw', db.ledgerSums, async () => {
-    for (const [w, diff] of fixes) {
-      const id = WALLET_PREFIX + w;
-      await db.ledgerSums.put({ id, value: ((await db.ledgerSums.get(id))?.value ?? 0) + diff });
-    }
+  return db.transaction('rw', db.transactions, db.ledgerSums, async () => {
+    const [rev, count, n, nets] = await Promise.all([readLedgerRev(), db.transactions.count(), db.ledgerSums.get(COUNT_ID), readWalletNets()]);
+    if (rev !== snap.rev || count !== snap.txs.length) return { fixed: [], skipped: true };
+    const fixed = [...new Set([...Object.keys(want), ...Object.keys(nets)])].filter((w) => (nets[w] ?? 0) !== (want[w] ?? 0));
+    const rows: LedgerSum[] = fixed.map((w) => ({ id: WALLET_PREFIX + w, value: want[w] ?? 0 }));
+    if (n?.value !== count) rows.push({ id: COUNT_ID, value: count });
+    if (rows.length > 0) await db.ledgerSums.bulkPut(rows);
+    return { fixed, skipped: false };
   });
-  return fixes.map(([w]) => w);
 }
 
 // ---------- Insight ----------
