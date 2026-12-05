@@ -1,11 +1,12 @@
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportBackup, importBackup, parseBackupText } from '../db/backup';
 import fixture from '../db/fixtures/backup-v2.json';
 import { REV_ID, type TxChangeBatch, onTransactionsChanged } from '../db/ledgerSums';
 import * as repo from '../db/repo';
 import { db } from '../db/schema';
 import { DEFAULT_CATEGORIES } from '../domain/defaults';
+import { NoteIndex } from '../domain/noteIndex';
 import { historyCategory } from '../domain/parseLine';
 import { noteSuggestions } from '../domain/suggest';
 import { normalizeText } from '../domain/text';
@@ -65,7 +66,10 @@ beforeEach(async () => {
   await ensureNoteIndex();
 });
 
-afterEach(() => resetNoteIndex());
+afterEach(() => {
+  resetNoteIndex();
+  vi.restoreAllMocks();
+});
 
 describe('F2 luồng thay đổi của middleware', () => {
   it('chỉ phát khi giao dịch IndexedDB hoàn tất; giao dịch hủy không phát và chỉ mục không đổi', async () => {
@@ -195,4 +199,53 @@ describe('F2 luồng thay đổi của middleware', () => {
     await Promise.all([building, writes]);
     await expectIndexMatches('sau khi dựng xen ghi');
   }, 30_000);
+
+  it('đọc rev sau khi dựng bị lỗi: bản vừa dựng thôi nghe, lần ghi sau chỉ áp một lần', async () => {
+    resetNoteIndex();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const orig = db.ledgerSums.get.bind(db.ledgerSums);
+    let calls = 0;
+    const spy = vi
+      .spyOn(db.ledgerSums, 'get')
+      .mockImplementation(((k: string) => (++calls === 2 ? Promise.reject(new Error('lỗi đọc')) : orig(k))) as never);
+    await ensureNoteIndex();
+    expect(readyNoteIndex()).toBeNull();
+    spy.mockRestore();
+    await ensureNoteIndex();
+    const add = vi.spyOn(NoteIndex.prototype, 'add');
+    await db.transactions.add(randomTx('mot-lan'));
+    await settle();
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it('thẻ khác ghi trong lúc đang so rev ở lần chọn ô ghi chú: vẫn dựng lại ngay, không chờ lần chọn sau', async () => {
+    const first = readyNoteIndex();
+    const rev = (await db.ledgerSums.get(REV_ID))!.value;
+    await new Promise<void>((res) => {
+      const tx = db.backendDB().transaction(['transactions', 'ledgerSums'], 'readwrite');
+      tx.objectStore('transactions').put({ ...randomTx('the-khac-3'), kind: 'expense', categoryId: 'an-uong', note: 'bánh xèo', goalId: undefined });
+      tx.objectStore('ledgerSums').put({ id: REV_ID, value: rev + 1 });
+      tx.oncomplete = () => res();
+    });
+    const write = db.transactions.add(randomTx());
+    const focus = ensureNoteIndex();
+    await Promise.all([write, focus]);
+    await settle();
+    await settle();
+    expect(readyNoteIndex()).not.toBe(first);
+    expect(readyNoteIndex()!.suggest('banh xeo', DEFAULT_CATEGORIES)).toHaveLength(1);
+  });
+
+  it('rev không đổi nhưng số dòng lệch (kết nối không qua middleware): lần chọn ô ghi chú dựng lại và cảnh báo', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await new Promise<void>((res) => {
+      const tx = db.backendDB().transaction(['transactions'], 'readwrite');
+      tx.objectStore('transactions').put({ ...randomTx('v014'), kind: 'expense', categoryId: 'an-uong', note: 'bánh xèo', goalId: undefined });
+      tx.oncomplete = () => res();
+    });
+    await ensureNoteIndex();
+    expect(warn).toHaveBeenCalled();
+    expect(readyNoteIndex()!.suggest('banh xeo', DEFAULT_CATEGORIES)).toHaveLength(1);
+    await expectIndexMatches('sau khi tự kiểm số dòng');
+  });
 });
