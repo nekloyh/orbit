@@ -104,6 +104,8 @@ export function normalizeSpokenAmounts(text: string): string {
     for (let k = j; k >= i && !done; k--) {
       const words = tokens.slice(i, k + 1).map((t) => t.w);
       if (!words.some((w) => STRUCT.has(w))) continue;
+      // "lăm", "mốt" đứng một mình không phải số ("băm lăm" là 35, bộ này chưa đọc được "băm").
+      if (words.length === 1 && (words[0] === 'lăm' || words[0] === 'mốt')) continue;
       const n = spokenNumber(words);
       if (!n) continue;
       const before = src.slice(at, tokens[i].start);
@@ -114,7 +116,8 @@ export function normalizeSpokenAmounts(text: string): string {
       i = k + 1;
       done = true;
     }
-    if (!done) i = j + 1;
+    // Không đọc được từ chữ này thì thử từ chữ kế: "cuối năm mười triệu" bỏ "năm", đọc "mười triệu".
+    if (!done) i++;
   }
   return out + src.slice(at);
 }

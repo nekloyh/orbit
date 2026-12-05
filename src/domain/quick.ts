@@ -7,7 +7,7 @@ import { otherCategoryId, type SentenceItem } from './parseSentence';
 import type { Category } from './types';
 
 export interface QuickItem extends SentenceItem {
-  /** Rơi vào "Khác", hoặc số tiền AI đọc không khớp số nào bộ tách trên máy thấy. */
+  /** Rơi vào "Khác", số tiền AI đọc không khớp số nào bộ tách trên máy thấy, hoặc bộ tách trên máy phải đoán chỗ cắt. */
   unsure: boolean;
   /** Khoản cố định chưa trả cùng số tiền (ảnh hóa đơn, D-77). */
   fixedItemId?: string;
@@ -31,7 +31,7 @@ export function markUnsure(items: SentenceItem[], local: SentenceItem[] | null, 
       if (at >= 0) pool.splice(at, 1);
       else missing = true;
     }
-    return { ...item, unsure: other || missing };
+    return { ...item, unsure: other || missing || item.unsure === true };
   });
 }
 

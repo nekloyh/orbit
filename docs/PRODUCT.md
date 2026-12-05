@@ -1,6 +1,6 @@
-# Orbit — sản phẩm hiện tại (v0.13.0)
+# Orbit — sản phẩm hiện tại (v0.14.0)
 
-App làm gì và theo quy tắc nào, tính tới bản 0.13.0. Hướng đi tiếp theo: [SPEC-v0.14.md](SPEC-v0.14.md). Lý do của từng lựa chọn: [DECISIONS-v0.2-v0.13.md](DECISIONS-v0.2-v0.13.md).
+App làm gì và theo quy tắc nào, tính tới bản 0.14.0. Hướng đi tiếp theo: [SPEC-v0.14.md](SPEC-v0.14.md). Lý do của từng lựa chọn: [DECISIONS-v0.2-v0.13.md](DECISIONS-v0.2-v0.13.md).
 
 Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. Chú thích mã còn ghi `SPEC-v0.x §n` là chỉ các file đó; đọc bản gốc bằng `git show v0.13.0:docs/SPEC-v0.x.md`. Mã nguồn và test là nguồn đúng nhất; chỗ nào tài liệu này lệch với mã thì sửa tài liệu.
 
@@ -154,6 +154,7 @@ Gọi thẳng OpenAI bằng key của người dùng; key chỉ nằm trong Inde
 - Không gửi lên AI: câu có chữ vay, mượn, nợ; câu có chữ "chia"; câu có tên người trong sổ vay nợ hoặc trong các lần chia; tên ví tự đặt.
 - Câu trả lời của Hỏi Orbit phải khớp số app tính (số, dấu, chiều so sánh, đơn vị); sai thì dùng câu trên máy.
 - Nhập nhanh: AI tách mọi câu; bản nháp trên máy hiện lúc chờ và dùng khi mất mạng. Khoản chưa chắc có viền cam. 30 câu có đáp án là test cố định ở `src/domain/quick.test.ts`.
+- Bộ tách câu trên máy (v0.14, D-97): số có dấu chấm nhóm là số đồng đầy đủ; đọc "chục", "rưỡi", "củ", "cành", "xị"; nhân số lượng với đơn giá ("mỗi ly 30k", "3 cái x 12k"); ngày đầu câu ("thứ 7 tuần trước", "3/12", "ngày 2"); khoản thu ("mẹ cho 500k", "nhận lãi", "bán …"); cắt ở số trần khi cả câu không có đơn vị ("phở 40 cf 20"), khoản đoán có viền cam.
 - Test e2e giả lập OpenAI bằng `page.route`. Chỉ `pnpm ai:smoke` gọi API thật. Test kiểm `dist` không chứa chuỗi giống key.
 
 ## 8. Hệ thiết kế
@@ -181,6 +182,7 @@ Token màu, cỡ chữ và lớp dùng chung ở `src/index.css`; màu dải tr�
 
 - Unit (Vitest) cho `src/domain`, `src/db`, `src/ai` và các cổng tĩnh trong `src/ui`.
 - e2e (Playwright): WebKit giả lập iPhone 12 mini chạy cả bộ; Chromium 412 × 774 chạy `e2e/android.spec.ts`.
+- Benchmark tách câu ở `bench/tach-cau` (345 câu có đáp án do model viết; một model khác đã soát cả bộ ngày 06/12/2026, không thấy đáp án sai, 6 câu mơ hồ ghi ở D-97; chưa có người soát) chạy cùng `pnpm test`: đúng trên 95% câu, khoản sai ngầm không quá 1%.
 - `pnpm gate` = unit, build, e2e lặp hai lần. Máy đang tải nặng thì các ca e2e dài có thể hết giờ; chạy lại với ít luồng hơn trước khi kết luận là lỗi.
 - Đổi schema: tăng version Dexie, thêm bước nâng cấp file sao lưu, thêm file mẫu của version cũ vào test.
 

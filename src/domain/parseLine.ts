@@ -7,7 +7,12 @@ export interface ParsedLine {
   note: string;
   kind: 'expense' | 'income';
   categoryId: string | null;
+  /** Số tiền có hai cách hiểu ("3.300" là 3.300 ₫ hay 3,3 triệu): đã chọn số đồng viết đủ, nên kiểm lại. */
+  unsure?: boolean;
 }
+
+/** Số viết có dấu chấm nhóm nghìn ("45.000", "3.300"): là số đồng viết đủ, không nhân thêm. */
+const GROUPED = /^\d{1,3}(\.\d{3})+$/;
 
 const UNIT_MULTIPLIER: Record<string, number> = {
   k: 1_000,
@@ -16,20 +21,35 @@ const UNIT_MULTIPLIER: Record<string, number> = {
   tr: 1_000_000,
   trieu: 1_000_000,
   cu: 1_000_000,
+  // Tiếng lóng và lỗi gõ: "50kk", "45 cành" là 50k, 45k; "2 xị" là 200k.
+  kk: 1_000,
+  canh: 1_000,
+  xi: 100_000,
   d: 1,
   dong: 1,
   vnd: 1,
 };
 
+const UNIT_WORDS: Record<string, string> = { nghìn: 'nghin', ngàn: 'ngan', triệu: 'trieu', củ: 'cu', đồng: 'dong', đ: 'd', vnđ: 'vnd', cành: 'canh', xị: 'xi' };
+
+/** Chữ đơn vị đứng rời sau số. Chữ có dấu phải đúng dấu: "2 đóng học phí" không phải 2 đồng, "áo cũ" không phải củ. */
+function unitWord(token: string | undefined): string | undefined {
+  if (token === undefined) return undefined;
+  const w = token.normalize('NFC').toLowerCase();
+  if (w in UNIT_WORDS) return UNIT_WORDS[w];
+  return w === normalizeText(w) && w in UNIT_MULTIPLIER ? w : undefined;
+}
+
 /** Số + đơn vị dính liền ("45k", "1,5tr", "45.000đ") hoặc kiểu "1tr5", "2k5". */
-const AMOUNT_TOKEN = /^(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)(k|nghin|ngan|tr|trieu|cu|d|dong|vnd)?$/;
+const AMOUNT_TOKEN = /^(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)(k|kk|nghin|ngan|tr|trieu|cu|d|dong|vnd)?$/;
 const SPLIT_UNIT_TOKEN = /^(\d+)(k|tr)(\d{1,3})$/;
 
 function toAmount(numberPart: string, unit: string | undefined): number {
-  const thousandsGrouped = /^\d{1,3}(\.\d{3})+$/.test(numberPart);
+  const thousandsGrouped = GROUPED.test(numberPart);
   const x = Number(thousandsGrouped ? numberPart.replace(/\./g, '') : numberPart.replace(',', '.'));
   if (!Number.isFinite(x) || x <= 0) return 0;
-  const multiplier = unit ? UNIT_MULTIPLIER[unit]! : x < 10_000 ? 1_000 : 1;
+  // Số trơn dưới 10.000 là nghìn đồng ("phở 45"); số đã có dấu chấm nhóm thì giữ nguyên ("gửi xe 4.000").
+  const multiplier = unit ? UNIT_MULTIPLIER[unit]! : thousandsGrouped ? 1 : x < 10_000 ? 1_000 : 1;
   return Math.round(x * multiplier);
 }
 
@@ -43,14 +63,15 @@ function parseAmountAt(tokens: string[], i: number): { amount: number; used: num
   let unit = m[2];
   let used = 1;
   const next = tokens[i + 1] !== undefined ? normalizeText(tokens[i + 1]!) : undefined;
-  if (!unit && next !== undefined && next in UNIT_MULTIPLIER) {
-    unit = next;
+  const nextUnit = unitWord(tokens[i + 1]);
+  if (!unit && nextUnit) {
+    unit = nextUnit;
     used = 2;
   }
   // Kiểu nói "1 triệu 2", "1 củ 250" (= 1,2 triệu; 1,25 triệu), "1 triệu 200 nghìn".
   const tail = tokens[i + used] !== undefined ? normalizeText(tokens[i + used]!) : undefined;
   if (unit && UNIT_MULTIPLIER[unit] === 1_000_000 && /^\d+$/.test(m[1]!) && tail !== undefined && /^\d{1,3}$/.test(tail)) {
-    const after = tokens[i + used + 1] !== undefined ? normalizeText(tokens[i + used + 1]!) : undefined;
+    const after = unitWord(tokens[i + used + 1]);
     if (after !== undefined && UNIT_MULTIPLIER[after] === 1_000) {
       return { amount: Number(m[1]) * 1_000_000 + Number(tail) * 1_000, used: used + 2 };
     }
@@ -64,12 +85,28 @@ function parseAmountAt(tokens: string[], i: number): { amount: number; used: num
     if (t !== undefined && /^\d$/.test(t)) [v, n] = [v + Number(t) * 10, n + 1];
     else if (t !== undefined && /^\d{2}$/.test(t)) [v, n] = [v + Number(t), n + 1];
     else if (t === 'ruoi') [v, n] = [v + 50, n + 1];
-    const u = tokens[i + n] !== undefined ? normalizeText(tokens[i + n]!) : undefined;
+    const u = unitWord(tokens[i + n]);
     if (u !== undefined && UNIT_MULTIPLIER[u] === 1_000) n++;
     return { amount: v * 1_000, used: n };
   }
+  // "2 chục" (= 20 nghìn), "4 chục rưỡi" (= 45 nghìn).
+  if (!unit && /^[1-9]$/.test(m[1]!) && next === 'chuc') {
+    const t = tokens[i + 2] !== undefined ? normalizeText(tokens[i + 2]!) : undefined;
+    if (t === 'ruoi') return { amount: (Number(m[1]) * 10 + 5) * 1_000, used: 3 };
+    const u = unitWord(tokens[i + 2]);
+    return { amount: Number(m[1]) * 10_000, used: u !== undefined && UNIT_MULTIPLIER[u] === 1_000 ? 3 : 2 };
+  }
+  // "1 triệu rưỡi", "2 củ rưỡi".
+  if (unit && UNIT_MULTIPLIER[unit] === 1_000_000 && /^\d+$/.test(m[1]!) && tail === 'ruoi') {
+    return { amount: Number(m[1]) * 1_000_000 + 500_000, used: used + 1 };
+  }
   const amount = toAmount(m[1]!, unit);
   return amount > 0 ? { amount, used } : null;
+}
+
+/** Số tiền viết rõ: có đơn vị, hoặc có dấu chấm nhóm nghìn. Số trơn ("45") thì không. */
+function isExplicit(token: string, used: number): boolean {
+  return used >= 2 || !/^[\d.,]+$/.test(token) || GROUPED.test(token);
 }
 
 /** Vị trí các số tiền có đơn vị trong một dòng ("40 nghìn", "25k", "1 trăm 2"), để tách hai khoản viết liền nhau. */
@@ -78,7 +115,7 @@ export function unitAmountsIn(tokens: string[]): { i: number; used: number }[] {
   for (let i = 0; i < tokens.length; i++) {
     const hit = parseAmountAt(tokens, i);
     if (!hit) continue;
-    if (hit.used >= 2 || !/^[\d.,]+$/.test(tokens[i]!)) {
+    if (isExplicit(tokens[i]!, hit.used)) {
       out.push({ i, used: hit.used });
       i += hit.used - 1;
     }
@@ -164,15 +201,56 @@ export function parseLine(line: string, categories: Category[], history: Transac
   for (let i = 0; i < tokens.length; i++) {
     const hit = parseAmountAt(tokens, i);
     if (!hit) continue;
-    const withUnit = hit.used >= 2 || !/^[\d.,]+$/.test(tokens[i]!);
+    const withUnit = isExplicit(tokens[i]!, hit.used);
     chosen = { i, ...hit };
     if (withUnit) break;
   }
   if (!chosen) return null;
+  chosen.amount *= quantityBefore(tokens, chosen.i);
   const note = [...tokens.slice(0, chosen.i), ...tokens.slice(chosen.i + chosen.used)].join(' ');
   const noteKey = normalizeText(note);
   const active = new Set(categories.filter((c) => !c.archived).map((c) => c.id));
   const categoryId = noteKey ? (historyCategory(noteKey, history, active) ?? keywordCategory(noteKey, active)) : null;
   const kind = categories.find((c) => c.id === categoryId)?.type ?? 'expense';
-  return { amount: chosen.amount, note, kind, categoryId };
+  const cue = kind === 'expense' ? incomeCue(note) : null;
+  const unsure = GROUPED.test(tokens[chosen.i]!) && chosen.used === 1 && chosen.amount < 10_000 ? { unsure: true } : {};
+  if (cue) return { amount: chosen.amount, note, kind: 'income', categoryId: active.has(cue) ? cue : null, ...unsure };
+  return { amount: chosen.amount, note, kind, categoryId, ...unsure };
+}
+
+/**
+ * Đơn giá nhân số lượng: "3 ly trà sữa mỗi ly 30k", "bánh bao 3 cái x 12k". Chỉ nhân khi câu nói rõ bằng "mỗi …" hoặc "x"
+ * ngay trước số tiền; "2 ly trà sữa 60" thì 60 đã là tổng.
+ */
+function quantityBefore(tokens: string[], amountAt: number): number {
+  const before = tokens.slice(0, amountAt).map((t) => normalizeText(t));
+  const last = before[before.length - 1];
+  let end: number;
+  if (last === 'x' || last === '*') end = before.length - 1;
+  else if (before.length >= 2 && before[before.length - 2] === 'moi') end = before.length - 2;
+  else return 1;
+  for (let i = end - 1; i >= 0; i--) {
+    if (/^\d{1,2}$/.test(before[i]!)) return Number(before[i]) || 1;
+  }
+  return 1;
+}
+
+const KIN = 'mẹ|má|bố|ba|cha|ông|bà|ông bà|chị|chị gái|anh|anh trai|em|em gái|em trai|vợ|chồng|cô|chú|dì|cậu|bác|bạn|sếp|công ty';
+const INCOME_GIFT = new RegExp(`(?:^|\\s)(?:${KIN})\\s+(?:cho|gửi|gửi cho|chuyển|chuyển cho|biếu|tặng|mừng tuổi|lì xì)$`);
+const INCOME_WORK = /^(?:nhận|thu|bán)\s|(?:^|\s)(?:lãi|hoàn tiền|hoàn thuế|cashback|phụ cấp)(?:\s|$)/;
+const PAYING = /^(?:trả|đóng|nộp|mất|phí)\s/;
+
+/**
+ * Dấu hiệu khoản thu trong ghi chú mà từ khóa danh mục không bắt được: "mẹ cho", "bán xe đạp cũ", "chạy grab được",
+ * "lãi tiết kiệm". Trả id danh mục thu nên dùng, hoặc null. Chỉ xét ghi chú gõ có dấu: bỏ dấu thì "bàn" thành "bán",
+ * "thử" thành "thu", "đi chợ" thành "dì cho" (cùng lý do với D-26).
+ */
+export function incomeCue(note: string): 'duoc-cho' | 'thu-nhap-phu' | null {
+  const s = note.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+  // Gõ không dấu: chỉ nhận người thân mà chữ vốn không có dấu ("anh trai cho"), để "di cho" (đi chợ) vẫn là khoản chi.
+  if (s === normalizeText(s)) return /(?:^|\s)(?:anh|anh trai|em|em trai|em gai|ba|cha) cho$/.test(s) ? 'duoc-cho' : null;
+  if (INCOME_GIFT.test(s) || /^được (?:cho|tặng|biếu|lì xì|mừng tuổi)/.test(s) || /(?:lì xì|mừng tuổi) được$/.test(s)) return 'duoc-cho';
+  if (PAYING.test(s)) return null;
+  if (/(?:^|\s)được$/.test(s) || /^được\s/.test(s) || INCOME_WORK.test(s)) return 'thu-nhap-phu';
+  return null;
 }

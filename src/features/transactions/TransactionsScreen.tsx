@@ -48,7 +48,7 @@ function buildRows(txs: Transaction[], noSpendDays: string[]): Row[] {
   return rows;
 }
 
-export function TransactionsScreen() {
+export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: number }) {
   const ui = useUI();
   const { today } = ui;
   const categories = useCategories();
@@ -61,9 +61,10 @@ export function TransactionsScreen() {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
 
-  // B-04: Thống kê yêu cầu mở danh sách đã lọc danh mục và tháng. Màn này luôn được gắn trong Main, nên mọi yêu cầu
-  // thật đến sau khi gắn; yêu cầu có sẵn lúc gắn (Main gắn lại sau khi xóa dữ liệu) là cũ, bỏ qua.
-  const handledLedger = useRef(ui.ledger?.seq ?? 0);
+  // B-04: Thống kê yêu cầu mở danh sách đã lọc danh mục và tháng. Tab này chỉ dựng khi mở lần đầu (v0.14), có khi chính
+  // là do một yêu cầu lọc, nên yêu cầu có sẵn lúc dựng cũng áp dụng. Yêu cầu có từ trước khi khung app gắn lại
+  // (sau khi xóa dữ liệu) là cũ: khung truyền số thứ tự của nó vào `staleLedgerSeq` để bỏ qua.
+  const handledLedger = useRef(staleLedgerSeq);
   useEffect(() => {
     if (!ui.ledger || ui.ledger.seq <= handledLedger.current) return;
     handledLedger.current = ui.ledger.seq;

@@ -24,8 +24,11 @@ pnpm dev          # http://localhost:5173/orbit/
 pnpm test         # unit test
 pnpm build        # kiểm tra kiểu + build
 pnpm e2e          # test giao diện, cần build trước
+pnpm e2e:docker   # e2e trong container Playwright; thêm `--repeat-each 2` để thay cho bước e2e của gate
 pnpm gate         # unit + build + e2e chạy hai lần; chạy trước khi gắn tag
 ```
+
+Máy chính (CachyOS) không chạy được WebKit của Playwright vì thiếu `libicu74` và `libxml2` bản cũ: dùng `pnpm e2e:docker` thay cho `pnpm e2e`. `pnpm test` chạy cả benchmark tách câu ở `bench/`.
 
 Chạy `pnpm test` và `pnpm build` trước mỗi lần đẩy lên.
 

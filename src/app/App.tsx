@@ -92,8 +92,8 @@ const TABS: NavTab<Tab>[] = [
 // Chào mừng và hướng dẫn cài chỉ dùng lần đầu: tải riêng để gói chính còn chỗ (D-59), vẫn nằm trong bộ nhớ offline.
 const Onboarding = lazy(() => import('./Onboarding').then((m) => ({ default: m.Onboarding })));
 const InstallGuide = lazy(() => import('./Onboarding').then((m) => ({ default: m.InstallGuide })));
-// Tab Giao dịch và Thống kê tải riêng (D-76): gói chính chạm trần B-05 khi thêm dự báo. Tab vẫn được dựng ngay lúc mở app (đang ẩn),
-// nên hai gói này tải song song với lần vẽ đầu và nằm trong bộ nhớ offline.
+// Tab Giao dịch và Thống kê tải riêng (D-76): gói chính chạm trần B-05 khi thêm dự báo. Từ v0.14 (D-98) tab chỉ dựng khi mở
+// lần đầu; hai gói vẫn nằm trong bộ nhớ offline của service worker nên mở được khi mất mạng.
 const TransactionsScreen = lazy(() => import('../features/transactions/TransactionsScreen').then((m) => ({ default: m.TransactionsScreen })));
 const StatsScreen = lazy(() => import('../features/stats/StatsScreen').then((m) => ({ default: m.StatsScreen })));
 const HabitShell = lazy(() => import('../features/habits/HabitShell').then((m) => ({ default: m.HabitShell })));
@@ -136,6 +136,10 @@ function FinanceShell() {
   const ui = useUI();
   const { tab, setTab } = ui;
   const alert = useBudgetAlert();
+  // Giao dịch và Thống kê chỉ dựng khi mở lần đầu (v0.14, D-84): dựng sẵn lúc khởi động là đọc cả lịch sử cho tab chưa xem.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set([tab]));
+  if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
+  const [staleLedgerSeq] = useState(() => ui.ledger?.seq ?? 0);
   // D-63: tab nào cũng mở đầu bằng dải Trăng; chỉ trang chồng (nền trắng) mới đổi thanh trạng thái sang trắng.
   const yellowTop = ui.round !== null || ui.add !== null || ui.pages.length === 0;
   useThemeColor(yellowTop ? SURFACE_TOP : PAPER);
@@ -152,14 +156,14 @@ function FinanceShell() {
         <div className={tab === 'transactions' ? 'h-full' : 'hidden'}>
           <ChunkBoundary onClose={() => setTab('overview')}>
             <Suspense fallback={<div className="h-full" aria-busy="true" />}>
-              <TransactionsScreen />
+              {seen.has('transactions') && <TransactionsScreen staleLedgerSeq={staleLedgerSeq} />}
             </Suspense>
           </ChunkBoundary>
         </div>
         <div className={tab === 'stats' ? 'h-full' : 'hidden'}>
           <ChunkBoundary onClose={() => setTab('overview')}>
             <Suspense fallback={<div className="h-full" aria-busy="true" />}>
-              <StatsScreen />
+              {seen.has('stats') && <StatsScreen />}
             </Suspense>
           </ChunkBoundary>
         </div>
