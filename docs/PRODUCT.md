@@ -1,0 +1,193 @@
+# Orbit — sản phẩm hiện tại (v0.13.0)
+
+App làm gì và theo quy tắc nào, tính tới bản 0.13.0. Hướng đi tiếp theo: [SPEC-v0.14.md](SPEC-v0.14.md). Lý do của từng lựa chọn: [DECISIONS-v0.2-v0.13.md](DECISIONS-v0.2-v0.13.md).
+
+Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. Chú thích mã còn ghi `SPEC-v0.x §n` là chỉ các file đó; đọc bản gốc bằng `git show v0.13.0:docs/SPEC-v0.x.md`. Mã nguồn và test là nguồn đúng nhất; chỗ nào tài liệu này lệch với mã thì sửa tài liệu.
+
+## 1. Nguyên tắc
+
+- Ghi một khoản chi trong 3 lần chạm, 5 giây. Trường không bắt buộc luôn có mặc định.
+- Không mất dữ liệu: dữ liệu chỉ nằm trên máy, không tài khoản, chạy khi mất mạng, sao lưu bằng file.
+- Nhập tay, không liên kết ngân hàng, không đọc tin nhắn hay thông báo.
+- Mọi con số do app tính trên máy. AI chỉ tách câu, đoán danh mục và diễn đạt; app chạy đủ khi không có AI.
+- Gửi AI ít dữ liệu nhất: không gửi tên người, tên ví tự đặt, cả sổ giao dịch.
+- Lời nhắc trung tính, có số, giải thích được ("Vì sao?"), tắt được từng loại.
+- Một màn ghi cho mọi khoản tiền; không bảng chồng bảng; mọi lần ghi hoàn tác được.
+- Một sự thật ở một chỗ: số đã có ở khối đầu màn thì bên dưới không nhắc lại.
+
+## 2. Nền tảng
+
+- PWA, một người dùng. Máy thử: iPhone 12 mini (Safari, app đã cài, 375 × 812) và Galaxy S9+ (Chrome, 412 × 774).
+- Không chạy nền, không thông báo đẩy. Việc định kỳ chạy lúc khởi động, lúc app quay lại tiền cảnh và lúc sang ngày mới.
+- iPhone: app đã cài và tab Safari là hai kho dữ liệu riêng; xóa app là xóa dữ liệu. Bàn phím số vẽ trong app. Ô nhập chữ cỡ 16 để Safari không phóng to.
+- Android: nút Quay lại đóng lớp trên cùng (`src/app/backStack.ts`).
+- Chỉ giao diện sáng (`src/ui/lightOnly.test.ts` chặn mã theo chế độ tối).
+- Dữ liệu gắn với địa chỉ của app: đổi địa chỉ thì phải sao lưu rồi khôi phục.
+
+## 3. Màn hình
+
+Bốn tab và nút Ghi ở giữa thanh tab: Tổng quan, Giao dịch, Ghi, Thống kê, Ngân sách.
+
+| Màn | Nội dung |
+|---|---|
+| Tổng quan | Vòng quỹ đạo với số "Còn để tiêu"; một dòng về hôm nay (chạm vòng đổi sang câu dự báo cuối tháng); dải tuần, chạm tên tháng mở lịch cả tháng; danh sách của ngày đang chọn; "Cần làm". Bánh răng mở Cài đặt. |
+| Ghi | Số tiền, loại (Chi · Thu · Chuyển ví · Quỹ · Vay nợ), ngày, ví, ghi chú; năm núm danh mục (bốn hay dùng và "Tất cả"); bàn phím số; một nút Lưu. Có key AI: lúc chưa gõ số, chỗ nút Lưu là nút Nói, bên trái là núm Ảnh, góc trên là "Gõ câu". Một khoản thì điền vào màn Ghi; từ hai khoản thì mở trang Kiểm tra. Sửa giao dịch dùng chính màn này. |
+| Giao dịch | Danh sách theo ngày, tìm và lọc, vuốt để nhân bản hoặc xóa. |
+| Thống kê | Cột sáu tháng, chi theo danh mục (chạm mở Giao dịch đã lọc), Hỏi Orbit, Xem lại tuần, Kỷ lục. |
+| Ngân sách | Số Thực có; ba núm Ví · Quỹ · Đang nợ; Lưu ý; Sắp tới; Hạn mức; Kế hoạch tháng; Tổng kết tháng trước. |
+| Trang chồng | Cài đặt, AI, Sao lưu, Kiểm tra thiết bị, Ví, Quỹ, Vay nợ, Chia tiền, Kế hoạch, Tổng kết. |
+| Khoảnh khắc | Màn chào bốn bước; Hết vòng ở lần mở đầu của tháng mới. |
+
+Tracker thứ hai là Thói quen (Hôm nay, Lịch, Thống kê, danh sách), đổi ở Cài đặt. Dữ liệu hai tracker độc lập.
+
+## 4. Mã tính năng
+
+Chú thích mã và tên test dùng các mã này. Tiêu chí chi tiết nằm ở test cùng tên.
+
+### Ghi và xem (v0.1)
+
+| Mã | Tính năng |
+|---|---|
+| F-01 | Nút Ghi ở mọi tab, bàn phím số hiện sẵn |
+| F-02 | Lưu được khi chỉ có số tiền và danh mục |
+| F-03, F-04 | Nhập số kiểu Việt (mục 5); luôn thấy số đầy đủ trước khi lưu |
+| F-05 | Chọn danh mục bằng núm |
+| F-06 | Hoàn tác trong 5 giây |
+| F-07, F-44 | Loại giao dịch; màn Ghi luôn mở ở Chi |
+| F-08, N-09 | Hôm nay, Hôm qua, Ngày khác; ngày ghi bù được nhớ trong phiên |
+| F-10, F-11, F-12 | Danh sách theo ngày có tổng; sửa, xóa có hoàn tác; lọc theo tháng |
+| N-01, N-02 | Tìm theo ghi chú, lọc danh mục; quản lý danh mục (ẩn, không xóa thật) |
+| F-40 | Danh mục xếp theo số lần dùng trong 30 ngày |
+| F-41, F-42 | Nút ghi nhanh; nhân bản giao dịch |
+| F-43 | Gợi ý số tiền và danh mục khi gõ ghi chú, lấy từ lịch sử |
+| F-63 | Đọc một dòng "trà sữa 45" (`src/domain/parseLine.ts`) |
+| N-08 | "Hôm nay không tiêu gì" |
+| N-10 | File `.ics` nhắc ghi lúc 21:00 |
+
+### Kế hoạch, quỹ, vay nợ (v0.1)
+
+| Mã | Tính năng |
+|---|---|
+| F-20, F-25 | Kế hoạch tháng: thu nhập dự kiến, khoản cố định, mục tiêu tiết kiệm; sửa giữa tháng |
+| F-21, F-22, F-23 | Tiền để tiêu, hạn mức ngày, nhịp chi (mục 5) |
+| F-24 | Tổng thu, tổng chi tháng |
+| F-50 | Khoản cố định chưa trả; trả thì khoản chi gắn `fixedItemId` |
+| F-60, F-61 | Giao dịch định kỳ; phát hiện khoản lặp lại để đề xuất |
+| F-62, N-12 | Hạn mức danh mục; gợi ý chuyển hạn mức khi vượt |
+| F-64 | Cho vay, đi vay, trả từng phần |
+| F-65, N-03 | Quỹ mục tiêu; chi từ quỹ không trừ tiền để tiêu |
+| F-66, N-13 | Tổng kết tháng; Xem lại tuần |
+
+### Dữ liệu và vỏ app (v0.1)
+
+| Mã | Tính năng |
+|---|---|
+| F-30, F-34 | Lưu offline, xin lưu trữ bền; vỏ PWA |
+| F-31, F-32, F-33 | Xuất JSON và CSV; nhập lại khớp 100%, nhận file bản cũ; nhắc khi 7 ngày chưa sao lưu |
+| N-04 | Sao lưu qua bảng chia sẻ, máy không có thì tải file |
+| N-05 | iPhone mở bằng tab Safari chỉ thấy hướng dẫn cài; Android và máy tính có "Bắt đầu dùng" |
+| N-06, N-07, N-11 | Điều hướng; màn chào; bố cục theo vùng an toàn |
+
+### Lời nhắc (E-01)
+
+Bộ máy ở `src/domain/insights/`; tên, ưu tiên, thời gian chờ từng quy tắc ở `rules.ts`. Tối đa một thông điệp sau mỗi giao dịch và một ở mục Lưu ý mỗi lần mở app.
+
+| Lúc chạy | Quy tắc |
+|---|---|
+| Sau giao dịch | W-03 khoản lớn bất thường · N-12 chuyển hạn mức · W-02 sắp vượt hạn mức danh mục · W-05 vượt hạn mức hôm nay · W-01 nhịp chi nhanh · S-08 gợi ý ghi nhanh · S-02 gợi ý định kỳ · S-03 trả cho mình trước |
+| Mở app | W-08 chưa sao lưu · W-04 hóa đơn sắp tới hạn · W-10 tới ngày nhận thu nhập · W-06 khoản vay quá hạn · W-07 hai ngày chưa ghi · W-09 thu thấp hơn dự kiến · N-13 Xem lại tuần · S-04 tiền dư vào quỹ · S-09 dời tiền dư · S-05 so với tháng trước · S-07 quỹ khẩn cấp · S-01 khoản nhỏ tích lũy |
+
+### Từ v0.2 trở đi
+
+| Mã | Bản | Tính năng |
+|---|---|---|
+| UI-01, UI-02 | 0.2 | Tránh vùng mờ dưới thanh trạng thái iOS; thanh điều hướng gọn |
+| B-01 | 0.2 | Số bốn chữ số có nút "Hay là 2.500 ₫?" |
+| B-02, B-03 | 0.2 | Số dư theo ví; chuyển tiền giữa ví |
+| B-04 | 0.2 | Thống kê mở Giao dịch đã lọc |
+| B-05 | 0.2 | Gói JS chính tối đa 162,8 kB gzip |
+| A-01 | 0.2 | Cài đặt → AI: key, model, giới hạn token, công tắc từng tính năng |
+| A-02 | 0.2 | Một cổng gọi AI (`src/ai/client.ts`) |
+| A-03 | 0.2 | Nhập bằng câu, nay là Nhập nhanh trên màn Ghi |
+| A-04 | 0.2 | AI đoán danh mục khi lịch sử và từ khóa không khớp |
+| A-05 | 0.2 | Nhận xét AI cho tổng kết tuần, tháng |
+| A-06 | 0.2 | AI lỗi thì quay về cách trên máy, không mất khoản đang nhập |
+| Q-01 – Q-04 | 0.3 | Hỏi Orbit: hàm truy vấn trên máy, hiểu câu hỏi bằng quy tắc, trang hỏi, AI chọn hàm và diễn đạt |
+| H-01 – H-07 | 0.3 | Thói quen: chọn tracker, tạo thói quen, Hôm nay, chuỗi ngày, lịch, thống kê, gợi ý tuần |
+| DL-01, DL-02 | 0.3 | Nâng cấp IndexedDB và file sao lưu không mất dữ liệu cũ |
+| G-10 | 0.4 | Chia tiền: chia đều hoặc theo phần, ai trả, nhớ nhóm, số ròng theo người, tin nhắn nhắc |
+| P-01 – P-05 | 0.12 | Phát hiện: mỗi tuần một câu có số (`src/domain/findings.ts`) |
+| K-01 – K-03 | 0.12 | Kỷ lục: chuỗi ngày trong mức, tuần tiêu nhẹ nhất, số ngày không chi (`src/domain/records.ts`) |
+
+## 5. Công thức
+
+Nguồn đúng là `src/domain` và test của nó. Tóm tắt:
+
+- **Số tiền** là số nguyên đồng, lớn hơn 0. Gõ dưới 10.000 thì nhân 1.000 (`35` là 35.000 ₫); từ 10.000 là đồng; phím `000` gõ đúng số đồng.
+- **Tiền để tiêu của tháng** = thu nhập dự kiến + tiền dư tháng trước − tổng khoản cố định − mục tiêu tiết kiệm.
+- **Đã tiêu** = chi không gắn khoản cố định, không gắn quỹ − hoàn tiền của các khoản đó + phần trả vượt kế hoạch của khoản cố định + phần góp quỹ vượt mục tiêu tiết kiệm.
+- **Hạn mức ngày**: cận trên = làm tròn xuống 10k của (còn lại + đã tiêu hôm nay) ÷ số ngày còn lại kể cả hôm nay; cận dưới = 90% cận trên. Cố định theo số dư đầu ngày.
+- **Tổng thu, chi**: thu = `income`; chi = `expense` − `refund`. Vay nợ, góp quỹ, chuyển ví không tính.
+- **Số dư ví** = số dư đầu + thu, hoàn tiền, đi vay, thu nợ − chi, cho vay, trả nợ. Góp quỹ không đổi ví. Chuyển ví trừ ví đi, cộng ví đến.
+- **Thực có** = tổng ví − đang nợ.
+- **Số dư quỹ** = tổng góp − tổng chi từ quỹ.
+- **Dự báo cuối tháng** (`forecast.ts`): nhịp = trung bình tối đa 14 ngày trước hôm nay, cần 5 ngày có ghi; ngày tiêu hơn 3 lần trung vị chỉ tính 3 lần; dự báo = đã tiêu tới hôm qua + max(hôm nay, nhịp) + nhịp × số ngày còn lại.
+- **Chia tiền**: làm tròn tới 1.000 ₫, phần lẻ mình chịu.
+- **Ngày** là chuỗi `YYYY-MM-DD` theo giờ máy.
+
+Trạng thái "đã trả" của khoản cố định, số gốc khoản vay, số dư quỹ, số lần dùng danh mục đều tính từ giao dịch, không lưu trường riêng.
+
+## 6. Dữ liệu
+
+- Kiểu dữ liệu: `src/domain/types.ts`. Bảng và các bước nâng cấp: `src/db/schema.ts` (IndexedDB version 4). File sao lưu: `src/db/backup.ts` (version 3, nhập được file version 1 và 2; mẫu ở `src/db/fixtures`).
+- Số version của IndexedDB và của file sao lưu tách nhau. Thêm trường không bắt buộc thì không tăng version file.
+- Không nằm trong file sao lưu: key (`secrets`), bộ đếm token (`aiUsage`), kết quả AI lưu đệm (`aiCache`), ảnh, ghi âm, và phần nhớ trong localStorage (mục gập, kỷ lục đã báo).
+- Khôi phục thay toàn bộ dữ liệu trong một giao dịch IndexedDB; file lỗi bị từ chối và dữ liệu hiện tại giữ nguyên. Khôi phục không xóa key; "Xóa toàn bộ dữ liệu" xóa cả key.
+
+## 7. AI (tính tới v0.13)
+
+Gọi thẳng OpenAI bằng key của người dùng; key chỉ nằm trong IndexedDB của máy. Hướng hai tầng từ v0.14 ở [SPEC-v0.14.md](SPEC-v0.14.md).
+
+- Mọi lời gọi qua `src/ai/client.ts`: kiểm công tắc, key, mạng, hạn mức ngày; cộng token; hủy sau 20 giây; lỗi thì màn hình dùng cách trên máy.
+- Model nhỏ mặc định `gpt-5.4-mini`, model lớn `gpt-5`, mức suy luận thấp nhất, `store: false`. Giọng nói dùng `gpt-4o-mini-transcribe`.
+- Công tắc Đọc ảnh và Giọng nói tắt sẵn kể cả khi đã có key. Các công tắc khác bật sẵn khi lưu key lần đầu.
+- Không gửi lên AI: câu có chữ vay, mượn, nợ; câu có chữ "chia"; câu có tên người trong sổ vay nợ hoặc trong các lần chia; tên ví tự đặt.
+- Câu trả lời của Hỏi Orbit phải khớp số app tính (số, dấu, chiều so sánh, đơn vị); sai thì dùng câu trên máy.
+- Nhập nhanh: AI tách mọi câu; bản nháp trên máy hiện lúc chờ và dùng khi mất mạng. Khoản chưa chắc có viền cam. 30 câu có đáp án là test cố định ở `src/domain/quick.test.ts`.
+- Test e2e giả lập OpenAI bằng `page.route`. Chỉ `pnpm ai:smoke` gọi API thật. Test kiểm `dist` không chứa chuỗi giống key.
+
+## 8. Hệ thiết kế
+
+Token màu, cỡ chữ và lớp dùng chung ở `src/index.css`; màu dải trên ở `src/ui/theme.ts`.
+
+| Màu | Hex | Nghĩa |
+|---|---|---|
+| Đêm | #17172B | Chữ, nút chính, ô hôm nay |
+| Trăng | #FFF0BF | Khối đầu mỗi màn |
+| Nắng | #F2C94C | Tiền đã tiêu đang ổn, nút Ghi |
+| Hoàng hôn | #F28A1C | Tiêu nhanh hơn ngày |
+| Sao Hỏa | #B33029 | Vượt, xóa |
+| Cực quang | #0F7553 | Tiền vào |
+| Bụi sao | #55566B | Chữ phụ |
+| Nền đất | #ECEAE4 | Nền dưới khối Trăng |
+| Rãnh | #DFDCD4 | Đáy hốc |
+
+- **Chữ**: sáu bậc 64 (số chính, một lần mỗi màn), 28 (tên màn), 20 (số phụ), 15, 13, 11. Big Shoulders chỉ cho số và tên màn; Be Vietnam Pro hai độ đậm 400 và 600. `src/ui/typeScale.test.ts` chặn cỡ ngoài thang.
+- **Lớp**: `hero` (khối Trăng), `knob` (nổi, chạm được), `well` (lõm, "đang ở đây"), `ink` (nút Đêm, một cái mỗi màn), `card`. Trang chồng nền trắng.
+- **Hình dữ liệu**: chỉ vòng quỹ đạo và chấm, vẽ phẳng. Nắng và Hoàng hôn không tô chữ. Màu xanh chỉ cho tiền kiếm được.
+- Vùng chạm tối thiểu 44. Hiệu ứng có hồi kết; tôn trọng Giảm chuyển động.
+
+## 9. Kiểm thử
+
+- Unit (Vitest) cho `src/domain`, `src/db`, `src/ai` và các cổng tĩnh trong `src/ui`.
+- e2e (Playwright): WebKit giả lập iPhone 12 mini chạy cả bộ; Chromium 412 × 774 chạy `e2e/android.spec.ts`.
+- `pnpm gate` = unit, build, e2e lặp hai lần. Máy đang tải nặng thì các ca e2e dài có thể hết giờ; chạy lại với ít luồng hơn trước khi kết luận là lỗi.
+- Đổi schema: tăng version Dexie, thêm bước nâng cấp file sao lưu, thêm file mẫu của version cũ vào test.
+
+## 10. Việc còn treo từ trước v0.14
+
+- Dự báo cuối tháng: cuối tháng 12/2026 chạy lại công thức trên dữ liệu thật. Từ ngày 8, lệch không quá 15% tiền để tiêu ở ít nhất 8 trên 10 ngày; không đạt thì chỉnh.
+- Nhịp tiêu riêng cho từng thứ trong tuần: cần 4 tuần dữ liệu.
+- Hai dấu trên ô lịch (tiền vào, hóa đơn tới hạn) đã bỏ khỏi dải tuần, chưa có chỗ mới.
+- Micro trong app đã cài trên iOS sau khi đóng mở lại app: cần thử trên máy thật.
+- Chưa làm: giao diện tối, trả một phần khoản chia tiền, lọc Giao dịch theo thứ trong tuần, đồng bộ nhiều máy.

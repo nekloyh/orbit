@@ -1,6 +1,20 @@
 # Orbit
 
-App ghi thu chi cá nhân tiếng Việt: React, TypeScript, Vite, Dexie (IndexedDB), PWA. Không có máy chủ. Mục đích và hướng đi: [docs/SPEC-v0.14.md](docs/SPEC-v0.14.md). Quyết định, mới nhất ở cuối: [docs/DECISIONS.md](docs/DECISIONS.md).
+App ghi thu chi cá nhân tiếng Việt: React, TypeScript, Vite, Dexie (IndexedDB), PWA. Không có máy chủ.
+
+## Tài liệu
+
+Đọc file nào cần cho việc đang làm, không đọc hết.
+
+| File | Nội dung |
+|---|---|
+| [docs/PRODUCT.md](docs/PRODUCT.md) | App hiện làm gì: màn hình, mã tính năng (`F-02`, `W-05`…), công thức, hệ thiết kế |
+| [docs/SPEC-v0.14.md](docs/SPEC-v0.14.md) | Mục đích, lộ trình v0.14 – v0.19, việc còn mở (`M-xx`) |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Quyết định từ D-82, mới nhất ở cuối |
+| [docs/DECISIONS-v0.2-v0.13.md](docs/DECISIONS-v0.2-v0.13.md) | D-01 – D-81 rút gọn; tra bằng `grep "^| D-58 "` khi chú thích mã nhắc tới |
+| [docs/MODELS.md](docs/MODELS.md) | Model đã dùng, đã xét, giấy phép |
+
+Không viết nhật ký sprint hay file kế hoạch riêng: việc đã làm nằm ở thông điệp commit, việc sẽ làm nằm ở spec. Spec và nhật ký cũ đọc bằng `git show v0.13.0:docs/<tên file>`.
 
 ## Lệnh
 
