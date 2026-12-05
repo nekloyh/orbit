@@ -166,6 +166,34 @@ describe('H-07 số liệu tuần và gợi ý trên máy', () => {
     expect(offlineHabitTips([row({ name: 'Đọc', last7: 1, prev7: null, young: true, doneToday: true, streak: { value: 1, unit: 'ngày' } })])[0]).toContain('Chọn một giờ cố định');
   });
 
+  it('G2 gợi ý theo giọng: cùng điều kiện, câu đổi theo giọng; mặc định là Dịu', () => {
+    const rows = [
+      row({ name: 'Chạy', last7: 6, prev7: 6, streak: { value: 6, unit: 'ngày' } }),
+      row({ name: 'Đọc sách', last7: 2, prev7: 6 }),
+      row({ name: 'Thiền', perWeek: 3, prev7: 1, streak: { value: 0, unit: 'tuần' } }),
+    ];
+    expect(offlineHabitTips(rows, 'diu')).toEqual(offlineHabitTips(rows));
+    expect(offlineHabitTips(rows, 'thang')).toEqual([
+      '"Chạy": chuỗi 6 ngày. Làm hôm nay để giữ.',
+      '"Đọc sách" giảm từ 6 xuống 2 lần. Gắn nó vào sau một việc bạn làm hằng ngày.',
+      '"Thiền": 7 ngày qua chưa làm lần nào. Làm lại bản nhỏ nhất, 2 phút.',
+    ]);
+    expect(offlineHabitTips(rows, 'khia')).toEqual([
+      '"Chạy" đang có chuỗi 6 ngày, bỏ hôm nay là tiếc hùi hụi đấy.',
+      '"Đọc sách" tụt từ 6 xuống 2 lần, chắc đang giận bạn. Gắn nó vào sau một việc quen hằng ngày thử xem.',
+      '"Thiền" bặt vô âm tín 7 ngày rồi. Gọi nó về bằng 2 phút thôi.',
+    ]);
+    const weekly = [row({ name: 'Gym', perWeek: 3, last7: 2, prev7: 3, streak: { value: 4, unit: 'tuần' }, need: 1, daysLeft: 1 })];
+    expect(offlineHabitTips(weekly, 'thang')).toEqual(['"Gym": chuỗi 4 tuần, còn thiếu 1 lần, tuần còn 1 ngày.']);
+    expect(offlineHabitTips(weekly, 'khia')).toEqual(['"Gym" còn thiếu 1 lần mà tuần chỉ còn 1 ngày, chuỗi 4 tuần đang run.']);
+    const good = [row({ name: 'Chạy', last7: 6, prev7: 6, doneToday: true, streak: { value: 2, unit: 'ngày' } })];
+    expect(offlineHabitTips(good, 'thang')).toEqual(['"Chạy": 6/7 lần trong 7 ngày qua. Giữ nhịp.']);
+    expect(offlineHabitTips(good, 'khia')).toEqual(['"Chạy" 6 lần trong 7 ngày qua (mục tiêu 7), đà này coi chừng thành nếp thật.']);
+    const far = [row({ name: 'Đọc', last7: 1, prev7: null, young: true, doneToday: true, streak: { value: 1, unit: 'ngày' } })];
+    expect(offlineHabitTips(far, 'thang')).toEqual(['"Đọc": 1/7 lần trong 7 ngày qua. Chọn một giờ cố định, ví dụ ngay sau bữa tối.']);
+    expect(offlineHabitTips(far, 'khia')).toEqual(['"Đọc" mới 1 lần trong 7 ngày qua (mục tiêu 7). Hẹn nó một giờ cố định, ví dụ ngay sau bữa tối.']);
+  });
+
   it('gợi ý "giảm": so theo mục tiêu tuần, hôm nay chưa làm vẫn còn kịp', () => {
     // Mỗi ngày: 7 → 5 nhưng hôm nay chưa làm, thực chất chỉ hụt 1 ngày.
     expect(offlineHabitTips([row({ name: 'Chạy', last7: 5, prev7: 7, streak: { value: 0, unit: 'ngày' } })]).join()).not.toContain('giảm');

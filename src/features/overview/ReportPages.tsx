@@ -6,6 +6,7 @@ import { monthTotals } from '../../domain/budget';
 import { addDays, addMonths, diffDays, formatDM, formatMonthLabel, formatMonthShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { weekFinding } from '../../domain/findings';
+import { monthReviewInput, weekReviewInput } from '../../domain/localReview';
 import { monthSummary, weeklyReview } from '../../domain/summary';
 import { db } from '../../db/schema';
 import { monthReviewLines, weekReviewLines } from '../../ai/features';
@@ -42,8 +43,9 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
     () => db.transactions.where('date').between(monthStart(addMonths(month, -1)), monthEnd(month), true, true).toArray(),
     [month],
   );
+  const marks = useLiveQuery(() => db.dayMarks.where('date').between(monthStart(month), monthEnd(month), true, true).toArray(), [month]);
   const title = `Tổng kết ${formatMonthShort(month)}`;
-  if (!txs || plan === undefined) return <Page title={title} onBack={onBack}>{null}</Page>;
+  if (!txs || !marks || plan === undefined) return <Page title={title} onBack={onBack}>{null}</Page>;
   const s = monthSummary(month, txs, plan ?? undefined, today);
   const ongoing = month >= monthOf(today);
   const prevMonth = addMonths(month, -1);
@@ -110,7 +112,11 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
         </p>
       </section>
 
-      <AiReview kind="month" lines={lines} />
+      <AiReview
+        kind="month"
+        lines={lines}
+        local={monthReviewInput({ month, today, txs, marks, plan: plan ?? undefined, income: s.income, expense: s.expense, prevExpense: s.prevExpense, nameOf: name })}
+      />
     </Page>
   );
 }
@@ -206,7 +212,22 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
         <p className="chu-thich m-0 mt-2 text-chu-phu">Ngày có giao dịch hoặc đánh dấu "không tiêu gì" được tính là đã ghi.</p>
       </section>
 
-      <AiReview kind="week" lines={lines} />
+      <AiReview
+        kind="week"
+        lines={lines}
+        local={weekReviewInput({
+          weekStart,
+          today: ui.today,
+          txs: data.txs,
+          marks: data.marks,
+          expense: r.expense,
+          prevExpense: r.prevExpense,
+          topIncrease: increase,
+          daysLogged: r.daysLogged,
+          planWeekly: usePlanCompare ? r.planWeekly : null,
+          nameOf: (id) => cats.get(id)?.name ?? 'Khác',
+        })}
+      />
     </Page>
   );
 }

@@ -1,6 +1,8 @@
 /**
- * A-05 nhận xét tổng kết bằng AI: nút "Nhận xét bằng AI", kết quả (tiêu đề, tối đa 3 ý, 1 gợi ý),
- * "Vì sao?" hiện đúng các dòng số đã gửi, model và token; "Viết lại" gọi lại. Lưu đệm theo kỳ và số liệu.
+ * Nhận xét tổng kết. G1 (v0.16): luôn có nhận xét trên máy theo giọng đã chọn, không cần key, kể cả khi công tắc AI tắt.
+ * A-05: có key và công tắc bật thì thêm nút "Nhận xét bằng AI"; gọi được thì thay bằng bản AI (tiêu đề, tối đa 3 ý,
+ * 1 gợi ý), "Vì sao?" hiện đúng các dòng số đã gửi, model và token; "Viết lại" gọi lại; lỗi thì giữ bản trên máy kèm
+ * dòng báo lỗi. Lưu đệm theo kỳ và số liệu.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
@@ -8,13 +10,14 @@ import { useUI } from '../../app/ui';
 import { type AiResult, askAI, cachedAI } from '../../ai/client';
 import { type Review, type ReviewLine, acceptReview, reviewRequest } from '../../ai/features';
 import { FAIL_TEXT } from '../../ai/openai';
+import { type LocalReview, type LocalReviewInput, localReview } from '../../domain/localReview';
 import { formatNumber } from '../../domain/money';
 import { db } from '../../db/schema';
 import { Button, SectionTitle, TextAction } from '../../ui/controls';
 
 type Shown = Extract<AiResult<Review>, { ok: true }> & { key: string; sent: ReviewLine[] };
 
-export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: ReviewLine[] }) {
+export function AiReview({ kind, lines, local }: { kind: 'month' | 'week'; lines: ReviewLine[]; local: LocalReviewInput }) {
   const ui = useUI();
   const ready = useLiveQuery(async () => {
     const [key, s] = await Promise.all([db.secrets.get('openai'), db.settings.get('app')]);
@@ -41,18 +44,9 @@ export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: Revie
   }, [req.cacheKey]);
 
   if (!ready) return null;
-  if (!ready.key) {
-    return (
-      <p className="chu-thich mt-6 mb-0 text-chu-phu">
-        Muốn có nhận xét bằng AI: thêm key ở{' '}
-        <button type="button" className="font-semibold text-muc underline underline-offset-2" onClick={() => ui.push({ name: 'ai' })}>
-          Cài đặt → AI
-        </button>
-        .
-      </p>
-    );
-  }
-  if (!ready.on) return null;
+  const canAI = ready.key && ready.on;
+  const shown = canAI && result ? result : null;
+  const own = localReview(local, ready.tone ?? 'diu');
 
   const ask = async (refresh: boolean) => {
     const id = ++run.current;
@@ -71,54 +65,53 @@ export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: Revie
     <section className="mt-5 flex flex-col" data-testid="ai-review">
       <SectionTitle
         action={
-          result && (
+          shown && (
             <TextAction disabled={busy} onClick={() => void ask(true)}>
               {busy ? 'Đang viết…' : 'Viết lại'}
             </TextAction>
           )
         }
       >
-        Nhận xét AI
+        Nhận xét
       </SectionTitle>
-      {!result && (
+      <div className={busy ? 'opacity-50' : ''}>
+        {shown ? <ReviewBody review={shown.data} testId="ai-review" /> : <ReviewBody review={own} testId="local-review" />}
+      </div>
+      <p className="chu-thich m-0 mt-1 text-chu-phu" data-testid="review-source">
+        {shown ? `Nhận xét AI · ${shown.model}` : 'Nhận xét trên máy'}
+      </p>
+      {fail && (
+        <p className="chu-thich mt-1 mb-0 text-chu-phu" role="status" data-testid="ai-review-fail">
+          {fail}
+        </p>
+      )}
+      {canAI && !shown && (
         <Button variant="secondary" block className="mt-3" disabled={busy} onClick={() => void ask(false)}>
           {busy ? 'Đang viết nhận xét…' : 'Nhận xét bằng AI'}
         </Button>
       )}
-      {fail && (
-        <p className="chu-thich mt-2 mb-0 text-chu-phu" role="status" data-testid="ai-review-fail">
-          {fail}
+      {!ready.key && (
+        <p className="chu-thich mt-1 mb-0 text-chu-phu">
+          Muốn có nhận xét bằng AI: thêm key ở{' '}
+          <button type="button" className="font-semibold text-muc underline underline-offset-2" onClick={() => ui.push({ name: 'ai' })}>
+            Cài đặt → AI
+          </button>
+          .
         </p>
       )}
-      {result && (
-        <div className={busy ? 'opacity-50' : ''}>
-          <p className="mt-3 mb-0 text-[15px] leading-6 font-semibold" data-testid="ai-review-title">
-            {result.data.title}
-          </p>
-          <ul className="m-0 mt-2 list-none p-0">
-            {result.data.points.map((p) => (
-              <li key={p} className="flex gap-2 border-b border-ke-nhat py-2 text-[15px] leading-[22px] last:border-b-0">
-                <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-muc" />
-                <span>{p}</span>
-              </li>
-            ))}
-          </ul>
-          {result.data.suggestion && (
-            <p className="mt-2 mb-0 bg-vang px-3 py-2.5 text-[15px] leading-5 font-semibold" data-testid="ai-review-suggestion">
-              {result.data.suggestion}
-            </p>
-          )}
-          <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 text-[15px] font-semibold underline underline-offset-4">
+      {shown && (
+        <>
+          <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 self-start text-[15px] font-semibold underline underline-offset-4">
             Vì sao?
           </button>
           {why && (
             <div className="border-t border-ke-nhat pt-2" data-testid="ai-review-why">
               <p className="chu-thich m-0 text-chu-phu">
-                Dữ liệu đã gửi cho {result.model} ({formatNumber(result.tokens)} token{result.cached ? ', kết quả đã lưu, không gọi lại' : ''}). Không gửi ghi chú,
+                Dữ liệu đã gửi cho {shown.model} ({formatNumber(shown.tokens)} token{shown.cached ? ', kết quả đã lưu, không gọi lại' : ''}). Không gửi ghi chú,
                 tên người hay từng giao dịch.
               </p>
               <dl className="m-0 mt-1">
-                {result.sent.map((l) => (
+                {shown.sent.map((l) => (
                   <div key={l.label} className="flex justify-between gap-3 border-b border-ke-nhat py-1.5 text-[13px] last:border-b-0">
                     <dt className="text-chu-phu">{l.label}</dt>
                     <dd className="m-0 text-right font-semibold tabular">{l.value}</dd>
@@ -127,8 +120,32 @@ export function AiReview({ kind, lines }: { kind: 'month' | 'week'; lines: Revie
               </dl>
             </div>
           )}
-        </div>
+        </>
       )}
     </section>
+  );
+}
+
+/** Tiêu đề, các ý, gợi ý: cùng một cách trình bày cho bản trên máy và bản AI (testId khác nhau để phân biệt). */
+function ReviewBody({ review, testId }: { review: LocalReview; testId: 'ai-review' | 'local-review' }) {
+  return (
+    <>
+      <p className="mt-3 mb-0 text-[15px] leading-6 font-semibold" data-testid={`${testId}-title`}>
+        {review.title}
+      </p>
+      <ul className="m-0 mt-2 list-none p-0">
+        {review.points.map((p) => (
+          <li key={p} className="flex gap-2 border-b border-ke-nhat py-2 text-[15px] leading-[22px] last:border-b-0" data-testid={`${testId}-point`}>
+            <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-muc" />
+            <span>{p}</span>
+          </li>
+        ))}
+      </ul>
+      {review.suggestion && (
+        <p className="mt-2 mb-0 bg-vang px-3 py-2.5 text-[15px] leading-5 font-semibold" data-testid={`${testId}-suggestion`}>
+          {review.suggestion}
+        </p>
+      )}
+    </>
   );
 }

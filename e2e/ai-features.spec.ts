@@ -259,6 +259,41 @@ test('A-05: nhận xét tháng bằng AI, "Vì sao?" hiện số đã gửi, "Vi
   expect(calls.filter((c) => c.url.endsWith('/chat/completions'))).toHaveLength(2);
 });
 
+test('G1 v0.16: không có key, trang Tổng kết vẫn có nhận xét trên máy; đổi giọng ở Cài đặt thì câu đổi', async ({ app: page }) => {
+  const calls = await mockOpenAI(page);
+  await finishOnboarding(page);
+  const add = await splitText(page, 'hôm qua phở bò 45');
+  await add.getByTestId('add-save').click();
+  await expect(page.getByTestId('toast')).toContainText('Đã lưu 45.000 ₫');
+
+  const openSummary = async () => {
+    await openTab(page, 'Ngân sách');
+    await page.getByRole('button', { name: /^Tổng kết tháng 11/ }).click();
+    return page.getByRole('region', { name: 'Tổng kết tháng 11' });
+  };
+  let region = await openSummary();
+  const review = region.getByTestId('ai-review');
+  await expect(review.getByTestId('local-review-title')).toContainText('45.000 ₫');
+  await expect(review.getByTestId('local-review-point').first()).toBeVisible();
+  await expect(review.getByTestId('local-review-suggestion')).not.toHaveText('');
+  await expect(review.getByTestId('review-source')).toHaveText('Nhận xét trên máy');
+  await expect(review.getByRole('button', { name: 'Cài đặt → AI' })).toBeVisible();
+  await expect(review.getByRole('button', { name: 'Nhận xét bằng AI' })).toHaveCount(0);
+  const before = [await review.getByTestId('local-review-title').textContent(), await review.getByTestId('local-review-suggestion').textContent()].join('|');
+  await back(page);
+
+  // Chưa có key vẫn chọn được giọng.
+  await openAiPage(page);
+  await page.getByLabel('Giọng nhận xét').selectOption('khia');
+  await back(page);
+  await back(page);
+  region = await openSummary();
+  await expect(region.getByTestId('local-review-title')).toContainText('45.000 ₫');
+  const after = [await region.getByTestId('local-review-title').textContent(), await region.getByTestId('local-review-suggestion').textContent()].join('|');
+  expect(after).not.toBe(before);
+  expect(calls).toHaveLength(0);
+});
+
 /** Bản sao lưu nhỏ: cài từ đầu tháng 11, chi trong hai tuần 16–22/11 và 23–29/11 để có trang xem lại tuần. */
 function weekBackup() {
   const tx = (id: string, date: string, amount: number, categoryId: string, note: string) => ({

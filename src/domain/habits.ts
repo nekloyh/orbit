@@ -4,7 +4,7 @@
  * Thói quen "mỗi ngày" có perWeek = 7; "N ngày mỗi tuần" có perWeek = N, chuỗi tính theo tuần (thứ Hai → Chủ nhật).
  */
 import { addDays, dateInMonth, daysInMonth, diffDays, monthEnd, monthStart, weekStart, weekday } from './dates';
-import type { Habit, HabitLog } from './types';
+import type { AiTone, Habit, HabitLog } from './types';
 
 export type HeatLevel = 0 | 1 | 2 | 3 | 4;
 
@@ -232,33 +232,61 @@ export function habitWeekRows(habits: Habit[], logs: HabitLog[], today: string):
     }));
 }
 
+/** Câu của từng luật theo giọng (G2, v0.16). Giọng Dịu giữ nguyên văn từ v0.3. */
+const TIP_TEXT: Record<AiTone, {
+  streakDaily: (name: string, days: number) => string;
+  streakWeekly: (name: string, weeks: number, need: number, daysLeft: number) => string;
+  drop: (name: string, prev: number, last: number) => string;
+  stalled: (name: string) => string;
+  keep: (name: string, last: number, goal: number) => string;
+  fixTime: (name: string, last: number, goal: number) => string;
+}> = {
+  diu: {
+    streakDaily: (n, d) => `"${n}" đang có chuỗi ${d} ngày, làm hôm nay để giữ chuỗi.`,
+    streakWeekly: (n, w, need, left) => `"${n}" đang có chuỗi ${w} tuần, còn thiếu ${need} lần và chỉ còn ${left} ngày trong tuần.`,
+    drop: (n, p, l) => `"${n}" giảm từ ${p} xuống ${l} lần so với tuần trước. Thử gắn nó vào sau một việc bạn làm hằng ngày.`,
+    stalled: (n) => `"${n}" chưa làm lần nào trong 7 ngày qua. Bắt đầu lại với phiên bản nhỏ nhất, chỉ 2 phút.`,
+    keep: (n, l, g) => `"${n}" làm ${l} lần trong 7 ngày qua (mục tiêu ${g}), giữ nhịp đó.`,
+    fixTime: (n, l, g) => `"${n}" làm ${l} lần trong 7 ngày qua (mục tiêu ${g}). Chọn một giờ cố định trong ngày để làm, ví dụ ngay sau bữa tối.`,
+  },
+  thang: {
+    streakDaily: (n, d) => `"${n}": chuỗi ${d} ngày. Làm hôm nay để giữ.`,
+    streakWeekly: (n, w, need, left) => `"${n}": chuỗi ${w} tuần, còn thiếu ${need} lần, tuần còn ${left} ngày.`,
+    drop: (n, p, l) => `"${n}" giảm từ ${p} xuống ${l} lần. Gắn nó vào sau một việc bạn làm hằng ngày.`,
+    stalled: (n) => `"${n}": 7 ngày qua chưa làm lần nào. Làm lại bản nhỏ nhất, 2 phút.`,
+    keep: (n, l, g) => `"${n}": ${l}/${g} lần trong 7 ngày qua. Giữ nhịp.`,
+    fixTime: (n, l, g) => `"${n}": ${l}/${g} lần trong 7 ngày qua. Chọn một giờ cố định, ví dụ ngay sau bữa tối.`,
+  },
+  khia: {
+    streakDaily: (n, d) => `"${n}" đang có chuỗi ${d} ngày, bỏ hôm nay là tiếc hùi hụi đấy.`,
+    streakWeekly: (n, w, need, left) => `"${n}" còn thiếu ${need} lần mà tuần chỉ còn ${left} ngày, chuỗi ${w} tuần đang run.`,
+    drop: (n, p, l) => `"${n}" tụt từ ${p} xuống ${l} lần, chắc đang giận bạn. Gắn nó vào sau một việc quen hằng ngày thử xem.`,
+    stalled: (n) => `"${n}" bặt vô âm tín 7 ngày rồi. Gọi nó về bằng 2 phút thôi.`,
+    keep: (n, l, g) => `"${n}" ${l} lần trong 7 ngày qua (mục tiêu ${g}), đà này coi chừng thành nếp thật.`,
+    fixTime: (n, l, g) => `"${n}" mới ${l} lần trong 7 ngày qua (mục tiêu ${g}). Hẹn nó một giờ cố định, ví dụ ngay sau bữa tối.`,
+  },
+};
+
 /** Gợi ý tuần trên máy khi không có AI: thói quen sắp mất chuỗi, tụt nhiều nhất, bỏ hẳn. Tối đa 3. */
-export function offlineHabitTips(rows: HabitWeekRow[]): string[] {
+export function offlineHabitTips(rows: HabitWeekRow[], tone: AiTone = 'diu'): string[] {
+  const say = TIP_TEXT[tone] ?? TIP_TEXT.diu;
   const tips: string[] = [];
   const atRisk = rows.find(
     (r) => !r.doneToday && (r.perWeek >= 7 ? r.streak.value >= 3 : r.streak.value >= 1 && r.need > 0 && r.need === r.daysLeft),
   );
   if (atRisk) {
-    tips.push(
-      atRisk.perWeek >= 7
-        ? `"${atRisk.name}" đang có chuỗi ${atRisk.streak.value} ngày, làm hôm nay để giữ chuỗi.`
-        : `"${atRisk.name}" đang có chuỗi ${atRisk.streak.value} tuần, còn thiếu ${atRisk.need} lần và chỉ còn ${atRisk.daysLeft} ngày trong tuần.`,
-    );
+    tips.push(atRisk.perWeek >= 7 ? say.streakDaily(atRisk.name, atRisk.streak.value) : say.streakWeekly(atRisk.name, atRisk.streak.value, atRisk.need, atRisk.daysLeft));
   }
   // So theo mục tiêu tuần; hôm nay chưa xong thì coi như còn kịp làm.
   const goal = (r: HabitWeekRow) => Math.min(7, r.perWeek);
   const fall = (r: HabitWeekRow) => (r.prev7 === null ? 0 : Math.min(r.prev7, goal(r)) - Math.min(r.last7 + (r.doneToday ? 0 : 1), goal(r)));
   const drop = rows.filter((r) => r !== atRisk && fall(r) >= 2).sort((a, b) => fall(b) - fall(a))[0];
-  if (drop) tips.push(`"${drop.name}" giảm từ ${drop.prev7} xuống ${drop.last7} lần so với tuần trước. Thử gắn nó vào sau một việc bạn làm hằng ngày.`);
+  if (drop) tips.push(say.drop(drop.name, drop.prev7 ?? 0, drop.last7));
   const stalled = rows.find((r) => r.last7 === 0 && r.streak.value === 0 && !r.young && r !== drop && r !== atRisk);
-  if (stalled) tips.push(`"${stalled.name}" chưa làm lần nào trong 7 ngày qua. Bắt đầu lại với phiên bản nhỏ nhất, chỉ 2 phút.`);
+  if (stalled) tips.push(say.stalled(stalled.name));
   const best = [...rows].sort((a, b) => b.last7 / b.perWeek - a.last7 / a.perWeek)[0];
   if (tips.length === 0 && best) {
-    tips.push(
-      best.last7 >= goal(best) * 0.7
-        ? `"${best.name}" làm ${best.last7} lần trong 7 ngày qua (mục tiêu ${goal(best)}), giữ nhịp đó.`
-        : `"${best.name}" làm ${best.last7} lần trong 7 ngày qua (mục tiêu ${goal(best)}). Chọn một giờ cố định trong ngày để làm, ví dụ ngay sau bữa tối.`,
-    );
+    tips.push(best.last7 >= goal(best) * 0.7 ? say.keep(best.name, best.last7, goal(best)) : say.fixTime(best.name, best.last7, goal(best)));
   }
   return tips.slice(0, 3);
 }

@@ -139,7 +139,7 @@ export function AiPage({ onBack }: { onBack: () => void }) {
           </Row>
         ))}
         {!hasKey && <p className="chu-thich mt-2 mb-0 text-chu-phu">Lưu key để bật các tính năng AI.</p>}
-        {/* D-78: giọng của Nhận xét AI và Hỏi Orbit; số liệu không đổi theo giọng. */}
+        {/* D-78: giọng của Nhận xét và Hỏi Orbit; G3 (v0.16): chọn được cả khi chưa có key, vì nhận xét và gợi ý thói quen trên máy cũng theo giọng này. */}
         <div className="mt-2">
           <SelectField label="Giọng nhận xét" value={ai.tone ?? 'diu'} options={TONES.map((t) => ({ value: t.id, label: t.label }))} onChange={(tone) => patch({ tone })} />
           <p className="chu-thich m-0 mt-1 text-chu-phu" data-testid="ai-tone-sample">
