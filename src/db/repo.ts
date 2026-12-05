@@ -6,7 +6,7 @@ import type { Insight, InsightContext } from '../domain/insights/types';
 import { insightWindowStart } from '../domain/insights/window';
 import { advanceRecurring } from '../domain/recurring';
 import { newId } from '../domain/text';
-import { DEFAULT_WALLET_ID, MAX_WALLETS, type Wallet, openingFromActual, usableWallet, walletListOf, walletNameProblem } from '../domain/wallets';
+import { DEFAULT_WALLET_ID, MAX_WALLETS, type Wallet, usableWallet, walletListOf, walletNameProblem, walletNets } from '../domain/wallets';
 import type {
   Category,
   CategoryType,
@@ -23,6 +23,7 @@ import type {
   Transaction,
   TxKind,
 } from '../domain/types';
+import { LEDGER_SUMS, REV_ID, WALLET_LOWER, WALLET_PREFIX, WALLET_UPPER, netsFromRows } from './ledgerSums';
 import { SCHEMA_VERSION, db } from './schema';
 
 export { WALLETS, walletName } from '../domain/wallets';
@@ -412,14 +413,55 @@ export async function addTransfer(from: string, to: string, amount: number, date
   return addTransaction({ kind: 'transfer', amount, categoryId: null, date, note, walletId: from, toWalletId: to }, now);
 }
 
-/** Đặt số dư hiện tại của ví bằng số thực có: lưu lại số dư đầu tương ứng. */
+/** Đặt số dư hiện tại của ví bằng số thực có: lưu lại số dư đầu tương ứng (số thực − tổng thay đổi của ví, lấy từ ledgerSums). */
 export async function setWalletActual(walletId: string, actual: number): Promise<void> {
-  await db.transaction('rw', db.settings, db.transactions, async () => {
-    const txs = await db.transactions.toArray();
+  await db.transaction('rw', db.settings, db.ledgerSums, async () => {
+    const net = (await db.ledgerSums.get(WALLET_PREFIX + walletId))?.value ?? 0;
     const current = (await db.settings.get('app')) ?? defaultSettings(Date.now());
-    const walletOpening = { ...current.walletOpening, [walletId]: openingFromActual(txs, walletId, actual) };
+    const walletOpening = { ...current.walletOpening, [walletId]: actual - net };
     await db.settings.put(clean({ ...current, walletOpening }));
   });
+}
+
+/** Tổng thay đổi của từng ví đang lưu trong ledgerSums. */
+export async function readWalletNets(): Promise<Record<string, number>> {
+  return netsFromRows(await db.ledgerSums.where('id').between(WALLET_LOWER, WALLET_UPPER, true, true).toArray());
+}
+
+/** Bộ đếm sửa đổi của transactions, dayMarks, monthPlans (ledgerSums.ts). */
+export async function readLedgerRev(): Promise<number> {
+  return (await db.ledgerSums.get(REV_ID))?.value ?? 0;
+}
+
+/** Cả bảng giao dịch và tổng từng ví đọc trong CÙNG một giao dịch, nên khớp nhau đúng một thời điểm. */
+export interface LedgerSnapshot {
+  txs: Transaction[];
+  nets: Record<string, number>;
+}
+
+/**
+ * Tính lại tổng từng ví từ cả bảng, so với ledgerSums; lệch thì sửa và trả danh sách ví lệch (để ghi console.warn).
+ * Sửa bằng cách cộng phần chênh (đúng − đang lưu lúc chụp), nên những lần ghi xen vào giữa lúc chụp và lúc sửa
+ * (đã tự cập nhật tổng) không bị ghi đè. Lệch có thể đến từ một thẻ đang chạy bản cũ không có middleware.
+ */
+export async function verifyLedgerSums(snapshot?: LedgerSnapshot): Promise<string[]> {
+  const snap =
+    snapshot ??
+    (await db.transaction('r', db.transactions, db.ledgerSums, async () => ({ txs: await db.transactions.toArray(), nets: await readWalletNets() })));
+  const want = walletNets(snap.txs);
+  const fixes: [string, number][] = [];
+  for (const id of new Set([...Object.keys(want), ...Object.keys(snap.nets)])) {
+    const diff = (want[id] ?? 0) - (snap.nets[id] ?? 0);
+    if (diff !== 0) fixes.push([id, diff]);
+  }
+  if (fixes.length === 0) return [];
+  await db.transaction('rw', db.ledgerSums, async () => {
+    for (const [w, diff] of fixes) {
+      const id = WALLET_PREFIX + w;
+      await db.ledgerSums.put({ id, value: ((await db.ledgerSums.get(id))?.value ?? 0) + diff });
+    }
+  });
+  return fixes.map(([w]) => w);
 }
 
 // ---------- Insight ----------
@@ -578,7 +620,8 @@ export async function setHabitDone(habitId: string, date: string, done: boolean,
 
 export async function wipeAllData(): Promise<void> {
   await db.transaction('rw', db.tables, async () => {
-    for (const table of db.tables) await table.clear();
+    // ledgerSums tự về 0 khi xóa transactions; không xóa bảng đó để `rev` chỉ tăng, không trùng với đệm Kỷ lục cũ.
+    for (const table of db.tables) if (table.name !== LEDGER_SUMS) await table.clear();
   });
 }
 

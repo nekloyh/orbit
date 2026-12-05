@@ -3,6 +3,8 @@
  * Version 2 (v0.2) thêm ba bảng chỉ có trên máy, không vào file sao lưu: secrets (key AI), aiUsage, aiCache.
  * Version 3 (v0.3) thêm tracker Thói quen: habits, habitLogs (có trong file sao lưu version 2).
  * Version 4 (v0.4) thêm Chia tiền: splits, splitGroups, chỉ mục splitId của transactions (file sao lưu version 3).
+ * Version 5 (v0.15) thêm ledgerSums: tổng thay đổi từng ví và bộ đếm sửa đổi, suy ra từ dữ liệu, không vào file sao lưu
+ * (xem ledgerSums.ts). Bước nâng cấp đọc cả transactions một lần để tính tổng.
  * Mỗi lần đổi bảng nằm trong file sao lưu: tăng BACKUP_VERSION, thêm bước nâng cấp (backup.ts) và file mẫu bản cũ vào test.
  */
 import Dexie, { type EntityTable } from 'dexie';
@@ -25,8 +27,10 @@ import type {
   SplitGroup,
   Transaction,
 } from '../domain/types';
+import { walletNets } from '../domain/wallets';
+import { type LedgerSum, LEDGER_SUMS, WALLET_PREFIX, ledgerSumsMiddleware } from './ledgerSums';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export class OrbitDB extends Dexie {
   transactions!: EntityTable<Transaction, 'id'>;
@@ -46,6 +50,7 @@ export class OrbitDB extends Dexie {
   habitLogs!: EntityTable<HabitLog, 'id'>;
   splits!: EntityTable<Split, 'id'>;
   splitGroups!: EntityTable<SplitGroup, 'id'>;
+  ledgerSums!: EntityTable<LedgerSum, 'id'>;
 
   constructor(name = 'orbit') {
     super(name);
@@ -75,6 +80,13 @@ export class OrbitDB extends Dexie {
       splits: 'id, date, createdAt',
       splitGroups: 'id',
     });
+    this.version(5)
+      .stores({ [LEDGER_SUMS]: 'id' })
+      .upgrade(async (tx) => {
+        const nets = walletNets(await tx.table<Transaction>('transactions').toArray());
+        await tx.table<LedgerSum>(LEDGER_SUMS).bulkPut(Object.entries(nets).map(([w, value]) => ({ id: WALLET_PREFIX + w, value })));
+      });
+    this.use(ledgerSumsMiddleware);
   }
 }
 

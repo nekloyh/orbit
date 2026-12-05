@@ -3,8 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo } from 'react';
 import { monthEnd, monthStart } from '../domain/dates';
 import type { Category, Debt, Goal, Habit, HabitLog, MonthPlan, QuickAdd, Recurring, Settings, Transaction } from '../domain/types';
-import { type Wallet, activeWallets, setWalletRegistry, walletBalances, walletListOf } from '../domain/wallets';
+import { type Wallet, activeWallets, balancesFromNets, setWalletRegistry, walletListOf } from '../domain/wallets';
 import type { TxLookup } from '../features/ledger/txDisplay';
+import { readWalletNets } from '../db/repo';
 import { db } from '../db/schema';
 
 export function useSettings(): Settings | undefined {
@@ -36,11 +37,11 @@ export function useTxsSince(date: string): Transaction[] | undefined {
   return useLiveQuery(() => db.transactions.where('date').aboveOrEqual(date).toArray(), [date]);
 }
 
-/** Số dư hiện tại của từng ví (B-02). */
+/** Số dư hiện tại của từng ví (B-02). Đọc tổng cộng sẵn trong ledgerSums (chỉ các dòng `w:`), không đọc transactions. */
 export function useWalletBalances(): Record<string, number> | undefined {
   return useLiveQuery(async () => {
-    const [txs, s] = await Promise.all([db.transactions.toArray(), db.settings.get('app')]);
-    return walletBalances(txs, s?.walletOpening, walletListOf(s?.wallets));
+    const [nets, s] = await Promise.all([readWalletNets(), db.settings.get('app')]);
+    return balancesFromNets(nets, s?.walletOpening, walletListOf(s?.wallets));
   });
 }
 

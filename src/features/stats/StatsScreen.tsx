@@ -6,14 +6,15 @@
  * D-80: mục Kỷ lục gập sẵn ở cuối, không phụ thuộc tháng đang xem.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCategoryMap } from '../../app/hooks';
-import { loadRecords } from '../../app/records';
+import { readRecordsCache, refreshRecordsCache } from '../../app/records';
 import { useUI } from '../../app/ui';
 import { addMonths, formatDM, formatMonthName, monthEnd, monthStart } from '../../domain/dates';
-import type { Records } from '../../domain/records';
+import { type Records, needsRefresh } from '../../domain/records';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { type StatType, categoryShares, elapsedDays, monthSeries, monthTotal } from '../../domain/stats';
+import { readLedgerRev } from '../../db/repo';
 import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
 import { DropButton, ProgressBar, Segmented } from '../../ui/controls';
@@ -188,7 +189,23 @@ export function StatsScreen() {
 
 /** Kỷ lục (D-80): chuỗi ngày trong mức, tuần tiêu nhẹ nhất, tháng nhiều ngày không chi; kỷ lục bên phải, chuỗi đang chạy bên dưới. */
 function RecordsSection({ today }: { today: string }) {
-  const r: Records | undefined = useLiveQuery(() => loadRecords(today), [today]);
+  // v0.15: hiện từ đệm; chỉ đọc cả lịch sử để tính lại khi dữ liệu đổi (rev) hoặc sang ngày, và chỉ khi tab đang được
+  // xem. Trong lúc tính vẫn hiện số cũ. Lưu một khoản khi tab đang ẩn chỉ đọc lại một dòng rev.
+  const { tab } = useUI();
+  const rev = useLiveQuery(() => readLedgerRev(), []);
+  const [cache, setCache] = useState(readRecordsCache);
+  useEffect(() => {
+    if (tab !== 'stats' || rev === undefined || !needsRefresh(cache, today, rev)) return;
+    let alive = true;
+    refreshRecordsCache(today).then(
+      (c) => alive && setCache(c),
+      (e: unknown) => console.error('Lỗi tính kỷ lục', e),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [tab, rev, today, cache]);
+  const r: Records | undefined = cache?.records;
   if (!r) return null;
   const { streak, lightWeek, zeroMonth } = r;
   const rows: { key: string; title: string; sub: string; value: string }[] = [

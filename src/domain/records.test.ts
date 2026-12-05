@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from './dates';
-import { type RecordsSeen, computeRecords, newRecordText, recordsSeen } from './records';
+import { type Records, type RecordsSeen, computeRecords, needsDailyCheck, needsRefresh, newRecordText, parseRecordsCache, recordsSeen, refreshedCache } from './records';
 import { plan, tx } from './testing';
 import type { Transaction } from './types';
 
@@ -115,5 +115,36 @@ describe('Báo kỷ lục tháng', () => {
     const day4 = computeRecords([...NOV_TXS, ...each('2026-12-05', '2026-12-10', () => 50_000)], [NOV, DEC], [], '2026-12-11', START);
     expect(day4.zeroMonth?.days).toBe(4);
     expect(newRecordText(day4, recordsSeen(day3), '2026-12-11')).toBeNull();
+  });
+});
+
+describe('đệm kỷ lục (v0.15)', () => {
+  const records: Records = { streak: { current: 2, best: 5, bestEnd: '2026-11-20' }, lightWeek: null, zeroMonth: { month: '2026-11', days: 3, months: 2 } };
+  const cache = { today: '2026-12-10', rev: 7, epoch: 3, records, checked: true };
+
+  it('đọc lại được đệm đã ghi; JSON hỏng hay sai hình dạng thì coi như chưa có', () => {
+    expect(parseRecordsCache(JSON.parse(JSON.stringify(cache)))).toEqual(cache);
+    for (const bad of [null, 1, 'x', {}, { ...cache, rev: '7' }, { ...cache, epoch: undefined }, { ...cache, checked: undefined }, { ...cache, records: { streak: {} } }, { ...cache, records: { streak: records.streak } }]) {
+      expect(parseRecordsCache(bad)).toBeNull();
+    }
+  });
+
+  it('kiểm khi mở app một lần mỗi ngày; tab Thống kê tính lại khi rev hoặc ngày đổi', () => {
+    expect(needsDailyCheck(null, '2026-12-10', 3)).toBe(true);
+    expect(needsDailyCheck(cache, '2026-12-10', 3)).toBe(false);
+    expect(needsDailyCheck({ ...cache, checked: false }, '2026-12-10', 3)).toBe(true);
+    expect(needsDailyCheck(cache, '2026-12-11', 3)).toBe(true);
+    expect(needsDailyCheck(cache, '2026-12-10', 9)).toBe(true); // vừa khôi phục sao lưu
+    expect(needsRefresh(null, '2026-12-10', 7)).toBe(true);
+    expect(needsRefresh(cache, '2026-12-10', 7)).toBe(false);
+    expect(needsRefresh(cache, '2026-12-10', 8)).toBe(true);
+    expect(needsRefresh(cache, '2026-12-11', 7)).toBe(true);
+  });
+
+  it('tính lại ở tab Thống kê giữ dấu đã kiểm khi cùng ngày, cùng dữ liệu; bỏ khi sang ngày hoặc dữ liệu bị thay', () => {
+    expect(refreshedCache(cache, '2026-12-10', 8, 3, records)).toEqual({ ...cache, rev: 8 });
+    expect(refreshedCache(cache, '2026-12-11', 8, 3, records).checked).toBe(false);
+    expect(refreshedCache(cache, '2026-12-10', 8, 4, records).checked).toBe(false);
+    expect(refreshedCache(null, '2026-12-10', 8, 3, records).checked).toBe(false);
   });
 });
