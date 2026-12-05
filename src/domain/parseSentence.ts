@@ -5,9 +5,9 @@
  * "hôm qua", "hôm kia", "tối qua" đổi ngày cho phần đó và các phần sau; "sáng/trưa/chiều/tối" ở đầu được bỏ khỏi ghi chú.
  */
 import { addDays, addMonths, dateInMonth, daysInMonth, diffDays, monthOf, weekday } from './dates';
-import { countedAt, parseLine, unitAmountsIn, unitWord } from './parseLine';
+import { type History, countedAt, parseLine, unitAmountsIn, unitWord } from './parseLine';
 import { normalizeText } from './text';
-import type { Category, Transaction } from './types';
+import type { Category } from './types';
 
 export interface SentenceItem {
   amount: number;
@@ -304,7 +304,7 @@ function splitAtBareNumbers(part: Part, tokens: string[]): Part[] {
   return out;
 }
 
-export function parseSentence(text: string, categories: Category[], history: Transaction[], today: string): SentenceResult {
+export function parseSentence(text: string, categories: Category[], history: History, today: string): SentenceResult {
   const items: SentenceItem[] = [];
   const skipped: string[] = [];
   let offset = 0;

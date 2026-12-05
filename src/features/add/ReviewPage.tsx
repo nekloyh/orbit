@@ -11,6 +11,7 @@ import { useUI } from '../../app/ui';
 import { formatDayShort } from '../../domain/dates';
 import { formatNumber, formatVND } from '../../domain/money';
 import { groupByDay, type QuickItem, quickTotals } from '../../domain/quick';
+import type { History } from '../../domain/parseLine';
 import type { Category, Transaction } from '../../domain/types';
 import { addTransactions, deleteTransactions } from '../../db/repo';
 import { db } from '../../db/schema';
@@ -53,7 +54,7 @@ export function ReviewPage({
   state: ReviewState;
   setState: (f: (s: ReviewState) => ReviewState) => void;
   categories: Category[];
-  history: Transaction[];
+  history: History;
   people: string[];
   walletId: string;
   bills: QuickBill[];
