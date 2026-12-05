@@ -263,7 +263,7 @@ describe('G1 dựng dữ liệu nhận xét từ giao dịch', () => {
     expect(m.finished).toBe(false);
     expect(m.daysPassed).toBe(20);
     expect(m.categories).toEqual([
-      { name: 'Mua sắm', amount: 7_900_000, prev: 0 },
+      { name: 'Mua sắm', amount: 7_900_000, prev: 0, essential: true }, // có khoản trả cho khoản cố định
       { name: 'Ăn uống', amount: 250_000, prev: 0, limit: 200_000 },
       { name: 'Đi lại', amount: 0, prev: 400_000 },
     ]);
@@ -352,31 +352,31 @@ describe('G1 câu chốt nguyên văn: ba kỳ mẫu × ba giọng', () => {
       SAMPLE_MONTH_OVER,
       {
         diu: {
-          title: 'Tháng 11 đi quá kế hoạch rồi',
+          title: 'Tháng 11 chi vượt kế hoạch',
           points: [
-            'Phần tiêu linh hoạt đã vượt kế hoạch 850.000 ₫.',
+            'Lần này chi vượt kế hoạch 850.000 ₫.',
             'Tổng chi từ 7.800.000 ₫ lên 9.450.000 ₫, tức tăng 21%.',
-            'Cà phê/Đồ uống nhiều hơn tháng trước 630.000 ₫, lên 1.250.000 ₫.',
+            'Cà phê/Đồ uống lên 1.250.000 ₫, nhiều hơn tháng trước 630.000 ₫.',
           ],
           suggestion: 'Tháng tới thử giữ Cà phê/Đồ uống quanh 620.000 ₫ như trước.',
         },
         thang: {
           title: 'Tháng 11 vượt kế hoạch',
           points: [
-            'Kế hoạch 6.000.000 ₫, đã tiêu 6.850.000 ₫, vượt 850.000 ₫.',
+            'Kế hoạch 6.000.000 ₫, đã chi 6.850.000 ₫, vượt 850.000 ₫.',
             'Tổng chi từ 7.800.000 ₫ lên 9.450.000 ₫, tăng 1.650.000 ₫.',
             'Cà phê/Đồ uống: từ 620.000 ₫ lên 1.250.000 ₫.',
           ],
           suggestion: 'Tháng tới: giữ Cà phê/Đồ uống dưới 620.000 ₫.',
         },
         khia: {
-          title: 'Tháng 11: ví chạy nhanh hơn kế hoạch',
+          title: 'Tháng 11: chi chạy nhanh hơn kế hoạch',
           points: [
-            'Quá kế hoạch 850.000 ₫, kế hoạch chắc đang dỗi.',
+            'Vượt kế hoạch 850.000 ₫, bản kế hoạch chắc đang dỗi.',
             'Chi tăng 21% so với tháng trước, ví đang toát mồ hôi.',
-            'Cà phê/Đồ uống tăng 630.000 ₫, chăm hơn hẳn tháng trước.',
+            'Cà phê/Đồ uống lặng lẽ thêm 630.000 ₫ so với tháng trước.',
           ],
-          suggestion: 'Tháng tới cho Cà phê/Đồ uống về lại 620.000 ₫, coi như cai từ từ.',
+          suggestion: 'Tháng tới kéo Cà phê/Đồ uống về lại 620.000 ₫, xem nó có chịu không.',
         },
       },
     ],
@@ -387,7 +387,7 @@ describe('G1 câu chốt nguyên văn: ba kỳ mẫu × ba giọng', () => {
         diu: {
           title: 'Tính đến hôm nay, bạn đã chi 3.720.000 ₫ trong tháng 12',
           points: [
-            'Tháng mới đi được 39% mà tiền để tiêu đã dùng 57%.',
+            'Tháng mới qua 39% mà tiền để tiêu đã dùng 57%.',
             'Ăn uống đã dùng 93% hạn mức.',
             'Chưa hết tháng mà Đi lại đã vượt cả tháng trước: 640.000 ₫ so với 500.000 ₫.',
           ],
@@ -395,15 +395,15 @@ describe('G1 câu chốt nguyên văn: ba kỳ mẫu × ba giọng', () => {
         },
         thang: {
           title: 'Chi tháng 12 tính đến hôm nay: 3.720.000 ₫',
-          points: ['Đã dùng 57% tiền để tiêu, tháng mới đi được 39%.', 'Ăn uống: đã dùng 93% hạn mức.', 'Đi lại: 640.000 ₫, đã vượt tháng trước (500.000 ₫).'],
+          points: ['Đã dùng 57% tiền để tiêu, tháng mới qua 39%.', 'Ăn uống: đã dùng 93% hạn mức.', 'Chưa hết tháng, Đi lại đã vượt tháng trước: 640.000 ₫ so với 500.000 ₫.'],
           suggestion: 'Mỗi ngày còn lại không quá 130.000 ₫.',
         },
         khia: {
-          title: 'Tháng 12 tính đến hôm nay: ví đã tiễn 3.720.000 ₫',
+          title: 'Tháng 12 tính đến hôm nay: đã tiễn 3.720.000 ₫',
           points: [
-            'Tháng mới đi được 39%, tiền để tiêu đã bay 57%.',
+            'Tháng mới qua 39% mà tiền để tiêu đã bay 57%.',
             'Hạn mức Ăn uống sắp cạn, đã dùng 93%.',
-            'Đi lại đã 640.000 ₫, tháng trước cả tháng cũng chỉ 500.000 ₫.',
+            'Đi lại đã lên 640.000 ₫, trong khi cả tháng trước chỉ 500.000 ₫.',
           ],
           suggestion: 'Từ giờ mỗi ngày quanh 130.000 ₫, ví xin đấy.',
         },
@@ -420,26 +420,87 @@ describe('G1 câu chốt nguyên văn: ba kỳ mẫu × ba giọng', () => {
             'So với tuần trước, Đi lại nhiều hơn 95.000 ₫.',
             'Chi nhiều nhất là Ăn uống: 760.000 ₫, chiếm 58% tổng chi.',
           ],
-          suggestion: 'Tuần tới thử bớt Đi lại 95.000 ₫, vậy là về mức tuần trước.',
+          suggestion: 'Tuần tới thử bớt 95.000 ₫ ở Đi lại, vậy là về mức tuần trước.',
         },
         thang: {
           title: 'Tuần 23/11–29/11: chi giảm so với tuần trước',
           points: ['Tổng chi 1.310.000 ₫, giảm 24% so với tuần trước.', 'Đi lại tăng 95.000 ₫ so với tuần trước.', 'Ăn uống nhiều nhất: 760.000 ₫, 58% tổng chi.'],
-          suggestion: 'Cắt Đi lại 95.000 ₫ ở tuần tới.',
+          suggestion: 'Bớt 95.000 ₫ ở Đi lại trong tuần tới.',
         },
         khia: {
           title: 'Tuần 23/11–29/11: ví được nghỉ xả hơi',
           points: [
             'Tổng chi 1.310.000 ₫, ít hơn tuần trước 410.000 ₫, ví được dịp thở.',
-            'Đi lại tăng 95.000 ₫, chăm hơn hẳn tuần trước.',
+            'Đi lại tăng một mạch 95.000 ₫ so với tuần trước.',
             'Ăn uống giữ ngôi đầu với 760.000 ₫, 58% tổng chi.',
           ],
-          suggestion: 'Tuần tới bớt Đi lại 95.000 ₫ là ví hết giận.',
+          suggestion: 'Tuần tới bớt 95.000 ₫ ở Đi lại là hòa cả làng.',
         },
       },
     ],
   ];
   it.each(cases)('%s', (_, input, want) => {
     for (const tone of TONES) expect(localReview(input, tone)).toEqual(want[tone]);
+  });
+});
+
+describe('G1 gợi ý không đụng khoản thiết yếu, tuần ghi thiếu không được khen', () => {
+  const slots = (input: LocalReviewInput, tone: AiTone) => {
+    const trace = new Set<string>();
+    const r = localReview(input, tone, trace);
+    return { r, used: [...trace].map((t) => t.split(':')[0]) };
+  };
+
+  it('tháng: tiền nhà lớn nhất thì gợi ý cắt và đặt hạn mức nói tới danh mục kế tiếp', () => {
+    const over: LocalMonthInput = {
+      ...SAMPLE_MONTH_OVER,
+      categories: [
+        { name: 'Hóa đơn & Nhà ở', amount: 5_000_000, prev: 5_000_000, essential: true },
+        { name: 'Ăn uống', amount: 3_000_000, prev: 3_000_000 },
+      ],
+    };
+    for (const tone of TONES) {
+      const { r, used } = slots(over, tone);
+      expect(used).toContain('s_cut_top');
+      expect(r.suggestion).toContain('Ăn uống');
+      expect(r.suggestion).not.toContain('Nhà ở');
+    }
+    const big: LocalMonthInput = { ...over, plan: null, categories: [{ name: 'Sức khỏe', amount: 8_000_000, prev: 8_000_000, essential: true }, over.categories[1]] };
+    for (const tone of TONES) expect(slots(big, tone).r.suggestion).not.toContain('Sức khỏe');
+  });
+
+  it('tháng: danh mục thiết yếu tăng mạnh vẫn được nói, nhưng không gợi ý đặt hạn mức cho nó', () => {
+    const up: LocalMonthInput = {
+      ...SAMPLE_MONTH_OVER,
+      plan: null,
+      categories: [{ name: 'Học tập', amount: 4_000_000, prev: 1_000_000, essential: true }, { name: 'Ăn uống', amount: 3_000_000, prev: 3_000_000 }],
+    };
+    for (const tone of TONES) {
+      const { r, used } = slots(up, tone);
+      expect(used).toContain('p_cat_up');
+      expect(used).not.toContain('s_limit');
+      expect(r.suggestion).not.toContain('Học tập');
+    }
+  });
+
+  it('tuần: danh mục tăng là thiết yếu thì không gợi ý bớt; dựng từ giao dịch: khoản cố định làm danh mục thành thiết yếu', () => {
+    const wk: LocalWeekInput = { ...SAMPLE_WEEK, topIncrease: { name: 'Sức khỏe', delta: 400_000, essential: true } };
+    for (const tone of TONES) expect(slots(wk, tone).used).not.toContain('s_week_cut');
+    const txs = [tx({ amount: 3_000_000, date: '2026-11-24', categoryId: 'di-lai', fixedItemId: 'thue-xe' })];
+    const w = weekReviewInput({
+      weekStart: '2026-11-23', today: '2026-11-30', txs, marks: [], expense: 3_000_000, prevExpense: 0,
+      topIncrease: { name: 'Đi lại', delta: 3_000_000, categoryId: 'di-lai' }, daysLogged: 6, planWeekly: null, nameOf: () => 'Đi lại',
+    });
+    expect(w.topIncrease).toEqual({ name: 'Đi lại', delta: 3_000_000, essential: true });
+  });
+
+  it('tuần ghi 3 ngày trở xuống: chi ít hơn tuần trước không thành lời khen hay ý "giảm"', () => {
+    const thin: LocalWeekInput = { ...SAMPLE_WEEK, daysLogged: 2 };
+    for (const tone of TONES) {
+      const { used } = slots(thin, tone);
+      expect(used).not.toContain('t_less');
+      expect(used).not.toContain('p_total_down');
+      expect(used).toContain('p_logged');
+    }
   });
 });

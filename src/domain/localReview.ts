@@ -22,6 +22,8 @@ export interface CategoryChange {
   prev: number;
   /** Hạn mức tháng của danh mục, nếu có. */
   limit?: number;
+  /** Khoản thiết yếu (xem isEssential): vẫn nói số, nhưng không gợi ý cắt bớt hay đặt hạn mức. */
+  essential?: true;
 }
 
 export interface Largest {
@@ -58,7 +60,7 @@ export interface LocalWeekInput {
   daysPassed: number;
   expense: number;
   prevExpense: number;
-  topIncrease: { name: string; delta: number } | null;
+  topIncrease: { name: string; delta: number; essential?: true } | null;
   top: { name: string; amount: number } | null;
   daysLogged: number;
   planWeekly: number | null;
@@ -85,6 +87,14 @@ function largestIn(txs: Transaction[], from: string, to: string, nameOf: (id: st
   }
   if (!best || best.amount <= 0) return null;
   return { what: cleanNote(best.note) ?? (best.categoryId ? nameOf(best.categoryId) : 'Khác'), amount: best.amount, date: best.date };
+}
+
+/** Danh mục mặc định thiết yếu: Hóa đơn & Nhà ở, Sức khỏe, Học tập. Gợi ý "bớt" hay "đặt hạn mức" cho chúng là vô lý. */
+const ESSENTIAL_IDS = new Set(['hoa-don', 'suc-khoe', 'hoc-tap']);
+
+/** Thiết yếu: danh mục mặc định ở trên, hoặc danh mục có khoản trả cho khoản cố định trong kỳ (tiền nhà, học phí...). */
+function isEssential(id: string, txs: Transaction[], from: string, to: string): boolean {
+  return ESSENTIAL_IDS.has(id) || txs.some((t) => t.categoryId === id && t.fixedItemId && t.kind === 'expense' && t.date >= from && t.date <= to);
 }
 
 function spendByCategory(txs: Transaction[], from: string, to: string): Map<string, number> {
@@ -120,7 +130,7 @@ export function monthReviewInput(args: {
   const prev = spendByCategory(txs, prevFrom, prevTo);
   const limitOf = plan?.categoryLimits ?? {};
   const categories = [...new Set([...cur.keys(), ...prev.keys()])]
-    .map((id) => ({ name: nameOf(id), amount: Math.max(0, cur.get(id) ?? 0), prev: Math.max(0, prev.get(id) ?? 0), ...(limitOf[id] > 0 ? { limit: limitOf[id] } : {}) }))
+    .map((id) => ({ name: nameOf(id), amount: Math.max(0, cur.get(id) ?? 0), prev: Math.max(0, prev.get(id) ?? 0), ...(limitOf[id] > 0 ? { limit: limitOf[id] } : {}), ...(isEssential(id, txs, from, to) ? { essential: true as const } : {}) }))
     .filter((c) => c.amount > 0 || c.prev > 0)
     .sort((a, b) => b.amount - a.amount || b.prev - a.prev);
   const finished = to < today;
@@ -150,7 +160,7 @@ export function weekReviewInput(args: {
   marks: DayMark[];
   expense: number;
   prevExpense: number;
-  topIncrease: { name: string; delta: number } | null;
+  topIncrease: { name: string; delta: number; categoryId?: string } | null;
   daysLogged: number;
   planWeekly: number | null;
   nameOf: (id: string) => string;
@@ -169,7 +179,11 @@ export function weekReviewInput(args: {
     daysPassed: finished ? 7 : Math.max(1, Math.min(7, diffDays(today, weekStart) + 1)),
     expense: args.expense,
     prevExpense: args.prevExpense,
-    topIncrease: args.topIncrease,
+    topIncrease: args.topIncrease && {
+      name: args.topIncrease.name,
+      delta: args.topIncrease.delta,
+      ...(args.topIncrease.categoryId && isEssential(args.topIncrease.categoryId, txs, weekStart, weekEnd) ? { essential: true as const } : {}),
+    },
     top,
     daysLogged: args.daysLogged,
     planWeekly: args.planWeekly && args.planWeekly > 0 ? args.planWeekly : null,
@@ -193,37 +207,37 @@ export const TEMPLATES = {
   t_empty: {
     diu: ['{M} chưa có khoản nào', '{M} chưa ghi khoản nào'],
     thang: ['{M}: chưa có số liệu', '{M}: chưa có khoản nào'],
-    khia: ['{M}: ví im re', '{M} yên ắng lạ thường'],
+    khia: ['{M}: sổ trống trơn', '{M} yên ắng lạ thường'],
   },
   t_income_only: {
     diu: ['{M} chưa có khoản chi', 'Chưa có khoản chi nào trong {m}'],
     thang: ['{M}: chưa có khoản chi', '{M}: chưa chi'],
-    khia: ['{M}: ví chỉ có vào, chưa có ra', '{M} ví chỉ biết nhận'],
+    khia: ['{M}: tiền chỉ thấy vào, chưa thấy ra', '{M}: có thu mà chưa có chi, hiếm đấy'],
   },
   t_ongoing: {
     diu: ['{M} tính đến hôm nay: chi {e}', 'Tính đến hôm nay, bạn đã chi {e} trong {m}'],
     thang: ['{M}, tính đến hôm nay: chi {e}', 'Chi {m} tính đến hôm nay: {e}'],
-    khia: ['Tính đến hôm nay, {e} đã rời ví', '{M} tính đến hôm nay: ví đã tiễn {e}'],
+    khia: ['Tính đến hôm nay, {e} đã rời ví', '{M} tính đến hôm nay: đã tiễn {e}'],
   },
   t_over: {
-    diu: ['{M} đã tiêu quá kế hoạch', '{M} đi quá kế hoạch rồi'],
+    diu: ['{M} đã chi quá kế hoạch', '{M} chi vượt kế hoạch'],
     thang: ['{M}: vượt kế hoạch', '{M} vượt kế hoạch'],
-    khia: ['{M}: kế hoạch không theo kịp ví', '{M}: ví chạy nhanh hơn kế hoạch'],
+    khia: ['{M}: kế hoạch hụt hơi phía sau', '{M}: chi chạy nhanh hơn kế hoạch'],
   },
   t_more: {
-    diu: ['{M} chi nhiều hơn {P}', '{M} tiêu mạnh tay hơn {P}'],
+    diu: ['{M} chi nhiều hơn {P}', 'So với {P}, {m} chi nhiều hơn'],
     thang: ['{M}: chi tăng so với {P}', '{M} chi nhiều hơn {P}'],
-    khia: ['{M}: ví phải tăng ca', '{M} ví làm việc vất vả hơn {P}'],
+    khia: ['{M}: ví phải tăng ca', '{M}: chi mạnh tay hơn {P}'],
   },
   t_less: {
-    diu: ['{M} chi ít hơn {P}', '{M} tiêu chừng mực hơn {P}'],
+    diu: ['{M} chi ít hơn {P}', '{M} chi gọn hơn {P}'],
     thang: ['{M}: chi giảm so với {P}', '{M} chi ít hơn {P}'],
-    khia: ['{M}: ví được nghỉ xả hơi', '{M} ví được nghỉ ngơi hơn {P}'],
+    khia: ['{M}: ví được nghỉ xả hơi', '{M}: chi nhẹ tay hơn {P}, lạ đấy'],
   },
   t_total: {
-    diu: ['{M} bạn chi {e}', 'Nhìn lại {m}: chi {e}'],
+    diu: ['{M}, bạn đã chi {e}', 'Nhìn lại {m}: chi {e}'],
     thang: ['{M}: chi {e}', 'Tổng chi {m}: {e}'],
-    khia: ['{M}: {e} đã rời ví', '{M} ví tiễn {e} lên đường'],
+    khia: ['{M}: {e} đã rời ví', '{M}: tiễn {e} lên đường'],
   },
 
   // Ý (mỗi câu dưới khoảng 110 ký tự)
@@ -233,29 +247,29 @@ export const TEMPLATES = {
     khia: ['Sổ trắng tinh, chưa có gì để trêu.', 'Không một khoản nào, Orbit đành ngồi chơi.'],
   },
   p_income_only: {
-    diu: ['Chưa có khoản chi nào, đã thu {i}.', 'Đã thu {i}, chưa chi đồng nào.'],
-    thang: ['Thu {i}. Chưa có khoản chi.', 'Chưa chi, đã thu {i}.'],
-    khia: ['Thu {i} mà chưa chi đồng nào, ví ngạc nhiên lắm.', 'Đã thu {i}, ví vẫn còn nguyên tem.'],
+    diu: ['Đã thu {i}, chưa có khoản chi nào.', 'Có {i} tiền vào, chưa chi đồng nào.'],
+    thang: ['Thu {i}. Chưa có khoản chi.', 'Đã thu {i}, chưa chi.'],
+    khia: ['Thu {i} mà chưa chi đồng nào, hiếm có khó tìm.', 'Đã thu {i}, ví vẫn còn nguyên tem.'],
   },
   p_plan_over: {
-    diu: ['Kế hoạch là {lim}, bạn đã tiêu {s}, quá {x}.', 'Phần tiêu linh hoạt đã vượt kế hoạch {x}.'],
-    thang: ['Vượt kế hoạch {x}.', 'Kế hoạch {lim}, đã tiêu {s}, vượt {x}.'],
-    khia: ['Kế hoạch cho {lim}, ví chi hẳn {s}.', 'Quá kế hoạch {x}, kế hoạch chắc đang dỗi.'],
+    diu: ['Kế hoạch là {lim}, bạn đã chi {s}, vượt {x}.', 'Lần này chi vượt kế hoạch {x}.'],
+    thang: ['Vượt kế hoạch {x}.', 'Kế hoạch {lim}, đã chi {s}, vượt {x}.'],
+    khia: ['Kế hoạch cho {lim}, thực tế chi hẳn {s}.', 'Vượt kế hoạch {x}, bản kế hoạch chắc đang dỗi.'],
   },
   p_plan_fast: {
-    diu: ['{K} mới đi được {pt} mà tiền để tiêu đã dùng {pct}.', 'Tiền để tiêu đã dùng {pct}, trong khi {k} mới đi được {pt}.'],
-    thang: ['Đã dùng {pct} tiền để tiêu, {k} mới đi được {pt}.', 'Tiền để tiêu đã dùng {pct}, thời gian mới qua {pt}.'],
-    khia: ['{K} mới đi được {pt}, tiền để tiêu đã bay {pct}.', 'Tiền để tiêu đi nhanh hơn lịch: hết {pct} khi {k} mới đi được {pt}.'],
+    diu: ['{K} mới qua {pt} mà tiền để tiêu đã dùng {pct}.', 'Đã dùng {pct} tiền để tiêu, trong khi {k} mới qua {pt}.'],
+    thang: ['Đã dùng {pct} tiền để tiêu, {k} mới qua {pt}.', 'Tiền để tiêu đã dùng {pct}, thời gian mới qua {pt}.'],
+    khia: ['{K} mới qua {pt} mà tiền để tiêu đã bay {pct}.', 'Tiền để tiêu chạy trước lịch: vơi {pct} khi {k} mới qua {pt}.'],
   },
   p_plan_left: {
-    diu: ['Bạn tiêu trong kế hoạch, còn dư {x}.', 'Còn dư {x} so với kế hoạch.'],
+    diu: ['Bạn chi trong kế hoạch, còn dư {x}.', 'Còn dư {x} so với kế hoạch.'],
     thang: ['Trong kế hoạch, dư {x}.', 'Dư {x} so với kế hoạch.'],
-    khia: ['Kế hoạch thắng, dư {x}.', 'Dư {x} so với kế hoạch, ví hơi bất ngờ.'],
+    khia: ['Kế hoạch thắng trận này, còn dư {x}.', 'Dư {x} so với kế hoạch, kỷ luật đáng nể.'],
   },
   p_limit_over: {
-    diu: ['{cat} đã vượt hạn mức {x}.', 'Hạn mức {cat} là {lim}, đã tiêu {s}.'],
-    thang: ['{cat} vượt hạn mức {x}.', '{cat}: {s} trên hạn mức {lim}.'],
-    khia: ['{cat} vượt rào hạn mức {x}.', 'Hạn mức {cat} {lim} mà tiêu tới {s}, hạn mức chỉ để ngắm.'],
+    diu: ['{cat} đã vượt hạn mức {x}.', 'Hạn mức {cat} là {lim}, đã chi {s}.'],
+    thang: ['{cat} vượt hạn mức {x}.', '{cat}: chi {s}, hạn mức {lim}.'],
+    khia: ['{cat} vượt rào {x} so với hạn mức.', '{cat} chi tới {s}, hạn mức {lim} thành đồ trang trí.'],
   },
   p_limit_near: {
     diu: ['{cat} đã dùng {pct} hạn mức.', 'Hạn mức {cat} đã dùng {pct}, còn {x}.'],
@@ -265,32 +279,32 @@ export const TEMPLATES = {
   p_total_up: {
     diu: ['Tổng chi {e}, tăng {d} so với {P}.', 'Tổng chi từ {p} lên {e}, tức tăng {pct}.'],
     thang: ['Tổng chi {e}, tăng {pct} so với {P}.', 'Tổng chi từ {p} lên {e}, tăng {d}.'],
-    khia: ['Tổng chi {e}, hơn {P} {d}, ví bắt đầu thấy mệt.', 'Chi tăng {pct} so với {P}, ví đang toát mồ hôi.'],
+    khia: ['Tổng chi {e}, hơn {P} {d}, đà này hơi hăng.', 'Chi tăng {pct} so với {P}, ví đang toát mồ hôi.'],
   },
   p_total_down: {
     diu: ['Tổng chi {e}, giảm {d} so với {P}.', 'Tổng chi từ {p} xuống {e}, tức giảm {pct}.'],
     thang: ['Tổng chi {e}, giảm {pct} so với {P}.', 'Tổng chi từ {p} xuống {e}, giảm {d}.'],
-    khia: ['Tổng chi {e}, ít hơn {P} {d}, ví được dịp thở.', 'Chi giảm {pct} so với {P}, ví thấy dễ chịu hẳn.'],
+    khia: ['Tổng chi {e}, ít hơn {P} {d}, ví được dịp thở.', 'Chi giảm {pct} so với {P}, thế này thì khó trêu.'],
   },
   p_cat_up: {
-    diu: ['{cat} tăng {d} so với {P}.', '{cat} nhiều hơn {P} {d}, lên {a}.'],
+    diu: ['{cat} tăng {d} so với {P}.', '{cat} lên {a}, nhiều hơn {P} {d}.'],
     thang: ['{cat} tăng {d} so với {P}.', '{cat}: từ {p} lên {a}.'],
-    khia: ['{cat} lên {a}, hơn {P} {d}, chắc đang vào mùa.', '{cat} tăng {d}, chăm hơn hẳn {P}.'],
+    khia: ['{cat} lên {a}, hơn {P} {d}, tăng không phanh.', '{cat} lặng lẽ thêm {d} so với {P}.'],
   },
   p_cat_down: {
     diu: ['{cat} giảm {d} so với {P}.', '{cat} bớt được {d} so với {P}, còn {a}.'],
     thang: ['{cat} giảm {d}.', '{cat}: từ {p} xuống {a}.'],
-    khia: ['{cat} hụt {d} so với {P}, ví thầm cảm ơn.', '{cat} giảm {d}, ví ghi nhận công lao này.'],
+    khia: ['{cat} bớt {d} so với {P}, đáng được ghi công.', '{cat} xuống còn {a}, bớt {d}, ngoan hẳn.'],
   },
   p_cat_passed: {
-    diu: ['{cat} đã {a}, hơn cả {P} ({p}).', 'Chưa hết {k} mà {cat} đã vượt cả {P}: {a} so với {p}.'],
-    thang: ['{cat} đã {a}, hơn cả {P} ({p}).', '{cat}: {a}, đã vượt {P} ({p}).'],
-    khia: ['{cat} chưa hết {k} đã phá kỷ lục {P}: {a} so với {p}.', '{cat} đã {a}, {P} cả {k} cũng chỉ {p}.'],
+    diu: ['{cat} đã lên {a}, hơn cả {P} ({p}).', 'Chưa hết {k} mà {cat} đã vượt cả {P}: {a} so với {p}.'],
+    thang: ['{cat}: {a}, hơn cả {P} ({p}).', 'Chưa hết {k}, {cat} đã vượt {P}: {a} so với {p}.'],
+    khia: ['Chưa hết {k}, {cat} đã qua mặt {P}: {a} so với {p}.', '{cat} đã lên {a}, trong khi cả {P} chỉ {p}.'],
   },
   p_week_up: {
     diu: ['{cat} tăng nhiều nhất, thêm {d} so với {P}.', 'So với {P}, {cat} nhiều hơn {d}.'],
     thang: ['Tăng mạnh nhất: {cat}, thêm {d}.', '{cat} tăng {d} so với {P}.'],
-    khia: ['{cat} bứt tốc, hơn {P} {d}.', '{cat} tăng {d}, chăm hơn hẳn {P}.'],
+    khia: ['{cat} bứt tốc, hơn {P} {d}.', '{cat} tăng một mạch {d} so với {P}.'],
   },
   p_top: {
     diu: ['Chi nhiều nhất là {cat}: {a}, chiếm {pct} tổng chi.', '{cat} chiếm nhiều nhất, {pct} tổng chi ({a}).'],
@@ -298,34 +312,34 @@ export const TEMPLATES = {
     khia: ['{cat} giữ ngôi đầu với {a}, {pct} tổng chi.', '{cat} một mình ôm {pct} tổng chi, {a}.'],
   },
   p_nospend: {
-    diu: ['Có {n} ngày bạn không tiêu gì.', 'Bạn có {n} ngày không chi đồng nào.'],
-    thang: ['Ngày không tiêu: {n}.', 'Không chi {n} ngày.'],
-    khia: ['Có {n} ngày ví được ngủ yên.', 'Ví được ngủ yên {n} ngày.'],
+    diu: ['Có {n} ngày bạn không chi gì.', 'Bạn có {n} ngày không chi đồng nào.'],
+    thang: ['Ngày không chi: {n}.', 'Có {n} ngày không chi.'],
+    khia: ['Có {n} ngày ví được ngủ yên.', '{n} ngày không chi đồng nào, quán xá chắc nhớ lắm.'],
   },
   p_largest: {
     diu: ['Khoản lớn nhất là {what}, {a} ngày {dm}.', 'Ngày {dm} có khoản lớn nhất: {what}, {a}.'],
     thang: ['Khoản lớn nhất: {what}, {a}, ngày {dm}.', 'Lớn nhất: {what}, {a} ({dm}).'],
-    khia: ['Cú chi đậm nhất: {what}, {a} ngày {dm}.', 'Ngày {dm} ví chịu cú lớn nhất: {what}, {a}.'],
+    khia: ['Cú chi đậm nhất: {what}, {a} ngày {dm}.', 'Giải khoản to nhất thuộc về {what}: {a}, ngày {dm}.'],
   },
   p_income_plus: {
     diu: ['Thu {i}, chi {e}, còn lại {d}.', 'Thu nhiều hơn chi {d}.'],
     thang: ['Thu {i}, chi {e}, dư {d}.', 'Thu trừ chi: dư {d}.'],
-    khia: ['Thu {i}, chi {e}, ví vẫn giữ lại được {d}.', 'Thu hơn chi {d}, ví vẫn còn của để dành.'],
+    khia: ['Thu {i}, chi {e}, còn dôi ra {d}, khá đấy.', 'Thu hơn chi {d}, vẫn còn của để dành.'],
   },
   p_income_minus: {
     diu: ['Chi nhiều hơn thu {d}.', 'Thu {i}, chi {e}, hụt {d}.'],
     thang: ['Chi vượt thu {d}.', 'Thu {i}, chi {e}, âm {d}.'],
-    khia: ['Chi chạy trước thu {d}.', 'Thu {i} mà chi {e}, ví đang gồng {d}.'],
+    khia: ['Chi chạy trước thu {d}.', 'Thu {i}, chi {e}, chi đã vượt mặt thu {d}.'],
   },
   p_avg: {
     diu: ['Trung bình mỗi ngày bạn chi {avg}.', 'Tính ra mỗi ngày bạn chi {avg}.'],
     thang: ['Trung bình {avg} mỗi ngày.', 'Mỗi ngày trung bình {avg}.'],
-    khia: ['Trung bình mỗi ngày ví mở ra {avg}.', 'Mỗi ngày đều đặn {avg} ra đi.'],
+    khia: ['Mỗi ngày đều đặn tiễn {avg}.', 'Chia đều ra, mỗi ngày {avg}, chăm như đi làm.'],
   },
   p_logged: {
     diu: ['Mới ghi {n}/7 ngày, nên số có thể còn thiếu.', 'Bạn ghi {n}/7 ngày, số liệu có thể chưa đủ.'],
     thang: ['Chỉ ghi {n}/7 ngày, số có thể thiếu.', 'Đã ghi {n}/7 ngày, chưa đủ.'],
-    khia: ['Mới ghi {n}/7 ngày, mấy ngày kia chắc ví tự đi chơi.', 'Sổ chỉ có {n}/7 ngày, phần còn lại là bí ẩn.'],
+    khia: ['Mới ghi {n}/7 ngày, mấy ngày kia tiền đi đâu không ai hay.', 'Sổ chỉ có {n}/7 ngày, phần còn lại là bí ẩn.'],
   },
 
   // Gợi ý: một việc làm được
@@ -335,44 +349,44 @@ export const TEMPLATES = {
     khia: ['Ghi vài khoản đi, để Orbit có cái mà nói.', 'Ghi một khoản thôi, Orbit đang buồn tay.'],
   },
   s_allowance: {
-    diu: ['Còn {n} ngày, mỗi ngày tiêu khoảng {per} là vừa kế hoạch.', 'Từ nay đến {end}, giữ mỗi ngày quanh {per} là ổn.'],
+    diu: ['Còn {n} ngày, mỗi ngày chi khoảng {per} là vừa kế hoạch.', 'Từ nay đến {end}, giữ mỗi ngày quanh {per} là ổn.'],
     thang: ['Còn {n} ngày: mỗi ngày tối đa {per}.', 'Mỗi ngày còn lại không quá {per}.'],
-    khia: ['Còn {n} ngày, mỗi ngày {per} thôi là ví sống khỏe.', 'Từ giờ mỗi ngày quanh {per}, ví xin đấy.'],
+    khia: ['Còn {n} ngày, mỗi ngày {per} thôi là êm.', 'Từ giờ mỗi ngày quanh {per}, ví xin đấy.'],
   },
   s_hold: {
     diu: ['Còn {n} ngày, ưu tiên các khoản thật cần để không vượt thêm.', 'Những ngày còn lại, chỉ chi cho khoản thật cần nhé.'],
     thang: ['Còn {n} ngày: chỉ chi khoản thật cần.', 'Từ giờ đến {end}, chỉ chi khoản thiết yếu.'],
-    khia: ['Còn {n} ngày, cho ví nghỉ phép vài hôm.', 'Từ giờ đến {end}, ví xin được nghỉ ngơi.'],
+    khia: ['Còn {n} ngày, món nào chưa cần thì hẹn {N}.', 'Từ giờ đến {end}, ví chỉ mở cho món thật cần.'],
   },
   s_limit: {
     diu: ['Thử đặt hạn mức cho {cat} khoảng {lim}, bằng mức trước khi tăng.', '{N} thử giữ {cat} quanh {lim} như trước.'],
     thang: ['Đặt hạn mức {cat}: {lim}.', '{N}: giữ {cat} dưới {lim}.'],
-    khia: ['Đặt cho {cat} hạn mức {lim}, để nó biết điểm dừng.', '{N} cho {cat} về lại {lim}, coi như cai từ từ.'],
+    khia: ['Đặt cho {cat} hạn mức {lim}, để nó biết điểm dừng.', '{N} kéo {cat} về lại {lim}, xem nó có chịu không.'],
   },
   s_cut_top: {
     diu: ['{N} thử bớt {cat} trước, đây là khoản lớn nhất ({a}).', 'Muốn về lại kế hoạch, bắt đầu từ {cat}: {a}.'],
-    thang: ['{N}: cắt {cat} trước, khoản lớn nhất ({a}).', 'Cắt từ {cat} trước: {a}.'],
-    khia: ['{N} thử cho {cat} ăn kiêng trước, nó tốn nhất: {a}.', 'Muốn kịp kế hoạch, hỏi chuyện {cat} trước: {a}.'],
+    thang: ['{N}: bớt {cat} trước, khoản lớn nhất ({a}).', 'Cắt từ {cat} trước: {a}.'],
+    khia: ['{N} cho {cat} ăn kiêng trước, nó tốn nhất: {a}.', 'Muốn kịp kế hoạch, hỏi chuyện {cat} trước: {a}.'],
   },
   s_limit_top: {
-    diu: ['Thử đặt hạn mức cho {cat}, vì nó chiếm {pct} tổng chi.', '{cat} chiếm {pct} tổng chi, có hạn mức sẽ dễ để ý hơn.'],
-    thang: ['Đặt hạn mức cho {cat}: nó chiếm {pct} tổng chi.', '{cat} chiếm {pct}. Đặt hạn mức.'],
-    khia: ['{cat} chiếm {pct} rồi, đặt hạn mức cho nó đi.', '{cat} ôm {pct} tổng chi, cho nó cái hạn mức để biết điều.'],
+    diu: ['Thử đặt hạn mức cho {cat}, khoản này chiếm {pct} tổng chi.', '{cat} chiếm {pct} tổng chi, có hạn mức sẽ dễ để ý hơn.'],
+    thang: ['Đặt hạn mức cho {cat}: chiếm {pct} tổng chi.', '{cat} chiếm {pct}. Đặt hạn mức.'],
+    khia: ['{cat} chiếm {pct} rồi, đặt hạn mức cho nó đi.', '{cat} ôm {pct} tổng chi, đến lúc có hạn mức rồi.'],
   },
   s_keep: {
     diu: ['{N} thử giữ tổng chi dưới {e} như {m}.', 'Giữ nhịp này, {N} chi dưới {e} là đẹp.'],
     thang: ['{N}: giữ tổng chi dưới {e}.', 'Mục tiêu {N}: dưới {e}.'],
-    khia: ['{N} mà vẫn dưới {e} thì ví mở tiệc.', 'Thêm một {k} dưới {e} nữa xem nào.'],
+    khia: ['{N} mà vẫn dưới {e} thì xin bái phục.', 'Thêm một {k} dưới {e} nữa xem nào.'],
   },
   s_plan: {
-    diu: ['Lập kế hoạch tháng để biết mỗi ngày tiêu bao nhiêu là vừa.', 'Thử lập kế hoạch tháng, Orbit sẽ tính mức tiêu mỗi ngày.'],
-    thang: ['Lập kế hoạch tháng để có mức tiêu mỗi ngày.', 'Lập kế hoạch tháng.'],
-    khia: ['Lập kế hoạch tháng đi, để ví có người trông.', 'Lập kế hoạch tháng đi, cho ví có luật chơi.'],
+    diu: ['Lập kế hoạch tháng để biết mỗi ngày chi bao nhiêu là vừa.', 'Thử lập kế hoạch tháng, Orbit sẽ tính mức chi mỗi ngày.'],
+    thang: ['Lập kế hoạch tháng để có mức chi mỗi ngày.', 'Lập kế hoạch tháng.'],
+    khia: ['Lập kế hoạch tháng đi, tiền đang tự do quá rồi.', 'Thử lập kế hoạch tháng, cho ví có luật chơi.'],
   },
   s_week_cut: {
-    diu: ['{N} bớt {cat} khoảng {d} là về lại như {P}.', '{N} thử bớt {cat} {d}, vậy là về mức {P}.'],
-    thang: ['{N}: bớt {cat} {d}.', 'Cắt {cat} {d} ở {N}.'],
-    khia: ['{N} cho {cat} giảm {d}, coi như huề với {P}.', '{N} bớt {cat} {d} là ví hết giận.'],
+    diu: ['{N} bớt khoảng {d} ở {cat} là về lại như {P}.', '{N} thử bớt {d} ở {cat}, vậy là về mức {P}.'],
+    thang: ['{N}: bớt {d} ở {cat}.', 'Bớt {d} ở {cat} trong {N}.'],
+    khia: ['{N} cho {cat} trả lại {d} đã tăng.', '{N} bớt {d} ở {cat} là hòa cả làng.'],
   },
   s_week_plan: {
     diu: ['{N} thử giữ chi dưới {lim} như kế hoạch.', 'Kế hoạch cho 7 ngày là {lim}, {N} thử bám theo nhé.'],
@@ -382,7 +396,7 @@ export const TEMPLATES = {
   s_log_all: {
     diu: ['{N} thử ghi đủ cả 7 ngày, số sẽ sát hơn.', 'Ghi đủ 7 ngày ở {N} để nhìn lại cho đúng.'],
     thang: ['{N}: ghi đủ 7 ngày.', 'Ghi đủ 7 ngày.'],
-    khia: ['{N} ghi đủ 7 ngày nhé, đừng để ví có ngày bí mật.', 'Ghi đủ 7 ngày đi, ví không được giữ bí mật.'],
+    khia: ['{N} ghi đủ 7 ngày nhé, đừng để ngày nào thành bí ẩn.', 'Ghi đủ 7 ngày đi, Orbit không giỏi đoán đâu.'],
   },
   s_generic: {
     diu: ['Cứ ghi đều như vậy, lần nhìn lại sau sẽ rõ hơn.', 'Ghi đều mỗi ngày để lần nhìn lại sau sát hơn.'],
@@ -520,7 +534,9 @@ function monthReview(m: LocalMonthInput, tone: AiTone, trace?: Set<string>): Loc
 
   // Gợi ý
   const passed = !m.finished ? changed : undefined;
-  const upLimit = m.finished && changed && changed.amount > changed.prev ? changed : passed;
+  const upLimit = m.finished && changed && changed.amount > changed.prev && !changed.essential ? changed : passed && !passed.essential ? passed : undefined;
+  // Gợi ý cắt bớt, đặt hạn mức: danh mục lớn nhất không thiết yếu (tiền nhà lớn nhất thì nói tới danh mục kế tiếp).
+  const cutTop = m.categories.find((c) => c.amount > 0 && !c.essential);
   let suggestion: string;
   if (plan && !m.finished && !over && plan.daysLeft >= 2 && floorTo((plan.flexMonth - plan.flexSpent) / plan.daysLeft, DAILY_STEP) >= DAILY_STEP) {
     suggestion = w.say('s_allowance', { n: plan.daysLeft, per: vnd(floorTo((plan.flexMonth - plan.flexSpent) / plan.daysLeft, DAILY_STEP)) });
@@ -528,10 +544,10 @@ function monthReview(m: LocalMonthInput, tone: AiTone, trace?: Set<string>): Loc
     suggestion = w.say('s_hold', { n: plan.daysLeft });
   } else if (upLimit && upLimit.limit === undefined && floorTo(upLimit.prev, 10_000) >= 10_000) {
     suggestion = w.say('s_limit', { cat: upLimit.name, lim: vnd(floorTo(upLimit.prev, 10_000)) });
-  } else if (m.finished && over && top) {
-    suggestion = w.say('s_cut_top', { cat: top.name, a: vnd(top.amount) });
-  } else if (top && top.limit === undefined && top.amount / m.expense >= 0.35 && m.categories.length > 1) {
-    suggestion = w.say('s_limit_top', { cat: top.name, pct: formatPercent(top.amount / m.expense) });
+  } else if (m.finished && over && cutTop) {
+    suggestion = w.say('s_cut_top', { cat: cutTop.name, a: vnd(cutTop.amount) });
+  } else if (cutTop && cutTop.limit === undefined && cutTop.amount / m.expense >= 0.35 && m.categories.length > 1) {
+    suggestion = w.say('s_limit_top', { cat: cutTop.name, pct: formatPercent(cutTop.amount / m.expense) });
   } else if (m.finished && change !== null && change <= -0.1) {
     suggestion = w.say('s_keep');
   } else if (!plan) {
@@ -553,7 +569,10 @@ function weekReview(r: LocalWeekInput, tone: AiTone, trace?: Set<string>): Local
   if (r.expense <= 0) return { title: w.say('t_empty'), points: [w.say('p_empty')], suggestion: w.say('s_empty') };
 
   const over = r.planWeekly !== null && r.expense > r.planWeekly;
-  const change = r.prevExpense > 0 ? (r.expense - r.prevExpense) / r.prevExpense : null;
+  // Ghi được 3 ngày trở xuống thì "chi ít hơn tuần trước" chỉ là thiếu sổ: không khen, không so giảm.
+  const thin = r.finished && r.daysLogged <= 3;
+  const rawChange = r.prevExpense > 0 ? (r.expense - r.prevExpense) / r.prevExpense : null;
+  const change = thin && rawChange !== null && rawChange < 0 ? null : rawChange;
   const title = !r.finished
     ? w.say('t_ongoing')
     : over
@@ -585,7 +604,7 @@ function weekReview(r: LocalWeekInput, tone: AiTone, trace?: Set<string>): Local
   let suggestion: string;
   if (!r.finished && r.planWeekly !== null && !over && daysLeft >= 2 && floorTo((r.planWeekly - r.expense) / daysLeft, DAILY_STEP) >= DAILY_STEP) {
     suggestion = w.say('s_allowance', { n: daysLeft, per: vnd(floorTo((r.planWeekly - r.expense) / daysLeft, DAILY_STEP)) });
-  } else if (up) {
+  } else if (up && !up.essential) {
     suggestion = w.say('s_week_cut', { cat: up.name, d: vnd(up.delta) });
   } else if (r.planWeekly !== null && over) {
     suggestion = w.say('s_week_plan', { lim: vnd(r.planWeekly) });

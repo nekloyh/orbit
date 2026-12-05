@@ -147,7 +147,7 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
   const r = weeklyReview(weekStart, data.txs, data.marks, plan ?? undefined, usePlanCompare);
   const logged = new Set([...data.txs.filter((t) => t.date >= weekStart).map((t) => t.date), ...data.marks.map((m) => m.date)]);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const increase = r.topIncrease ? { name: cats.get(r.topIncrease.categoryId)?.name ?? 'Khác', delta: r.topIncrease.delta } : null;
+  const increase = r.topIncrease ? { name: cats.get(r.topIncrease.categoryId)?.name ?? 'Khác', delta: r.topIncrease.delta, categoryId: r.topIncrease.categoryId } : null;
   const finding = weekFinding(data.txs, [...cats.values()], weekStart, start);
   const lines = weekReviewLines({
     label: title,
