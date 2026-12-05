@@ -68,9 +68,14 @@ test('D-81: Nói ở chỗ nút Lưu; đang nghe chỉ là vòng tròn; nhiều 
   const add = await openAdd(page);
   await expect(add.getByTestId('add-save')).toHaveCount(0);
   await expect(add.getByTestId('quick-photo')).toBeVisible();
+  // Bàn phím đứng yên khi Nói + Ảnh đổi thành Lưu (núm Ảnh cao bằng nút Lưu).
+  const pad = add.getByRole('group', { name: 'Bàn phím số' });
+  await settle(page);
+  const padBefore = await pad.boundingBox();
   await typeKeys(add, '3');
   await expect(add.getByTestId('quick-voice')).toHaveCount(0);
   await expect(add.getByTestId('add-save')).toHaveText('Lưu khoản chi');
+  expect((await pad.boundingBox())?.y).toBe(padBefore?.y);
   await typeKeys(add, '<');
   await expect(add.getByTestId('quick-voice')).toBeVisible();
   await expect(add.getByTestId('open-type')).toHaveText('Gõ câu');

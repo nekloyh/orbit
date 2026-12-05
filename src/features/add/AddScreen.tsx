@@ -1311,10 +1311,11 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
                 type="button"
                 aria-label="Ảnh: chụp hoặc chọn tới 5 ảnh hóa đơn, chuyển khoản"
                 onClick={() => want('photo')}
-                className="press knob flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full text-muc"
+                // Cao bằng nút Lưu (h-12): hàng dưới giữ nguyên chiều cao khi Nói đổi thành Lưu, bàn phím không xê dịch.
+                className="press knob flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-muc"
                 data-testid="quick-photo"
               >
-                <Icon name="camera" size={24} stroke={1.9} />
+                <Icon name="camera" size={22} stroke={1.9} />
               </button>
               <Button block onClick={() => want('voice')} data-testid="quick-voice">
                 <Icon name="mic" size={20} /> Nói
