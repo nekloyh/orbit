@@ -18,7 +18,7 @@ import {
   recordsSeen,
   refreshedCache,
 } from '../domain/records';
-import { type LedgerSnapshot, readWalletNets, verifyLedgerSums } from '../db/repo';
+import { type LedgerSnapshot, ledgerCountDrift, readWalletNets, verifyLedgerSums } from '../db/repo';
 import { EPOCH_ID, REV_ID } from '../db/ledgerSums';
 import { db } from '../db/schema';
 
@@ -54,7 +54,7 @@ async function loadHistory(today: string): Promise<History> {
     today,
     start,
   );
-  return { records, rev, epoch, snapshot: { txs, nets } };
+  return { records, rev, epoch, snapshot: { txs, nets, rev } };
 }
 
 function readEpoch(): Promise<number> {
@@ -95,19 +95,37 @@ export async function refreshRecordsCache(today: string): Promise<RecordsCache> 
 }
 
 /**
- * Kiểm một lần mỗi ngày khi mở app (và lần mở đầu sau khi khôi phục sao lưu hay xóa toàn bộ): tính kỷ lục, kiểm tổng từng ví, và trả câu "Kỷ lục mới …" nếu vừa lập kỷ lục.
- * Đệm đã kiểm cho hôm nay thì không đọc gì. `canAnnounce` sai (Hết vòng đang chờ, đang ở Thói quen…) thì không báo,
- * không ghi nhớ, để lần mở sau còn báo được.
+ * Việc lúc máy rảnh khi mở app, sang ngày, quay lại app:
+ * - Chưa xong onboarding: không đọc gì.
+ * - Mở app hoặc sang ngày mà đệm chưa kiểm cho hôm nay (hoặc dữ liệu vừa bị thay cả): đọc cả lịch sử MỘT lần, tính kỷ
+ *   lục và kiểm tổng từng ví, dù có được báo hay không.
+ * - Còn lại: chỉ đếm dòng (ledgerCountDrift); lệch thì kiểm tổng ngay, không đợi hôm sau.
+ * - Đệm hôm nay chưa xét báo và `canAnnounce` đúng (không Hết vòng đang chờ, không ở Thói quen): trả câu "Kỷ lục mới …"
+ *   tính từ đệm (không đọc lại) và ghi nhớ kỷ lục; chưa được báo thì không ghi nhớ, để lần sau báo.
  */
-export async function dailyRecordCheck(today: string, canAnnounce: () => Promise<boolean>): Promise<string | null> {
-  if (!needsDailyCheck(readRecordsCache(), today, await readEpoch())) return null;
-  const { records, rev, epoch, snapshot } = await loadHistory(today);
-  const drift = await verifyLedgerSums(snapshot);
-  if (drift.length > 0) console.warn('ledgerSums lệch, đã sửa các ví:', drift);
-  const announce = await canAnnounce();
-  writeJSON(CACHE_KEY, { today, rev, epoch, records, checked: announce } satisfies RecordsCache);
-  if (!announce) return null;
-  const text = newRecordText(records, readSeen(), today);
-  writeJSON(SEEN_KEY, recordsSeen(records));
+export async function dailyRecordCheck(
+  today: string,
+  opts: { onboarded: boolean; resume: boolean; canAnnounce: () => Promise<boolean> },
+): Promise<string | null> {
+  if (!opts.onboarded) return null;
+  let cache = readRecordsCache();
+  const epoch = await readEpoch();
+  if (!opts.resume && needsDailyCheck(cache, today, epoch)) {
+    const h = await loadHistory(today);
+    await verifyAndWarn(h.snapshot);
+    cache = { today, rev: h.rev, epoch: h.epoch, records: h.records, checked: true, announced: false };
+    writeJSON(CACHE_KEY, cache);
+  } else if (await ledgerCountDrift()) {
+    await verifyAndWarn();
+  }
+  if (!cache || needsDailyCheck(cache, today, epoch) || cache.announced || !(await opts.canAnnounce())) return null;
+  const text = newRecordText(cache.records, readSeen(), today);
+  writeJSON(SEEN_KEY, recordsSeen(cache.records));
+  writeJSON(CACHE_KEY, { ...cache, announced: true } satisfies RecordsCache);
   return text;
+}
+
+async function verifyAndWarn(snapshot?: LedgerSnapshot): Promise<void> {
+  const { fixed } = await verifyLedgerSums(snapshot);
+  if (fixed.length > 0) console.warn('ledgerSums lệch, đã sửa các ví:', fixed);
 }
