@@ -6,7 +6,8 @@ import type { Insight, InsightContext } from '../domain/insights/types';
 import { insightWindowStart } from '../domain/insights/window';
 import { advanceRecurring } from '../domain/recurring';
 import { newId } from '../domain/text';
-import { DEFAULT_WALLET_ID, MAX_WALLETS, type Wallet, usableWallet, walletListOf, walletNameProblem, walletNets } from '../domain/wallets';
+import type { LinkedSums } from '../domain/ledgers';
+import { DEFAULT_WALLET_ID, MAX_WALLETS, type Wallet, usableWallet, walletListOf, walletNameProblem } from '../domain/wallets';
 import type {
   Category,
   CategoryType,
@@ -23,7 +24,23 @@ import type {
   Transaction,
   TxKind,
 } from '../domain/types';
-import { COUNT_ID, LEDGER_SUMS, type LedgerSum, REV_ID, WALLET_LOWER, WALLET_PREFIX, WALLET_UPPER, netsFromRows } from './ledgerSums';
+import {
+  COUNT_ID,
+  DEBT_PAID_PREFIX,
+  DEBT_PRINCIPAL_PREFIX,
+  GOAL_PREFIX,
+  LEDGER_SUMS,
+  type LedgerSum,
+  REV_ID,
+  SUM_PREFIXES,
+  WALLET_LOWER,
+  WALLET_PREFIX,
+  WALLET_UPPER,
+  linkedSumsFromRows,
+  netsFromRows,
+  prefixBounds,
+  sumRowsOf,
+} from './ledgerSums';
 import { SCHEMA_VERSION, db } from './schema';
 
 export { WALLETS, walletName } from '../domain/wallets';
@@ -432,6 +449,25 @@ export async function readWalletNets(): Promise<Record<string, number>> {
   return netsFromRows(await db.ledgerSums.where('id').between(WALLET_LOWER, WALLET_UPPER, true, true).toArray());
 }
 
+/**
+ * Số dư từng quỹ, gốc và phần đã trả của từng khoản vay, cộng sẵn trong ledgerSums (dòng `g:`, `dp:`, `dd:`). Đọc theo
+ * khoảng khóa, không đọc transactions; trong liveQuery, dòng `rev` hay `w:` đổi không làm chạy lại.
+ */
+export async function readLinkedSums(): Promise<LinkedSums> {
+  const ranges = [GOAL_PREFIX, DEBT_PRINCIPAL_PREFIX, DEBT_PAID_PREFIX].map((p) => {
+    const [lower, upper] = prefixBounds(p);
+    return db.ledgerSums.where('id').between(lower, upper, true, true).toArray();
+  });
+  return linkedSumsFromRows((await Promise.all(ranges)).flat());
+}
+
+/** Mọi dòng tổng (`w:`, `g:`, `dp:`, `dd:`) đang lưu, theo khóa đầy đủ. */
+async function readSumRows(): Promise<Record<string, number>> {
+  const out: Record<string, number> = Object.create(null);
+  for (const r of await db.ledgerSums.toArray()) if (SUM_PREFIXES.some((p) => r.id.startsWith(p))) out[r.id] = r.value;
+  return out;
+}
+
 /** Bộ đếm sửa đổi của transactions, dayMarks, monthPlans (ledgerSums.ts). */
 export async function readLedgerRev(): Promise<number> {
   return (await db.ledgerSums.get(REV_ID))?.value ?? 0;
@@ -461,19 +497,19 @@ export async function ledgerCountDrift(): Promise<boolean> {
 }
 
 /**
- * Tính lại tổng từng ví (và số dòng `n`) từ ảnh chụp, so với ledgerSums; lệch thì ghi GIÁ TRỊ TUYỆT ĐỐI và trả các ví
- * lệch (để ghi console.warn). Chỉ ghi khi dữ liệu chưa đổi từ lúc chụp (cùng `rev`, cùng số dòng): chạy hai lần từ cùng
+ * Tính lại mọi dòng tổng (ví, quỹ, khoản vay) và số dòng `n` từ ảnh chụp, so với ledgerSums; lệch thì ghi GIÁ TRỊ TUYỆT
+ * ĐỐI và trả khóa các dòng lệch (như `w:bank`, `g:<quỹ>`; để ghi console.warn). Chỉ ghi khi dữ liệu chưa đổi từ lúc chụp (cùng `rev`, cùng số dòng): chạy hai lần từ cùng
  * ảnh chụp (hai thẻ) không sửa hai lần; có ghi, khôi phục sao lưu hay xóa toàn bộ xen vào thì bỏ qua (`skipped`) để lần
  * sau làm lại. Ghi tuyệt đối cũng sửa được giá trị không hữu hạn.
  */
 export async function verifyLedgerSums(snapshot?: LedgerSnapshot): Promise<{ fixed: string[]; skipped: boolean }> {
   const snap = snapshot ?? (await readLedgerSnapshot());
-  const want = walletNets(snap.txs);
+  const want = sumRowsOf(snap.txs);
   return db.transaction('rw', db.transactions, db.ledgerSums, async () => {
-    const [rev, count, n, nets] = await Promise.all([readLedgerRev(), db.transactions.count(), db.ledgerSums.get(COUNT_ID), readWalletNets()]);
+    const [rev, count, n, have] = await Promise.all([readLedgerRev(), db.transactions.count(), db.ledgerSums.get(COUNT_ID), readSumRows()]);
     if (rev !== snap.rev || count !== snap.txs.length) return { fixed: [], skipped: true };
-    const fixed = [...new Set([...Object.keys(want), ...Object.keys(nets)])].filter((w) => (nets[w] ?? 0) !== (want[w] ?? 0));
-    const rows: LedgerSum[] = fixed.map((w) => ({ id: WALLET_PREFIX + w, value: want[w] ?? 0 }));
+    const fixed = [...new Set([...Object.keys(want), ...Object.keys(have)])].filter((k) => (have[k] ?? 0) !== (want[k] ?? 0));
+    const rows: LedgerSum[] = fixed.map((k) => ({ id: k, value: want[k] ?? 0 }));
     if (n?.value !== count) rows.push({ id: COUNT_ID, value: count });
     if (rows.length > 0) await db.ledgerSums.bulkPut(rows);
     return { fixed, skipped: false };
@@ -501,8 +537,8 @@ export async function pruneInsightLogs(now = Date.now()): Promise<void> {
 
 /**
  * Ngữ cảnh cho quy tắc nhận xét (v0.15): không đọc cả bảng giao dịch. Chỉ nạp giao dịch từ đầu khoảng ngày
- * (insightWindowStart của hôm nay, lùi thêm theo `aroundDate` khi quy tắc sau giao dịch chạy cho một khoản ghi ngày cũ),
- * cộng mọi giao dịch gắn quỹ hoặc khoản vay, và ngày của giao dịch sớm nhất. Đúng tập của sliceForInsights.
+ * (insightWindowStart của hôm nay, lùi thêm theo `aroundDate` khi quy tắc sau giao dịch chạy cho một khoản ghi ngày cũ;
+ * đúng tập của sliceForInsights), tổng cộng sẵn của quỹ và khoản vay (ledgerSums) và ngày của giao dịch sớm nhất.
  */
 export async function loadInsightContext(now = Date.now(), aroundDate?: string): Promise<InsightContext> {
   const today = todayISO(new Date(now));
@@ -511,13 +547,17 @@ export async function loadInsightContext(now = Date.now(), aroundDate?: string):
     const around = insightWindowStart(aroundDate);
     if (around < from) from = around;
   }
-  const tables = [db.transactions, db.monthPlans, db.categories, db.goals, db.debts, db.quickAdds, db.recurrings, db.dayMarks, db.settings, db.insightLogs];
-  const [recent, goalTxs, debtTxs, first, plans, categories, goals, debts, quickAdds, recurrings, dayMarks, settings, logs] =
+  const tables = [db.transactions, db.ledgerSums, db.monthPlans, db.categories, db.goals, db.debts, db.quickAdds, db.recurrings, db.dayMarks, db.settings, db.insightLogs];
+  const [txs, linked, first, plans, categories, goals, debts, quickAdds, recurrings, dayMarks, settings, logs] =
     await db.transaction('r', tables, () =>
       Promise.all([
-        db.transactions.where('date').aboveOrEqual(from).toArray(),
-        db.transactions.where('goalId').above('').toArray(),
-        db.transactions.where('debtId').above('').toArray(),
+        // Thứ tự khóa chính như toArray() (S-02 dùng find, S-01 sắp xếp ổn định): đọc theo chỉ mục ngày rồi sắp lại.
+        db.transactions
+          .where('date')
+          .aboveOrEqual(from)
+          .toArray()
+          .then((ts) => ts.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))),
+        readLinkedSums(),
         db.transactions.orderBy('date').first(),
         db.monthPlans.toArray(),
         db.categories.toArray(),
@@ -530,14 +570,11 @@ export async function loadInsightContext(now = Date.now(), aroundDate?: string):
         db.insightLogs.toArray(),
       ]),
     );
-  const byId = new Map<string, Transaction>();
-  for (const t of [...recent, ...goalTxs, ...debtTxs]) byId.set(t.id, t);
-  // Giữ thứ tự khóa chính như toArray(): S-02 (find) và S-01 (sắp xếp ổn định) phụ thuộc thứ tự giao dịch.
-  const txs = [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return {
     now,
     today,
     txs,
+    linked,
     firstDate: first?.date ?? null,
     plans,
     categories,

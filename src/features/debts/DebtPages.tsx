@@ -1,11 +1,11 @@
 /** F-64: danh sách khoản vay, chi tiết, trả từng phần, sửa ngày hẹn. */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { useDebts, useLinkedTxs } from '../../app/hooks';
+import { useDebts, useLinkedSums } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { formatDM, formatDMY } from '../../domain/dates';
 import { KIND_LABELS } from '../../domain/exportFormats';
-import { debtNetTotals, debtStatuses } from '../../domain/ledgers';
+import { debtNetTotalsFrom, debtStatuses, debtStatusesFrom } from '../../domain/ledgers';
 import { formatCompact, formatVND } from '../../domain/money';
 import { updateDebt } from '../../db/repo';
 import { db } from '../../db/schema';
@@ -15,9 +15,9 @@ import { Page } from '../../ui/Page';
 export function DebtsPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();
   const debts = useDebts();
-  const linked = useLinkedTxs();
-  const statuses = debtStatuses(debts, linked, ui.today).sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0) || b.debt.createdAt - a.debt.createdAt);
-  const totals = debtNetTotals(debts, linked, ui.today);
+  const linked = useLinkedSums();
+  const statuses = debtStatusesFrom(debts, linked, ui.today).sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0) || b.debt.createdAt - a.debt.createdAt);
+  const totals = debtNetTotalsFrom(debts, linked, ui.today);
   return (
     <Page title="Vay nợ" onBack={onBack}>
       <Card className="mb-3 grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
