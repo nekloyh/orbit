@@ -104,7 +104,7 @@ Việc với model:
 | v0.18 | Gợi ý danh mục cho ghi chú mới | Đưa model 179 KB vào app, ngưỡng tự tin cao; đường ống model (mục 7) | Khi có dữ liệu thật: bỏ nếu ghi chú mới dưới 10% số lần nhập hoặc model đúng dưới 90% khi trả lời |
 | v0.19 | Giọng nói và ảnh chuyển khoản trên máy | Tinh chỉnh model giọng nói; đọc chữ bằng ML Kit rồi tách bằng luật | Giọng nói: 100 câu thật từ ít nhất 10 người, trên 85% khoản đúng và trên 95% đúng số tiền. Ảnh: 40 ảnh thật, đúng số tiền từ 90% |
 
-v0.14 đã xong (D-97, D-98, D-99): tách câu đúng 98% trên cả hai bộ, không còn khoản sai ngầm; Lưu ở 20.000 khoản còn 34 ms.
+v0.14 đã xong (D-97 – D-100): tách câu đúng 98% trên các bộ đã dùng để chỉnh luật; trên 100 câu niêm phong chưa từng dùng để chỉnh là 91% câu đúng, 2,5% khoản sai ngầm (luật cũ: 76% và 9,7%). Lưu ở 20.000 khoản còn 34 ms.
 
 Đợt thử kín trên Google Play mở ngay sau v0.14.
 

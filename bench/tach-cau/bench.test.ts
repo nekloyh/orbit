@@ -29,4 +29,16 @@ describe('Bộ tách câu trên máy', () => {
       expect(silent).toBeLessThanOrEqual(0.01);
     });
   }
+
+  // Bộ niêm phong: 100 câu do người viết không đọc mã viết, CHƯA TỪNG dùng để chỉnh luật. Đây là con số trung thực
+  // của bộ tách câu (D-100). Không in câu hỏng và không sửa luật theo câu hỏng của bộ này; muốn chỉnh luật thì viết
+  // bộ câu mới. Ngưỡng chỉ để chặn tụt lùi, đặt dưới mức đo được ngày 06/12/2026 (91%, sai ngầm 2,5%).
+  it('bo-4-niem-phong.jsonl', () => {
+    const s = score(load('bo-4-niem-phong.jsonl'));
+    const exact = s.exact / s.sentences;
+    const silent = s.silentWrongItems / Math.max(s.predItems, 1);
+    console.log(`bo-4-niem-phong.jsonl: đúng ${s.exact}/${s.sentences} (${(exact * 100).toFixed(1)}%), khoản sai ngầm ${s.silentWrongItems}/${s.predItems} (${(silent * 100).toFixed(1)}%)`);
+    expect(exact).toBeGreaterThanOrEqual(0.89);
+    expect(silent).toBeLessThanOrEqual(0.035);
+  });
 });
