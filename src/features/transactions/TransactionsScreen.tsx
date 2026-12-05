@@ -97,7 +97,9 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
           ? db.transactions.where('date').between(lq.from, lq.to, true, true).toArray()
           : lq.kind === 'category'
             ? db.transactions.where('categoryId').equals(lq.categoryId).toArray()
-            : db.transactions.where('date').aboveOrEqual(lq.from).toArray();
+            : lq.kind === 'income'
+              ? db.transactions.where('kind').equals('income').toArray()
+              : db.transactions.where('date').aboveOrEqual(lq.from).toArray();
     // Ngày "không tiêu gì" chỉ hiện khi không lọc (xem `marks` dưới), và chỉ trong khoảng đã nạp.
     const marks =
       lq.kind === 'since'

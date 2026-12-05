@@ -10,6 +10,7 @@ export type LedgerQuery =
   | { kind: 'all' }
   | { kind: 'month'; from: string; to: string }
   | { kind: 'category'; categoryId: string }
+  | { kind: 'income' }
   | { kind: 'since'; from: string };
 
 /** Số tháng nạp thêm mỗi lần cuộn gần hết. */
@@ -26,13 +27,15 @@ export function extendLedgerWindow(from: string): string {
 }
 
 /**
- * Chọn truy vấn. Thứ tự: đã chọn tháng thì chỉ đọc tháng đó; lọc danh mục thì đọc theo danh mục; đang tìm (ô tìm có
- * chữ) thì đọc cả bảng; còn lại (Tất cả, Chi tiêu, Thu nhập) đọc từ `from`.
+ * Chọn truy vấn. Thứ tự: đã chọn tháng thì chỉ đọc tháng đó; lọc danh mục thì đọc theo danh mục; lọc Thu nhập thì đọc
+ * theo chỉ mục `kind` (khoản thu thưa, lùi từng 3 tháng sẽ đọc lại cửa sổ nhiều lần); đang tìm (ô tìm có chữ) thì đọc
+ * cả bảng; còn lại (Tất cả, Chi tiêu: dày, gồm cả hoàn tiền) đọc từ `from`.
  */
 export function ledgerQuery(opts: { filter: string; month: string | null; searching: boolean; from: string }): LedgerQuery {
   const { filter, month, searching, from } = opts;
   if (month) return { kind: 'month', from: monthStart(month), to: monthEnd(month) };
   if (filter !== 'all' && filter !== 'expense' && filter !== 'income') return { kind: 'category', categoryId: filter };
+  if (filter === 'income') return { kind: 'income' };
   if (searching) return { kind: 'all' };
   return { kind: 'since', from };
 }
@@ -46,6 +49,8 @@ export function ledgerQueryKey(q: LedgerQuery): string {
       return `month:${q.from}`;
     case 'category':
       return `cat:${q.categoryId}`;
+    case 'income':
+      return 'income';
     case 'since':
       return `since:${q.from}`;
   }

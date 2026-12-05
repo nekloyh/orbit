@@ -272,17 +272,18 @@ test('v0.15: lọc danh mục, tìm theo ghi chú và chọn tháng thấy kho�
   await expect(page.getByTestId('tx-row')).toContainText('lương rất cũ');
 });
 
-test('v0.15: lọc Thu nhập còn ít hơn một màn hình thì tự nạp tới khoản cũ, không kẹt', async ({ app: page }) => {
+test('v0.15: chọn chip Thu nhập thấy ngay khoản thu cũ hơn 3 tháng, không cần cuộn', async ({ app: page }) => {
   await restoreWindowBackup(page);
   const chips = page.getByRole('group', { name: 'Lọc giao dịch' });
   await chips.getByRole('button', { name: 'Thu nhập', exact: true }).click();
-  // Không cần cuộn: 3 tháng đầu không có khoản thu nào, danh sách tự lùi qua các khoảng trống.
-  await expect(page.getByTestId('tx-row')).toHaveCount(1, { timeout: 10_000 });
+  // Đọc theo chỉ mục loại: khoản thu tháng 1/2025 có ngay, 3 tháng đầu không có khoản thu nào.
+  await expect(page.getByTestId('tx-row')).toHaveCount(1);
   await expect(page.getByTestId('tx-row')).toContainText('lương rất cũ');
   await expect(page.getByText('Không có giao dịch khớp')).toHaveCount(0);
-  // Lọc không khớp khoản nào trong cả sổ: lùi hết rồi báo không có.
-  await chips.getByRole('button', { name: 'Cà phê/Đồ uống', exact: true }).click();
+  // Tìm trong lúc lọc Thu nhập: lọc trên các khoản thu đã nạp.
   await page.getByRole('button', { name: 'Tìm giao dịch' }).click();
+  await page.getByLabel('Tìm theo ghi chú').fill('rat cu');
+  await expect(page.getByTestId('tx-row')).toHaveCount(1);
   await page.getByLabel('Tìm theo ghi chú').fill('không có đâu');
   await expect(page.getByText('Không có giao dịch khớp')).toBeVisible();
 });

@@ -13,8 +13,8 @@ describe('ledgerWindow', () => {
     expect(extendLedgerWindow('2026-02-01')).toBe('2025-11-01');
   });
 
-  it('không lọc gì, lọc Chi tiêu hay Thu nhập: đọc từ đầu khoảng', () => {
-    for (const filter of ['all', 'expense', 'income']) {
+  it('không lọc gì hay lọc Chi tiêu: đọc từ đầu khoảng', () => {
+    for (const filter of ['all', 'expense']) {
       expect(ledgerQuery({ filter, month: null, searching: false, from: '2026-10-01' })).toEqual({ kind: 'since', from: '2026-10-01' });
     }
   });
@@ -28,6 +28,13 @@ describe('ledgerWindow', () => {
   it('lọc danh mục đọc theo chỉ mục danh mục, không phụ thuộc khoảng ngày', () => {
     expect(ledgerQuery({ filter: 'an-uong', month: null, searching: false, from: '2026-10-01' })).toEqual({ kind: 'category', categoryId: 'an-uong' });
     expect(ledgerQuery({ filter: 'an-uong', month: null, searching: true, from: '2026-10-01' })).toEqual({ kind: 'category', categoryId: 'an-uong' });
+  });
+
+  it('lọc Thu nhập đọc theo chỉ mục loại, kể cả khi đang tìm; tháng vẫn được ưu tiên', () => {
+    expect(ledgerQuery({ filter: 'income', month: null, searching: false, from: '2026-10-01' })).toEqual({ kind: 'income' });
+    expect(ledgerQuery({ filter: 'income', month: null, searching: true, from: '2026-10-01' })).toEqual({ kind: 'income' });
+    expect(ledgerQuery({ filter: 'income', month: '2026-02', searching: false, from: '2026-10-01' }).kind).toBe('month');
+    expect(hasOlder({ kind: 'income' }, '2020-01-01')).toBe(false);
   });
 
   it('đang tìm thì đọc cả bảng, khóa không đổi theo đầu khoảng', () => {
