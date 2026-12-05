@@ -1,7 +1,7 @@
 /** v0.3 Q-01–Q-04 hỏi đáp chi tiêu, H-07 gợi ý thói quen bằng AI. OpenAI giả lập bằng page.route. */
 import type { Page } from '@playwright/test';
 import { mockOpenAI, saveFakeKey, schemaName } from './ai-mock';
-import { back, expect, finishOnboarding, openTab, openTrackerSheet, record, test } from './fixtures';
+import { back, expect, finishOnboarding, onboardWithPlan, openTab, openTrackerSheet, record, test } from './fixtures';
 
 type Body = Record<string, unknown>;
 const userOf = (body: Body) => (body.messages as { role: string; content: string }[]).find((m) => m.role === 'user')!.content;
@@ -49,9 +49,11 @@ test('Q-02 + Q-03 không có AI: câu mẫu trả lời đúng số, bảng số
   await expect(ask.getByTestId('ask-big')).toHaveCount(0);
 
   // Câu Orbit không trả lời được thì nói rõ vì sao, không trả lời bằng tổng chi.
-  await ask.getByLabel('Hỏi về chi tiêu').fill('tháng 11 so với tháng 9');
+  await ask.getByLabel('Hỏi về chi tiêu').fill('tuần này so với tháng trước');
   await ask.getByTestId('ask-submit').click();
-  await expect(ask.getByTestId('ask-text')).toHaveText('Orbit chỉ so một kỳ với kỳ liền trước nó, ví dụ tháng này với tháng trước, tuần này với tuần trước.');
+  await expect(ask.getByTestId('ask-text')).toHaveText(
+    'Orbit so được hai kỳ cùng loại, kỳ để so phải đã qua: ví dụ tháng 11 với tháng 9, tuần này với tuần trước, năm nay với năm ngoái.',
+  );
   // Câu mẫu là nút bấm, không phải nút bật/tắt.
   await expect(ask.getByRole('group', { name: 'Câu mẫu' }).getByRole('button').first()).not.toHaveAttribute('aria-pressed');
   expect(chats(calls)).toHaveLength(0);
@@ -100,6 +102,13 @@ test('Q-04 có AI: model nhỏ chọn hàm (câu quy tắc trên máy không hi�
   await ask.getByTestId('ask-submit').click();
   await expect(ask.getByTestId('ask-source')).toHaveText('Diễn đạt bằng AI · gpt-5.4-mini · đã lưu, không tốn thêm token');
   expect(chats(calls)).toHaveLength(2);
+
+  // Loại câu chỉ có trên máy (gói H): có key vẫn không gọi AI.
+  await ask.getByLabel('Hỏi về chi tiêu').fill('7 ngày qua chi bao nhiêu');
+  await ask.getByTestId('ask-submit').click();
+  await expect(ask.getByTestId('ask-text')).toHaveText('7 ngày qua chi 365.000 ₫.');
+  await expect(ask.getByTestId('ask-source')).toHaveText('Trả lời trên máy');
+  expect(chats(calls)).toHaveLength(2);
 });
 
 test('Q-04: câu AI sai số, AI lỗi, câu hỏi có vay nợ: dùng câu trả lời trên máy và nói vì sao', async ({ app: page }) => {
@@ -137,6 +146,35 @@ test('Q-04: câu AI sai số, AI lỗi, câu hỏi có vay nợ: dùng câu tr�
   await expect(ask.getByTestId('ask-text')).toContainText('Hỏi Orbit chưa trả lời về vay nợ');
   await expect(ask.getByTestId('ask-big')).toHaveCount(0);
   expect(chats(calls)).toHaveLength(before);
+});
+
+test('Gói H không có key: kỳ mới, so hai kỳ, theo ghi chú, ngân sách, quỹ, vay nợ trả lời trên máy; không gọi API', async ({ app: page }) => {
+  const calls = await mockOpenAI(page);
+  await onboardWithPlan(page, { income: '9300' });
+  await record(page, '45', 'Ăn uống', { note: 'phở' });
+  await record(page, '35', 'Cà phê/Đồ uống', { note: 'trà sữa' });
+  const ask = await openAsk(page);
+  const say = async (q: string, answer: string) => {
+    await ask.getByLabel('Hỏi về chi tiêu').fill(q);
+    await ask.getByTestId('ask-submit').click();
+    await expect(ask.getByTestId('ask-text')).toHaveText(answer);
+    await expect(ask.getByTestId('ask-source')).toHaveText('Trả lời trên máy');
+  };
+  await say('tháng này uống trà sữa hết bao nhiêu', 'Tháng này chi 35.000 ₫ cho 1 khoản có ghi chú "trà sữa" (tính đến hôm nay).');
+  await expect(ask.getByTestId('ask-big')).toHaveText('35.000');
+  await say('tháng này nuôi mèo hết bao nhiêu', 'Tháng này không thấy khoản nào có ghi chú "nuôi mèo".');
+  await expect(ask.getByTestId('ask-big')).toHaveCount(0);
+  await say('7 ngay qua tieu bao nhieu', '7 ngày qua chi 80.000 ₫.');
+  await say('tháng này so với tháng 9', 'Tháng này chi 80.000 ₫ (tính đến hôm nay); cùng kỳ tháng 9 chưa có khoản chi để so.');
+  await ask.getByRole('button', { name: 'Vì sao?' }).click();
+  await expect(ask.getByTestId('ask-why')).toContainText('Kỳ để sotháng 9: 2026-09-01 đến 2026-09-30');
+  await expect(ask.getByTestId('ask-why')).toContainText('Không gửi gì lên AI.');
+  // Ngày 1/12, tiền để tiêu 9.300.000 ÷ 31 ngày → 270k–300k; hôm nay đã tiêu 80k.
+  await say('Hôm nay còn tiêu được bao nhiêu?', 'Hôm nay còn tiêu được 190k–220k.');
+  await say('tháng này còn tiêu được bao nhiêu', 'Tháng này còn 9.220.000 ₫ để tiêu theo kế hoạch.');
+  await say('Ai đang nợ tôi?', 'Hiện không ai nợ bạn.');
+  await say('Tổng các quỹ', 'Chưa có quỹ nào.');
+  expect(chats(calls)).toHaveLength(0);
 });
 
 test('H-07: gợi ý tuần bằng model lớn chỉ từ số liệu thói quen; "Vì sao?"; không có key thì gợi ý trên máy', async ({ app: page }) => {
