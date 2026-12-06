@@ -84,7 +84,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
       <section className="mt-5">
         <SectionTitle>Ghi chép</SectionTitle>
         <LinkRow label="Nút ghi nhanh" onClick={() => ui.push({ name: 'quickadds' })} />
-        <LinkRow label="Giao dịch định kỳ" onClick={() => ui.push({ name: 'recurrings' })} />
+        <LinkRow label="Khoản định kỳ" onClick={() => ui.push({ name: 'recurrings' })} />
         <LinkRow label="Vay nợ" onClick={() => ui.push({ name: 'debts' })} />
         <LinkRow label="Cảnh báo và gợi ý" value={`${settings?.mutedRules.length ?? 0} đã tắt`} onClick={() => ui.push({ name: 'rules' })} />
       </section>

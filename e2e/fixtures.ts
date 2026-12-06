@@ -77,7 +77,7 @@ export function fab(page: Page) {
 }
 
 /**
- * D-72: màn chào chỉ hiện bước đang làm (2 Tiền đang có, 3 Ngân sách, 4 Bắt đầu); "Để sau" sang bước kế.
+ * D-72: màn chào chỉ hiện bước đang làm (2 Tiền đang có, 3 Kế hoạch tháng, 4 Bắt đầu); "Để sau" sang bước kế.
  * Trả về nút của bước có `testId`, sau khi bỏ qua các bước đứng trước nó.
  */
 export async function onboardingStep(page: Page, testId: 'onboarding-wallets' | 'onboarding-plan' | 'onboarding-start') {
@@ -94,7 +94,7 @@ export async function finishOnboarding(page: Page) {
   await expect(fab(page)).toBeVisible();
 }
 
-/** Onboarding có lập ngân sách: thu nhập, (tùy chọn) một khoản cố định, tiết kiệm. Số gõ theo quy tắc ×1.000. */
+/** Onboarding có lập kế hoạch tháng: thu nhập, (tùy chọn) một khoản cố định, tiết kiệm. Số gõ theo quy tắc ×1.000. */
 export async function onboardWithPlan(page: Page, plan: { income: string; fixed?: { name: string; amount: string }; saving?: string }) {
   await page.goto('./');
   await (await onboardingStep(page, 'onboarding-plan')).click();

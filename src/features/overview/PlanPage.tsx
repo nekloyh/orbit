@@ -46,7 +46,8 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
 
   // v0.16.3: đã sửa khác bản lúc mở thì quay lại mà chưa lưu phải hỏi.
   const dirty = useChanged(draft, !!draft);
-  const title = `Ngân sách tháng ${Number(month.slice(5, 7))}`;
+  // "Ngân sách" chỉ là tên tab; trang này luôn là "Kế hoạch tháng N" (v0.16.3).
+  const title = `Kế hoạch tháng ${Number(month.slice(5, 7))}`;
   if (!draft) return <Page title={title} onBack={onBack}>{null}</Page>;
 
   const set = (patch: Partial<MonthPlan>) => setDraft({ ...draft, ...patch });
@@ -63,7 +64,7 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
       const limits = Object.fromEntries(Object.entries(draft.categoryLimits).filter(([, v]) => v > 0));
       const fixedItems = draft.fixedItems.filter((f) => f.name.trim() || f.amount > 0).map((f) => ({ ...f, name: f.name.trim() || 'Khoản cố định' }));
       await savePlan({ ...draft, fixedItems, categoryLimits: limits });
-      showToast({ text: `Đã lưu ngân sách ${formatMonthShort(month)}` });
+      showToast({ text: `Đã lưu kế hoạch ${formatMonthShort(month)}` });
       onBack();
     });
 
@@ -71,7 +72,7 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
     <Page title={title} onBack={onBack} dirty={dirty}>
       {copied && (
         <p className="m-0 mb-4 bg-vang px-3 py-2.5 text-[15px] leading-5 font-semibold">
-          Đã điền sẵn từ ngân sách {formatMonthShort(addMonths(month, -1))}. Sửa nếu có thay đổi rồi bấm Lưu.
+          Đã điền sẵn từ kế hoạch {formatMonthShort(addMonths(month, -1))}. Sửa nếu có thay đổi rồi bấm Lưu.
         </p>
       )}
       <div className="flex flex-col gap-4">
@@ -191,7 +192,7 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
         </section>
 
         <Button block disabled={saving.busy} onClick={() => void save()} data-testid="plan-save" className="mt-2">
-          Lưu ngân sách
+          Lưu kế hoạch
         </Button>
       </div>
     </Page>

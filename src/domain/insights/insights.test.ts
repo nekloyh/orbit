@@ -101,10 +101,14 @@ describe('quy tắc sau giao dịch', () => {
     const p = plan({ month: '2026-11', categoryLimits: { 'an-uong': 1_000_000 } });
     const t80 = tx({ amount: 120_000, date: '2026-11-10' });
     const c80 = ctx({ today: '2026-11-10', plans: [p], txs: [tx({ amount: 700_000, date: '2026-11-02' }), t80] });
-    expect(w02(c80, t80)?.text).toBe('Ăn uống đã dùng 82% kế hoạch tháng');
+    expect(w02(c80, t80)?.text).toBe('Ăn uống đã dùng 82% hạn mức');
     const t100 = tx({ amount: 250_000, date: '2026-11-10' });
     const c100 = ctx({ today: '2026-11-10', plans: [p], txs: [tx({ amount: 900_000, date: '2026-11-02' }), t100] });
-    expect(w02(c100, t100)?.text).toBe('Ăn uống đã vượt kế hoạch tháng 150k');
+    expect(w02(c100, t100)?.text).toBe('Ăn uống đã vượt hạn mức 150k');
+    // v0.16.3: hạn mức danh mục luôn gọi là "hạn mức", "kế hoạch tháng" là cả trang Kế hoạch.
+    const tAll = tx({ amount: 100_000, date: '2026-11-10' });
+    const cAll = ctx({ today: '2026-11-10', plans: [p], txs: [tx({ amount: 900_000, date: '2026-11-02' }), tAll] });
+    expect(w02(cAll, tAll)?.text).toBe('Ăn uống đã dùng hết hạn mức');
     expect(n12(c100, t100)).toBeNull();
   });
 

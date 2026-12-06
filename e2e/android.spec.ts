@@ -226,3 +226,42 @@ test('U-02 v0.16.3: Chrome Android không chia sẻ được file .json — lờ
   await page.waitForTimeout(500);
   expect(downloads.map((d) => d.suggestedFilename())).toEqual(['orbit-sao-luu-2026-12-01-0900.json', 'orbit-giao-dich-2026-12-01-0900.csv']);
 });
+
+test('v0.16.3: "+ Khoản vay" mở màn Ghi ở Vay nợ, Quay lại đóng màn Ghi và vẫn ở trang Vay nợ; núm Vay nợ kèm "được nợ" vừa khổ 412', async ({ app: page }) => {
+  await finishOnboarding(page);
+  await openTab(page, 'Ngân sách');
+  await page.getByTestId('tile-debts').click();
+  const debts = page.getByRole('region', { name: 'Vay nợ' });
+  await expect(debts).toBeVisible();
+  await page.getByTestId('debts-add').click();
+  const add = addScreen(page);
+  await expect(add.getByTestId('add-type')).toHaveText('Vay nợ');
+  await page.goBack();
+  await expect(addScreen(page)).toHaveCount(0);
+  await expect(debts).toBeVisible();
+
+  // Ghi xong cũng về trang Vay nợ, khoản mới có trong danh sách.
+  await page.getByTestId('debts-add').click();
+  await typeKeys(add, '12KK');
+  await add.getByRole('button', { name: '+ Người mới' }).click();
+  await add.getByLabel('Tên người').fill('Minh');
+  await add.getByLabel('Tên người').press('Enter');
+  await add.getByRole('button', { name: 'Lưu khoản cho vay' }).click();
+  await expect(addScreen(page)).toHaveCount(0);
+  await expect(debts.getByRole('button', { name: /Cho vay · Minh/ })).toContainText('còn 12tr');
+
+  // Quay lại đóng trang Vay nợ: núm "Vay nợ 0 · được nợ 12tr" nằm trọn trong núm, ba núm một hàng, không tràn ngang.
+  await page.goBack();
+  await expect(debts).toHaveCount(0);
+  const note = page.getByTestId('tile-debts-note');
+  await expect(note).toHaveText('được nợ 12tr');
+  expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  expect(Math.round((await note.boundingBox())!.height)).toBe(16); // một dòng
+  const tiles = await page.locator('[data-testid^="tile-"][aria-label]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+  expect(new Set(tiles.map((r) => Math.round(r.top))).size).toBe(1);
+  for (const r of tiles) expect(r.right).toBeLessThanOrEqual(412);
+  await noSideScroll(page);
+  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 8_000 });
+  await settle(page);
+  await page.screenshot({ path: 'test-results/screens/galaxy-s9plus-ngan-sach-vay-no.png' });
+});

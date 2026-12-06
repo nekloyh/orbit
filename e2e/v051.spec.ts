@@ -96,7 +96,7 @@ test('D-58: thu nợ từ "Cần làm" và trang khoản vay; sửa khoản thu 
   await expect(page.getByTestId('tx-row').filter({ hasText: 'Thu nợ' })).toContainText('+250.000');
 
   // Trang khoản vay: "Ghi khoản thu nợ" mở màn Thêm với số còn lại.
-  // D-74: núm Đang nợ trên khối Trăng của Ngân sách mở trang Vay nợ.
+  // D-74: núm Vay nợ trên khối Trăng của Ngân sách mở trang Vay nợ.
   await openTab(page, 'Ngân sách');
   await page.getByTestId('tile-debts').click();
   await page.getByRole('region', { name: 'Vay nợ' }).getByRole('button', { name: /Lan/ }).first().click();

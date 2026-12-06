@@ -286,7 +286,7 @@ export function RecurringsPage({ onBack }: { onBack: () => void }) {
   const cats = useCategoryMap();
   return (
     <Page
-      title="Định kỳ"
+      title="Khoản định kỳ"
       onBack={onBack}
       right={
         <button type="button" className="press -mr-1 h-11 px-1 text-[15px] font-semibold text-muc" onClick={() => ui.openSheet({ name: 'recurring-edit' })}>

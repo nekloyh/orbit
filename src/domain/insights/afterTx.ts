@@ -47,7 +47,7 @@ function limitCrossing(ctx: InsightContext, t: Transaction) {
   return { plan, limit, after, before: after - t.amount, categoryId: t.categoryId };
 }
 
-/** W-02: chi của danh mục chạm 80% hoặc 100% hạn mức tháng. */
+/** W-02: chi của danh mục chạm 80% hoặc 100% hạn mức tháng. Hạn mức danh mục luôn gọi là "hạn mức" (v0.16.3). */
 export function w02(ctx: InsightContext, t: Transaction): Insight | null {
   const c = limitCrossing(ctx, t);
   if (!c) return null;
@@ -57,15 +57,15 @@ export function w02(ctx: InsightContext, t: Transaction): Insight | null {
   if (c.before < c.limit && c.after >= c.limit) {
     const text =
       c.after > c.limit
-        ? `${cat} đã vượt kế hoạch tháng ${formatCompact(c.after - c.limit)}`
-        : `${cat} đã dùng hết kế hoạch tháng`;
+        ? `${cat} đã vượt hạn mức ${formatCompact(c.after - c.limit)}`
+        : `${cat} đã dùng hết hạn mức`;
     return { ...base, subject: `${c.categoryId}:${c.plan.month}:100`, text };
   }
   if (c.before < 0.8 * c.limit && c.after >= 0.8 * c.limit) {
     return {
       ...base,
       subject: `${c.categoryId}:${c.plan.month}:80`,
-      text: `${cat} đã dùng ${formatPercent(c.after / c.limit)} kế hoạch tháng`,
+      text: `${cat} đã dùng ${formatPercent(c.after / c.limit)} hạn mức`,
     };
   }
   return null;

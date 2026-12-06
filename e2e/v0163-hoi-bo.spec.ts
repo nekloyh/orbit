@@ -79,7 +79,7 @@ test('v0.16.3: Kế hoạch tháng đã sửa thì Quay lại và vuốt mép h�
   await onboardWithPlan(page, { income: '6200' });
   await openTab(page, 'Ngân sách');
   const flex = await page.getByTestId('budget-plan-flex').textContent();
-  const plan = page.getByRole('region', { name: 'Ngân sách tháng 12' });
+  const plan = page.getByRole('region', { name: 'Kế hoạch tháng 12' });
 
   // Mở rồi quay lại khi chưa sửa: đóng ngay.
   await page.getByTestId('plan-row').click();

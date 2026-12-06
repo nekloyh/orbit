@@ -119,7 +119,7 @@ export function Onboarding() {
     step === 2
       ? { label: 'Tiền đang có', testId: 'onboarding-wallets', run: () => ui.push({ name: 'wallets' }) }
       : step === 3
-        ? { label: `Ngân sách tháng ${monthNo}`, testId: 'onboarding-plan', run: () => ui.push({ name: 'plan', month }) }
+        ? { label: `Kế hoạch tháng ${monthNo}`, testId: 'onboarding-plan', run: () => ui.push({ name: 'plan', month }) }
         : { label: 'Bắt đầu', testId: 'onboarding-start', run: () => void finish() };
   return (
     <div className="band-top-vang nen-vang-tren pb-safe flex h-full flex-col overflow-y-auto overscroll-none" data-testid="onboarding-scroll">

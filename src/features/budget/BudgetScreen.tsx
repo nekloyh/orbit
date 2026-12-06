@@ -1,6 +1,6 @@
 /**
  * Ngân sách v0.9 (D-74, hướng B): "Tôi có bao nhiêu, nằm ở đâu, sắp phải trả gì?"
- * Khối Trăng: số Thực có (tiền trong ví trừ tiền đang nợ, D-60) và ba núm Ví · Quỹ · Đang nợ; mỗi núm mở trang chi tiết.
+ * Khối Trăng: số Thực có (tiền trong ví trừ tiền mình nợ, D-60) và ba núm Ví · Quỹ · Vay nợ; mỗi núm mở trang chi tiết.
  * Nền đất: Lưu ý, rồi ba mục gập được (Sắp tới, Hạn mức, Kế hoạch tháng) và Tổng kết tháng trước. Gập thì chỉ còn dòng tiêu đề.
  * Những số đã có ở Tổng quan (đã tiêu, còn lại, hôm nay nên tiêu) không nhắc lại ở đây (SPEC-v0.8: một sự thật ở một chỗ).
  */
@@ -55,9 +55,9 @@ export function BudgetScreen() {
       {plan === null && (
         <div className="mt-3 px-5">
           <EmptyState
-            title={`Chưa có ngân sách tháng ${monthNo}`}
+            title={`Chưa có kế hoạch tháng ${monthNo}`}
             text="Thu nhập, khoản cố định, hạn mức. Khoảng 1 phút."
-            action={<Button onClick={() => ui.push({ name: 'plan', month })}>Lập ngân sách tháng {monthNo}</Button>}
+            action={<Button onClick={() => ui.push({ name: 'plan', month })}>Lập kế hoạch tháng {monthNo}</Button>}
           />
         </div>
       )}
@@ -73,8 +73,10 @@ export function BudgetScreen() {
 }
 
 /**
- * Khối Trăng: số Thực có = tổng các ví trừ tiền đang nợ (tiền đi vay nằm trong ví nhưng phải trả, D-60), không kèm ₫.
- * Ba núm bên dưới nói số đó từ đâu ra: Ví − Đang nợ = Thực có; Quỹ là tiền đã để riêng.
+ * Khối Trăng: số Thực có = tổng các ví trừ tiền mình nợ (tiền đi vay nằm trong ví nhưng phải trả, D-60), không kèm ₫.
+ * Ba núm bên dưới nói số đó từ đâu ra: Ví − Vay nợ = Thực có; Quỹ là tiền đã để riêng. Số chính của núm Vay nợ là tiền
+ * mình nợ; có người nợ mình thì thêm dòng nhỏ "được nợ X" (v0.16.3). Tiền người khác nợ mình không cộng vào Thực có:
+ * chưa về ví thì chưa tiêu được.
  */
 function RealMoney() {
   const ui = useUI();
@@ -84,7 +86,7 @@ function RealMoney() {
   const linked = useLinkedSums();
   if (!balances) return null;
   const inWallets = Object.values(balances).reduce((a, b) => a + b, 0);
-  const owe = debtNetTotalsFrom(debts, linked, ui.today).borrowed;
+  const { borrowed: owe, lent } = debtNetTotalsFrom(debts, linked, ui.today);
   const funds = goalStatusesFrom(
     goals.filter((g) => !g.archived),
     linked,
@@ -99,20 +101,46 @@ function RealMoney() {
       <div className="mt-4 grid grid-cols-3 gap-2">
         <Tile icon="wallet" label="Ví" value={inWallets} onClick={() => ui.push({ name: 'wallets' })} testId="tile-wallets" />
         <Tile icon="coins" label="Quỹ" value={funds} onClick={() => ui.push({ name: 'goals' })} testId="tile-goals" />
-        <Tile icon="people" label="Đang nợ" value={owe} onClick={() => ui.push({ name: 'debts' })} testId="tile-debts" />
+        <Tile
+          icon="people"
+          label="Vay nợ"
+          value={owe}
+          note={lent > 0 ? { text: `được nợ ${short(lent)}`, label: `người khác nợ mình ${formatNumber(lent)} đồng` } : undefined}
+          onClick={() => ui.push({ name: 'debts' })}
+          testId="tile-debts"
+        />
       </div>
     </>
   );
 }
 
-/** Núm trên khối Trăng: tên nhỏ có icon, số gọn; chạm mở trang chi tiết. */
-function Tile({ icon, label, value, onClick, testId }: { icon: IconName; label: string; value: number; onClick: () => void; testId: string }) {
+/**
+ * Núm trên khối Trăng: tên nhỏ có icon, số gọn, có thể thêm một dòng nhỏ (`note`); chạm mở trang chi tiết.
+ * Lề ngang 10 để "được nợ 500k" vừa một dòng ở khổ 375 (núm rộng 109); số dài hơn ("được nợ 12,5tr") xuống dòng chứ không
+ * bị cắt mất số (v0.16.3).
+ */
+function Tile({
+  icon,
+  label,
+  value,
+  note,
+  onClick,
+  testId,
+}: {
+  icon: IconName;
+  label: string;
+  value: number;
+  /** text: chữ hiện dưới số; label: cách đọc cho VoiceOver. */
+  note?: { text: string; label: string };
+  onClick: () => void;
+  testId: string;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${label}: ${signed(value)} đồng`}
-      className="knob press flex min-h-[60px] min-w-0 flex-col items-start justify-center rounded-[20px] px-3 text-left"
+      aria-label={`${label}: ${signed(value)} đồng${note ? `, ${note.label}` : ''}`}
+      className="knob press flex min-h-[60px] min-w-0 flex-col items-start justify-center rounded-[20px] px-2.5 py-2 text-left"
       data-testid={testId}
     >
       <span className="flex items-center gap-1 text-[13px] leading-[18px] text-chu-phu">
@@ -120,6 +148,11 @@ function Tile({ icon, label, value, onClick, testId }: { icon: IconName; label: 
         {label}
       </span>
       <span className="max-w-full truncate text-[15px] leading-5 font-semibold tabular">{value < 0 ? `−${short(-value)}` : short(value)}</span>
+      {note && (
+        <span className="max-w-full text-[13px] leading-4 break-words text-chu-phu tabular" data-testid={`${testId}-note`}>
+          {note.text}
+        </span>
+      )}
     </button>
   );
 }

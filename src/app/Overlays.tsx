@@ -28,7 +28,6 @@ const LOADERS = {
   split: () => import('../features/split/SplitPage'),
   // Bảng ít dùng tải sau để gói chính còn chỗ (B-05, D-55).
   newGoal: () => import('../features/goals/NewGoalSheet'),
-  newDebt: () => import('../features/debts/NewDebtSheet'),
   profile: () => import('../features/settings/ProfileSheets'),
   // Bảng Chia của màn Thêm (G-10), tải sẵn như phần AI.
   splitSheet: () => import('../features/split/SplitSheet'),
@@ -78,7 +77,6 @@ const HabitSheet = named(LOADERS.habits, 'HabitSheet');
 const AskPage = named(LOADERS.ask, 'AskPage');
 const SplitPage = named(LOADERS.split, 'SplitPage');
 const NewGoalSheet = named(LOADERS.newGoal, 'NewGoalSheet');
-const NewDebtSheet = named(LOADERS.newDebt, 'NewDebtSheet');
 const ProfileSheet = named(LOADERS.profile, 'ProfileSheet');
 const TrackerSheet = named(LOADERS.profile, 'TrackerSheet');
 const MonthSheet = named(LOADERS.month, 'MonthSheet');
@@ -144,8 +142,6 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
   switch (route.name) {
     case 'new-goal':
       return <NewGoalSheet template={route.template} target={route.target} initialSave={route.initialSave} onClose={onClose} />;
-    case 'new-debt':
-      return <NewDebtSheet direction={route.direction} amount={route.amount} date={route.date} person={route.person} onClose={onClose} />;
     case 'recurring-edit':
       return <RecurringEditSheet id={route.id} onClose={onClose} />;
     case 'category-edit':

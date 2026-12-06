@@ -52,7 +52,7 @@ test('D-74: Hạn mức là vòng nhỏ phẳng đổi màu theo mức; Kế ho�
 
   // Đặt hạn mức Ăn uống 200k từ dòng Kế hoạch.
   await page.getByTestId('plan-row').click();
-  const plan = page.getByRole('region', { name: 'Ngân sách tháng 12' });
+  const plan = page.getByRole('region', { name: 'Kế hoạch tháng 12' });
   await plan.getByRole('button', { name: 'Đặt' }).click();
   await fillAmount(page, plan.getByRole('button', { name: /^Ăn uống/ }), '200');
   await page.getByTestId('plan-save').click();

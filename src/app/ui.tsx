@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { monthOf, todayISO } from '../domain/dates';
 import type { Insight } from '../domain/insights/types';
-import type { Category, CategoryType, DebtDirection, GoalTemplate } from '../domain/types';
+import type { Category, CategoryType, GoalTemplate } from '../domain/types';
 import { APP_ERROR_TEXT, onAppError } from './errors';
 
 export type Tab = 'overview' | 'transactions' | 'stats' | 'budget';
@@ -24,7 +24,8 @@ export type Tab = 'overview' | 'transactions' | 'stats' | 'budget';
 /** Mở màn Thêm giao dịch, có thể chọn sẵn loại và ngày (ghi bù từ lịch). */
 /** Mở màn Thêm (D-55, D-58): ghi mới, ghi có điền sẵn từ kế hoạch, khoản nợ, quỹ, hoặc sửa một giao dịch. */
 export interface AddRoute {
-  kind?: 'expense' | 'income' | 'transfer';
+  /** Loại mở sẵn. 'lend': tab Vay nợ, khoản cho vay mới (nút "+ Khoản vay" của trang Vay nợ, v0.16.3). */
+  kind?: 'expense' | 'income' | 'transfer' | 'lend';
   date?: string;
   /** Sửa giao dịch có sẵn (N4). */
   edit?: string;
@@ -60,7 +61,6 @@ export type PageRoute =
 
 export type SheetRoute =
   | { name: 'new-goal'; template?: GoalTemplate; target?: number; initialSave?: number }
-  | { name: 'new-debt'; direction: DebtDirection; amount: number; date: string; person?: string }
   | { name: 'recurring-edit'; id?: string }
   /** `onAdded`: màn Ghi chọn sẵn danh mục vừa thêm (v0.16.3). */
   | { name: 'category-edit'; id?: string; type: CategoryType; onAdded?: (c: Category) => void }

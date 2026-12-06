@@ -123,7 +123,7 @@ iphone.describe('iPhone 12 mini', () => {
     await seed(page);
     await openBudget(page);
     await page.getByTestId('plan-row').click();
-    await expect(page.getByRole('region', { name: 'Ngân sách tháng 12' }).locator('h1')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Kế hoạch tháng 12' }).locator('h1')).toBeVisible();
     await matches(page, 'ke-hoach-thang');
   });
 

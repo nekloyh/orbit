@@ -172,7 +172,8 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   // v0.16.3: lưu, xóa, nhân bản ghi xong mới đóng màn; trong lúc ghi mọi đường lưu đều khóa; lỗi thì màn giữ nguyên.
   const saving = useOnce();
 
-  // D-58: mọi khoản tiền ghi ở một màn. Loại đầu tiên theo việc mở màn: hóa đơn, thu nhập dự kiến, khoản nợ, quỹ.
+  // D-58: mọi khoản tiền ghi ở một màn. Loại đầu tiên theo việc mở màn: hóa đơn, thu nhập dự kiến, khoản nợ, quỹ, hoặc loại
+  // mở sẵn (Chuyển ví từ trang Ví; 'lend' từ nút "+ Khoản vay" của trang Vay nợ: tab Vay nợ, khoản cho vay mới).
   const firstKind: TxKind = draft ? draft.item.kind : route.income ? 'income' : route.goal ? route.goal.mode : (route.kind ?? 'expense');
   const [tab, setTab] = useState<AddTab>(route.debtId ? 'no' : route.goal ? 'quy' : tabOf(firstKind));
   const [kind, setKind] = useState<TxKind>(firstKind);

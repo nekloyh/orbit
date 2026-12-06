@@ -14,6 +14,7 @@ Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. C
 - Lời nhắc trung tính, có số, giải thích được ("Vì sao?"), tắt được từng loại.
 - Một màn ghi cho mọi khoản tiền; không bảng chồng bảng; mọi lần ghi hoàn tác được.
 - Một sự thật ở một chỗ: số đã có ở khối đầu màn thì bên dưới không nhắc lại.
+- Một thứ một tên (v0.16.3): "Ngân sách" chỉ là tên tab; trang lập thu nhập, khoản cố định và hạn mức của một tháng là "Kế hoạch tháng N"; giới hạn chi của một danh mục là "hạn mức" (cả trong lưu ý W-02); trang trong Cài đặt là "Khoản định kỳ".
 - Chạm nhầm không làm mất chữ đang nhập (v0.16.3): bảng và trang có ô nhập (Chia tiền, Quỹ mới, Sửa quỹ, danh mục, nút ghi nhanh, khoản định kỳ, Thói quen, Hồ sơ, ví, nhóm chia tiền, Kế hoạch tháng) đã khác lúc mở thì chạm nền, kéo xuống, vuốt mép, ✕, Esc hay Quay lại đều hỏi "Bỏ thay đổi?" (Tiếp tục sửa · Bỏ); Quay lại khi đang hỏi là Tiếp tục sửa. Trang Kiểm tra hỏi "Bỏ N khoản chưa lưu?" (`useAskClose` trong `src/ui/Sheet.tsx`).
 - Ghi xong mới đóng màn (v0.16.3). Ghi lỗi (ổ đầy, iOS mất kết nối IndexedDB khi app quay lại từ nền) thì màn và số đã nhập giữ nguyên, thông báo "Chưa lưu được. Thử lại." giữ lâu hơn thông báo thường. Trong lúc ghi, nút ghi tắt: chạm hai lần không ra hai bản (`src/app/once.ts`).
 - Lỗi khi vẽ giao diện hiện màn "Orbit gặp lỗi" có Tải lại và Sao lưu dữ liệu; "Kiểm tra mạng" chỉ dành cho lỗi tải gói. Lỗi không ai bắt báo một câu chung "Có lỗi, việc vừa làm chưa xong", tối đa một lần mỗi 10 giây (`src/app/errors.ts`).
@@ -37,9 +38,9 @@ Bốn tab và nút Ghi ở giữa thanh tab: Tổng quan, Giao dịch, Ghi, Th�
 | Tổng quan | Vòng quỹ đạo với số "Còn để tiêu"; một dòng về hôm nay (chạm vòng đổi sang câu dự báo cuối tháng); dải tuần, chạm tên tháng mở lịch cả tháng; danh sách của ngày đang chọn; "Cần làm". Bánh răng mở Cài đặt. |
 | Ghi | Số tiền, loại (Chi · Thu · Chuyển ví · Quỹ · Vay nợ), ngày, ví, ghi chú; năm núm danh mục (bốn hay dùng và "Tất cả"); bàn phím số; một nút Lưu. Đã có số tiền mà nút Lưu còn xám thì dòng chữ ngay trên nút nói thiếu gì: chọn danh mục, chọn quỹ, chọn người, chọn ví nhận, hay chỗ tạo quỹ, thêm ví (`src/domain/addSave.ts`). Danh mục vừa thêm từ bảng "Tất cả" được chọn sẵn. Có key AI: lúc chưa gõ số, chỗ nút Lưu là nút Nói, bên trái là núm Ảnh, góc trên là "Gõ câu". Một khoản thì điền vào màn Ghi; từ hai khoản thì mở trang Kiểm tra (vuốt trái để xóa một khoản, có Hoàn tác). Sửa giao dịch dùng chính màn này. |
 | Giao dịch | Danh sách theo ngày, tìm và lọc, vuốt để nhân bản hoặc xóa. Ô tìm đang mở thì Quay lại của Android đóng ô tìm trước. Khoản gắn khoản vay hay lần chia không nhân bản được. Xóa khoản của lần chia là xóa cả lần chia; xóa khoản gốc của khoản vay là xóa cả khoản vay cùng mọi lần trả. Hai việc này hỏi lại, nêu số giao dịch sẽ xóa, có Hoàn tác (`src/domain/txLinks.ts`). |
-| Thống kê | Cột sáu tháng, chi theo danh mục (chạm mở Giao dịch đã lọc), Hỏi Orbit, Xem lại tuần, Kỷ lục. |
-| Ngân sách | Số Thực có; ba núm Ví · Quỹ · Đang nợ; Lưu ý; Sắp tới; Hạn mức; Kế hoạch tháng; Tổng kết tháng trước. |
-| Trang chồng | Cài đặt, AI, Sao lưu, Kiểm tra thiết bị, Ví, Quỹ, Vay nợ, Chia tiền, Kế hoạch, Tổng kết. |
+| Thống kê | Cột sáu tháng, chi theo danh mục (chạm mở Giao dịch đã lọc), Hỏi Orbit, Nhìn lại, Kỷ lục. Nhìn lại có hai hàng: "Tuần trước" (khoảng ngày, kèm "trong kế hoạch" hay "vượt kế hoạch" khi trang Tuần so với kế hoạch; mở trang Tuần) và "Tháng trước" (mở Tổng kết tháng). Kỳ kết thúc trước ngày bắt đầu dùng thì không có hàng đó (`src/domain/lookBack.ts`). |
+| Ngân sách | Số Thực có; ba núm Ví · Quỹ · Vay nợ (số chính là tiền mình nợ; có người nợ mình thì thêm dòng "được nợ X"); Lưu ý; Sắp tới; Hạn mức; Kế hoạch tháng; Tổng kết tháng trước. Tháng chưa có kế hoạch thì có nút "Lập kế hoạch tháng N". |
+| Trang chồng | Cài đặt, AI, Sao lưu, Kiểm tra thiết bị, Ví, Quỹ, Vay nợ, Chia tiền, Kế hoạch tháng, Tổng kết, Khoản định kỳ. Vay nợ có "+ Khoản vay" (mở màn Ghi ở loại Vay nợ ngay trên trang) và hàng "Chia tiền" luôn ở đầu danh sách: số người còn khoản chia và số ròng như trang Chia tiền (`splitRowText`), chưa chia lần nào thì chỉ cách ghi. |
 | Khoảnh khắc | Màn chào bốn bước; Hết vòng ở lần mở đầu của tháng mới. |
 
 Tracker thứ hai là Thói quen (Hôm nay, Lịch, Thống kê, danh sách), đổi ở Cài đặt. Dữ liệu hai tracker độc lập.
@@ -76,7 +77,7 @@ Chú thích mã và tên test dùng các mã này. Tiêu chí chi tiết nằm �
 | F-21, F-22, F-23 | Tiền để tiêu, hạn mức ngày, nhịp chi (mục 5) |
 | F-24 | Tổng thu, tổng chi tháng |
 | F-50 | Khoản cố định chưa trả; trả thì khoản chi gắn `fixedItemId` |
-| F-60, F-61 | Giao dịch định kỳ; phát hiện khoản lặp lại để đề xuất |
+| F-60, F-61 | Khoản định kỳ; phát hiện khoản lặp lại để đề xuất |
 | F-62, N-12 | Hạn mức danh mục; gợi ý chuyển hạn mức khi vượt |
 | F-64 | Cho vay, đi vay, trả từng phần |
 | F-65, N-03 | Quỹ mục tiêu; chi từ quỹ không trừ tiền để tiêu |
@@ -137,7 +138,7 @@ Nguồn đúng là `src/domain` và test của nó. Tóm tắt:
 - **Phần của hôm nay** (`todayShare`, `todayLeft`): cận trên; phần chia dưới 10k thì cận trên thành 0 nên dùng phần chia chưa làm tròn, làm tròn về đồng. Tiêu linh hoạt hôm nay ít hơn là "còn", bằng là "hết phần", hơn là "quá". Dòng "hôm nay" ở Tổng quan, W-05 và dòng thử ở màn Ghi cùng dùng luật này: Tổng quan nói "còn dưới 10k" thì không có W-05, màn Ghi nói điều Tổng quan sẽ nói sau khi lưu. Các ngày còn lại (W-05) có cận trên dưới 10k thì nói "dưới 10k".
 - **Tổng thu, chi**: thu = `income`; chi = `expense` − `refund`. Vay nợ, góp quỹ, chuyển ví không tính.
 - **Số dư ví** = số dư đầu + thu, hoàn tiền, đi vay, thu nợ − chi, cho vay, trả nợ. Góp quỹ không đổi ví. Chuyển ví trừ ví đi, cộng ví đến.
-- **Thực có** = tổng ví − đang nợ.
+- **Thực có** = tổng ví − tiền mình nợ (số chính của núm Vay nợ). Tiền người khác nợ mình không cộng vào.
 - **Số dư quỹ** = tổng góp − tổng chi từ quỹ.
 - **Dự báo cuối tháng** (`forecast.ts`): nhịp = trung bình tối đa 14 ngày trước hôm nay, cần 5 ngày có ghi; ngày tiêu hơn 3 lần trung vị chỉ tính 3 lần; dự báo = đã tiêu tới hôm qua + max(hôm nay, nhịp) + nhịp × số ngày còn lại.
 - **Chi linh hoạt của tuần** (`flexSpendIn`) = chi linh hoạt của 7 ngày. Kế hoạch 7 ngày (`planWeeklyOf`) = tổng phần mỗi ngày (tiền để tiêu ÷ số ngày của tháng) theo kế hoạch của tháng chứa ngày đó, nên tuần vắt hai tháng lấy đúng kế hoạch mỗi tháng; một ngày mà tháng chưa có kế hoạch thì không so với kế hoạch. Trang Tuần, N-13 và nhận xét so chi linh hoạt với kế hoạch 7 ngày; tổng chi tuần vẫn hiện tổng thật (D-107).
