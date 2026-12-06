@@ -135,8 +135,9 @@ export function makeSeed(total: number, years: number, today = '2026-12-01', see
  * Chạy TRONG trang (page.evaluate): ghi dữ liệu thẳng vào IndexedDB `orbit` (app đã tạo ở version 5), đánh dấu đã xong
  * onboarding, đã xem Hết vòng tháng trước, và xóa đệm Kỷ lục để lần mở kế tiếp là "lần mở đầu của ngày".
  * Phải tự chứa (không dùng biến ngoài) vì Playwright tuần tự hóa hàm này.
+ * `extraSums`: dòng ledgerSums ghi thêm trong CÙNG giao dịch (màn Phép thử máy ghi `n` và `rev`; e2e không dùng).
  */
-export async function seedInPage(seed: Seed | null): Promise<void> {
+export async function seedInPage(seed: Seed | null, extraSums?: { id: string; value: number }[]): Promise<void> {
   const db = await new Promise<IDBDatabase>((res, rej) => {
     const r = indexedDB.open('orbit');
     r.onsuccess = () => res(r.result);
@@ -157,6 +158,7 @@ export async function seedInPage(seed: Seed | null): Promise<void> {
     for (const d of seed.debts) st('debts').put(d);
     for (const s of seed.ledgerSums) st('ledgerSums').put(s);
   }
+  for (const s of extraSums ?? []) st('ledgerSums').put(s);
   const got = st('settings').get('app');
   await new Promise((r) => (got.onsuccess = r));
   const s = got.result as Record<string, unknown>;

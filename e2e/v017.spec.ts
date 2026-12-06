@@ -38,7 +38,7 @@ test('Phép thử máy (web): có dữ liệu thật thì nhắc sao lưu và b�
   await page.getByRole('button', { name: 'Kiểm tra thiết bị' }).click();
   await page.getByTestId('lab-open').click();
   await expect(page.getByTestId('lab-page')).toBeVisible();
-  await expect(page.getByTestId('lab-real-data')).toContainText('1 khoản thật');
+  await expect(page.getByTestId('lab-real-data')).toContainText('dữ liệu thật: 1 khoản');
   // Lần Lưu ở trên xảy ra trước khi mở màn này (đầu đo chưa cài) nên chưa có số.
   await expect(page.getByTestId('lab-save')).toContainText('Trung vị 0 lần');
 
@@ -69,8 +69,13 @@ test('Phép thử máy (web): có dữ liệu thật thì nhắc sao lưu và b�
   await page.getByRole('button', { name: 'Kiểm tra thiết bị' }).click();
   await page.getByTestId('lab-open').click();
   await expect(page.getByTestId('lab-real-data')).toHaveCount(0);
+  await expect(page.getByTestId('lab-page')).toContainText('khoản thử (2000)');
+  // Dữ liệu thử vẫn phải gõ DELETE mới xóa được.
+  await page.getByTestId('lab-wipe').click();
+  await expect(page.getByTestId('lab-confirm')).toBeDisabled();
+  await page.getByRole('button', { name: 'Đóng' }).last().click();
   await page.getByTestId('lab-scroll').click();
   // Đo 1 s chu kỳ màn hình + 5 s cuộn, rồi tự mở lại màn này.
   await expect(page.getByTestId('lab-scroll-runs').locator('li')).toHaveCount(1, { timeout: 30_000 });
-  await expect(page.getByTestId('lab-scroll-runs')).toContainText(`${count} dòng`);
+  await expect(page.getByTestId('lab-scroll-runs')).toContainText(`${count} khoản`);
 });

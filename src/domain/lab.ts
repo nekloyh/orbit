@@ -55,10 +55,14 @@ export interface FrameStats {
   lateRatio: number;
 }
 
-/** Thống kê khung hình của một lần cuộn. `periodMs` không có thì lấy trung vị của chính lần cuộn. */
+/**
+ * Thống kê khung hình của một lần cuộn. Chu kỳ xét khung trễ = min(chu kỳ đo lúc rảnh, trung vị khung của lần cuộn): màn
+ * hình tần số thích ứng có thể chạy chậm lúc rảnh rồi tăng tần số khi cuộn. Không có `periodMs` thì lấy trung vị.
+ */
 export function frameStats(timestamps: readonly number[], periodMs?: number): FrameStats {
   const iv = intervals(timestamps);
-  const period = periodMs && periodMs > 0 ? periodMs : median(iv);
+  const scrollMedian = median(iv);
+  const period = periodMs && periodMs > 0 ? (Number.isFinite(scrollMedian) ? Math.min(periodMs, scrollMedian) : periodMs) : scrollMedian;
   const late = iv.filter((d) => d > LATE_FACTOR * period).length;
   return {
     frames: iv.length,
@@ -87,13 +91,18 @@ export interface ColdRun {
   screen: 'overview' | 'onboarding';
   /** Từ lúc tiến trình bắt đầu tới lúc số ở Tổng quan (hoặc màn chào) hiện (ms). */
   shownMs: number;
-  /** Tới lúc yên: không còn đọc IndexedDB đang chờ, 1,2 s không có sự kiện IndexedDB hay long task (ms). */
-  settledMs: number;
+  /**
+   * Tới lúc yên: không còn đọc IndexedDB đang chờ, 1,2 s không có sự kiện IndexedDB hay long task (ms). null = người dùng
+   * chạm hay gõ phím trước khi yên ("chạm trước khi yên"): chỉ giữ thời điểm hiện, không vào trung vị tới lúc yên.
+   */
+  settledMs: number | null;
+  /** Lần không tính vào cổng, kèm lý do (ví dụ tiến trình đã được hệ thống khởi động sẵn từ trước). */
+  skip?: string;
   /** Lần mở đầu tiên sau khi cài hoặc cập nhật APK. */
   firstAfterInstall: boolean;
   /** Số khoản lúc đo, kèm "thử" nếu là dữ liệu do màn Phép thử máy nạp. */
   dataset: string;
-  /** Bộ dữ liệu: "thật", "2000", "20000", "trống". Cổng chỉ xét các lần cùng bộ với lần gần nhất. */
+  /** Bộ dữ liệu nhận từ nội dung lúc đo (classifyData): "thật", "2000", "20000", "trống". Cổng chỉ xét cùng bộ với lần gần nhất. */
   set?: string;
 }
 
@@ -107,27 +116,101 @@ export interface SaveRun {
 export interface ScrollRun extends FrameStats {
   at: number;
   dataset: string;
-  /** Số dòng của danh sách lúc đo. */
+  /** Số khoản trong cơ sở dữ liệu lúc đo (danh sách ảo hóa chỉ dựng phần đang thấy). */
   rows: number;
 }
 
 export type Verdict = 'pass' | 'fail' | 'none';
 
+export interface ColdSummary {
+  /** Số lần được xét (Tổng quan, không phải lần đầu sau khi cài, cùng bộ dữ liệu, không bị loại). */
+  n: number;
+  /** Trong số đó, số lần chạm trước khi yên (chỉ có thời điểm hiện). */
+  touched: number;
+  /** Số lần không tính (skip) trong danh sách. */
+  skipped: number;
+  shownMs: number;
+  settledMs: number;
+  verdict: Verdict;
+  first?: ColdRun;
+  set?: string;
+}
+
 /**
- * Cổng khởi động nguội: chỉ xét các lần có Tổng quan, không phải lần đầu sau khi cài (lần đó báo riêng), và cùng bộ dữ
- * liệu với lần gần nhất (đổi từ dữ liệu thật sang 20.000 khoản thử thì không trộn số).
+ * Cổng khởi động nguội: trung vị tới lúc yên, chỉ xét các lần có Tổng quan, không phải lần đầu sau khi cài (lần đó báo
+ * riêng), không bị loại (skip), cùng bộ dữ liệu với lần gần nhất (đổi từ dữ liệu thật sang 20.000 khoản thử thì không
+ * trộn số). Lần chạm trước khi yên vào trung vị thời điểm hiện nhưng không vào trung vị tới lúc yên.
  */
-export function coldStartSummary(runs: readonly ColdRun[]): { n: number; shownMs: number; settledMs: number; verdict: Verdict; first?: ColdRun } {
-  const set = runs[0]?.set;
-  const normal = runs.filter((r) => r.screen === 'overview' && !r.firstAfterInstall && r.set === set);
-  const settledMs = median(normal.map((r) => r.settledMs));
+export function coldStartSummary(runs: readonly ColdRun[]): ColdSummary {
+  const counted = runs.filter((r) => !r.skip);
+  const set = counted[0]?.set;
+  const normal = counted.filter((r) => r.screen === 'overview' && !r.firstAfterInstall && r.set === set);
+  const settled = normal.flatMap((r) => (r.settledMs === null ? [] : [r.settledMs]));
+  const settledMs = median(settled);
   return {
     n: normal.length,
+    touched: normal.length - settled.length,
+    skipped: runs.length - counted.length,
     shownMs: median(normal.map((r) => r.shownMs)),
     settledMs,
-    verdict: normal.length === 0 ? 'none' : settledMs < COLD_START_GATE_MS ? 'pass' : 'fail',
-    first: runs.find((r) => r.firstAfterInstall),
+    verdict: settled.length === 0 ? 'none' : settledMs < COLD_START_GATE_MS ? 'pass' : 'fail',
+    first: counted.find((r) => r.firstAfterInstall),
+    set,
   };
+}
+
+/** Lần mở mà tiến trình đã chạy sẵn quá lâu trước khi trang bắt đầu tải thì không phải khởi động nguội (ms). */
+export const PRESTART_LIMIT_MS = 5000;
+
+/** Lý do không tính một lần mở, hoặc undefined nếu tính được. `navStartMs`: lúc trang bắt đầu tải, tính từ lúc tiến trình bắt đầu. */
+export function prestartSkip(navStartMs: number): string | undefined {
+  return navStartMs > PRESTART_LIMIT_MS ? `tiến trình đã chạy sẵn ${(navStartMs / 1000).toFixed(1).replace('.', ',')} s trước khi mở trang` : undefined;
+}
+
+/** Số liệu đếm từ cơ sở dữ liệu để biết máy đang có dữ liệu gì (không dựa vào nhãn đã lưu). */
+export interface DataStats {
+  /** Số giao dịch, số giao dịch có id dạng của bộ gieo (`tx` + 6 chữ số), có `tx000001` không. */
+  tx: number;
+  seededTx: number;
+  hasFirstSeed: boolean;
+  plans: number;
+  /** Quỹ, khoản vay không phải của bộ gieo (bộ gieo tạo g1, g2, d1, d2). */
+  extraGoals: number;
+  extraDebts: number;
+  goals: number;
+  debts: number;
+  habits: number;
+  splits: number;
+  hasKey: boolean;
+}
+
+export interface DataKind {
+  set: 'trống' | '2000' | '20000' | 'thật';
+  /** Có dữ liệu người dùng tự nhập (hoặc không chắc): phải nhắc sao lưu. */
+  real: boolean;
+}
+
+/**
+ * Nhận bộ dữ liệu từ nội dung. Là dữ liệu thử khi mọi giao dịch có id của bộ gieo, có `tx000001`, số khoản đúng cỡ của
+ * bộ 2.000 hay 20.000 khoản, và không có gì bộ gieo không tạo (quỹ, khoản vay khác, thói quen, chia tiền, key OpenAI).
+ * Trống khi không có gì. Còn lại là dữ liệu thật.
+ */
+export function classifyData(s: DataStats): DataKind {
+  const userOnly = s.habits + s.splits + (s.hasKey ? 1 : 0);
+  if (s.tx === 0 && s.plans + s.goals + s.debts + userOnly === 0) return { set: 'trống', real: false };
+  const size = s.tx >= 1900 && s.tx <= 2000 ? '2000' : s.tx >= 19000 && s.tx <= 20000 ? '20000' : null;
+  if (size && s.hasFirstSeed && s.seededTx === s.tx && s.extraGoals + s.extraDebts + userOnly === 0) return { set: size, real: false };
+  return { set: 'thật', real: true };
+}
+
+/** Nhãn số khoản ghi kèm số đo. */
+export function datasetLabel(s: DataStats, kind: DataKind): string {
+  return kind.set === '2000' || kind.set === '20000' ? `${s.tx} khoản thử` : `${s.tx} khoản`;
+}
+
+/** "yên 1.234 ms" hoặc "chạm trước khi yên". */
+export function coldSettledText(x: ColdRun): string {
+  return x.settledMs === null ? 'chạm trước khi yên' : `yên ${ms(x.settledMs)}`;
 }
 
 /** Cổng cuộn: xét lần đo gần nhất. */
@@ -211,9 +294,13 @@ export function formatResults(r: LabResults, meta: { version: string; now: Date 
   const c = coldStartSummary(r.cold);
   L.push('');
   L.push(`[Khởi động nguội] cổng < ${ms(COLD_START_GATE_MS)} (trung vị tới lúc yên): ${VERDICT_TEXT[c.verdict]}`);
-  L.push(`  trung vị ${c.n} lần cùng bộ dữ liệu "${r.cold[0]?.set ?? '—'}": hiện ${ms(c.shownMs)}, yên ${ms(c.settledMs)}`);
+  L.push(
+    `  trung vị ${c.n} lần cùng bộ dữ liệu "${c.set ?? '—'}": hiện ${ms(c.shownMs)}, yên ${ms(c.settledMs)} (${c.n - c.touched} lần có số yên; ${c.touched} lần chạm trước khi yên; ${c.skipped} lần không tính)`,
+  );
   for (const x of r.cold)
-    L.push(`  ${new Date(x.at).toISOString()} ${x.screen === 'overview' ? 'Tổng quan' : 'màn chào'} hiện ${ms(x.shownMs)} yên ${ms(x.settledMs)} · dữ liệu ${x.dataset}${x.firstAfterInstall ? ' · LẦN ĐẦU SAU KHI CÀI' : ''}`);
+    L.push(
+      `  ${new Date(x.at).toISOString()} ${x.screen === 'overview' ? 'Tổng quan' : 'màn chào'} hiện ${ms(x.shownMs)} ${coldSettledText(x)} · dữ liệu ${x.dataset}${x.firstAfterInstall ? ' · LẦN ĐẦU SAU KHI CÀI' : ''}${x.skip ? ` · KHÔNG TÍNH: ${x.skip}` : ''}`,
+    );
   L.push('');
   L.push(`[Lưu → thông báo] trung vị ${r.save.length} lần: ${ms(median(r.save.map((x) => x.ms)))}`);
   L.push(`  ${r.save.map((x) => `${Math.round(x.ms)} (${x.dataset})`).join(', ') || '—'}`);
@@ -221,7 +308,7 @@ export function formatResults(r: LabResults, meta: { version: string; now: Date 
   L.push(`[Cuộn Giao dịch] cổng (khung trễ ≤ ${pct(SMOOTH_MAX_LATE_RATIO)}, khung dài nhất ≤ ${ms(SMOOTH_MAX_FRAME_MS)}): ${VERDICT_TEXT[scrollVerdict(r.scroll)]}`);
   for (const s of r.scroll)
     L.push(
-      `  ${new Date(s.at).toISOString()} ${s.rows} dòng · ${s.frames} khung · chu kỳ ${s.periodMs.toFixed(1)} ms (${s.hz.toFixed(0)} Hz) · trung vị ${s.medianMs.toFixed(1)} · p95 ${s.p95Ms.toFixed(1)} · dài nhất ${s.maxMs.toFixed(0)} ms · trễ ${pct(s.lateRatio)} · dữ liệu ${s.dataset}`,
+      `  ${new Date(s.at).toISOString()} ${s.rows} khoản · ${s.frames} khung · chu kỳ ${s.periodMs.toFixed(1)} ms (${s.hz.toFixed(0)} Hz) · trung vị ${s.medianMs.toFixed(1)} · p95 ${s.p95Ms.toFixed(1)} · dài nhất ${s.maxMs.toFixed(0)} ms · trễ ${pct(s.lateRatio)} · dữ liệu ${s.dataset}`,
     );
   L.push('');
   const graded = r.speech.filter((s) => s.ok !== null);

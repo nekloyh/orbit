@@ -38,6 +38,30 @@ export function allowBrowserTrial(): void {
   }
 }
 
+/**
+ * Màn Phép thử máy (bộ thử v0.17): luôn có trong vỏ native; trên trình duyệt bật bằng localStorage['orbit.lab'] = '1'.
+ * Hai hàm này nằm ở gói khởi đầu (vài trăm byte) để Cài đặt và Kiểm tra thiết bị không kéo gói của màn đó theo.
+ */
+const LAB = 'orbit.lab';
+
+export function labEnabled(): boolean {
+  if (isNative()) return true;
+  try {
+    return localStorage.getItem(LAB) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Xóa mọi khóa `orbit.lab.*` (số đo, chữ đọc từ ảnh, câu nghe được, dấu lần cài). Gọi khi xóa toàn bộ dữ liệu. */
+export function clearLabKeys(): void {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(`${LAB}.`)) localStorage.removeItem(k);
+  } catch {
+    /* trình duyệt chặn lưu trữ */
+  }
+}
+
 export const APP_VERSION: string = __APP_VERSION__;
 
 declare global {

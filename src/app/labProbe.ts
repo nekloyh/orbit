@@ -12,9 +12,9 @@
  * Bản web không nhập file này ở gói khởi đầu: chỉ màn Phép thử máy (gói riêng) gọi installSaveProbe.
  */
 import { instrument } from '../../bench/hieu-nang/measure';
-import { keepRecent } from '../domain/lab';
-import { db } from '../db/schema';
-import { currentDataset, datasetLabel, updateResults } from './labStore';
+import { keepRecent, prestartSkip } from '../domain/lab';
+import { readDataInfo } from './labData';
+import { updateResults } from './labStore';
 
 export interface LabTiming {
   /** SystemClock.elapsedRealtime() lúc tiến trình bắt đầu và lúc trả lời (ms). */
@@ -72,15 +72,32 @@ export function installColdStartProbe(): void {
     waitSettled();
   });
   mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+  // Chạm hay gõ phím sau khi màn đầu hiện mà trước khi yên: việc của người dùng sẽ lọt vào số "yên". Dừng đo, chỉ giữ
+  // thời điểm hiện ("chạm trước khi yên"); lần đó không vào trung vị tới lúc yên.
   const waitSettled = () => {
+    let done = false;
+    const stop = () => {
+      if (done) return;
+      done = true;
+      window.clearInterval(id);
+      window.removeEventListener('pointerdown', onInput, true);
+      window.removeEventListener('keydown', onInput, true);
+    };
+    const onInput = () => {
+      if (done) return;
+      stop();
+      void report(null);
+    };
+    window.addEventListener('pointerdown', onInput, true);
+    window.addEventListener('keydown', onInput, true);
     const id = window.setInterval(() => {
       const p = window.__perf;
       if (p.pending !== 0 || performance.now() - p.last <= QUIET_MS) return;
-      window.clearInterval(id);
+      stop();
       void report(Math.max(p.last, shown));
     }, 150);
   };
-  const report = async (settled: number) => {
+  const report = async (settled: number | null) => {
     try {
       const { lab } = await labPlugin();
       const t0 = performance.now();
@@ -91,17 +108,21 @@ export function installColdStartProbe(): void {
       const origin = t.now - (t0 + t1) / 2;
       const seen = localStorage.getItem(INSTALL_SEEN);
       localStorage.setItem(INSTALL_SEEN, String(t.lastUpdateTime));
-      const count = await db.transactions.count();
+      const data = await readDataInfo();
+      // Hệ thống có thể khởi động sẵn tiến trình từ trước (chạy nền): khi đó lần mở sau trông như khởi động nguội mà mất
+      // cả phút. origin - processStart = lúc trang bắt đầu tải, tính từ lúc tiến trình bắt đầu.
+      const skip = prestartSkip(origin - t.processStart);
       updateResults((r) => ({
         ...r,
         cold: keepRecent(r.cold, {
           at: Date.now(),
           screen,
           shownMs: origin + shown - t.processStart,
-          settledMs: origin + settled - t.processStart,
+          settledMs: settled === null ? null : origin + settled - t.processStart,
           firstAfterInstall: seen !== String(t.lastUpdateTime),
-          dataset: datasetLabel(count),
-          set: currentDataset(),
+          dataset: data.label,
+          set: data.kind.set,
+          ...(skip ? { skip } : {}),
         }),
       }));
     } catch (e) {
@@ -137,8 +158,6 @@ export function installSaveProbe(): void {
     t0 = 0;
     // Quá 10 s thì không phải thông báo của lần Lưu này.
     if (took > 10_000) return;
-    void db.transactions.count().then((count) =>
-      updateResults((r) => ({ ...r, save: keepRecent(r.save, { at: Date.now(), ms: took, dataset: datasetLabel(count) }) })),
-    );
+    void readDataInfo().then((data) => updateResults((r) => ({ ...r, save: keepRecent(r.save, { at: Date.now(), ms: took, dataset: data.label }) })));
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }

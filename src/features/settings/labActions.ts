@@ -3,14 +3,16 @@
  * Nằm cùng gói riêng với LabPage; plugin native chỉ nạp bằng import() động và chỉ khi isNative().
  */
 import { type Seed, makeSeed, seedInPage } from '../../../bench/hieu-nang/seed';
+import { wipeEverything } from '../../app/actions';
 import { isNative } from '../../app/env';
 import { labPlugin } from '../../app/labProbe';
-import { datasetLabel, setDataset } from '../../app/labStore';
+import { readDataInfo } from '../../app/labData';
+import { loadResults, updateResults } from '../../app/labStore';
 import { type DeviceInfo, type ScrollRun, frameStats, refreshPeriod } from '../../domain/lab';
 import { todayISO } from '../../domain/dates';
 import { ensureSeed, wipeAllData } from '../../db/repo';
 import { db } from '../../db/schema';
-import { COUNT_ID, EPOCH_ID, LEDGER_SUMS, REV_ID } from '../../db/ledgerSums';
+import { COUNT_ID, EPOCH_ID, REV_ID } from '../../db/ledgerSums';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,15 +41,12 @@ export async function measureHz(): Promise<number> {
   return 1000 / refreshPeriod(await rafFor(1000));
 }
 
-export function txCount(): Promise<number> {
-  return db.transactions.count();
-}
-
 /**
  * Thay TOÀN BỘ dữ liệu trên máy bằng `total` khoản thử (C7a). Người gọi phải đã hỏi lại người dùng. Xóa sạch trước rồi
- * mới gieo (bench/hieu-nang/seed.ts ghi thẳng vào IndexedDB, nên trộn với dữ liệu cũ sẽ làm sai số dư lưu sẵn), rồi sửa
- * hai dòng ledgerSums mà bộ gieo của e2e không ghi: `n` (để lần mở sau không phải đọc cả bảng kiểm lại) và `rev` (chỉ
- * tăng, lớn hơn `epoch` của lần xóa vừa rồi). Xong thì tải lại trang: liveQuery của Dexie không thấy lần ghi ngoài nó.
+ * mới gieo (bench/hieu-nang/seed.ts ghi thẳng vào IndexedDB, nên trộn với dữ liệu cũ sẽ làm sai số dư lưu sẵn); trong
+ * CÙNG giao dịch gieo ghi thêm hai dòng ledgerSums mà bộ gieo của e2e không ghi: `n` (để lần mở sau không phải đọc cả
+ * bảng kiểm lại) và `rev` (chỉ tăng, lớn hơn `epoch` của lần xóa vừa rồi). Xong thì tải lại trang: liveQuery của Dexie
+ * không thấy lần ghi ngoài nó. Số đo của màn này (localStorage) được giữ.
  */
 export async function seedTestData(total: 2000 | 20000): Promise<void> {
   await wipeAllData();
@@ -56,36 +55,23 @@ export async function seedTestData(total: 2000 | 20000): Promise<void> {
   const rev = Math.max(before[0]?.value ?? 0, before[1]?.value ?? 0) + 1;
   // 2.000 khoản / 1 năm, 20.000 khoản / 10 năm: cùng mật độ như e2e/perf.spec.ts; kết thúc ở hôm nay.
   const seed: Seed = makeSeed(total, total === 2000 ? 1 : 10, todayISO());
-  await seedInPage(seed);
-  await rawPut([
+  await seedInPage(seed, [
     { id: COUNT_ID, value: seed.txs.length },
     { id: REV_ID, value: rev },
   ]);
-  setDataset(String(total));
+  if (isNative()) await import('../../app/nativeFiles').then((m) => m.clearNativeFiles()).catch(() => undefined);
   location.reload();
 }
 
-/** Xóa sạch mọi dữ liệu (thử hay thật) như Cài đặt → Xóa toàn bộ dữ liệu, rồi tải lại. */
+/**
+ * Xóa sạch mọi dữ liệu (thử hay thật) như Cài đặt → Xóa toàn bộ dữ liệu, rồi tải lại. Khác Cài đặt ở một điểm: giữ các
+ * số đo thời gian của màn này (khởi động, Lưu, cuộn, thông tin máy) để đo tiếp; câu nghe được và chữ đọc từ ảnh bị xóa.
+ */
 export async function wipeTestData(): Promise<void> {
-  await wipeAllData();
-  await ensureSeed();
-  setDataset('trống');
+  const { cold, save, scroll, device } = loadResults();
+  await wipeEverything();
+  updateResults((r) => ({ ...r, cold, save, scroll, device }));
   location.reload();
-}
-
-async function rawPut(rows: { id: string; value: number }[]): Promise<void> {
-  const idb = await new Promise<IDBDatabase>((res, rej) => {
-    const r = indexedDB.open('orbit');
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  });
-  const tx = idb.transaction([LEDGER_SUMS], 'readwrite');
-  for (const row of rows) tx.objectStore(LEDGER_SUMS).put(row);
-  await new Promise((res, rej) => {
-    tx.oncomplete = res;
-    tx.onerror = () => rej(tx.error);
-  });
-  idb.close();
 }
 
 /**
@@ -112,8 +98,8 @@ export async function measureScroll(): Promise<ScrollRun> {
     list.scrollTop = next;
   });
   list.scrollTop = 0;
-  const rows = await txCount();
-  return { ...frameStats(ts, period), at: Date.now(), dataset: datasetLabel(rows), rows };
+  const data = await readDataInfo();
+  return { ...frameStats(ts, period), at: Date.now(), dataset: data.label, rows: data.stats.tx };
 }
 
 async function waitFor<T>(get: () => T | null, timeout: number): Promise<T> {
@@ -184,11 +170,16 @@ export async function listenOnce(): Promise<string> {
 
 // ---------- Đọc chữ (C7f) ----------
 
-/** Ghi ảnh vào cache rồi chạy ML Kit Text Recognition (bộ Latin, đóng kèm app). Trả chữ đọc được và thời gian chạy. */
+/**
+ * Ghi ảnh vào một file tạm trong cache, chạy ML Kit Text Recognition (bộ Latin, đóng kèm app), rồi xóa file tạm (kể cả
+ * khi lỗi). Trả chữ đọc được và thời gian chạy.
+ */
 export async function recognizeText(file: File): Promise<{ text: string; ms: number }> {
-  const [{ writeCacheFile }, { TextRecognition, Script }] = await Promise.all([import('../../app/nativeFiles'), import('@capacitor-mlkit/text-recognition')]);
-  const uri = await writeCacheFile(new File([file], `orbit-ocr-${Date.now()}.${file.type.split('/')[1] || 'jpg'}`, { type: file.type }));
-  const t0 = performance.now();
-  const r = await TextRecognition.processImage({ path: uri, script: Script.Latin });
-  return { text: r.text, ms: performance.now() - t0 };
+  const [{ withTempFile }, { TextRecognition, Script }] = await Promise.all([import('../../app/nativeFiles'), import('@capacitor-mlkit/text-recognition')]);
+  const copy = new File([file], `orbit-ocr-${Date.now()}.${file.type.split('/')[1] || 'jpg'}`, { type: file.type });
+  return withTempFile(copy, async (uri) => {
+    const t0 = performance.now();
+    const r = await TextRecognition.processImage({ path: uri, script: Script.Latin });
+    return { text: r.text, ms: performance.now() - t0 };
+  });
 }

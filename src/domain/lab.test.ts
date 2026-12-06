@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   type ColdRun,
+  type DataStats,
+  classifyData,
+  prestartSkip,
   type ScrollRun,
   coldStartSummary,
   emptyResults,
@@ -64,6 +67,11 @@ describe('frameStats', () => {
     // 25 ms = 1,5 chu kỳ: chưa tính là trễ
     expect(frameStats(frames(10, 16.67, { 3: 25 }), 16.67).lateRatio).toBe(0);
   });
+  it('màn hình thích ứng: rảnh ở 60 Hz, cuộn ở 120 Hz thì xét khung trễ theo chu kỳ 120 Hz', () => {
+    const s = frameStats(frames(600, 8.33, Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i * 10, 16.67]))), 16.67);
+    expect(s.periodMs).toBeCloseTo(8.33, 2);
+    expect(s.lateRatio).toBeCloseTo(0.1, 5);
+  });
   it('một khung dài quá 100 ms là chưa mượt dù tỉ lệ trễ thấp', () => {
     const s = frameStats(frames(300, 16.67, { 150: 140 }), 16.67);
     expect(s.lateRatio).toBeLessThan(0.05);
@@ -112,6 +120,58 @@ describe('cổng', () => {
     expect(scrollVerdict([ok, bad])).toBe('pass');
     expect(scrollVerdict([bad, ok])).toBe('fail');
     expect(scrollVerdict([])).toBe('none');
+  });
+});
+
+describe('khởi động nguội: chạm trước khi yên, tiến trình chạy sẵn', () => {
+  it('lần chạm trước khi yên vào trung vị "hiện" nhưng không vào trung vị "yên", và được đếm riêng', () => {
+    const c = coldStartSummary([run({ shownMs: 900, settledMs: null }), run({ shownMs: 1000, settledMs: 2000 }), run({ shownMs: 1100, settledMs: 2200 })]);
+    expect(c.n).toBe(3);
+    expect(c.touched).toBe(1);
+    expect(c.shownMs).toBe(1000);
+    expect(c.settledMs).toBe(2100);
+    expect(c.verdict).toBe('pass');
+  });
+  it('toàn lần chạm trước khi yên: chưa có cổng', () => {
+    const c = coldStartSummary([run({ settledMs: null }), run({ settledMs: null })]);
+    expect(c.touched).toBe(2);
+    expect(c.settledMs).toBeNaN();
+    expect(c.verdict).toBe('none');
+  });
+  it('lần không tính (tiến trình chạy sẵn) bị loại khỏi mọi trung vị và không quyết bộ dữ liệu', () => {
+    const c = coldStartSummary([run({ shownMs: 90_000, settledMs: 90_500, skip: 'tiến trình đã chạy sẵn 88,0 s trước khi mở trang', set: 'thật' }), run({ settledMs: 2000, set: '20000' })]);
+    expect(c.skipped).toBe(1);
+    expect(c.n).toBe(1);
+    expect(c.set).toBe('20000');
+    expect(c.settledMs).toBe(2000);
+  });
+  it('prestartSkip: quá 5 s giữa lúc tiến trình bắt đầu và lúc trang tải thì không tính', () => {
+    expect(prestartSkip(300)).toBeUndefined();
+    expect(prestartSkip(5000)).toBeUndefined();
+    expect(prestartSkip(88_000)).toBe('tiến trình đã chạy sẵn 88,0 s trước khi mở trang');
+  });
+});
+
+describe('classifyData: nhận dữ liệu thử từ nội dung, không từ nhãn', () => {
+  const base: DataStats = { tx: 0, seededTx: 0, hasFirstSeed: false, plans: 0, goals: 0, debts: 0, extraGoals: 0, extraDebts: 0, habits: 0, splits: 0, hasKey: false };
+  const seeded: DataStats = { ...base, tx: 19_999, seededTx: 19_999, hasFirstSeed: true, plans: 121, goals: 2, debts: 2 };
+  it('trống', () => expect(classifyData(base)).toEqual({ set: 'trống', real: false }));
+  it('bộ gieo 20.000 và 2.000 khoản', () => {
+    expect(classifyData(seeded)).toEqual({ set: '20000', real: false });
+    expect(classifyData({ ...seeded, tx: 2000, seededTx: 2000, plans: 13 })).toEqual({ set: '2000', real: false });
+  });
+  it('một khoản tự ghi thêm, thiếu tx000001, sai cỡ: là dữ liệu thật', () => {
+    expect(classifyData({ ...seeded, tx: 20_000 })).toEqual({ set: 'thật', real: true });
+    expect(classifyData({ ...seeded, hasFirstSeed: false })).toEqual({ set: 'thật', real: true });
+    expect(classifyData({ ...base, tx: 3, seededTx: 3, hasFirstSeed: true })).toEqual({ set: 'thật', real: true });
+  });
+  it('không có giao dịch nhưng có kế hoạch, quỹ, khoản vay, thói quen hay key OpenAI: là dữ liệu thật', () => {
+    for (const extra of [{ plans: 1 }, { goals: 1, extraGoals: 1 }, { debts: 1, extraDebts: 1 }, { habits: 1 }, { splits: 1 }, { hasKey: true }]) {
+      expect(classifyData({ ...base, ...extra }).real).toBe(true);
+    }
+  });
+  it('bộ gieo kèm quỹ, khoản vay tự thêm, thói quen hay key: là dữ liệu thật', () => {
+    for (const extra of [{ extraGoals: 1 }, { extraDebts: 1 }, { habits: 2 }, { hasKey: true }]) expect(classifyData({ ...seeded, ...extra }).real).toBe(true);
   });
 });
 

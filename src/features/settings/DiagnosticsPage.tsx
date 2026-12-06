@@ -1,8 +1,7 @@
 /** Gói 0 (PLAN §7): 7 điểm phải thử trên iPhone thật, chạy ngay trong app. */
 import { type ReactNode, useEffect, useState } from 'react';
-import { APP_VERSION, isIOS, isStandalone } from '../../app/env';
+import { APP_VERSION, isIOS, isStandalone, labEnabled } from '../../app/env';
 import { canShareFiles, shareOrDownload } from '../../app/files';
-import { labEnabled } from '../../app/labStore';
 import { useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';

@@ -30,20 +30,28 @@ Cài bản mới hơn đè lên bản cũ được (cùng khóa ký debug của 
 1. Ở màn chào bấm **Để sau** hai lần rồi **Bắt đầu**.
 2. Bấm bánh răng (góc trên phải Tổng quan) → **Kiểm tra thiết bị** → nút **Phép thử máy (v0.17)**.
 3. Mục 7 "Thông tin máy" phải có Android, WebView, RAM. Chụp màn hình mục này.
-4. Mục 1: bấm **Nạp 20.000 khoản** → **Xóa dữ liệu hiện có và nạp**. Nếu máy đang có khoản thật (bạn đã ghi thử vài khoản),
-   app nhắc xuất sao lưu và bắt gõ DELETE. Chờ vài giây, app tự tải lại về Tổng quan.
+4. Mục 1: bấm **Nạp 20.000 khoản**, gõ **DELETE** (luôn phải gõ, kể cả khi máy trống) → **Xóa dữ liệu hiện có và nạp**. Chờ vài
+   giây, app tự tải lại về Tổng quan. App tự nhận máy đang có dữ liệu thật hay dữ liệu thử bằng cách đếm nội dung (giao dịch
+   tự ghi, kế hoạch, quỹ, khoản vay, thói quen, key OpenAI); có dữ liệu thật thì hiện dòng đỏ kê những gì sẽ mất và nút
+   **Xuất sao lưu trước**. Trong lúc đang đếm, các nút nạp và xóa chưa bấm được.
+5. Dòng đầu màn Phép thử máy phải ghi "19999 khoản thử (20000)". Nếu bạn ghi thêm khoản nào (bước 4), app coi là dữ liệu thật
+   và số đo sau đó ghi bộ dữ liệu "thật"; cổng chỉ trộn các lần cùng bộ dữ liệu.
 
 ## 3. Khởi động nguội (cổng: dưới 2,5 giây)
 
 Làm 10 lần:
 
 1. Bấm nút đa nhiệm (nút trái của ba nút) → vuốt Orbit thử lên để đóng hẳn.
-2. Mở Orbit thử từ biểu tượng. Chờ 3 giây (đừng chạm).
+2. Mở Orbit thử từ biểu tượng. **Không chạm màn hình trong 5 giây.**
 
 Rồi vào lại Phép thử máy (bánh răng → Kiểm tra thiết bị → Phép thử máy). Mục 2 có 10 dòng; app tự đo từ lúc tiến trình bắt
 đầu tới lúc số ở Tổng quan hiện, và tới lúc "yên" (cùng định nghĩa với `e2e/perf.spec.ts`: không còn đọc cơ sở dữ liệu,
 1,2 giây không có việc nặng). Cổng xét **trung vị tới lúc yên**, chỉ các lần cùng bộ dữ liệu với lần gần nhất, bỏ lần đầu
 sau khi cài (lần đó báo riêng).
+
+Chạm hay gõ phím sau khi Tổng quan hiện mà trước khi app yên thì lần đó ghi "chạm trước khi yên": chỉ giữ số "hiện", không vào
+trung vị tới lúc yên; dòng tóm tắt ghi bao nhiêu lần bị loại như vậy. Lần nào hệ thống đã khởi động sẵn tiến trình từ trước
+(chạy nền) thì ghi "không tính" kèm lý do. Đủ 10 lần có số yên mới đọc cổng.
 
 Lần mở đầu tiên trong ngày đọc cả bảng một lần để tính Kỷ lục, nên lần đầu sau khi nạp dữ liệu thường chậm hơn.
 
@@ -55,7 +63,8 @@ Xem mục 3 của màn Phép thử máy.
 ## 5. Cuộn tab Giao dịch (cổng: cuộn mượt)
 
 Bấm **Đo cuộn** ở mục 4, không chạm màn hình. App sang tab Giao dịch, đo chu kỳ màn hình 1 giây, tự cuộn 5 giây (3.000
-điểm ảnh mỗi giây), rồi quay lại. Làm 3 lần.
+điểm ảnh mỗi giây), rồi quay lại. Làm 3 lần. Khung trễ xét theo chu kỳ nhỏ hơn giữa chu kỳ đo lúc rảnh và trung vị khung
+lúc cuộn (màn hình tần số thích ứng). Số "khoản" ở mỗi dòng là số khoản trong máy lúc đo.
 
 Spec không định lượng "mượt"; bộ thử tạm dùng: khung trễ (dài hơn 1,5 chu kỳ màn hình) không quá 5% và không khung nào dài
 quá 100 ms. Cổng xét lần đo gần nhất. Chép cả số thô (trung vị, p95, dài nhất, tỉ lệ trễ) để tự quyết.
@@ -68,19 +77,22 @@ quá 100 ms. Cổng xét lần đo gần nhất. Chép cả số thô (trung v�
 3. Bật **chế độ máy bay**, đọc lại một câu. Ra chữ thì nhận dạng chạy trên máy; báo lỗi mạng thì máy gửi âm thanh lên Google.
    API của Android không tự cho biết điều này. Ghi kết quả vào tin nhắn gửi lại.
 
-Không có kết quả sau 15 giây thì app tự dừng và ghi "(hết 15 giây, không có kết quả)".
+Không có kết quả sau 15 giây thì app tự dừng và ghi "(hết 15 giây, không có kết quả)". Câu nghe được lưu trong số đo trên
+máy cho tới khi bạn xóa.
 
 ## 7. Đọc chữ (M-10)
 
-Mục 6: **Chọn ảnh** → chọn một ảnh chụp màn hình chuyển khoản (che số tài khoản, tên người). App chạy ML Kit (bộ Latin, đóng
-kèm, trên máy) và hiện chữ đọc được cùng thời gian. Làm với 2–3 ảnh.
+Mục 6: **Chọn ảnh** → chọn một ảnh chụp màn hình chuyển khoản (che số tài khoản, tên người). App chép ảnh vào một file tạm,
+chạy ML Kit (bộ Latin, đóng kèm, trên máy), rồi xóa file tạm; chữ đọc được và thời gian hiện trên màn. Làm với 2–3 ảnh.
 
-## 8. Nút Quay lại, sao lưu
+## 8. Nút Quay lại, sao lưu, chính sách quyền riêng tư
 
 - Mở Cài đặt → Kiểm tra thiết bị → Phép thử máy, rồi bấm Quay lại của Android: phải đóng từng trang (Phép thử máy → Kiểm tra
   thiết bị → Cài đặt → Tổng quan), lần cuối mới thoát app.
 - Cài đặt → Sao lưu và khôi phục → **Sao lưu ngay**: bảng chia sẻ của Android hiện ra với 2 file. Chọn Drive hoặc Tệp của tôi.
   Rồi **Chọn file sao lưu** → chọn file JSON vừa lưu: app hiện bảng "Khôi phục từ file?" (bấm X nếu không muốn khôi phục).
+  Nếu bảng chia sẻ không mở được, app hiện thông báo lỗi thay vì im lặng.
+- Cài đặt → **Chính sách quyền riêng tư**: trang hiện trong app; bấm "English below" rồi Quay lại: phải về Cài đặt ngay.
 
 ## 9. Cỡ chữ lớn
 
@@ -93,7 +105,8 @@ chụp.
 
 Mục 8: **Chép kết quả** → dán vào tin nhắn. Gửi kèm các ảnh chụp ở bước 2, 9 và kết quả chế độ máy bay ở bước 6.
 
-Xong thì gỡ Orbit thử (giữ biểu tượng → Gỡ cài đặt).
+Xong thì gỡ Orbit thử (giữ biểu tượng → Gỡ cài đặt). Muốn giữ app mà xóa hết dấu vết: Cài đặt → Xóa toàn bộ dữ liệu (xóa cả
+số đo, chữ đọc từ ảnh, câu nghe được và file sao lưu tạm trong bộ nhớ đệm của app).
 
 ## Đọc số thế nào
 

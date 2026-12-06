@@ -6,8 +6,8 @@ import { shareOrDownload } from '../../app/files';
 import { useCategories, useSettings } from '../../app/hooks';
 import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
+import { wipeEverything } from '../../app/actions';
 import { dailyReminderICS } from '../../domain/exportFormats';
-import { ensureSeed, wipeAllData } from '../../db/repo';
 import { db } from '../../db/schema';
 import { Avatar, Button, LinkRow, Row, SectionTitle, Toggle } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
@@ -129,8 +129,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
               disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
               data-testid="wipe-confirm"
               onClick={async () => {
-                await wipeAllData();
-                await ensureSeed();
+                await wipeEverything();
                 setWipe(false);
                 ui.setCard(null);
                 ui.showToast({ text: 'Đã xóa toàn bộ dữ liệu' });
@@ -141,7 +140,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             </Button>
           }
         >
-          <p className="m-0 text-[15px] leading-[22px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
+          <p className="m-0 text-[15px] leading-[22px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay, thói quen, chia tiền, danh mục tự tạo và key OpenAI trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
           <label className="mt-4 flex flex-col gap-0.5">
             <span className="text-[13px] leading-[18px] font-semibold">Gõ DELETE để xác nhận</span>
             <input

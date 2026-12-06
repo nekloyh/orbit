@@ -7,7 +7,8 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import sentencesRaw from '../../../bench/tach-cau/bo-1.jsonl?raw';
 import { APP_VERSION, isNative } from '../../app/env';
 import { installSaveProbe } from '../../app/labProbe';
-import { clearResults, currentDataset, loadResults, updateResults } from '../../app/labStore';
+import { type DataInfo, readDataInfo } from '../../app/labData';
+import { clearResults, loadResults, updateResults } from '../../app/labStore';
 import { useUI } from '../../app/ui';
 import {
   COLD_START_GATE_MS,
@@ -16,6 +17,7 @@ import {
   SMOOTH_MAX_LATE_RATIO,
   type Verdict,
   VERDICT_TEXT,
+  coldSettledText,
   coldStartSummary,
   formatResults,
   keepRecent,
@@ -27,7 +29,7 @@ import {
 import { Button, Card } from '../../ui/controls';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
-import { deviceInfo, listenOnce, measureScroll, recognizeText, seedTestData, speechSetup, txCount, wipeTestData } from './labActions';
+import { deviceInfo, listenOnce, measureScroll, recognizeText, seedTestData, speechSetup, wipeTestData } from './labActions';
 
 /** 10 câu mẫu để đọc (C7e): mỗi câu thứ 25 của bench/tach-cau/bo-1.jsonl. */
 const SENTENCES: string[] = sentencesRaw
@@ -61,7 +63,8 @@ export function LabPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();
   const native = isNative();
   const [r, setR] = useState<LabResults>(loadResults);
-  const [count, setCount] = useState<number | null>(null);
+  // Đếm nội dung cơ sở dữ liệu (không dựa vào nhãn): null = đang đếm, các nút xóa / nạp chưa bấm được.
+  const [data, setData] = useState<DataInfo | null>(null);
   const [busy, setBusy] = useState('');
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [typed, setTyped] = useState('');
@@ -72,15 +75,28 @@ export function LabPage({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     installSaveProbe();
-    void txCount().then(setCount);
+    void readDataInfo().then(setData);
     void deviceInfo().then((device) => setR(updateResults((x) => ({ ...x, device }))));
     const onVis = () => document.visibilityState === 'visible' && refresh();
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [refresh]);
 
-  const dataset = currentDataset();
-  const realData = count !== null && count > 0 && dataset !== '2000' && dataset !== '20000';
+  const realData = data?.kind.real ?? false;
+  const s = data?.stats;
+  const real = data?.kind.set === 'thật';
+  // Mô tả dữ liệu thật đang có, để người dùng biết sẽ mất gì.
+  const realParts = s
+    ? [
+        real && s.tx ? `${s.tx} khoản` : '',
+        s.habits ? `${s.habits} thói quen` : '',
+        s.splits ? `${s.splits} lần chia tiền` : '',
+        real && s.goals ? `${s.goals} quỹ` : '',
+        real && s.debts ? `${s.debts} khoản vay` : '',
+        real && s.plans ? `${s.plans} kế hoạch tháng` : '',
+        s.hasKey ? 'key OpenAI' : '',
+      ].filter(Boolean)
+    : [];
   const cold = coldStartSummary(r.cold);
   const scroll = scrollVerdict(r.scroll);
   const d = r.device ?? {};
@@ -122,7 +138,7 @@ export function LabPage({ onBack }: { onBack: () => void }) {
     <Page title="Phép thử máy" onBack={onBack}>
       <div className="space-y-3" data-testid="lab-page">
         <p className="text-[13px] text-muted">
-          Orbit {APP_VERSION} · {native ? 'vỏ native (APK)' : 'trình duyệt'} · dữ liệu: {count === null ? '…' : `${count} khoản`} ({dataset}). Làm theo docs/PHEP-THU-v0.17.md.
+          Orbit {APP_VERSION} · {native ? 'vỏ native (APK)' : 'trình duyệt'} · dữ liệu: {data ? `${data.label} (${data.kind.set})` : 'đang đếm…'}. Làm theo docs/PHEP-THU-v0.17.md.
         </p>
 
         <Section title="Cổng của spec (mục 3)">
@@ -135,21 +151,21 @@ export function LabPage({ onBack }: { onBack: () => void }) {
         </Section>
 
         <Section title="1. Dữ liệu thử">
-          <p>Nạp dữ liệu thử sẽ XÓA mọi dữ liệu đang có trên máy rồi thay bằng giao dịch giả. Xong app tự tải lại.</p>
+          <p>Nạp dữ liệu thử sẽ XÓA mọi dữ liệu đang có trên máy rồi thay bằng giao dịch giả. Xong app tự tải lại. Luôn phải gõ DELETE để xác nhận.</p>
           {realData && (
             <p className="font-semibold text-bad" data-testid="lab-real-data">
-              Máy đang có {count} khoản thật. Xuất file sao lưu trước (Cài đặt → Sao lưu và khôi phục).
+              Máy đang có dữ liệu thật: {realParts.join(', ')}. Xuất file sao lưu trước (Cài đặt → Sao lưu và khôi phục).
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="md" disabled={!!busy} onClick={() => setConfirm({ kind: 'seed', total: 2000 })} data-testid="lab-seed-2000">
+            <Button variant="secondary" size="md" disabled={!!busy || !data} onClick={() => setConfirm({ kind: 'seed', total: 2000 })} data-testid="lab-seed-2000">
               Nạp 2.000 khoản
             </Button>
-            <Button variant="secondary" size="md" disabled={!!busy} onClick={() => setConfirm({ kind: 'seed', total: 20000 })} data-testid="lab-seed-20000">
+            <Button variant="secondary" size="md" disabled={!!busy || !data} onClick={() => setConfirm({ kind: 'seed', total: 20000 })} data-testid="lab-seed-20000">
               Nạp 20.000 khoản
             </Button>
           </div>
-          <Button variant="ghost" disabled={!!busy} onClick={() => setConfirm({ kind: 'wipe' })} data-testid="lab-wipe">
+          <Button variant="ghost" disabled={!!busy || !data} onClick={() => setConfirm({ kind: 'wipe' })} data-testid="lab-wipe">
             Xóa sạch dữ liệu thử (xóa toàn bộ dữ liệu trên máy)
           </Button>
           {busy && <p data-testid="lab-busy">{busy}</p>}
@@ -158,16 +174,22 @@ export function LabPage({ onBack }: { onBack: () => void }) {
         <Section title="2. Khởi động nguội" verdict={cold.verdict}>
           {native ? (
             <>
-              <p>Đóng hẳn app (nút đa nhiệm → vuốt Orbit thử đi), mở lại từ biểu tượng, chờ 3 giây rồi vào lại đây. Làm 10 lần.</p>
               <p>
-                Trung vị {cold.n} lần cùng bộ dữ liệu "{r.cold[0]?.set ?? '—'}": Tổng quan hiện {ms(cold.shownMs)}, yên {ms(cold.settledMs)}.
-                {cold.first && ` Lần đầu sau khi cài: ${cold.first.screen === 'overview' ? 'Tổng quan' : 'màn chào'} hiện ${ms(cold.first.shownMs)}, yên ${ms(cold.first.settledMs)}.`}
+                Đóng hẳn app (nút đa nhiệm → vuốt Orbit thử đi), mở lại từ biểu tượng, KHÔNG chạm màn hình trong 5 giây rồi vào lại đây. Làm 10 lần. Chạm
+                trước khi app yên thì lần đó chỉ có số "hiện".
+              </p>
+              <p data-testid="lab-cold-summary">
+                Trung vị {cold.n} lần cùng bộ dữ liệu "{cold.set ?? '—'}": Tổng quan hiện {ms(cold.shownMs)}, yên {ms(cold.settledMs)} ({cold.n - cold.touched} lần có số yên
+                {cold.touched > 0 && `, ${cold.touched} lần chạm trước khi yên không tính`}
+                {cold.skipped > 0 && `, ${cold.skipped} lần không tính vì tiến trình chạy sẵn`}).
+                {cold.first && ` Lần đầu sau khi cài: ${cold.first.screen === 'overview' ? 'Tổng quan' : 'màn chào'} hiện ${ms(cold.first.shownMs)}, ${coldSettledText(cold.first)}.`}
               </p>
               <ol className="list-decimal pl-5" data-testid="lab-cold">
                 {r.cold.map((x) => (
                   <li key={x.at}>
-                    {x.screen === 'overview' ? 'Tổng quan' : 'màn chào'} {ms(x.shownMs)} · yên {ms(x.settledMs)} · {x.dataset}
+                    {x.screen === 'overview' ? 'Tổng quan' : 'màn chào'} {ms(x.shownMs)} · {coldSettledText(x)} · {x.dataset}
                     {x.firstAfterInstall && ' · lần đầu sau khi cài'}
+                    {x.skip && ` · không tính: ${x.skip}`}
                   </li>
                 ))}
               </ol>
@@ -192,7 +214,7 @@ export function LabPage({ onBack }: { onBack: () => void }) {
           <ol className="list-decimal pl-5" data-testid="lab-scroll-runs">
             {r.scroll.map((s) => (
               <li key={s.at}>
-                {s.rows} dòng · {s.hz.toFixed(0)} Hz · trung vị {s.medianMs.toFixed(1)} ms · p95 {s.p95Ms.toFixed(1)} ms · dài nhất {s.maxMs.toFixed(0)} ms · trễ {pct(s.lateRatio)}
+                {s.rows} khoản · {s.hz.toFixed(0)} Hz · trung vị {s.medianMs.toFixed(1)} ms · p95 {s.p95Ms.toFixed(1)} ms · dài nhất {s.maxMs.toFixed(0)} ms · trễ {pct(s.lateRatio)}
               </li>
             ))}
           </ol>
@@ -345,7 +367,7 @@ export function LabPage({ onBack }: { onBack: () => void }) {
             <Button
               block
               variant="danger"
-              disabled={realData && typed.trim().toUpperCase() !== 'DELETE'}
+              disabled={typed.trim().toUpperCase() !== 'DELETE'}
               data-testid="lab-confirm"
               onClick={async () => {
                 const c = confirm;
@@ -365,12 +387,12 @@ export function LabPage({ onBack }: { onBack: () => void }) {
           }
         >
           <p className="m-0 text-[15px] leading-[22px]">
-            Mọi giao dịch, kế hoạch, quỹ, khoản vay và key OpenAI trên máy này sẽ bị xóa
+            Mọi giao dịch, kế hoạch, quỹ, khoản vay, thói quen, chia tiền và key OpenAI trên máy này sẽ bị xóa
             {confirm.kind === 'seed' ? ' rồi thay bằng dữ liệu giả' : ''}. Không lấy lại được nếu chưa xuất file sao lưu.
           </p>
           {realData && (
             <>
-              <p className="m-0 mt-3 text-[15px] leading-[22px] font-semibold text-bad">Máy đang có {count} khoản thật.</p>
+              <p className="m-0 mt-3 text-[15px] leading-[22px] font-semibold text-bad">Máy đang có dữ liệu thật: {realParts.join(', ')}.</p>
               <Button
                 variant="secondary"
                 size="md"
@@ -382,22 +404,22 @@ export function LabPage({ onBack }: { onBack: () => void }) {
               >
                 Xuất sao lưu trước
               </Button>
-              <label className="mt-4 flex flex-col gap-0.5">
-                <span className="text-[13px] leading-[18px] font-semibold">Gõ DELETE để xác nhận</span>
-                <input
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value)}
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="DELETE"
-                  aria-label="Gõ DELETE để xác nhận"
-                  className="h-11 w-full rounded-none border-0 border-b border-ke-nhat bg-transparent px-0 text-[16px] outline-none focus:border-b-2 focus:border-muc"
-                />
-              </label>
             </>
           )}
+          <label className="mt-4 flex flex-col gap-0.5">
+            <span className="text-[13px] leading-[18px] font-semibold">Gõ DELETE để xác nhận</span>
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="DELETE"
+              aria-label="Gõ DELETE để xác nhận"
+              className="h-11 w-full rounded-none border-0 border-b border-ke-nhat bg-transparent px-0 text-[16px] outline-none focus:border-b-2 focus:border-muc"
+            />
+          </label>
         </Sheet>
       )}
     </Page>
