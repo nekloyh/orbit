@@ -17,6 +17,7 @@ import {
 import { monthOf, todayISO } from '../domain/dates';
 import type { Insight } from '../domain/insights/types';
 import type { CategoryType, DebtDirection, GoalTemplate } from '../domain/types';
+import { APP_ERROR_TEXT, onAppError } from './errors';
 
 export type Tab = 'overview' | 'transactions' | 'stats' | 'budget';
 
@@ -86,6 +87,8 @@ export interface Toast {
   txId?: string;
   /** Vẫn hiện khi màn Thêm đang mở (lỗi lưu trong bảng con của màn Thêm). */
   keep?: boolean;
+  /** Giữ lâu hơn thông báo thường (báo lỗi: người dùng cần kịp đọc rồi bấm lại). */
+  long?: boolean;
 }
 
 /** B-04: yêu cầu mở tab Giao dịch đã lọc sẵn danh mục và tháng; `seq` tăng mỗi lần để chạm lại cùng dòng vẫn lọc lại. */
@@ -176,6 +179,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
     setToast({ ...t, id: toastSeq.current });
   }, []);
   const hideToast = useCallback(() => setToast(null), []);
+  // v0.16.3: lỗi không ai bắt (lời hứa bị từ chối, lỗi ngoài React) báo một câu chung, gộp các lỗi lặp lại (src/app/errors.ts).
+  useEffect(() => onAppError(() => showToast({ text: APP_ERROR_TEXT, keep: true, long: true })), [showToast]);
 
   const value = useMemo<UIValue>(
     () => ({

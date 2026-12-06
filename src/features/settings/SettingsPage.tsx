@@ -4,6 +4,7 @@ import { debugEnabled, setDebug } from '../../app/debug';
 import { APP_VERSION } from '../../app/env';
 import { shareOrDownload } from '../../app/files';
 import { useCategories, useSettings } from '../../app/hooks';
+import { useOnce } from '../../app/once';
 import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
@@ -27,6 +28,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   const [debug, setDebugState] = useState(debugEnabled());
   const [wipe, setWipe] = useState(false);
   const [confirmText, setConfirmText] = useState('');
+  const wiping = useOnce();
 
   const calendarReminder = async () => {
     const ics = dailyReminderICS({ startDate: ui.today, url: appUrl(), now: new Date() });
@@ -117,16 +119,19 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             <Button
               block
               variant="danger"
-              disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
+              disabled={confirmText.trim().toUpperCase() !== 'DELETE' || wiping.busy}
               data-testid="wipe-confirm"
-              onClick={async () => {
-                await wipeAllData();
-                await ensureSeed();
-                setWipe(false);
-                ui.setCard(null);
-                ui.showToast({ text: 'Đã xóa toàn bộ dữ liệu' });
-                onBack();
-              }}
+              // Chạm hai lần không xóa hai lần và không đóng luôn trang nằm dưới Cài đặt (v0.16.3).
+              onClick={() =>
+                void wiping.run(async () => {
+                  await wipeAllData();
+                  await ensureSeed();
+                  setWipe(false);
+                  ui.setCard(null);
+                  ui.showToast({ text: 'Đã xóa toàn bộ dữ liệu' });
+                  onBack();
+                })
+              }
             >
               Xóa vĩnh viễn
             </Button>

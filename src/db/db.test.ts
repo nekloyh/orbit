@@ -159,9 +159,9 @@ describe('lưu trữ', () => {
       nextDate: '2026-12-08',
       active: true,
     });
-    expect(await repo.answerRecurring(r.id, '2026-12-08', true, NOW)).toBe(true);
-    expect(await repo.answerRecurring(r.id, '2026-12-08', true, NOW)).toBe(false);
-    expect(await repo.answerRecurring(r.id, '2026-12-09', false, NOW)).toBe(true);
+    expect(await repo.answerRecurring(r.id, '2026-12-08', true, NOW)).toBeTruthy();
+    expect(await repo.answerRecurring(r.id, '2026-12-08', true, NOW)).toBeNull();
+    expect(await repo.answerRecurring(r.id, '2026-12-09', false, NOW)).toBeTruthy();
     const txs = await db.transactions.toArray();
     expect(txs.map((t) => [t.date, t.recurringId])).toEqual([['2026-12-08', r.id]]);
     expect((await db.recurrings.get(r.id))?.nextDate).toBe('2026-12-10');
@@ -535,9 +535,11 @@ describe('sao lưu v0.16.3: không thể làm mất dữ liệu', () => {
     }
     // NaN và Infinity thành null trong JSON.
     expect(problemOf((d) => (d.transactions[0]!.amount = Number.NaN))).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): số tiền sai kiểu.');
-    // Tái hiện: số dư thực có 100,5 từng làm cả file bị từ chối với "expected int".
+    // Tái hiện: số dư thực có 100,5 từng làm cả file bị từ chối với "expected int". Từ v0.16.3 repo chặn số lẻ khi ghi
+    // (amountCheck), nên ghi thẳng vào kho như dữ liệu bản cũ để lại.
     await repo.ensureSeed(NOW);
-    await repo.setWalletActual('cash', 100.5);
+    await expect(repo.setWalletActual('cash', 100.5)).rejects.toThrow('số nguyên đồng');
+    await db.settings.update('app', { walletOpening: { cash: 100.5 } });
     expect(parseBackupText(JSON.stringify(await exportBackup(NOW))).rounded).toBe(1);
   });
 
@@ -633,7 +635,7 @@ describe('B-02, B-03 ví trong kho dữ liệu', () => {
       nextDate: '2026-12-15',
       active: true,
     });
-    expect(await repo.answerRecurring(r.id, '2026-12-15', true, NOW)).toBe(true);
+    expect(await repo.answerRecurring(r.id, '2026-12-15', true, NOW)).toBeTruthy();
     const netflix = await db.transactions.where('recurringId').equals(r.id).first();
     expect(netflix?.walletId).toBe('bank');
   });

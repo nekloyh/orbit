@@ -12,7 +12,6 @@ import {
   logInsight,
   moveLimit,
   saveToGoal,
-  updateTransaction,
 } from '../db/repo';
 import { type InsightCard, useUI } from './ui';
 
@@ -22,6 +21,8 @@ import { type InsightCard, useUI } from './ui';
  * Tối đa 1 thông điệp (E-01 quy tắc 1). D-63: thông báo chỉ một dòng, nên thông điệp nằm ở mục "Lưu ý" của Ngân sách
  * và dòng lưu ý trên dải Trăng của Tổng quan, kèm chấm đỏ trên tab; VoiceOver đọc "Có lưu ý mới" cùng thông báo.
  * Thông điệp đã ghi là đã hiện, nên thông điệp mới không thay thông điệp đang chờ quan trọng hơn (số ưu tiên nhỏ hơn).
+ * v0.16.3: `create()` lỗi thì lời hứa bị từ chối với chính lỗi đó, không hiện thông báo nào: nơi gọi giữ màn đang mở và
+ * báo "Chưa lưu được" (useOnce ở src/app/once.ts). Vì vậy nơi gọi chỉ đóng màn sau khi ghi xong.
  */
 export function useRecorder() {
   const { showToast, setCard } = useUI();
@@ -80,12 +81,11 @@ export function useInsightActions() {
           await moveLimit(a.month, a.from, a.to, a.amount);
           ui.showToast({ text: `Đã chuyển ${formatCompact(a.amount)} hạn mức` });
           return;
-        case 'create-recurring': {
-          const r = await addRecurring({ ...a.recurring, active: true });
-          for (const id of a.txIds) await updateTransaction(id, { recurringId: r.id });
+        case 'create-recurring':
+          // Tạo khoản định kỳ và gắn các khoản đã ghi trong một giao dịch Dexie (lỗi giữa chừng thì không sót gì).
+          await addRecurring({ ...a.recurring, active: true }, a.txIds);
           ui.showToast({ text: 'Đã tạo khoản định kỳ hằng tháng' });
           return;
-        }
         case 'save-to-goal': {
           const t = await saveToGoal(a.goalId, a.amount, todayISO());
           ui.showToast({ text: `Đã góp ${formatVND(a.amount)} vào quỹ`, undo: () => deleteTransaction(t.id) });

@@ -11,8 +11,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
 import { useNoteIndex } from '../../app/noteIndex';
+import { useOnce } from '../../app/once';
 import { RECORD_ERROR_TEXT, useVoiceClip } from '../../app/media';
-import { useCategories, useDebts, useGoals, useLinkedSums, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useTxsSince, useWallets } from '../../app/hooks';
+import { useCategories, useDebts, useGoals, useLinkedSums, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useWallets } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
 import { billsOf, computeBudget, incomeStatus, keptIncomeMonth } from '../../domain/budget';
 import { addDays, formatDayShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
@@ -25,12 +26,13 @@ import { type History, guessCategory, parseLine } from '../../domain/parseLine';
 import { type Words, dailyRate, tryWords } from '../../domain/forecast';
 import { categoriesByUsage, noteSuggestions } from '../../domain/suggest';
 import type { QuickItem } from '../../domain/quick';
+import { canDuplicate, mayDeleteMore } from '../../domain/txLinks';
 import type { Category, DebtDirection, FixedItem, Transaction, TxKind } from '../../domain/types';
 import {
   addTransaction,
   addTransfer,
   createDebt,
-  createGoal,
+  createGoalAndSave,
   deleteDebt,
   deleteGoal,
   deleteTransaction,
@@ -63,6 +65,7 @@ const TypePage = lazy(() => import('./TypePage').then((m) => ({ default: m.TypeP
 const loadQuick = () => import('./quickRead');
 const SplitSheet = lazy(() => import('../split/SplitSheet').then((m) => ({ default: m.SplitSheet })));
 const CategorySheet = lazy(() => import('./CategorySheet').then((m) => ({ default: m.CategorySheet })));
+const DeleteLinkedSheet = lazy(() => import('../transactions/DeleteLinkedSheet').then((m) => ({ default: m.DeleteLinkedSheet })));
 
 type AddTab = 'chi' | 'thu' | 'chuyen' | 'quy' | 'no';
 
@@ -128,6 +131,27 @@ function editTabs(t: Transaction): AddTab[] {
   return ['chi', 'thu', 'quy'];
 }
 
+/**
+ * Giao dịch từ `date`, đọc một lần khi mở màn (không theo dõi). Từ v0.16.3 màn Ghi còn mở trong lúc ghi (ghi xong mới
+ * đóng): một truy vấn theo dõi sẽ đọc lại cả 30 ngày ngay sau mỗi lần lưu (cổng số dòng đọc lúc lưu, e2e/perf.spec.ts).
+ * Lịch sử này chỉ dùng cho thứ tự danh mục, ví mặc định và gợi ý, nên không cần theo kịp từng khoản vừa ghi.
+ */
+function useTxsSinceOnce(date: string): Transaction[] | undefined {
+  const [read, setRead] = useState<{ date: string; txs: Transaction[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void db.transactions
+      .where('date')
+      .aboveOrEqual(date)
+      .toArray()
+      .then((txs) => live && setRead({ date, txs }));
+    return () => {
+      live = false;
+    };
+  }, [date]);
+  return read?.date === date ? read.txs : undefined;
+}
+
 /** Ngày ghi cho một việc của kế hoạch tháng: tháng này là hôm nay, tháng trước là ngày cuối tháng. */
 function planDate(month: string, today: string): string {
   const current = monthOf(today);
@@ -141,12 +165,14 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   const { today } = ui;
   const settings = useSettings();
   const categories = useCategories();
-  const recent = useTxsSince(addDays(today, -30));
+  const recent = useTxsSinceOnce(addDays(today, -30));
   const quickAdds = useQuickAdds();
   const goals = useGoals();
   const debts = useDebts();
   const linked = useLinkedSums();
   const record = useRecorder();
+  // v0.16.3: lưu, xóa, nhân bản ghi xong mới đóng màn; trong lúc ghi mọi đường lưu đều khóa; lỗi thì màn giữ nguyên.
+  const saving = useOnce();
 
   // D-58: mọi khoản tiền ghi ở một màn. Loại đầu tiên theo việc mở màn: hóa đơn, thu nhập dự kiến, khoản nợ, quỹ.
   const firstKind: TxKind = draft ? draft.item.kind : route.income ? 'income' : route.goal ? route.goal.mode : (route.kind ?? 'expense');
@@ -413,8 +439,12 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
           ? !!target && (target !== NEW_GOAL || !!newGoal)
           : !!target);
 
-  /** catOverride: danh mục đoán từ ghi chú khi lưu từ thanh trên bàn phím iOS (N9), lúc ô ghi chú chưa mất tiêu điểm. */
-  const save = async (catOverride?: string | null) => {
+  /**
+   * catOverride: danh mục đoán từ ghi chú khi lưu từ thanh trên bàn phím iOS (N9), lúc ô ghi chú chưa mất tiêu điểm.
+   * v0.16.3: ghi xong mới đóng màn. Lỗi (ổ đầy, iOS mất kết nối IndexedDB khi app quay lại từ nền) thì màn và số đã gõ giữ
+   * nguyên, thông báo "Chưa lưu được. Thử lại."; trong lúc ghi, nút Lưu, nút lưu trên bàn phím và phím Enter không ghi thêm.
+   */
+  const save = (catOverride?: string | null) => {
     if (!canSave) return;
     const [a, d, n, w] = [amount, date, note.trim(), wallet];
     const cat = catOverride ?? categoryId;
@@ -425,92 +455,89 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
       draft.onDone({ ...draft.item, kind: k, amount: a, categoryId: cat, date: d, note: n, walletId: walletId ?? undefined, fixedItemId: sameBill ? draft.item.fixedItemId : undefined, unsure: false });
       return;
     }
-    if (editTx) {
-      onClose();
-      await updateTransaction(editTx.id, {
-        kind,
-        amount: a,
-        categoryId: withCategory ? cat : editTx.categoryId,
-        date: d,
-        note: n,
-        goalId: kind === 'save' || goalSpend ? target! : undefined,
-        walletId: w,
-        toWalletId: kind === 'transfer' ? target! : undefined,
-        incomeMonth: keptIncomeMonth({ kind, date: d, incomeMonth: editTx.incomeMonth }),
-      });
-      ui.showToast({ text: 'Đã lưu thay đổi' });
-      return;
-    }
-    // D-55: chỉ khoản chi tự chọn ví mới đổi ví mặc định (ghi lương vào Ngân hàng không làm khoản cà phê sau thành Ngân hàng).
-    if (kind === 'expense' && walletId && walletId !== settings?.lastWalletId) void updateSettings({ lastWalletId: walletId });
-    onClose();
-    if (bill && kind === 'expense' && !goalSpend && bill.month === monthOf(d)) {
-      const item = plan?.fixedItems.find((f) => f.id === bill.fixedItemId);
-      await record(() => payBill(bill.month, bill.fixedItemId, a, d, Date.now(), { walletId: w, note: n, categoryId: cat ?? undefined }), item?.name ?? catName);
-    } else if (incomeFor && kind === 'income' && incomeFor === monthOf(d)) {
-      // Ghi rồi thì thẻ nhắc W-10 của tháng đó không cần nữa.
-      const c = ui.card;
-      if (c?.type === 'insight' && c.insight.ruleId === 'W-10' && c.insight.subject === incomeFor) {
-        ui.setCard(null);
-        void dismissInsight(c.logId);
+    void saving.run(async () => {
+      if (editTx) {
+        const before = editTx; // bản đầy đủ trước khi sửa, để Hoàn tác trả lại đúng mọi trường
+        await updateTransaction(editTx.id, {
+          kind,
+          amount: a,
+          categoryId: withCategory ? cat : editTx.categoryId,
+          date: d,
+          note: n,
+          goalId: kind === 'save' || goalSpend ? target! : undefined,
+          walletId: w,
+          toWalletId: kind === 'transfer' ? target! : undefined,
+          incomeMonth: keptIncomeMonth({ kind, date: d, incomeMonth: editTx.incomeMonth }),
+        });
+        onClose();
+        ui.showToast({ text: 'Đã lưu thay đổi', undo: () => restoreTransaction(before) });
+        return;
       }
-      await record(() => receiveIncome(incomeFor, a, d, w, Date.now(), { categoryId: cat, note: n }), `Thu nhập tháng ${Number(incomeFor.slice(5, 7))}`);
-    } else if (withCategory) {
-      const goalId = goalSpend ? target! : undefined;
-      const label = kind === 'refund' ? `Hoàn tiền ${catName}` : goalId ? `${catName} (chi từ quỹ)` : catName;
-      await record(() => addTransaction({ kind, amount: a, categoryId: cat, date: d, note: n, goalId, walletId: w }), label);
-    } else if (kind === 'save') {
-      if (target === NEW_GOAL) {
-        const name = newGoal!;
+      if (bill && kind === 'expense' && !goalSpend && bill.month === monthOf(d)) {
+        const item = plan?.fixedItems.find((f) => f.id === bill.fixedItemId);
+        await record(() => payBill(bill.month, bill.fixedItemId, a, d, Date.now(), { walletId: w, note: n, categoryId: cat ?? undefined }), item?.name ?? catName);
+      } else if (incomeFor && kind === 'income' && incomeFor === monthOf(d)) {
+        await record(() => receiveIncome(incomeFor, a, d, w, Date.now(), { categoryId: cat, note: n }), `Thu nhập tháng ${Number(incomeFor.slice(5, 7))}`);
+        // Ghi rồi thì thẻ nhắc W-10 của tháng đó không cần nữa.
+        const c = ui.card;
+        if (c?.type === 'insight' && c.insight.ruleId === 'W-10' && c.insight.subject === incomeFor) {
+          ui.setCard((cur) => (cur?.type === 'insight' && cur.logId === c.logId ? null : cur));
+          void dismissInsight(c.logId);
+        }
+      } else if (withCategory) {
+        const goalId = goalSpend ? target! : undefined;
+        const label = kind === 'refund' ? `Hoàn tiền ${catName}` : goalId ? `${catName} (chi từ quỹ)` : catName;
+        await record(() => addTransaction({ kind, amount: a, categoryId: cat, date: d, note: n, goalId, walletId: w }), label);
+      } else if (kind === 'save') {
+        if (target === NEW_GOAL) {
+          const name = newGoal!;
+          // Quỹ và khoản góp đầu tiên ghi trong một giao dịch Dexie: lỗi giữa chừng không để lại quỹ rỗng.
+          await record(
+            async () => (await createGoalAndSave({ name, target: 0 }, { amount: a, date: d, walletId: w, note: n })).tx!,
+            `Góp ${name} (quỹ mới)`,
+            async (t) => deleteGoal(t.goalId!),
+          );
+        } else {
+          const g = activeGoals.find((x) => x.id === target);
+          await record(() => saveToGoal(target!, a, d, Date.now(), w, n), `Góp ${g?.name ?? 'quỹ'}`);
+        }
+      } else if (kind === 'transfer') {
+        const to = target!;
+        await record(() => addTransfer(w, to, a, d, n), `${walletName(w)} → ${walletName(to)}`);
+      } else if (kind === 'lend' || kind === 'borrow') {
+        const direction: DebtDirection = kind === 'lend' ? 'lent' : 'borrowed';
         await record(
-          async () => saveToGoal((await createGoal({ name, target: 0 })).id, a, d, Date.now(), w, n),
-          `Góp ${name} (quỹ mới)`,
-          async (t) => deleteGoal(t.goalId!),
+          async () => (await createDebt({ person: target!, direction, note: n, dueDate: due && due >= d ? due : undefined }, a, d, Date.now(), w)).tx,
+          `${kind === 'lend' ? 'Cho vay' : 'Vay'} ${target}`,
+          async (t) => void (await deleteDebt(t.debtId!)),
         );
       } else {
-        const g = activeGoals.find((x) => x.id === target);
-        await record(() => saveToGoal(target!, a, d, Date.now(), w, n), `Góp ${g?.name ?? 'quỹ'}`);
+        const s = statuses.find((x) => x.debt.id === target);
+        await record(() => recordDebtPayment(target!, a, d, Date.now(), w, n), `${kind === 'repay' ? 'Trả nợ' : 'Thu nợ'} ${s?.debt.person ?? ''}`);
       }
-    } else if (kind === 'transfer') {
-      const to = target!;
-      await record(() => addTransfer(w, to, a, d, n), `${walletName(w)} → ${walletName(to)}`);
-    } else if (kind === 'lend' || kind === 'borrow') {
-      const direction: DebtDirection = kind === 'lend' ? 'lent' : 'borrowed';
-      await record(
-        async () => (await createDebt({ person: target!, direction, note: n, dueDate: due && due >= d ? due : undefined }, a, d, Date.now(), w)).tx,
-        `${kind === 'lend' ? 'Cho vay' : 'Vay'} ${target}`,
-        async (t) => deleteDebt(t.debtId!),
-      );
-    } else {
-      const s = statuses.find((x) => x.debt.id === target);
-      await record(() => recordDebtPayment(target!, a, d, Date.now(), w, n), `${kind === 'repay' ? 'Trả nợ' : 'Thu nợ'} ${s?.debt.person ?? ''}`);
-    }
+      // D-55: chỉ khoản chi tự chọn ví mới đổi ví mặc định (ghi lương vào Ngân hàng không làm khoản cà phê sau thành Ngân hàng).
+      if (kind === 'expense' && walletId && walletId !== settings?.lastWalletId) void updateSettings({ lastWalletId: walletId });
+      onClose();
+    });
   };
 
-  const remove = async () => {
-    if (!editTx) return;
-    onClose();
-    const removed = await deleteTransaction(editTx.id);
-    if (removed) ui.showToast({ text: `Đã xóa ${formatVND(removed.amount)}`, undo: () => restoreTransaction(removed) });
+  // Khoản của lần chia, khoản gốc của khoản vay: xóa kéo theo giao dịch khác nên hỏi lại trước (DeleteLinkedSheet).
+  const [confirmDelete, setConfirmDelete] = useState<Transaction | null>(null);
+  const remove = () => {
+    if (!editTx || saving.busy) return;
+    if (mayDeleteMore(editTx)) return setConfirmDelete(editTx);
+    void saving.run(async () => {
+      const removed = await deleteTransaction(editTx.id);
+      onClose();
+      if (removed) ui.showToast({ text: `Đã xóa ${formatVND(removed.amount)}`, undo: () => restoreTransaction(removed) });
+    });
   };
-  const duplicate = async () => {
+  const duplicate = () => {
     if (!editTx) return;
-    onClose();
-    const copy = await duplicateTransaction(editTx.id, today);
-    if (copy) ui.showToast({ text: 'Đã nhân bản sang hôm nay', undo: () => deleteTransaction(copy.id) });
-  };
-  // G-10: khoản của một lần chia. Xóa riêng khoản này làm lệch phần còn lại, nên có nút xóa cả lần chia.
-  const [removingSplit, setRemovingSplit] = useState(false);
-  const removeSplit = async () => {
-    if (!editTx?.splitId || removingSplit) return; // chạm hai lần: lần sau không còn gì để xóa và làm mất nút Hoàn tác thật
-    setRemovingSplit(true);
-    const { deleteSplit, restoreSplit } = await import('../../db/splits');
-    const removed = await deleteSplit(editTx.splitId);
-    onClose();
-    if (removed.txs.length === 0 && !removed.split) return;
-    ui.showToast({
-      text: `Đã xóa lần chia${removed.split?.note ? ` "${removed.split.note}"` : ''} (${removed.txs.length} khoản)`,
-      undo: () => restoreSplit(removed),
+    void saving.run(async () => {
+      const copy = await duplicateTransaction(editTx.id, today);
+      onClose();
+      if (copy) ui.showToast({ text: 'Đã nhân bản sang hôm nay', undo: () => deleteTransaction(copy.id) });
     });
   };
 
@@ -518,12 +545,12 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   const latest = useRef({ save, onClose });
   latest.current = { save, onClose };
   useEffect(() => {
-    if (sheet || ui.sheet || typeMenu || dateMenu || walletMenu || busy || review || typing || itemEdit !== null || consent) return;
+    if (sheet || ui.sheet || typeMenu || dateMenu || walletMenu || busy || review || typing || itemEdit !== null || consent || confirmDelete) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
       if (e.key === 'Escape') return latest.current.onClose();
-      if (e.key === 'Enter') return void latest.current.save();
+      if (e.key === 'Enter') return latest.current.save();
       const key: KeypadKey | null = /^[0-9]$/.test(e.key) ? (e.key as KeypadKey) : e.key === 'Backspace' ? 'back' : null;
       if (!key) return;
       e.preventDefault();
@@ -531,7 +558,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, ui.sheet, typeMenu, dateMenu, walletMenu, busy, review, typing, itemEdit, consent]);
+  }, [sheet, ui.sheet, typeMenu, dateMenu, walletMenu, busy, review, typing, itemEdit, consent, confirmDelete]);
 
   // Gợi ý khi gõ ghi chú (F-43) và nhập một dòng "phở 45k" (F-63).
   // Trong lúc chỉ mục đang dựng: 30 ngày gần đây.
@@ -790,13 +817,15 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
               {editing || !draft ? 'Sửa giao dịch' : draft.isNew ? 'Khoản mới' : `Khoản ${draft.index} / ${draft.total}`}
             </span>
           )}
-          {drafting || busy ? (
+          {drafting || busy || (editing && !(editTx && canDuplicate(editTx))) ? (
+            // Khoản gắn khoản vay hay lần chia không nhân bản được (F-42, v0.16.3): không có nút.
             <span className="h-11 w-11 shrink-0" aria-hidden="true" />
           ) : editing ? (
             <button
               type="button"
               aria-label="Nhân bản sang hôm nay"
-              onClick={() => void duplicate()}
+              onClick={duplicate}
+              disabled={saving.busy}
               className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc"
             >
               <Icon name="copy" size={22} />
@@ -1028,7 +1057,8 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
               <button
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={() => (canSave ? void save(barGuess) : noteRef.current?.blur())}
+                onClick={() => (canSave ? save(barGuess) : noteRef.current?.blur())}
+                disabled={saving.busy}
                 // Cắt chữ ở span trong: overflow-hidden trên chính nút sẽ cắt luôn vùng chạm 48 (D-108).
                 className="press ink hit h-9 max-w-[60%] shrink-0 rounded-full px-3 text-[13px] font-semibold"
                 data-testid="keyboard-save"
@@ -1294,9 +1324,10 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
           )}
           {editTx?.fixedItemId && <p className="chu-thich mt-2 mb-0 text-chu-phu">Khoản cố định của kế hoạch tháng.</p>}
           {editTx?.splitId && (
+            // G-10: khoản của lần chia chỉ xóa được cùng cả lần chia (hỏi lại, có Hoàn tác); không có nút Xóa thường.
             <div className="mt-2 flex flex-wrap items-center gap-x-3" data-testid="edit-split">
               <p className="chu-thich m-0 text-chu-phu">Thuộc một lần chia tiền.</p>
-              <Button variant="ghost" className="text-vuot" disabled={removingSplit} onClick={() => void removeSplit()}>
+              <Button variant="ghost" className="text-vuot" disabled={saving.busy} onClick={remove}>
                 Xóa cả lần chia
               </Button>
             </div>
@@ -1336,8 +1367,8 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
             </>
           ) : (
             <>
-              {editing && (
-                <Button variant="secondary" onClick={() => void remove()} className="w-24 shrink-0 text-vuot">
+              {editing && !editTx?.splitId && (
+                <Button variant="secondary" disabled={saving.busy} onClick={remove} className="w-24 shrink-0 text-vuot">
                   Xóa
                 </Button>
               )}
@@ -1346,7 +1377,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
                   {draft.isNew ? 'Bỏ' : 'Xóa'}
                 </Button>
               )}
-              <Button block disabled={!canSave} onClick={() => void save()} data-testid="add-save">
+              <Button block disabled={!canSave || saving.busy} onClick={() => save()} data-testid="add-save">
                 {drafting
                   ? 'Xong'
                   : editing
@@ -1402,19 +1433,21 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
                 const q = quickAdds.find((x) => x.id === id);
                 setSheet(null);
                 if (!q) return;
-                onClose();
-                void record(
-                  () =>
-                    addTransaction({
-                      kind: 'expense',
-                      amount: q.amount,
-                      categoryId: q.categoryId,
-                      note: q.note,
-                      date,
-                      walletId: walletId ?? walletFor(q.categoryId, 'expense'),
-                    }),
-                  q.label,
-                );
+                void saving.run(async () => {
+                  await record(
+                    () =>
+                      addTransaction({
+                        kind: 'expense',
+                        amount: q.amount,
+                        categoryId: q.categoryId,
+                        note: q.note,
+                        date,
+                        walletId: walletId ?? walletFor(q.categoryId, 'expense'),
+                      }),
+                    q.label,
+                  );
+                  onClose();
+                });
               }}
               addLabel={kind === 'income' ? 'Thêm nguồn thu' : kind === 'expense' ? 'Thêm danh mục' : null}
               onAdd={() => {
@@ -1500,6 +1533,13 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
             },
           }}
         />
+      )}
+      {confirmDelete && (
+        <ChunkBoundary onClose={() => setConfirmDelete(null)}>
+          <Suspense fallback={null}>
+            <DeleteLinkedSheet tx={confirmDelete} onClose={() => setConfirmDelete(null)} onDeleted={onClose} />
+          </Suspense>
+        </ChunkBoundary>
       )}
       {sheet === 'split' && (
         <ChunkBoundary onClose={() => setSheet(null)}>

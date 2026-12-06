@@ -14,6 +14,8 @@ Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. C
 - Lời nhắc trung tính, có số, giải thích được ("Vì sao?"), tắt được từng loại.
 - Một màn ghi cho mọi khoản tiền; không bảng chồng bảng; mọi lần ghi hoàn tác được.
 - Một sự thật ở một chỗ: số đã có ở khối đầu màn thì bên dưới không nhắc lại.
+- Ghi xong mới đóng màn (v0.16.3). Ghi lỗi (ổ đầy, iOS mất kết nối IndexedDB khi app quay lại từ nền) thì màn và số đã nhập giữ nguyên, thông báo "Chưa lưu được. Thử lại." giữ lâu hơn thông báo thường. Trong lúc ghi, nút ghi tắt: chạm hai lần không ra hai bản (`src/app/once.ts`).
+- Lỗi khi vẽ giao diện hiện màn "Orbit gặp lỗi" có Tải lại và Sao lưu dữ liệu; "Kiểm tra mạng" chỉ dành cho lỗi tải gói. Lỗi không ai bắt báo một câu chung "Có lỗi, việc vừa làm chưa xong", tối đa một lần mỗi 10 giây (`src/app/errors.ts`).
 
 ## 2. Nền tảng
 
@@ -33,7 +35,7 @@ Bốn tab và nút Ghi ở giữa thanh tab: Tổng quan, Giao dịch, Ghi, Th�
 |---|---|
 | Tổng quan | Vòng quỹ đạo với số "Còn để tiêu"; một dòng về hôm nay (chạm vòng đổi sang câu dự báo cuối tháng); dải tuần, chạm tên tháng mở lịch cả tháng; danh sách của ngày đang chọn; "Cần làm". Bánh răng mở Cài đặt. |
 | Ghi | Số tiền, loại (Chi · Thu · Chuyển ví · Quỹ · Vay nợ), ngày, ví, ghi chú; năm núm danh mục (bốn hay dùng và "Tất cả"); bàn phím số; một nút Lưu. Có key AI: lúc chưa gõ số, chỗ nút Lưu là nút Nói, bên trái là núm Ảnh, góc trên là "Gõ câu". Một khoản thì điền vào màn Ghi; từ hai khoản thì mở trang Kiểm tra. Sửa giao dịch dùng chính màn này. |
-| Giao dịch | Danh sách theo ngày, tìm và lọc, vuốt để nhân bản hoặc xóa. |
+| Giao dịch | Danh sách theo ngày, tìm và lọc, vuốt để nhân bản hoặc xóa. Khoản gắn khoản vay hay lần chia không nhân bản được. Xóa khoản của lần chia là xóa cả lần chia; xóa khoản gốc của khoản vay là xóa cả khoản vay cùng mọi lần trả. Hai việc này hỏi lại, nêu số giao dịch sẽ xóa, có Hoàn tác (`src/domain/txLinks.ts`). |
 | Thống kê | Cột sáu tháng, chi theo danh mục (chạm mở Giao dịch đã lọc), Hỏi Orbit, Xem lại tuần, Kỷ lục. |
 | Ngân sách | Số Thực có; ba núm Ví · Quỹ · Đang nợ; Lưu ý; Sắp tới; Hạn mức; Kế hoạch tháng; Tổng kết tháng trước. |
 | Trang chồng | Cài đặt, AI, Sao lưu, Kiểm tra thiết bị, Ví, Quỹ, Vay nợ, Chia tiền, Kế hoạch, Tổng kết. |
@@ -56,13 +58,13 @@ Chú thích mã và tên test dùng các mã này. Tiêu chí chi tiết nằm �
 | F-06 | Hoàn tác trong 5 giây |
 | F-07, F-44 | Loại giao dịch; màn Ghi luôn mở ở Chi |
 | F-08, N-09 | Hôm nay, Hôm qua, Ngày khác; ngày ghi bù được nhớ trong phiên |
-| F-10, F-11, F-12 | Danh sách theo ngày có tổng; sửa, xóa có hoàn tác; lọc theo tháng |
+| F-10, F-11, F-12 | Danh sách theo ngày có tổng; sửa, xóa có hoàn tác (hoàn tác lần sửa trả lại đúng bản trước, đủ mọi trường); lọc theo tháng |
 | N-01, N-02 | Tìm theo ghi chú, lọc danh mục; quản lý danh mục (ẩn, không xóa thật) |
 | F-40 | Danh mục xếp theo số lần dùng trong 30 ngày |
 | F-41, F-42 | Nút ghi nhanh; nhân bản giao dịch |
 | F-43 | Gợi ý số tiền và danh mục khi gõ ghi chú, lấy từ lịch sử |
 | F-63 | Đọc một dòng "trà sữa 45" (`src/domain/parseLine.ts`) |
-| N-08 | "Hôm nay không tiêu gì" |
+| N-08 | "Hôm nay không tiêu gì". Có khoản chi vào ngày đó (ghi mới, sửa thành khoản chi, dời ngày) thì bỏ dấu; khoản chi đó rời ngày (xóa, hoàn tác) mà ngày không còn khoản chi nào thì dấu trở lại |
 | N-10 | File `.ics` nhắc ghi lúc 21:00 |
 
 ### Kế hoạch, quỹ, vay nợ (v0.1)
@@ -124,7 +126,7 @@ Bộ máy ở `src/domain/insights/`; tên, ưu tiên, thời gian chờ từng 
 
 Nguồn đúng là `src/domain` và test của nó. Tóm tắt:
 
-- **Số tiền** là số nguyên đồng, lớn hơn 0. Gõ dưới 10.000 thì nhân 1.000 (`35` là 35.000 ₫); từ 10.000 là đồng; phím `000` gõ đúng số đồng.
+- **Số tiền** là số nguyên đồng, lớn hơn 0. Gõ dưới 10.000 thì nhân 1.000 (`35` là 35.000 ₫); từ 10.000 là đồng; phím `000` gõ đúng số đồng. Mọi đường ghi tiền của `src/db/repo.ts` kiểm số (`src/domain/amountCheck.ts`): số tiền giao dịch, nút ghi nhanh, khoản định kỳ là số nguyên dương; số dư đầu của ví, kế hoạch, mục tiêu quỹ là số nguyên (được âm). Sai thì ném `InvalidAmountError`, không ghi gì, nên file sao lưu xuất ra luôn đọc lại được.
 - **Tiền để tiêu của tháng** = thu nhập dự kiến + tiền dư tháng trước − tổng khoản cố định − mục tiêu tiết kiệm.
 - **Đã tiêu** = chi không gắn khoản cố định, không gắn quỹ − hoàn tiền của các khoản đó + phần trả vượt kế hoạch của khoản cố định + phần góp quỹ vượt mục tiêu tiết kiệm.
 - **Hạn mức ngày**: cận trên = làm tròn xuống 10k của (còn lại + đã tiêu hôm nay) ÷ số ngày còn lại kể cả hôm nay; cận dưới = 90% cận trên. Cố định theo số dư đầu ngày.
@@ -154,6 +156,7 @@ Trạng thái "đã trả" của khoản cố định, số gốc khoản vay, s
 - Trước khi khôi phục, app chụp dữ liệu đang có và giữ trong bộ nhớ tới khi đóng app: trang Sao lưu có "Hoàn tác" (nguyên tử như khôi phục) và "Tải bản trước khi khôi phục". Màn chào chưa có dữ liệu nên không có Hoàn tác.
 - Khôi phục ghi lần sao lưu gần nhất là lúc xuất file (nếu file mang giá trị cũ hơn), để W-08 không nhắc ngay sau đó. Lúc sao lưu, app chạy đúng phần kiểm của khôi phục trên file vừa xuất và báo ngay nếu có dòng lỗi.
 - Hai cửa sổ cùng mở (app đã cài và thẻ trình duyệt): cửa sổ khác giữ bản cũ và chặn bước nâng cấp thì màn hình báo đóng cửa sổ đó; cửa sổ khác mở bản mới hơn thì kho ở cửa sổ này đóng hẳn và màn hình báo tải lại.
+- Việc ghi nhiều bảng chạy trong một giao dịch IndexedDB, lỗi giữa chừng thì không sót gì: tạo khoản định kỳ từ các khoản đã ghi ("Tạo định kỳ"), tạo quỹ và góp ngay ("Góp quỹ mới"), xóa và hoàn tác khoản vay, lần chia. Hoàn tác xóa lần chia mà trong lúc đó đã chia lần mới với cùng người, cùng chiều thì gộp vào khoản chia tiền đang có (D-45: mỗi người mỗi chiều một khoản).
 
 ## 7. AI: hai tầng (D-85)
 

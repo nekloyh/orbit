@@ -173,7 +173,7 @@ function ToastView() {
   const { toast, hideToast, showToast, add, card } = useUI();
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(hideToast, 5_000);
+    const t = window.setTimeout(hideToast, toast.long ? 9_000 : 5_000);
     return () => window.clearTimeout(t);
   }, [toast, hideToast]);
   // D-55: mở màn Thêm để ghi khoản tiếp theo thì thông báo cũ đóng lại, không che bàn phím số.

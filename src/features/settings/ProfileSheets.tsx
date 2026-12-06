@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useSettings } from '../../app/hooks';
+import { useOnce } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { setActiveTracker, updateSettings } from '../../db/repo';
 import type { TrackerId } from '../../domain/types';
@@ -18,6 +19,7 @@ export const TRACKERS = [
 export function TrackerSheet({ onClose }: { onClose: () => void }) {
   const settings = useSettings();
   const { popAll } = useUI();
+  const switching = useOnce();
   const active: TrackerId = settings?.activeTracker ?? 'finance';
   return (
     <Sheet title="Chọn tracker" onClose={onClose}>
@@ -46,13 +48,15 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   aria-pressed={t.id === active}
-                  onClick={async () => {
-                    if (t.id !== active) {
-                      await setActiveTracker(t.id);
-                      popAll(); // D-64: đổi từ Cài đặt thì về thẳng màn chính của tracker mới
-                    }
-                    onClose();
-                  }}
+                  onClick={() =>
+                    void switching.run(async () => {
+                      if (t.id !== active) {
+                        await setActiveTracker(t.id);
+                        popAll(); // D-64: đổi từ Cài đặt thì về thẳng màn chính của tracker mới
+                      }
+                      onClose();
+                    })
+                  }
                   className="flex min-h-[61px] w-full items-center justify-between gap-3 py-2 text-left text-muc active:bg-nen-phim"
                 >
                   {body}
@@ -72,6 +76,7 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
   const settings = useSettings();
   const [name, setName] = useState(settings?.name ?? '');
   const { showToast } = useUI();
+  const saving = useOnce(); // chạm hai lần: một lần lưu, một thông báo; lỗi thì bảng giữ nguyên
   return (
     <Sheet
       title="Hồ sơ"
@@ -79,11 +84,14 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
       footer={
         <Button
           block
-          onClick={async () => {
-            await updateSettings({ name: name.trim() || undefined });
-            showToast({ text: 'Đã lưu hồ sơ' });
-            onClose();
-          }}
+          disabled={saving.busy}
+          onClick={() =>
+            void saving.run(async () => {
+              await updateSettings({ name: name.trim() || undefined });
+              showToast({ text: 'Đã lưu hồ sơ' });
+              onClose();
+            })
+          }
         >
           Lưu
         </Button>

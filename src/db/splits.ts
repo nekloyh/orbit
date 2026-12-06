@@ -5,7 +5,7 @@
 import { type SettleKind, type SplitInput, personKey, splitDebts, splitProblem, splitShares } from '../domain/split';
 import { newId } from '../domain/text';
 import type { Debt, Split, SplitGroup, SplitMode, Transaction } from '../domain/types';
-import { addTransaction } from './repo';
+import { addTransaction, putTransactions, removeTransactions } from './repo';
 import { db } from './schema';
 
 export interface NewSplit {
@@ -28,7 +28,9 @@ export interface NewSplit {
  */
 export async function createSplit(input: NewSplit, now = Date.now()): Promise<{ split: Split; txs: Transaction[] }> {
   const others = input.others.map((o) => ({ name: o.name.trim().replace(/\s+/g, ' '), parts: input.mode === 'equal' ? 1 : Math.max(1, Math.round(o.parts)) }));
-  const shape: SplitInput = { total: input.total, mode: input.mode, myParts: input.mode === 'equal' ? 1 : Math.max(1, Math.round(input.myParts)), others, payer: input.payer?.trim() || null };
+  // Tổng làm tròn về đồng trước khi kiểm: tổng 0,4 đồng là chưa nhập tổng, không phải lần chia 0 đồng.
+  const total = Number.isFinite(input.total) ? Math.round(input.total) : 0;
+  const shape: SplitInput = { total, mode: input.mode, myParts: input.mode === 'equal' ? 1 : Math.max(1, Math.round(input.myParts)), others, payer: input.payer?.trim() || null };
   const problem = splitProblem(shape);
   if (problem) throw new Error(problem);
   const plan = splitShares(shape);
@@ -36,7 +38,7 @@ export async function createSplit(input: NewSplit, now = Date.now()): Promise<{ 
     id: newId(),
     date: input.date,
     note: input.note.trim(),
-    total: Math.round(input.total),
+    total,
     categoryId: input.categoryId,
     mode: input.mode,
     payer: shape.payer,
@@ -73,10 +75,10 @@ export async function createSplit(input: NewSplit, now = Date.now()): Promise<{ 
  * Trả lại những gì đã xóa để khôi phục (Xóa cả lần chia ở Sửa giao dịch có Hoàn tác).
  */
 export async function deleteSplit(splitId: string): Promise<{ split?: Split; txs: Transaction[]; debts: Debt[] }> {
-  return db.transaction('rw', [db.splits, db.debts, db.transactions], async () => {
+  return db.transaction('rw', [db.splits, db.debts, db.transactions, db.dayMarks], async () => {
     const txs = await db.transactions.where('splitId').equals(splitId).toArray();
     const split = await db.splits.get(splitId);
-    await db.transactions.bulkDelete(txs.map((t) => t.id));
+    await removeTransactions(txs);
     await db.splits.delete(splitId);
     const debts: Debt[] = [];
     for (const debtId of new Set(txs.flatMap((t) => (t.debtId ? [t.debtId] : [])))) {
@@ -90,11 +92,24 @@ export async function deleteSplit(splitId: string): Promise<{ split?: Split; txs
   });
 }
 
+/**
+ * Hoàn tác deleteSplit, trong một giao dịch Dexie. D-45: mỗi người mỗi chiều một khoản chia tiền. Trong lúc thông báo
+ * Hoàn tác còn hiện mà đã chia lần mới với cùng người, cùng chiều, lần chia mới đã tạo khoản chia tiền mới (khoản cũ đã bị
+ * xóa vì hết giao dịch): khi đó các khoản của lần chia được khôi phục gắn vào khoản đang có, không dựng lại khoản cũ.
+ */
 export async function restoreSplit(removed: { split?: Split; txs: Transaction[]; debts: Debt[] }): Promise<void> {
-  await db.transaction('rw', [db.splits, db.debts, db.transactions], async () => {
-    await db.debts.bulkPut(removed.debts);
+  await db.transaction('rw', [db.splits, db.debts, db.transactions, db.dayMarks], async () => {
+    const current = (await db.debts.toArray()).filter((d) => d.split);
+    const moved = new Map<string, string>();
+    for (const d of removed.debts) {
+      const same = current
+        .filter((x) => x.id !== d.id && x.direction === d.direction && personKey(x.person) === personKey(d.person))
+        .sort((a, b) => b.createdAt - a.createdAt)[0];
+      if (same) moved.set(d.id, same.id);
+      else await db.debts.put(d);
+    }
     if (removed.split) await db.splits.put(removed.split);
-    await db.transactions.bulkPut(removed.txs);
+    await putTransactions(removed.txs.map((t) => (t.debtId && moved.has(t.debtId) ? { ...t, debtId: moved.get(t.debtId)! } : t)));
   });
 }
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useRecorder } from '../../app/actions';
 import { useDebts } from '../../app/hooks';
+import { useOnce } from '../../app/once';
 import type { DebtDirection } from '../../domain/types';
 import { createDebt, deleteDebt } from '../../db/repo';
 import { AmountField } from '../../ui/AmountField';
@@ -35,23 +36,26 @@ export function NewDebtSheet({
   const people = [...new Set(debts.map((d) => d.person))];
   const verb = direction === 'lent' ? 'Cho vay' : 'Đi vay';
 
-  const save = async () => {
-    const name = person.trim();
-    await record(
-      async () => (await createDebt({ person: name, direction, dueDate: due || undefined, note }, amount, date, Date.now(), walletId)).tx,
-      `${verb} ${name}`,
-      async (t) => deleteDebt(t.debtId!),
-    );
-    onCreated?.();
-    onClose();
-  };
+  // Chạm hai lần không tạo hai khoản vay; lỗi thì bảng giữ nguyên (useOnce).
+  const saving = useOnce();
+  const save = () =>
+    saving.run(async () => {
+      const name = person.trim();
+      await record(
+        async () => (await createDebt({ person: name, direction, dueDate: due || undefined, note }, amount, date, Date.now(), walletId)).tx,
+        `${verb} ${name}`,
+        async (t) => void (await deleteDebt(t.debtId!)),
+      );
+      onCreated?.();
+      onClose();
+    });
 
   return (
     <Sheet
       title={verb}
       onClose={onClose}
       footer={
-        <Button block disabled={!person.trim() || amount <= 0} onClick={save}>
+        <Button block disabled={!person.trim() || amount <= 0 || saving.busy} onClick={() => void save()}>
           Lưu
         </Button>
       }

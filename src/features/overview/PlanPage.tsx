@@ -1,6 +1,7 @@
 /** F-20 kế hoạch tháng 1 phút, F-25 sửa giữa tháng, F-62 hạn mức danh mục. */
 import { useEffect, useState } from 'react';
 import { useCategories, usePlan, useWallets } from '../../app/hooks';
+import { useOnce } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { fixedTotal, flexMonthOf } from '../../domain/budget';
 import { addMonths, daysInMonth, formatMonthShort } from '../../domain/dates';
@@ -27,6 +28,7 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
   const walletOptions = wallets.all.filter((w) => !w.archived || w.id === (draft?.incomeWalletId ?? INCOME_WALLET_ID)).map((w) => ({ value: w.id, label: w.name }));
   const [copied, setCopied] = useState(false);
   const [showLimits, setShowLimits] = useState(false);
+  const saving = useOnce();
 
   useEffect(() => {
     if (existing === undefined || draft) return;
@@ -52,13 +54,15 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
   const expenseCats = categories.filter((c) => c.type === 'expense' && (!c.archived || draft.categoryLimits[c.id]));
   const limitSum = Object.values(draft.categoryLimits).reduce((s, v) => s + v, 0);
 
-  const save = async () => {
-    const limits = Object.fromEntries(Object.entries(draft.categoryLimits).filter(([, v]) => v > 0));
-    const fixedItems = draft.fixedItems.filter((f) => f.name.trim() || f.amount > 0).map((f) => ({ ...f, name: f.name.trim() || 'Khoản cố định' }));
-    await savePlan({ ...draft, fixedItems, categoryLimits: limits });
-    showToast({ text: `Đã lưu ngân sách ${formatMonthShort(month)}` });
-    onBack();
-  };
+  // Chạm hai lần chỉ lưu và đóng trang một lần: onBack bỏ trang trên cùng, gọi hai lần là đóng luôn trang nằm dưới (v0.16.3).
+  const save = () =>
+    saving.run(async () => {
+      const limits = Object.fromEntries(Object.entries(draft.categoryLimits).filter(([, v]) => v > 0));
+      const fixedItems = draft.fixedItems.filter((f) => f.name.trim() || f.amount > 0).map((f) => ({ ...f, name: f.name.trim() || 'Khoản cố định' }));
+      await savePlan({ ...draft, fixedItems, categoryLimits: limits });
+      showToast({ text: `Đã lưu ngân sách ${formatMonthShort(month)}` });
+      onBack();
+    });
 
   return (
     <Page title={title} onBack={onBack}>
@@ -183,7 +187,7 @@ export function PlanPage({ month, onBack }: { month: string; onBack: () => void 
           )}
         </section>
 
-        <Button block onClick={save} data-testid="plan-save" className="mt-2">
+        <Button block disabled={saving.busy} onClick={() => void save()} data-testid="plan-save" className="mt-2">
           Lưu ngân sách
         </Button>
       </div>

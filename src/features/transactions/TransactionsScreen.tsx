@@ -6,8 +6,9 @@
  */
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCategories, useTxLookup } from '../../app/hooks';
+import { useSaveFailed } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { dayNet } from '../../domain/calendar';
 import { addDays, dayHeadingParts, formatMonthLabel, monthOf } from '../../domain/dates';
@@ -16,9 +17,11 @@ import { formatNumber, formatSigned, formatVND } from '../../domain/money';
 import { categoriesByUsage } from '../../domain/suggest';
 import { normalizeText } from '../../domain/text';
 import { createTextSearch } from '../../domain/textSearch';
+import { canDuplicate, mayDeleteMore } from '../../domain/txLinks';
 import type { Transaction } from '../../domain/types';
 import { deleteTransaction, duplicateTransaction, restoreTransaction } from '../../db/repo';
 import { db } from '../../db/schema';
+import { ChunkBoundary } from '../../ui/ChunkBoundary';
 import { Button, Chip, IconButton } from '../../ui/controls';
 import { NavSpacer } from '../../ui/BottomNav';
 import { Icon } from '../../ui/Icon';
@@ -26,6 +29,8 @@ import { GroupHeader, Paper, RowBody } from '../../ui/List';
 import { SwipeRow } from '../../ui/SwipeRow';
 import { Sheet } from '../../ui/Sheet';
 import { GAIN_KINDS, type TxLookup, txGlyph, txHiddenLabel, txName, txSign, txSub } from '../ledger/txDisplay';
+
+const DeleteLinkedSheet = lazy(() => import('./DeleteLinkedSheet').then((m) => ({ default: m.DeleteLinkedSheet })));
 
 type Row = { type: 'day'; date: string; net: number; noSpend: boolean } | { type: 'tx'; tx: Transaction; first: boolean };
 type Filter = 'all' | 'expense' | 'income' | string;
@@ -210,13 +215,25 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
     parentRef.current?.scrollTo({ top: 0 });
   }, [filter, q, month]);
 
+  // Khoản của lần chia, khoản gốc của khoản vay: xóa kéo theo giao dịch khác nên hỏi lại trước (v0.16.3).
+  const [confirmDelete, setConfirmDelete] = useState<Transaction | null>(null);
+  const failed = useSaveFailed();
   const remove = async (t: Transaction) => {
-    await deleteTransaction(t.id);
-    ui.showToast({ text: `Đã xóa ${formatVND(t.amount)}`, undo: () => restoreTransaction(t) });
+    if (mayDeleteMore(t)) return setConfirmDelete(t);
+    try {
+      const removed = await deleteTransaction(t.id);
+      if (removed) ui.showToast({ text: `Đã xóa ${formatVND(removed.amount)}`, undo: () => restoreTransaction(removed) });
+    } catch (e) {
+      failed(e);
+    }
   };
   const duplicate = async (t: Transaction) => {
-    const copy = await duplicateTransaction(t.id, today);
-    if (copy) ui.showToast({ text: `Đã nhân bản ${formatVND(copy.amount)} sang hôm nay`, undo: () => deleteTransaction(copy.id) });
+    try {
+      const copy = await duplicateTransaction(t.id, today);
+      if (copy) ui.showToast({ text: `Đã nhân bản ${formatVND(copy.amount)} sang hôm nay`, undo: () => deleteTransaction(copy.id) });
+    } catch (e) {
+      failed(e);
+    }
   };
 
   return (
@@ -319,13 +336,14 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
                   ) : (
                     <SwipeRow
                       id={row.tx.id}
-                      width={168}
+                      // F-42: khoản gắn khoản vay hay lần chia không nhân bản được, chỉ còn nút Xóa.
+                      width={canDuplicate(row.tx) ? 168 : 84}
                       first={row.first}
                       openId={openRow}
                       setOpenId={setOpenRow}
                       onTap={() => ui.openAdd({ edit: row.tx.id })}
                       actions={[
-                        { label: 'Nhân bản', tone: 'ink', run: () => void duplicate(row.tx) },
+                        ...(canDuplicate(row.tx) ? [{ label: 'Nhân bản', tone: 'ink' as const, run: () => void duplicate(row.tx) }] : []),
                         { label: 'Xóa', tone: 'bad', run: () => void remove(row.tx) },
                       ]}
                     >
@@ -339,6 +357,14 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
           <NavSpacer />
         </div>
       </Paper>
+
+      {confirmDelete && (
+        <ChunkBoundary onClose={() => setConfirmDelete(null)}>
+          <Suspense fallback={null}>
+            <DeleteLinkedSheet tx={confirmDelete} onClose={() => setConfirmDelete(null)} onDeleted={() => setConfirmDelete(null)} />
+          </Suspense>
+        </ChunkBoundary>
+      )}
 
       {filterSheet && dateKeys && (
         <Sheet title="Bộ lọc" onClose={() => setFilterSheet(false)}>
