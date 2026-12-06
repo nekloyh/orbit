@@ -1,12 +1,29 @@
-/** F-31 xuất JSON + CSV, N-04 sao lưu 1 chạm qua share sheet, F-32 khôi phục, F-33 trạng thái nhắc. */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { shareOrDownload } from '../../app/files';
+/**
+ * F-31 xuất JSON + CSV, N-04 sao lưu 1 chạm qua share sheet, F-32 khôi phục, F-33 trạng thái nhắc.
+ * v0.16.3: bảng xác nhận so file với dữ liệu trên máy; khôi phục giữ bản chụp dữ liệu cũ trong bộ nhớ để Hoàn tác hoặc tải
+ * về; lời hướng dẫn theo đường gửi file thật (chia sẻ hay tải về). Màn chào mở đúng trang này để khôi phục (D-68).
+ */
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ShareRoute, shareOrDownload, shareRoute } from '../../app/files';
 import { useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { formatDMY, toISODate } from '../../domain/dates';
 import { transactionsToCSV } from '../../domain/exportFormats';
 import type { BackupFile } from '../../domain/types';
-import { BackupError, backupFileName, backupStats, exportBackup, importBackup, parseBackupText } from '../../db/backup';
+import {
+  BackupError,
+  type CheckedBackup,
+  type RestorePreview,
+  backupFileName,
+  backupProblem,
+  exportBackup,
+  hasOwnData,
+  importBackup,
+  previewRestore,
+  readBackupFile,
+  restoreErrorText,
+  undoImport,
+} from '../../db/backup';
 import { ensureSeed, updateSettings } from '../../db/repo';
 import { isIOS } from '../../app/env';
 import { Button, Card, SectionTitle } from '../../ui/controls';
@@ -17,92 +34,248 @@ interface Prepared {
   json: File;
   csv: File;
   count: number;
+  route: ShareRoute;
+  /** Dòng lỗi trong file vừa xuất (chạy đúng phần kiểm của khôi phục), null là khôi phục được. */
+  problem: string | null;
 }
 
 async function prepareFiles(): Promise<Prepared> {
   const now = new Date();
   const backup = await exportBackup(now.getTime());
   const d = backup.data;
-  return {
-    json: new File([JSON.stringify(backup)], backupFileName('json', now), { type: 'application/json' }),
-    csv: new File([transactionsToCSV(d.transactions, d.categories, d.goals, d.debts)], backupFileName('csv', now), { type: 'text/csv' }),
-    count: d.transactions.length,
-  };
+  const text = JSON.stringify(backup);
+  const json = new File([text], backupFileName('json', now), { type: 'application/json' });
+  const csv = new File([transactionsToCSV(d.transactions, d.categories, d.goals, d.debts)], backupFileName('csv', now), { type: 'text/csv' });
+  return { json, csv, count: d.transactions.length, route: shareRoute([json, csv]), problem: backupProblem(text) };
+}
+
+// ---------- Bản chụp trước lần khôi phục gần nhất ----------
+
+/**
+ * Giữ trong bộ nhớ của phiên (không ghi vào kho, không đổi lược đồ) tới khi đóng app. Nằm ngoài component vì khôi phục
+ * có thể đổi cả cây giao diện (file của màn chào làm app quay lại màn chào) và trang Sao lưu được dựng lại.
+ */
+interface LastRestore {
+  before: BackupFile;
+  at: number;
+}
+let lastRestore: LastRestore | null = null;
+const restoreListeners = new Set<() => void>();
+function setLastRestore(value: LastRestore | null): void {
+  lastRestore = value;
+  for (const listener of restoreListeners) listener();
+}
+function subscribeRestore(listener: () => void): () => void {
+  restoreListeners.add(listener);
+  return () => restoreListeners.delete(listener);
+}
+function useLastRestore(): LastRestore | null {
+  return useSyncExternalStore(subscribeRestore, () => lastRestore);
 }
 
 function ago(ms: number): string {
   const days = Math.floor((Date.now() - ms) / 86_400_000);
-  const when = `${formatDMY(toISODate(new Date(ms)))} ${new Date(ms).toTimeString().slice(0, 5)}`;
+  const when = `${formatDMY(toISODate(new Date(ms)))} ${clock(ms)}`;
   return days <= 0 ? `hôm nay (${when})` : `${days} ngày trước (${when})`;
+}
+
+function clock(ms: number): string {
+  return new Date(ms).toTimeString().slice(0, 5);
+}
+
+/**
+ * Lời chỉ chỗ lưu theo máy (U-02, D-108) và theo đường gửi file thật (v0.16.3): Chrome Android không chia sẻ được .json nên
+ * tải file về. iPhone (iOS 15 trở lên) luôn chia sẻ được file nên giữ câu cũ.
+ */
+function whereText(route: ShareRoute): string {
+  const parts = 'Gồm file JSON (đủ mọi dữ liệu, dùng để khôi phục) và file CSV giao dịch';
+  if (isIOS()) return `Chọn "Lưu vào Tệp" → iCloud Drive để file nằm ngoài iPhone. ${parts} (mở bằng Numbers/Excel).`;
+  return route === 'download'
+    ? `Hai file tải về thư mục Tải xuống của máy. Muốn giữ ở nơi khác thì tải lên Drive. ${parts} (mở bằng Google Trang tính/Excel).`
+    : `Chọn Drive trong bảng chia sẻ để file nằm ngoài máy này. ${parts} (mở bằng Google Trang tính/Excel).`;
+}
+
+interface Pending {
+  checked: CheckedBackup;
+  preview: RestorePreview;
+  /** Trên máy đã có dữ liệu: sau khi khôi phục giữ bản chụp để Hoàn tác (màn chào thì không cần). */
+  undoable: boolean;
 }
 
 export function BackupPage({ onBack }: { onBack: () => void }) {
   const { showToast } = useUI();
   const settings = useSettings();
+  const last = useLastRestore();
   const [files, setFiles] = useState<Prepared | null>(null);
-  const [pending, setPending] = useState<BackupFile | null>(null);
+  const [prepError, setPrepError] = useState(false);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [reading, setReading] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(() => {
-    void prepareFiles().then(setFiles);
+    setPrepError(false);
+    prepareFiles().then(setFiles, (e: unknown) => {
+      console.error('Không chuẩn bị được file sao lưu', e);
+      setFiles(null);
+      setPrepError(true);
+    });
   }, []);
   useEffect(refresh, [refresh]);
 
-  const backupNow = async () => {
+  /** Gửi hoặc tải file; khóa nút trong lúc bảng chia sẻ đang mở (bấm hai lần thì lần sau lỗi và app tải file thay). */
+  const send = async (list: File[], title: string, done?: (result: 'shared' | 'downloaded') => Promise<void> | void) => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    try {
+      const result = await shareOrDownload(list, title);
+      if (result !== 'cancelled') await done?.(result);
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  };
+
+  const backupNow = () => {
     if (!files) return;
-    const result = await shareOrDownload([files.json, files.csv], 'Sao lưu Orbit');
-    if (result === 'cancelled') return;
-    await updateSettings({ lastBackupAt: Date.now() });
-    showToast({ text: result === 'shared' ? 'Đã gửi file sao lưu' : 'Đã tải file sao lưu' });
+    void send([files.json, files.csv], 'Sao lưu Orbit', async (result) => {
+      await updateSettings({ lastBackupAt: Date.now() });
+      showToast({ text: result === 'shared' ? 'Đã gửi file sao lưu' : 'Đã tải file sao lưu vào thư mục Tải xuống' });
+    });
   };
 
   const onPick = async (file: File | undefined) => {
     setError('');
     if (!file) return;
+    setReading(true);
     try {
-      setPending(parseBackupText(await file.text()));
+      const checked = await readBackupFile(file);
+      const current = await exportBackup();
+      setPending({ checked, preview: previewRestore(checked.file, current), undoable: hasOwnData(current.data) });
     } catch (e) {
-      setError(e instanceof BackupError ? e.message : 'Không đọc được file.');
+      if (e instanceof BackupError) {
+        if (e.detail) console.warn('File sao lưu bị từ chối', e.detail);
+        setError(e.message);
+      } else {
+        console.error('Đọc file sao lưu lỗi', e);
+        setError('Không đọc được file. Thử chọn lại.');
+      }
     } finally {
+      setReading(false);
       if (picker.current) picker.current.value = '';
     }
   };
 
   const restore = async () => {
-    if (!pending) return;
+    if (!pending || restoring) return;
+    setRestoring(true);
     try {
-      await importBackup(pending);
+      const before = await importBackup(pending.checked);
       await ensureSeed();
+      // Màn chào (chưa có dữ liệu) không cần Hoàn tác; bản chụp của lần khôi phục trước đó (nếu có) vẫn giữ.
+      if (pending.undoable) setLastRestore({ before, at: Date.now() });
       setPending(null);
       showToast({ text: 'Đã khôi phục dữ liệu' });
       refresh();
     } catch (e) {
+      console.error('Khôi phục lỗi', e);
       setPending(null);
-      setError(`Khôi phục lỗi, dữ liệu hiện tại giữ nguyên. (${e instanceof Error ? e.message : String(e)})`);
+      setError(restoreErrorText(e));
+    } finally {
+      setRestoring(false);
     }
   };
 
-  const stats = pending ? backupStats(pending) : null;
+  /** Hoàn tác khôi phục: nhập lại bản chụp, nguyên tử như khôi phục; thông báo có Hoàn tác để về lại dữ liệu của file. */
+  const undoRestore = async () => {
+    if (!last || undoing) return;
+    setUndoing(true);
+    setError('');
+    try {
+      const replaced = await undoImport(last.before);
+      await ensureSeed();
+      setLastRestore(null);
+      showToast({
+        text: 'Đã trở lại dữ liệu trước khi khôi phục',
+        undo: async () => {
+          const before = await undoImport(replaced);
+          await ensureSeed();
+          setLastRestore({ before, at: last.at });
+          refresh();
+        },
+      });
+      refresh();
+    } catch (e) {
+      console.error('Hoàn tác khôi phục lỗi', e);
+      setError(restoreErrorText(e));
+    } finally {
+      setUndoing(false);
+    }
+  };
+
+  const saveBefore = () => {
+    if (!last) return;
+    const name = backupFileName('json', new Date(last.before.exportedAt), 'truoc-khoi-phuc');
+    void send([new File([JSON.stringify(last.before)], name, { type: 'application/json' })], 'Dữ liệu trước khi khôi phục');
+  };
+
+  const closeSheet = () => {
+    if (!restoring) setPending(null);
+  };
 
   return (
     <Page title="Sao lưu" onBack={onBack}>
       <div className="space-y-3">
+        {last && (
+          <div role="status" className="rounded-2xl bg-vang px-4 py-3" data-testid="restore-undo-card">
+            <p className="m-0 text-[15px] leading-5 font-semibold">Đã khôi phục lúc {clock(last.at)}</p>
+            <p className="m-0 mt-1 text-[13px] leading-[18px] text-chu-phu">Dữ liệu trước đó còn giữ tới khi đóng app.</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4">
+              <Button size="md" disabled={undoing} onClick={() => void undoRestore()} data-testid="restore-undo">
+                {undoing ? 'Đang hoàn tác…' : 'Hoàn tác'}
+              </Button>
+              <Button variant="ghost" disabled={sending} onClick={saveBefore} data-testid="restore-save-before">
+                Tải bản trước khi khôi phục
+              </Button>
+            </div>
+          </div>
+        )}
+
         <Card>
           <SectionTitle>Sao lưu</SectionTitle>
           <p className="text-[15px]">
             Lần gần nhất: <b>{settings?.lastBackupAt ? ago(settings.lastBackupAt) : 'chưa sao lưu lần nào'}</b>
           </p>
-          <Button block className="mt-3" disabled={!files} onClick={backupNow} data-testid="backup-now">
-            Sao lưu ngay ({files?.count ?? '…'} giao dịch)
+          <Button block className="mt-3" disabled={!files || sending} onClick={backupNow} data-testid="backup-now">
+            Sao lưu ngay{files ? ` (${files.count} giao dịch)` : prepError ? '' : ' (… giao dịch)'}
           </Button>
-          {/* U-02: lời chỉ chỗ lưu theo máy; iPhone giữ câu cũ. */}
+          {prepError && (
+            <p className="mt-2 text-[13px] text-bad" role="alert" data-testid="backup-prep-error">
+              Chưa đọc được dữ liệu để sao lưu.{' '}
+              <button type="button" className="hit font-semibold underline" onClick={refresh}>
+                Thử lại
+              </button>
+            </p>
+          )}
+          {files?.problem && (
+            <p className="mt-2 text-[13px] text-bad" role="alert" data-testid="backup-problem">
+              {files.problem} File vẫn lưu được nhưng chưa khôi phục được: sửa hoặc xóa khoản đó rồi sao lưu lại.
+            </p>
+          )}
           <p className="mt-2 text-[13px] text-muted" data-testid="backup-where">
-            {isIOS()
-              ? 'Chọn "Lưu vào Tệp" → iCloud Drive để file nằm ngoài iPhone. Gồm file JSON (đủ mọi dữ liệu, dùng để khôi phục) và file CSV giao dịch (mở bằng Numbers/Excel).'
-              : 'Chọn Drive trong bảng chia sẻ để file nằm ngoài điện thoại (trên máy tính, file vào thư mục Tải xuống). Gồm file JSON (đủ mọi dữ liệu, dùng để khôi phục) và file CSV giao dịch (mở bằng Google Trang tính/Excel).'}
+            {whereText(files?.route ?? 'download')}
           </p>
-          <Button variant="ghost" className="mt-1 px-0" disabled={!files} onClick={() => files && void shareOrDownload([files.csv], 'Giao dịch Orbit')}>
+          <Button
+            variant="ghost"
+            className="mt-1 px-0"
+            disabled={!files || sending}
+            onClick={() => files && void send([files.csv], 'Giao dịch Orbit')}
+          >
             Chỉ xuất CSV giao dịch
           </Button>
         </Card>
@@ -118,34 +291,79 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
             data-testid="restore-input"
             onChange={(e) => void onPick(e.target.files?.[0])}
           />
-          <Button variant="secondary" block className="mt-3" onClick={() => picker.current?.click()}>
-            Chọn file sao lưu
+          <Button variant="secondary" block className="mt-3" disabled={reading || restoring} onClick={() => picker.current?.click()}>
+            {reading ? 'Đang đọc file…' : 'Chọn file sao lưu'}
           </Button>
-          {error && <p className="mt-2 text-[15px] text-bad">{error}</p>}
+          {error && (
+            <p className="mt-2 text-[15px] text-bad" role="alert" data-testid="restore-error">
+              {error}
+            </p>
+          )}
         </Card>
       </div>
 
-      {pending && stats && (
+      {pending && (
         <Sheet
           title="Khôi phục từ file?"
-          onClose={() => setPending(null)}
+          onClose={closeSheet}
           footer={
-            <Button block variant="danger" onClick={restore} data-testid="restore-confirm">
-              Thay toàn bộ dữ liệu hiện tại
+            <Button block variant="danger" disabled={restoring} onClick={() => void restore()} data-testid="restore-confirm">
+              {restoring ? 'Đang khôi phục…' : 'Thay toàn bộ dữ liệu hiện tại'}
             </Button>
           }
         >
-          <ul className="space-y-1 text-[15px]">
-            <li>
-              <b>{stats.transactions}</b> giao dịch{stats.from && stats.to ? ` (${formatDMY(stats.from)} – ${formatDMY(stats.to)})` : ''}
-            </li>
-            <li>
-              {pending.data.monthPlans.length} kế hoạch tháng · {pending.data.goals.length} quỹ · {pending.data.debts.length} khoản vay
-            </li>
-            <li className="text-muted">Xuất lúc {ago(pending.exportedAt)}</li>
-          </ul>
+          <RestoreSummary pending={pending} />
         </Sheet>
       )}
     </Page>
+  );
+}
+
+function Side({ title, stats, children }: { title: string; stats: RestorePreview['file']; children?: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="m-0 text-[13px] leading-[18px] text-chu-phu">{title}</p>
+      <p className="m-0 mt-0.5 text-[15px] leading-5">
+        <b>{stats.transactions}</b> giao dịch
+      </p>
+      <p className="m-0 text-[13px] leading-[18px]">{stats.to ? `mới nhất ${formatDMY(stats.to)}` : 'chưa có giao dịch'}</p>
+      {children}
+    </div>
+  );
+}
+
+function RestoreSummary({ pending }: { pending: Pending }) {
+  const { checked, preview, undoable } = pending;
+  const d = checked.file.data;
+  return (
+    <div className="space-y-3" data-testid="restore-summary">
+      <div className="grid grid-cols-2 gap-3">
+        <Side title="Trong file" stats={preview.file}>
+          <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Xuất {ago(checked.file.exportedAt)}</p>
+        </Side>
+        <Side title="Đang có trên máy" stats={preview.current} />
+      </div>
+      {preview.older && (
+        <p className="m-0 text-[15px] leading-5 font-semibold text-bad" data-testid="restore-older">
+          File cũ hơn dữ liệu trên máy
+          {preview.newer > 0 ? `: ${preview.newer} khoản ghi hoặc sửa sau lúc xuất file sẽ mất.` : '. Khoản ghi sau lúc xuất file sẽ mất.'}
+        </p>
+      )}
+      <p className="m-0 text-[13px] leading-[18px]">
+        Trong file: {d.monthPlans.length} kế hoạch tháng · {d.goals.length} quỹ · {d.debts.length} khoản vay
+      </p>
+      {checked.rounded > 0 && (
+        <p className="m-0 text-[13px] leading-[18px]" data-testid="restore-rounded">
+          Có {checked.rounded} số tiền lẻ, đã làm tròn về đồng.
+        </p>
+      )}
+      {checked.unknown.length > 0 && (
+        <p className="m-0 text-[13px] leading-[18px] text-bad" data-testid="restore-unknown">
+          File có dữ liệu bản này chưa biết ({checked.unknown.slice(0, 3).join(', ')}
+          {checked.unknown.length > 3 ? '…' : ''}), sẽ bị bỏ. Cập nhật Orbit rồi khôi phục để giữ đủ.
+        </p>
+      )}
+      {undoable && <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Khôi phục xong vẫn hoàn tác được cho tới khi đóng app.</p>}
+    </div>
   );
 }

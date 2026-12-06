@@ -2,9 +2,9 @@
  * Galaxy S9+ (D-75): Chromium khổ 412 × 774 (app đã cài, sau thanh trạng thái và ba nút Android), không tai thỏ.
  * Chạy trong project `galaxy-s9plus` của playwright.config.ts; project iPhone bỏ qua file này.
  */
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Download, type Page } from '@playwright/test';
 import { mockOpenAI, saveFakeKey } from './ai-mock';
-import { NOW, addScreen, back, onboardWithPlan, openAdd, openTab, settle } from './fixtures';
+import { NOW, addScreen, back, finishOnboarding, onboardWithPlan, openAdd, openBackupPage, openTab, settle } from './fixtures';
 
 const test = base.extend<{ app: Page }>({
   /** App đã cài trên Android: display-mode standalone (giả lập qua navigator.standalone), không vùng an toàn, giờ cố định. */
@@ -152,4 +152,26 @@ test('D-81: Nhập nhanh trên khổ 412 — Nói, Ảnh vừa một hàng; Quay
   await page.goBack();
   await expect(addScreen(page)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (history.state as { orbit?: number } | null)?.orbit ?? 0)).toBe(0);
+});
+
+test('U-02 v0.16.3: Chrome Android không chia sẻ được file .json — lời hướng dẫn nói tải về Tải xuống; bấm hai lần chỉ tải một lần', async ({ app: page }) => {
+  await page.addInitScript(() => {
+    // Như Chrome Android: chia sẻ được .csv (text/*), không chia sẻ được .json.
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: (d: ShareData) => !(d.files ?? []).some((f) => f.name.endsWith('.json')),
+    });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async () => undefined });
+  });
+  await finishOnboarding(page);
+  await openBackupPage(page);
+  await expect(page.getByTestId('backup-where')).toContainText('Hai file tải về thư mục Tải xuống của máy. Muốn giữ ở nơi khác thì tải lên Drive.');
+  await expect(page.getByTestId('backup-where')).not.toContainText('bảng chia sẻ');
+  const downloads: Download[] = [];
+  page.on('download', (d) => downloads.push(d));
+  await page.getByTestId('backup-now').dblclick();
+  await expect(page.getByTestId('toast')).toHaveText('Đã tải file sao lưu vào thư mục Tải xuống');
+  await expect.poll(() => downloads.length).toBe(2);
+  await page.waitForTimeout(500);
+  expect(downloads.map((d) => d.suggestedFilename())).toEqual(['orbit-sao-luu-2026-12-01-0900.json', 'orbit-giao-dich-2026-12-01-0900.csv']);
 });

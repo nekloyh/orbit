@@ -2,9 +2,37 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { computeBudget } from '../domain/budget';
 import { debtStatuses } from '../domain/ledgers';
-import { BackupError, backupStats, exportBackup, importBackup, parseBackupText } from './backup';
+import {
+  BackupError,
+  MAX_BACKUP_BYTES,
+  backupProblem,
+  backupStats,
+  exportBackup,
+  hasOwnData,
+  importBackup,
+  parseBackupText,
+  previewRestore,
+  readBackupFile,
+  restoreErrorText,
+  undoImport,
+} from './backup';
 import fixture from './fixtures/backup-v1.json';
 import fixtureV2 from './fixtures/backup-v2.json';
+import fixtureV3 from './fixtures/backup-v3.json';
+import type {
+  AiSettings,
+  BackupData,
+  BackupFile,
+  Debt,
+  Goal,
+  Habit,
+  InsightLog,
+  MonthPlan,
+  Recurring,
+  Settings,
+  Split,
+  Transaction,
+} from '../domain/types';
 import * as repo from './repo';
 import { createSplit, deleteSplit, deleteSplitGroup, restoreSplitGroup, saveSplitGroup, settleSplitPerson } from './splits';
 import { monthTotals } from '../domain/budget';
@@ -169,7 +197,7 @@ describe('sao lưu', () => {
     const file = parseBackupText(JSON.stringify(fixture));
     await importBackup(file);
     expect(await db.transactions.count()).toBe(6);
-    expect(backupStats(file)).toEqual({ transactions: 6, from: '2026-11-05', to: '2026-11-15' });
+    expect(backupStats(file.file)).toEqual({ transactions: 6, from: '2026-11-05', to: '2026-11-15' });
     expect((await repo.getSettings()).mutedRules).toEqual(['S-01']);
   });
 
@@ -182,8 +210,8 @@ describe('sao lưu', () => {
     expect((await repo.getSettings()).activeTracker).toBeUndefined();
 
     const v2 = parseBackupText(JSON.stringify(fixtureV2));
-    expect(v2.version).toBe(3); // file version 2 được nâng lên version 3 (chưa có Chia tiền)
-    expect([v2.data.splits, v2.data.splitGroups]).toEqual([[], []]);
+    expect(v2.file.version).toBe(3); // file version 2 được nâng lên version 3 (chưa có Chia tiền)
+    expect([v2.file.data.splits, v2.file.data.splitGroups]).toEqual([[], []]);
     await importBackup(v2);
     expect(await db.transactions.count()).toBe(6);
     expect((await db.habits.orderBy('order').toArray()).map((h) => [h.name, h.perWeek, h.archived])).toEqual([
@@ -199,13 +227,13 @@ describe('sao lưu', () => {
   it('DL-02: từ chối nhật ký thói quen sai id hoặc trỏ tới thói quen không có', async () => {
     const wrongId = structuredClone(fixtureV2);
     wrongId.data.habitLogs[0]!.id = 'x';
-    expect(() => parseBackupText(JSON.stringify(wrongId))).toThrow(/habitLogs\.0\.id/);
+    expect(() => parseBackupText(JSON.stringify(wrongId))).toThrow('lần đánh dấu thói quen thứ 1: mã phải là mã thói quen:ngày');
     const orphan = structuredClone(fixtureV2);
     orphan.data.habitLogs[0] = { id: 'h-none:2026-11-27', habitId: 'h-none', date: '2026-11-27', createdAt: 1 };
-    expect(() => parseBackupText(JSON.stringify(orphan))).toThrow('không có thói quen này');
+    expect(() => parseBackupText(JSON.stringify(orphan))).toThrow('lần đánh dấu thói quen thứ 1: thói quen không có trong file');
     const badGoal = structuredClone(fixtureV2);
     badGoal.data.habits[0]!.perWeek = 9;
-    expect(() => parseBackupText(JSON.stringify(badGoal))).toThrow(/habits\.0\.perWeek/);
+    expect(() => parseBackupText(JSON.stringify(badGoal))).toThrow('thói quen thứ 1: perWeek phải từ 7 trở xuống');
   });
 
   it('từ chối file không hợp lệ và giữ nguyên dữ liệu hiện có', async () => {
@@ -216,8 +244,375 @@ describe('sao lưu', () => {
     expect(() => parseBackupText(JSON.stringify({ ...fixture, version: 99 }))).toThrow('bản Orbit mới hơn');
     const broken = structuredClone(fixture);
     (broken.data.transactions[0] as { amount: unknown }).amount = -5;
-    expect(() => parseBackupText(JSON.stringify(broken))).toThrow(/transactions\.0\.amount/);
+    expect(() => parseBackupText(JSON.stringify(broken))).toThrow('File sao lưu bị lỗi ở giao dịch thứ 1 (05/11/2026');
+    expect(() => parseBackupText(JSON.stringify(broken))).toThrow('số tiền phải từ 1 trở lên');
     expect(await db.transactions.count()).toBe(count);
+  });
+});
+
+
+/**
+ * File có mọi trường tùy chọn của mọi bảng. Kiểu Required<…>: thêm trường tùy chọn vào src/domain/types.ts mà quên ở đây
+ * thì test không biên dịch được. Một giao dịch mang đủ mọi trường (kể cả trường hiếm khi đi cùng nhau) vẫn hợp lệ.
+ */
+function everyField(): BackupFile {
+  const ai: Required<AiSettings> = {
+    smallModel: 'gpt-5.4-mini',
+    largeModel: 'gpt-5',
+    smallLimit: 2_500_000,
+    largeLimit: 250_000,
+    features: { parse: true, categorize: true, review: false, ask: true, habits: false, photo: true, voice: false },
+    tone: 'thang',
+  };
+  const wallet: Required<NonNullable<Settings['wallets']>[number]> = { id: 'w-momo', name: 'MoMo', archived: true };
+  const settings: Required<Settings> = {
+    id: 'app',
+    installedAt: 1,
+    lastBackupAt: NOW,
+    mutedRules: ['S-01'],
+    onboardingDone: true,
+    lastKind: 'save',
+    schemaVersion: 5,
+    persisted: true,
+    diagMarker: 7,
+    name: 'Lan',
+    lastWalletId: 'w-momo',
+    walletOpening: { cash: 100_000, 'w-momo': -5_000 },
+    wallets: [{ id: 'cash', name: 'Tiền mặt' }, { id: 'bank', name: 'Ngân hàng' }, wallet],
+    ai,
+    activeTracker: 'habits',
+    roundSeen: '2026-11',
+  };
+  const tx: Required<Transaction> = {
+    id: 't-all',
+    kind: 'transfer',
+    amount: 50_000,
+    categoryId: 'an-uong',
+    walletId: 'cash',
+    toWalletId: 'w-momo',
+    fixedItemId: 'rent',
+    goalId: 'g1',
+    debtId: 'd1',
+    recurringId: 'r1',
+    incomeMonth: '2026-12',
+    splitId: 's1',
+    note: 'đủ trường',
+    date: '2026-12-05',
+    createdAt: NOW,
+    updatedAt: NOW + 1,
+  };
+  const plan: Required<MonthPlan> = {
+    month: '2026-12',
+    expectedIncome: 15_000_000,
+    incomeDay: 5,
+    incomeWalletId: 'bank',
+    fixedItems: [{ id: 'rent', name: 'Nhà', amount: 5_000_000, dueDay: 5, categoryId: 'hoa-don' }],
+    savingTarget: 1_000_000,
+    categoryLimits: { 'an-uong': 3_000_000 },
+    carryOver: -200_000,
+  };
+  const recurring: Required<Recurring> = {
+    id: 'r1',
+    template: { kind: 'expense', amount: 260_000, categoryId: 'giai-tri', note: 'Netflix' },
+    rule: 'monthly',
+    dayOfMonth: 31,
+    nextDate: '2026-12-31',
+    active: true,
+  };
+  const debt: Required<Debt> = { id: 'd1', person: 'Minh', direction: 'lent', dueDate: '2026-12-20', note: 'n', createdAt: NOW, split: true };
+  const goal: Required<Goal> = { id: 'g1', name: 'Tết', target: 6_000_000, deadline: '2027-02-06', archived: false, template: 'tet', createdAt: NOW };
+  const insight: Required<InsightLog> = { id: 'i1', ruleId: 'W-08', subject: 'backup', txId: 't-all', shownAt: NOW, dismissed: true };
+  const habit: Required<Habit> = { id: 'h1', name: 'Đọc', perWeek: 7, startDate: '2026-12-01', archived: true, archivedAt: '2026-12-09', order: 0, createdAt: NOW };
+  const split: Required<Split> = {
+    id: 's1',
+    date: '2026-12-07',
+    note: 'Cơm',
+    total: 150_000,
+    categoryId: 'an-uong',
+    mode: 'parts',
+    payer: 'Lan',
+    myParts: 1,
+    myShare: 50_000,
+    members: [{ name: 'Lan', parts: 2, amount: 100_000 }],
+    createdAt: NOW,
+  };
+  return {
+    app: 'orbit',
+    version: 3,
+    exportedAt: NOW,
+    data: {
+      transactions: [tx],
+      categories: [
+        { id: 'an-uong', name: 'Ăn uống', icon: '🍜', type: 'expense', order: 0, archived: false },
+        { id: 'hoa-don', name: 'Hóa đơn', icon: '🏠', type: 'expense', order: 1, archived: true },
+      ],
+      monthPlans: [plan],
+      dayMarks: [{ date: '2026-12-03', noSpend: true }],
+      quickAdds: [{ id: 'q1', label: 'Gửi xe', amount: 5_000, categoryId: 'di-lai', note: 'gửi xe', order: 0 }],
+      recurrings: [recurring],
+      debts: [debt],
+      goals: [goal],
+      insightLogs: [insight],
+      settings: [settings],
+      habits: [habit],
+      habitLogs: [{ id: 'h1:2026-12-02', habitId: 'h1', date: '2026-12-02', createdAt: NOW }],
+      splits: [split],
+      splitGroups: [{ id: 'sg1', name: 'Cà phê', members: ['Minh', 'Lan'], createdAt: NOW }],
+    },
+  };
+}
+
+const TABLES: Record<keyof BackupData, string> = {
+  transactions: 'giao dịch',
+  categories: 'danh mục',
+  monthPlans: 'kế hoạch tháng',
+  dayMarks: 'ngày không tiêu',
+  quickAdds: 'nút ghi nhanh',
+  recurrings: 'khoản định kỳ',
+  debts: 'khoản vay',
+  goals: 'quỹ',
+  insightLogs: 'lưu ý',
+  settings: 'cài đặt',
+  habits: 'thói quen',
+  habitLogs: 'lần đánh dấu thói quen',
+  splits: 'lần chia tiền',
+  splitGroups: 'nhóm chia tiền',
+};
+
+/** Sửa một bản sao của everyField() rồi kiểm: trả lời báo lỗi, hoặc null nếu file được nhận. */
+function problemOf(edit: (d: BackupData, f: BackupFile) => void): string | null {
+  const f = everyField();
+  edit(f.data, f);
+  try {
+    parseBackupText(JSON.stringify(f));
+    return null;
+  } catch (e) {
+    expect(e).toBeInstanceOf(BackupError);
+    return (e as Error).message;
+  }
+}
+
+describe('sao lưu v0.16.3: không thể làm mất dữ liệu', () => {
+  it('xuất rồi nhập lại giữ đủ từng trường tùy chọn của mọi bảng', async () => {
+    const file = everyField();
+    await importBackup(parseBackupText(JSON.stringify(file)));
+    const after = await exportBackup(NOW);
+    for (const table of Object.keys(TABLES) as (keyof BackupData)[]) {
+      expect((file.data[table] as unknown[]).length, table).toBeGreaterThan(0);
+      expect(after.data[table], table).toStrictEqual(file.data[table]);
+    }
+    expect(after).toStrictEqual(file);
+  });
+
+  it('trường bản này chưa biết (file của bản mới hơn) được báo, không bỏ im lặng', () => {
+    const f = everyField() as unknown as { data: { settings: Record<string, unknown>[]; transactions: Record<string, unknown>[] } };
+    f.data.settings[0]!.tuongLai = 1;
+    f.data.transactions[0]!.tags = ['a'];
+    const checked = parseBackupText(JSON.stringify({ ...f, ghiChu: 'x' }));
+    expect(checked.unknown.sort()).toEqual(['ghiChu', 'settings.tuongLai', 'transactions.tags']);
+    expect(parseBackupText(JSON.stringify(everyField())).unknown).toEqual([]);
+  });
+
+  it('nhập được file version 3 của bản v0.4 – v0.10: chưa có công tắc Đọc ảnh, Giọng nói thì tắt sẵn', async () => {
+    const checked = parseBackupText(JSON.stringify(fixtureV3));
+    expect(checked.unknown).toEqual([]);
+    await importBackup(checked);
+    expect(await db.transactions.count()).toBe(11);
+    expect(await db.splits.count()).toBe(1);
+    expect((await repo.getSettings()).ai?.features).toEqual({ parse: true, categorize: true, review: true, ask: false, habits: true, photo: false, voice: false });
+    expect((await repo.verifyLedgerSums()).fixed).toEqual([]);
+  });
+
+  it('khôi phục trả bản chụp dữ liệu ngay trước đó; Hoàn tác đặt lại đúng như cũ, kể cả cài đặt AI và lần sao lưu', async () => {
+    await seedEverything();
+    const ai = everyField().data.settings[0]!.ai!;
+    await repo.updateSettings({ ai });
+    const before = await exportBackup(NOW);
+    expect(hasOwnData(before.data)).toBe(true);
+    // Chọn nhầm file cũ (v0.1): dữ liệu bị thay, cài đặt AI của máy giữ lại vì file không có.
+    const snapshot = await importBackup(parseBackupText(JSON.stringify(fixture)));
+    expect(snapshot.data).toStrictEqual(before.data);
+    expect(await db.transactions.count()).toBe(6);
+    expect((await repo.getSettings()).ai).toEqual(ai);
+    const restored = await undoImport(snapshot);
+    expect(await exportBackup(NOW)).toStrictEqual(before);
+    expect(restored.data.transactions).toHaveLength(6);
+    expect((await repo.verifyLedgerSums()).fixed).toEqual([]);
+    // Hoàn tác của Hoàn tác (thông báo "Đã trở lại…" có Hoàn tác): về lại dữ liệu của file.
+    await undoImport(restored);
+    expect(await db.transactions.count()).toBe(6);
+  });
+
+  it('màn chào (chưa có dữ liệu) không cần Hoàn tác', async () => {
+    await repo.ensureSeed(NOW);
+    expect(hasOwnData((await exportBackup(NOW)).data)).toBe(false);
+    await repo.addTransaction({ kind: 'expense', amount: 1_000, categoryId: 'an-uong', date: '2026-12-01' }, NOW);
+    expect(hasOwnData((await exportBackup(NOW)).data)).toBe(true);
+  });
+
+  it('bảng xác nhận so file với dữ liệu trên máy; file cũ hơn thì báo số khoản ghi sau lúc xuất', async () => {
+    await seedEverything();
+    const old = await exportBackup(NOW);
+    const n = old.data.transactions.length;
+    await repo.addTransaction({ kind: 'expense', amount: 30_000, categoryId: 'an-uong', date: '2026-12-12' }, NOW + 60_000);
+    const current = await exportBackup(NOW + 120_000);
+    expect(previewRestore(old, current)).toEqual({
+      file: { transactions: n, from: '2026-11-05', to: '2026-12-08' },
+      current: { transactions: n + 1, from: '2026-11-05', to: '2026-12-12' },
+      newer: 1,
+      older: true,
+    });
+    expect(previewRestore(current, old)).toMatchObject({ newer: 0, older: false });
+    expect(previewRestore(current, current)).toMatchObject({ newer: 0, older: false });
+    await repo.wipeAllData();
+    await repo.ensureSeed(NOW + 200_000);
+    expect(previewRestore(old, await exportBackup(NOW + 300_000))).toMatchObject({ current: { transactions: 0, to: null }, older: false });
+  });
+
+  it('khôi phục ghi lần sao lưu gần nhất là lúc xuất file: thẻ W-08 không nhắc ngay sau khi khôi phục', async () => {
+    await repo.ensureSeed(NOW);
+    await repo.updateSettings({ onboardingDone: true, lastBackupAt: NOW - 86_400_000 });
+    const f = await exportBackup(NOW); // như "Sao lưu ngay": xuất file trước, ghi lastBackupAt sau
+    await repo.updateSettings({ lastBackupAt: NOW });
+    await importBackup(parseBackupText(JSON.stringify(f)));
+    expect((await repo.getSettings()).lastBackupAt).toBe(NOW);
+    const later = { ...f, data: { ...f.data, settings: [{ ...f.data.settings[0]!, lastBackupAt: NOW + 5 }] } };
+    await importBackup(parseBackupText(JSON.stringify(later)));
+    expect((await repo.getSettings()).lastBackupAt).toBe(NOW + 5);
+  });
+
+  it('từ chối mã trùng ở mọi bảng, kèm tên bảng và số dòng; kiểm xong trước khi xóa gì', async () => {
+    for (const [table, name] of Object.entries(TABLES) as [keyof BackupData, string][]) {
+      const row = (everyField().data[table] as unknown[]).length + 1;
+      const message = problemOf((d) => (d[table] as unknown[]).push(structuredClone((d[table] as unknown[])[0])));
+      expect(message, table).toMatch(new RegExp(`^File sao lưu bị lỗi ở ${name} thứ ${row}( \\(.*\\))?: trùng mã với ${name} thứ 1\\.$`));
+    }
+    // Tái hiện: id trùng từng lọt qua kiểm tra rồi bulkAdd ném "BulkError … ConstraintError".
+    await seedEverything();
+    const before = await exportBackup(NOW);
+    const bad = structuredClone(before);
+    bad.data.transactions.push({ ...bad.data.transactions[0]!, amount: 999 });
+    expect(() => parseBackupText(JSON.stringify(bad))).toThrow('trùng mã với giao dịch thứ 1');
+    expect(await exportBackup(NOW)).toStrictEqual(before);
+  });
+
+  it('từ chối ngày không có thật, khoản chuyển tiền thiếu hay trùng ví, ví, quỹ, khoản vay không có; nhận danh mục đã xóa', () => {
+    const tx = (d: BackupData) => d.transactions[0]!;
+    expect(problemOf((d) => (tx(d).date = '2026-02-31'))).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (đủ trường): ngày 2026-02-31 không có thật.');
+    expect(problemOf((d) => (d.habits[0]!.startDate = '2026-1-1'))).toBe('File sao lưu bị lỗi ở thói quen thứ 1: startDate "2026-1-1" phải có dạng năm-tháng-ngày.');
+    expect(problemOf((d) => (d.monthPlans[0]!.month = '2026-13'))).toBe('File sao lưu bị lỗi ở kế hoạch tháng thứ 1: tháng "2026-13" phải có dạng năm-tháng.');
+    expect(problemOf((d) => delete tx(d).toWalletId)).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): ví đến thiếu ở khoản chuyển tiền.');
+    expect(problemOf((d) => (tx(d).toWalletId = 'cash'))).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): ví đến trùng ví đi.');
+    expect(problemOf((d) => (tx(d).walletId = 'ví-ma'))).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): ví "ví-ma" không có trong danh sách ví.');
+    expect(problemOf((d) => (d.settings[0]!.wallets = undefined))).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): ví đến "w-momo" không có trong danh sách ví.');
+    expect(problemOf((d) => (tx(d).goalId = 'không-có'))).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): quỹ không có trong file.');
+    expect(problemOf((d) => (tx(d).debtId = 'không-có'))).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): khoản vay không có trong file.');
+    expect(problemOf((d) => (tx(d).categoryId = 'danh-muc-da-xoa'))).toBeNull();
+    expect(problemOf((d) => (d.quickAdds[0]!.categoryId = 'danh-muc-da-xoa'))).toBeNull();
+    expect(problemOf((d) => ((tx(d).goalId = 'x'), (tx(d).debtId = 'y')))).toBe(
+      'File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): quỹ không có trong file. Còn 1 lỗi khác.',
+    );
+    // Lời báo không có chữ tiếng Anh của zod.
+    expect(problemOf((d) => ((tx(d) as { kind: string }).kind = 'gift'))).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): loại có giá trị lạ.');
+    expect(problemOf((d) => delete (tx(d) as Partial<Transaction>).note)).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026): note thiếu.');
+  });
+
+  it('số tiền lẻ từ 1 đồng: làm tròn về đồng và đếm; dưới 1 đồng, bằng 0, âm, rỗng thì từ chối', async () => {
+    const f = everyField();
+    f.data.transactions[0]!.amount = 100.5;
+    f.data.settings[0]!.walletOpening = { cash: 100.4, 'w-momo': -99.5 };
+    f.data.monthPlans[0]!.fixedItems[0]!.amount = 5_000_000.7;
+    const checked = parseBackupText(JSON.stringify(f));
+    expect(checked.rounded).toBe(4);
+    expect(checked.file.data.transactions[0]!.amount).toBe(101);
+    expect(checked.file.data.settings[0]!.walletOpening).toEqual({ cash: 100, 'w-momo': -99 });
+    expect(checked.file.data.monthPlans[0]!.fixedItems[0]!.amount).toBe(5_000_001);
+    expect(parseBackupText(JSON.stringify(everyField())).rounded).toBe(0);
+    for (const bad of [0.5, 0, -5]) {
+      expect(problemOf((d) => (d.transactions[0]!.amount = bad)), String(bad)).toBe(
+        'File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): số tiền phải từ 1 trở lên.',
+      );
+    }
+    // NaN và Infinity thành null trong JSON.
+    expect(problemOf((d) => (d.transactions[0]!.amount = Number.NaN))).toBe('File sao lưu bị lỗi ở giao dịch thứ 1 (05/12/2026, đủ trường): số tiền sai kiểu.');
+    // Tái hiện: số dư thực có 100,5 từng làm cả file bị từ chối với "expected int".
+    await repo.ensureSeed(NOW);
+    await repo.setWalletActual('cash', 100.5);
+    expect(parseBackupText(JSON.stringify(await exportBackup(NOW))).rounded).toBe(1);
+  });
+
+  it('lúc sao lưu chạy đúng phần kiểm của khôi phục trên file vừa xuất', async () => {
+    await seedEverything();
+    expect(backupProblem(JSON.stringify(await exportBackup(NOW)))).toBeNull();
+    await db.transactions.add({ id: 'x', kind: 'save', amount: 100, categoryId: null, walletId: 'cash', goalId: 'không-có', note: 'góp quỹ ma', date: '2026-12-01', createdAt: 1, updatedAt: 1 });
+    expect(backupProblem(JSON.stringify(await exportBackup(NOW)))).toMatch(
+      /^File sao lưu có dòng lỗi: giao dịch thứ \d+ \(01\/12\/2026, góp quỹ ma\): quỹ không có trong file\.$/,
+    );
+  });
+
+  it('từ chối file quá 50 MB trước khi đọc; file đọc lỗi báo bằng lời tiếng Việt', async () => {
+    let read = false;
+    const huge = { size: MAX_BACKUP_BYTES + 1, text: async () => ((read = true), '') };
+    await expect(readBackupFile(huge)).rejects.toThrow('quá lớn để là file sao lưu của Orbit');
+    expect(read).toBe(false);
+    await expect(readBackupFile({ size: 10, text: () => Promise.reject(new DOMException('x', 'NotReadableError')) })).rejects.toThrow(
+      'Không đọc được file. File nằm trên iCloud Drive hay Drive thì tải về máy trước rồi chọn lại.',
+    );
+    expect((await readBackupFile(new Blob([JSON.stringify(fixture)]))).file.data.transactions).toHaveLength(6);
+  });
+
+  it('lỗi lúc ghi khôi phục thành lời tiếng Việt theo từng loại, không in câu lỗi tiếng Anh', () => {
+    const quota = new Dexie.AbortError('Transaction aborted', new DOMException('quota', 'QuotaExceededError'));
+    expect(restoreErrorText(quota)).toBe('Máy hết chỗ lưu nên chưa khôi phục được. Dữ liệu hiện tại giữ nguyên. Giải phóng bộ nhớ máy rồi thử lại.');
+    expect(restoreErrorText(new Dexie.DatabaseClosedError())).toContain('Orbit vừa cập nhật ở cửa sổ khác');
+    const bulk = new Dexie.BulkError('transactions.bulkAdd(): 1 of 2 operations failed', { 1: new DOMException('c', 'ConstraintError') });
+    expect(restoreErrorText(bulk)).toBe('File có hai dòng trùng mã nên chưa khôi phục được. Dữ liệu hiện tại giữ nguyên.');
+    expect(restoreErrorText(new Error('boom'))).toBe('Khôi phục lỗi, chưa đổi gì. Dữ liệu hiện tại giữ nguyên. Đóng app, mở lại rồi thử lại.');
+  });
+});
+
+describe('D-xx hai cửa sổ cùng mở kho dữ liệu', () => {
+  it('bản đang chạy gặp cửa sổ mở bản mới hơn: đóng kho, báo cần tải lại, không chặn bản mới', async () => {
+    const name = 'orbit-hai-cua-so';
+    await Dexie.delete(name);
+    const running = new OrbitDB(name);
+    await running.open();
+    expect(running.access).toBe('open');
+    const changes: string[] = [];
+    running.onAccessChange(() => changes.push(running.access));
+    class NextDB extends OrbitDB {
+      constructor(n: string) {
+        super(n);
+        this.version(6).stores({ notes: 'id' });
+      }
+    }
+    const next = new NextDB(name);
+    await next.open(); // không treo ở bước nâng cấp
+    expect(next.verno).toBe(6);
+    expect(changes).toEqual(['stale']);
+    // Kho đã đóng hẳn: mã cũ không tự mở lại trên lược đồ mới.
+    await expect(running.transactions.count()).rejects.toMatchObject({ name: 'DatabaseClosedError' });
+    next.close();
+    await Dexie.delete(name);
+  });
+
+  it('cửa sổ khác giữ bản cũ mà không nhường (thẻ đang ngủ): báo "blocked", tự mở tiếp khi cửa sổ đó đóng', async () => {
+    const name = 'orbit-bi-chan';
+    await Dexie.delete(name);
+    const old = new Dexie(name);
+    old.version(4).stores({ transactions: 'id, date', settings: 'id' });
+    old.on('versionchange', () => false); // thẻ ngủ không chạy được lệnh đóng
+    await old.open();
+    const app = new OrbitDB(name);
+    const blocked = new Promise<void>((resolve) => app.onAccessChange(() => app.access === 'blocked' && resolve()));
+    const opening = app.open();
+    await blocked;
+    old.close();
+    await opening;
+    expect(app.access).toBe('open');
+    expect(app.verno).toBe(5);
+    app.close();
+    await Dexie.delete(name);
   });
 });
 
@@ -283,7 +678,8 @@ describe('D-59 danh sách ví', () => {
       ['Vietcombank', false],
     ]);
     await importBackup(parseBackupText(JSON.stringify(before)));
-    expect(await exportBackup(NOW)).toStrictEqual(before);
+    // Khôi phục ghi lần sao lưu gần nhất là lúc xuất file (v0.16.3); mọi trường khác giữ nguyên.
+    expect(await exportBackup(NOW)).toStrictEqual({ ...before, data: { ...before.data, settings: [{ ...before.data.settings[0]!, lastBackupAt: NOW }] } });
   });
 
   it('D-60: ví đã ẩn không nhận khoản mới qua ví lần trước hay Nhân bản; hiện lại ví vẫn giữ giới hạn số ví', async () => {
@@ -361,7 +757,7 @@ describe('H-02, H-03 thói quen trong kho dữ liệu', () => {
     const shown = await db.habits.get(h.id);
     expect(shown?.archived).toBe(false);
     expect(shown && 'archivedAt' in shown).toBe(false);
-    const file = parseBackupText(JSON.stringify(await exportBackup(NOW)));
+    const { file } = parseBackupText(JSON.stringify(await exportBackup(NOW)));
     expect(file.data.habits[0]?.perWeek).toBe(3);
   });
 

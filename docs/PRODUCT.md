@@ -83,9 +83,9 @@ Chú thích mã và tên test dùng các mã này. Tiêu chí chi tiết nằm �
 
 | Mã | Tính năng |
 |---|---|
-| F-30, F-34 | Lưu offline, xin lưu trữ bền; vỏ PWA |
+| F-30, F-34 | Lưu offline, xin lưu trữ bền; vỏ PWA. Có bản mới: chỉ cửa sổ bấm Cập nhật tự tải lại, cửa sổ khác báo "tải lại khi xong việc" |
 | F-31, F-32, F-33 | Xuất JSON và CSV; nhập lại khớp 100%, nhận file bản cũ; nhắc khi 7 ngày chưa sao lưu |
-| N-04 | Sao lưu qua bảng chia sẻ, máy không có thì tải file |
+| N-04 | Sao lưu qua bảng chia sẻ; máy không chia sẻ được file .json (Chrome Android) thì tải file về thư mục Tải xuống, lời hướng dẫn nói đúng đường đó |
 | N-05 | iPhone mở bằng tab Safari chỉ thấy hướng dẫn cài; Android và máy tính có "Bắt đầu dùng" |
 | N-06, N-07, N-11 | Điều hướng; màn chào; bố cục theo vùng an toàn |
 
@@ -142,12 +142,18 @@ Trạng thái "đã trả" của khoản cố định, số gốc khoản vay, s
 
 ## 6. Dữ liệu
 
-- Kiểu dữ liệu: `src/domain/types.ts`. Bảng và các bước nâng cấp: `src/db/schema.ts` (IndexedDB version 5). File sao lưu: `src/db/backup.ts` (version 3, nhập được file version 1 và 2; mẫu ở `src/db/fixtures`).
+- Kiểu dữ liệu: `src/domain/types.ts`. Bảng và các bước nâng cấp: `src/db/schema.ts` (IndexedDB version 5). File sao lưu: `src/db/backup.ts` (version 3, nhập được file version 1, 2 và file version 3 của bản cũ; mẫu ở `src/db/fixtures`).
 - Bảng `ledgerSums` (version 5, D-101) giữ sẵn số liệu suy ra: tổng theo ví, số dư quỹ, gốc và đã trả của khoản vay, số dòng, bộ đếm sửa đổi. Một middleware của Dexie cập nhật nó trong cùng giao dịch với mọi lần ghi; app tự kiểm và sửa mỗi ngày một lần. Bảng không vào file sao lưu.
 - Lúc mở app và lúc lưu, app chỉ đọc giao dịch theo khoảng ngày (D-102): số dòng đọc không tăng theo độ dài lịch sử.
 - Số version của IndexedDB và của file sao lưu tách nhau. Thêm trường không bắt buộc thì không tăng version file.
 - Không nằm trong file sao lưu: key (`secrets`), bộ đếm token (`aiUsage`), kết quả AI lưu đệm (`aiCache`), ảnh, ghi âm, và phần nhớ trong localStorage (mục gập, kỷ lục đã báo).
 - Khôi phục thay toàn bộ dữ liệu trong một giao dịch IndexedDB; file lỗi bị từ chối và dữ liệu hiện tại giữ nguyên. Khôi phục không xóa key; "Xóa toàn bộ dữ liệu" xóa cả key.
+- Kiểm file trước khi xóa bất cứ gì (`checkBackup`): kiểu từng trường, ngày có thật, mã trùng trong mọi bảng, khoản chuyển tiền có ví đến khác ví đi, ví, quỹ, khoản vay mà giao dịch trỏ tới phải có. Danh mục không có thì vẫn nhận (app hiện "Danh mục đã xóa"). Lỗi báo bằng tiếng Việt kèm bảng và số dòng; chi tiết kỹ thuật chỉ ghi console. File trên 50 MB bị từ chối trước khi đọc.
+- Số tiền lẻ từ 1 đồng được làm tròn về đồng khi nhập, bảng xác nhận nói bao nhiêu số; dưới 1 đồng thì từ chối. Trường bản này chưa biết (file của bản mới hơn) được báo ở bảng xác nhận. Kiểu `BackupData` và lược đồ file được kiểm khớp nhau lúc biên dịch.
+- Bảng "Khôi phục từ file?" so số giao dịch và ngày khoản mới nhất trong file với trên máy; file cũ hơn thì cảnh báo số khoản ghi sau lúc xuất file sẽ mất.
+- Trước khi khôi phục, app chụp dữ liệu đang có và giữ trong bộ nhớ tới khi đóng app: trang Sao lưu có "Hoàn tác" (nguyên tử như khôi phục) và "Tải bản trước khi khôi phục". Màn chào chưa có dữ liệu nên không có Hoàn tác.
+- Khôi phục ghi lần sao lưu gần nhất là lúc xuất file (nếu file mang giá trị cũ hơn), để W-08 không nhắc ngay sau đó. Lúc sao lưu, app chạy đúng phần kiểm của khôi phục trên file vừa xuất và báo ngay nếu có dòng lỗi.
+- Hai cửa sổ cùng mở (app đã cài và thẻ trình duyệt): cửa sổ khác giữ bản cũ và chặn bước nâng cấp thì màn hình báo đóng cửa sổ đó; cửa sổ khác mở bản mới hơn thì kho ở cửa sổ này đóng hẳn và màn hình báo tải lại.
 
 ## 7. AI: hai tầng (D-85)
 

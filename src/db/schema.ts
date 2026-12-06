@@ -32,6 +32,13 @@ import { COUNT_ID, type LedgerSum, LEDGER_SUMS, ledgerSumsMiddleware, sumRowsOf 
 
 export const SCHEMA_VERSION = 5;
 
+/**
+ * Kết nối với kho khi có cửa sổ Orbit khác (app đã cài và thẻ trình duyệt, D-75):
+ * - 'blocked': cửa sổ khác giữ bản cũ mà không nhường (thẻ đang ngủ), bước nâng cấp phải chờ; mở tiếp khi cửa sổ đó đóng.
+ * - 'stale': cửa sổ khác đã mở bản mới hơn; kho ở cửa sổ này đã đóng hẳn, cần tải lại.
+ */
+export type DbAccess = 'open' | 'blocked' | 'stale';
+
 export class OrbitDB extends Dexie {
   transactions!: EntityTable<Transaction, 'id'>;
   categories!: EntityTable<Category, 'id'>;
@@ -51,9 +58,33 @@ export class OrbitDB extends Dexie {
   splits!: EntityTable<Split, 'id'>;
   splitGroups!: EntityTable<SplitGroup, 'id'>;
   ledgerSums!: EntityTable<LedgerSum, 'id'>;
+  access: DbAccess = 'open';
+  private readonly accessListeners = new Set<() => void>();
+
+  /** Đăng ký nghe đổi `access` (useSyncExternalStore); trả hàm hủy. */
+  onAccessChange = (listener: () => void): (() => void) => {
+    this.accessListeners.add(listener);
+    return () => this.accessListeners.delete(listener);
+  };
+
+  private setAccess(access: DbAccess): void {
+    if (this.access === access) return;
+    this.access = access;
+    for (const listener of this.accessListeners) listener();
+  }
 
   constructor(name = 'orbit') {
     super(name);
+    // Không có hai dòng này thì ensureSeed treo ở màn vàng mà không có lời nào khi cửa sổ khác chặn bước nâng cấp.
+    this.on('blocked', () => this.setAccess('blocked'));
+    this.on('ready', () => this.setAccess('open'), true);
+    // Cửa sổ khác mở bản mới hơn: đóng hẳn để không chặn nó, và không tự mở lại (mặc định của Dexie) để mã cũ không ghi
+    // vào lược đồ mới. `false` chặn trình xử lý mặc định.
+    this.on('versionchange', () => {
+      this.close({ disableAutoOpen: true });
+      this.setAccess('stale');
+      return false;
+    });
     this.version(1).stores({
       transactions: 'id, date, kind, categoryId, fixedItemId, goalId, debtId, recurringId',
       categories: 'id, type',
