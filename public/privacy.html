@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Orbit — Chính sách quyền riêng tư / Privacy policy</title>
+    <!-- Trang tĩnh, không JavaScript, không tải gì từ nơi khác (M-15). Mỗi câu đã đối chiếu với mã nguồn và AndroidManifest
+         của nhánh feat/v0.17-phep-thu; hai thứ tiếng phải nói cùng một điều. -->
+    <style>
+      body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: #fffdf6; color: #1d1b16; }
+      main { max-width: 42rem; margin: 0 auto; padding: 24px 20px 64px; }
+      h1 { font-size: 26px; line-height: 1.25; margin: 8px 0 4px; }
+      h2 { font-size: 19px; margin: 32px 0 8px; }
+      h3 { font-size: 16px; margin: 20px 0 4px; }
+      table { border-collapse: collapse; width: 100%; font-size: 14px; }
+      th, td { text-align: left; vertical-align: top; border-bottom: 1px solid #e6e0cf; padding: 6px 8px 6px 0; }
+      code { font-size: 14px; }
+      .meta { color: #6b6455; font-size: 14px; }
+      hr { border: 0; border-top: 2px solid #e6e0cf; margin: 48px 0 8px; }
+      a { color: #1d1b16; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="meta"><a href="./" target="_top">← Về Orbit</a> · <a href="#en">English below</a></p>
+      <h1>Chính sách quyền riêng tư của Orbit</h1>
+      <p class="meta">Áp dụng cho Orbit bản web hiện tại (0.16.1) và bản APK thử v0.17 cho Android. Cập nhật ngày 06/12/2026.</p>
+
+      <h2>Tóm tắt</h2>
+      <ul>
+        <li>Mọi dữ liệu bạn ghi (giao dịch, kế hoạch, quỹ, khoản vay, thói quen, chia tiền) chỉ nằm trên máy của bạn, trong bộ nhớ của trình duyệt hoặc của app.</li>
+        <li>Orbit không có tài khoản, không có máy chủ của dự án, không quảng cáo, không bán hay chia sẻ dữ liệu. Mã của Orbit không có công cụ đo lường hành vi nào.</li>
+        <li>Chỉ khi bạn tự nhập key OpenAI của riêng bạn, app mới gửi một phần nội dung tới OpenAI (chi tiết bên dưới).</li>
+        <li>Bản APK thử v0.17 có đóng kèm hai thành phần của Google (ML Kit và bộ nhận dạng giọng nói của Android) có gửi dữ liệu về Google; xem mục "Bản APK thử".</li>
+      </ul>
+
+      <h2>Dữ liệu nằm ở đâu</h2>
+      <p>
+        Orbit lưu dữ liệu trong IndexedDB và localStorage của trình duyệt (bản web) hoặc của WebView trong app (bản Android). Dự án không có máy chủ nào
+        nhận dữ liệu này. Bản APK thử tắt sao lưu tự động của Android lên Google Drive và loại mọi dữ liệu của app khỏi việc chuyển dữ liệu sang máy mới
+        (khai báo <code>allowBackup="false"</code> và <code>dataExtractionRules</code> trong app).
+      </p>
+
+      <h2>App gọi mạng khi nào</h2>
+      <table>
+        <tr><th>Nơi nhận</th><th>Khi nào</th><th>Gửi gì</th></tr>
+        <tr>
+          <td>Máy chủ trang web (GitHub Pages)</td>
+          <td>Bản web: khi mở trang và khi service worker kiểm tra bản mới. Bản APK không gọi, mọi file nằm sẵn trong app.</td>
+          <td>Yêu cầu tải file của app (HTML, JavaScript, phông chữ, biểu tượng). Như mọi máy chủ web, GitHub có thể ghi địa chỉ IP và trình duyệt trong nhật ký truy cập. Không có dữ liệu bạn ghi.</td>
+        </tr>
+        <tr>
+          <td>OpenAI (api.openai.com)</td>
+          <td>Chỉ khi máy có key OpenAI do bạn nhập, và tính năng tương ứng đang bật (xem mục sau).</td>
+          <td>Xem bảng tiếp theo. Key gửi kèm mỗi yêu cầu để OpenAI tính phí vào tài khoản của bạn.</td>
+        </tr>
+        <tr>
+          <td>Google (chỉ bản APK thử v0.17)</td>
+          <td>ML Kit được khởi tạo ngay khi app mở; bộ nhận dạng giọng nói chạy khi bạn bấm "Nói" ở màn Phép thử máy.</td>
+          <td>Xem mục "Bản APK thử".</td>
+        </tr>
+      </table>
+      <p>Phông chữ, biểu tượng và công cụ gỡ lỗi (eruda, chỉ khi bạn bật) đều đóng kèm app, không tải từ dịch vụ bên ngoài.</p>
+
+      <h3>Tầng API (OpenAI): khi nào bật</h3>
+      <ul>
+        <li>Lưu key trong Cài đặt → AI khi chưa có tính năng AI nào bật thì app bật sẵn năm tính năng chữ: tách câu gõ, gợi ý danh mục, nhận xét tháng và tuần, Hỏi Orbit, gợi ý thói quen. Bạn tắt từng tính năng ở cùng trang.</li>
+        <li>Bản cập nhật có tính năng chữ mới: nếu máy đang có key và đang bật ít nhất một tính năng, tính năng mới tự bật.</li>
+        <li>Đọc ảnh và Giọng nói không bao giờ tự bật; bạn phải bật riêng.</li>
+        <li>Lưu key không gọi mạng. Nút "Kiểm tra key" gửi key tới <code>api.openai.com/v1/models</code> để xem key dùng được không (không gửi nội dung nào).</li>
+      </ul>
+
+      <h3>Tầng API (OpenAI): gửi gì cho từng tính năng</h3>
+      <table>
+        <tr><th>Tính năng</th><th>Nội dung gửi tới OpenAI</th></tr>
+        <tr>
+          <td>Tách câu gõ</td>
+          <td>
+            Câu bạn gõ, ngày hôm nay, tên các danh mục. Câu chỉ được tách trên máy, không gửi, khi có chữ "chia", có chữ "vay", "mượn" hoặc "nợ" (gõ không dấu
+            thì cả "muon", "no"), hoặc có tên một người đã có trong sổ vay nợ hay chia tiền. Mọi câu khác đều được gửi.
+          </td>
+        </tr>
+        <tr><td>Gợi ý danh mục</td><td>Ghi chú của khoản, loại thu hay chi, tên các danh mục.</td></tr>
+        <tr><td>Nhận xét tháng, tuần</td><td>Số tổng của kỳ: tổng thu, tổng chi, chi theo vài danh mục lớn, số của kế hoạch. Không gửi từng giao dịch hay ghi chú.</td></tr>
+        <tr><td>Hỏi Orbit</td><td>Câu hỏi của bạn và tên các danh mục; sau đó câu hỏi kèm các con số app đã tính để trả lời.</td></tr>
+        <tr><td>Gợi ý thói quen</td><td>Tên thói quen, mục tiêu, số ngày đạt trong hai tuần gần nhất, chuỗi hiện tại.</td></tr>
+        <tr><td>Đọc ảnh (bật riêng)</td><td>Ảnh bạn chọn (đã thu nhỏ), ngày hôm nay, tên các danh mục. Ảnh không được lưu lại trên máy.</td></tr>
+        <tr><td>Giọng nói (bật riêng)</td><td>Đoạn ghi âm bạn vừa nói, để chuyển thành chữ. Ghi âm không được lưu lại trên máy. Chữ nhận được sau đó đi theo quy tắc của "Tách câu gõ".</td></tr>
+      </table>
+      <p>
+        Dữ liệu gửi tới OpenAI chịu chính sách của OpenAI cho API. Xóa key trong Cài đặt → AI là app ngừng gọi OpenAI. Không có key thì mọi tính năng chữ
+        vẫn chạy trên máy.
+      </p>
+
+      <h2>Quyền của app</h2>
+      <p>Bản APK thử khai báo đúng các quyền sau:</p>
+      <ul>
+        <li><b>Internet</b> (<code>INTERNET</code>) và <b>xem trạng thái mạng</b> (<code>ACCESS_NETWORK_STATE</code>, do thư viện gửi số liệu của ML Kit khai báo): cho các trường hợp ở bảng trên.</li>
+        <li><b>Ghi âm</b> (<code>RECORD_AUDIO</code>) và <b>chỉnh cài đặt âm thanh</b> (<code>MODIFY_AUDIO_SETTINGS</code>, WebView cần cả hai để ghi âm): chỉ dùng khi bạn bấm nút ghi âm (Giọng nói qua OpenAI) hoặc nút "Nói" ở màn Phép thử máy. Android hỏi bạn trước lần đầu.</li>
+        <li>Một quyền nội bộ chỉ chính app dùng được (<code>app.orbit.thu.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</code>, do thư viện AndroidX tạo), không đụng dữ liệu nào.</li>
+      </ul>
+      <p>
+        App không xin quyền máy ảnh, ảnh hay bộ nhớ: ảnh và file sao lưu được chọn qua bảng chọn của hệ thống, app chỉ đọc đúng file bạn chọn. Bản web không có
+        quyền riêng; trình duyệt hỏi micro khi bạn ghi âm lần đầu.
+      </p>
+
+      <h2>File sao lưu</h2>
+      <p>
+        Cài đặt → Sao lưu và khôi phục tạo file JSON và CSV chứa dữ liệu của bạn (không gồm key OpenAI), rồi mở bảng chia sẻ hoặc tải file về. File đó do bạn
+        giữ và gửi đi đâu là do bạn chọn; Orbit không tự gửi nó tới đâu cả. Bản APK ghi tạm file vào một thư mục trong bộ nhớ đệm của app để mở bảng chia sẻ;
+        thư mục này được làm rỗng trước mỗi lần sao lưu và khi xóa toàn bộ dữ liệu.
+      </p>
+
+      <h2>Xóa dữ liệu</h2>
+      <ul>
+        <li>
+          Trong app: Cài đặt → Xóa toàn bộ dữ liệu (gõ DELETE để xác nhận). Thao tác này xóa mọi giao dịch, danh mục tự tạo, kế hoạch tháng, dấu ngày không chi, quỹ,
+          khoản vay, nút ghi nhanh, giao dịch định kỳ, thói quen, chia tiền, lịch sử cảnh báo, cài đặt, key OpenAI, bộ đếm và lưu đệm AI, đệm Kỷ lục, số đo của màn Phép
+          thử máy; ở bản APK cả file tạm trong bộ nhớ đệm. Còn lại vài lựa chọn giao diện (console gỡ lỗi, mục đang gập), không phải dữ liệu.
+        </li>
+        <li>Bản web: xóa dữ liệu trang của trình duyệt cho địa chỉ của Orbit. Bản Android: gỡ app, hoặc Cài đặt Android → Ứng dụng → Orbit thử → Bộ nhớ → Xóa dữ liệu.</li>
+      </ul>
+
+      <h2>Bản APK thử (v0.17)</h2>
+      <p>
+        Bản APK thử có thêm màn "Phép thử máy" để đo tốc độ trên điện thoại. Số đo lưu trên máy; chỉ rời máy khi bạn bấm "Chép kết quả" rồi tự dán đi. Bản
+        này đóng kèm các thành phần của Google, nên với bản APK thử Orbit KHÔNG nói "không đo lường":
+      </p>
+      <ul>
+        <li>
+          <b>Google ML Kit Text Recognition</b> (đọc chữ trong ảnh, chạy trên máy). ML Kit được Android khởi tạo khi app mở (<code>MlKitInitProvider</code>) và
+          có thành phần gửi số liệu về Google (<code>datatransport</code>). Theo tài liệu của Google, ML Kit gửi thông tin máy (hãng, đời máy, phiên bản hệ điều
+          hành), tên gói và phiên bản app, và số đo hiệu năng. Orbit không tắt được phần này.
+        </li>
+        <li>
+          <b>Nhận dạng giọng nói của Android</b>: nút "Nói" dùng bộ nhận dạng mặc định của máy. Tùy máy và cài đặt, bộ nhận dạng đó có thể gửi âm thanh tới Google
+          (hoặc hãng điện thoại) để nhận dạng.
+        </li>
+        <li>
+          <b>WebView của Android</b>: app khai báo <code>android.webkit.WebView.MetricsOptOut</code>, nên WebView không gửi số liệu chẩn đoán của app này về
+          Google kể cả khi bạn đã đồng ý ở cấp máy.
+        </li>
+      </ul>
+
+      <h2>Trẻ em</h2>
+      <p>Orbit không nhắm tới trẻ em và không thu thập dữ liệu của bất kỳ ai cho dự án.</p>
+
+      <h2>Liên hệ</h2>
+      <p>Câu hỏi về quyền riêng tư: mở một issue tại <a href="https://github.com/nekloyh/orbit/issues">github.com/nekloyh/orbit/issues</a>.</p>
+
+      <hr />
+
+      <section id="en" lang="en">
+        <h1>Orbit privacy policy</h1>
+        <p class="meta">Applies to the current Orbit web version (0.16.1) and the v0.17 test APK for Android. Last updated 6 December 2026.</p>
+
+        <h2>Summary</h2>
+        <ul>
+          <li>Everything you record (transactions, plans, savings goals, loans, habits, bill splits) stays on your device, in the browser's or the app's storage.</li>
+          <li>Orbit has no accounts, no project server, no ads, and does not sell or share data. Orbit's own code contains no analytics.</li>
+          <li>Only if you enter your own OpenAI API key does the app send some content to OpenAI (details below).</li>
+          <li>The v0.17 test APK bundles two Google components (ML Kit and Android speech recognition) that send data to Google; see "Test APK".</li>
+        </ul>
+
+        <h2>Where data is stored</h2>
+        <p>
+          Orbit stores data in IndexedDB and localStorage of your browser (web version) or of the app's WebView (Android version). The project runs no server
+          that receives this data. The test APK turns off Android's automatic backup to Google Drive and excludes all app data from device-to-device transfer
+          (<code>allowBackup="false"</code> and <code>dataExtractionRules</code> in the app).
+        </p>
+
+        <h2>When the app uses the network</h2>
+        <table>
+          <tr><th>Destination</th><th>When</th><th>What is sent</th></tr>
+          <tr>
+            <td>Web host (GitHub Pages)</td>
+            <td>Web version: when you open the page and when the service worker checks for an update. The APK does not; all files ship inside the app.</td>
+            <td>Requests for the app's files (HTML, JavaScript, fonts, icons). Like any web server, GitHub may log IP addresses and browser details. None of your records.</td>
+          </tr>
+          <tr>
+            <td>OpenAI (api.openai.com)</td>
+            <td>Only when an OpenAI key you entered is stored and the relevant feature is on (see next section).</td>
+            <td>See the table below. Your key is sent with each request so OpenAI bills your account.</td>
+          </tr>
+          <tr>
+            <td>Google (v0.17 test APK only)</td>
+            <td>ML Kit is initialized as soon as the app starts; speech recognition runs when you press "Nói" on the device-test screen.</td>
+            <td>See "Test APK".</td>
+          </tr>
+        </table>
+        <p>Fonts, icons and the debug console (eruda, only when you enable it) ship with the app; nothing is loaded from third-party services.</p>
+
+        <h3>API tier (OpenAI): when it is on</h3>
+        <ul>
+          <li>Saving a key in Settings → AI while no AI feature is on turns on the five text features: sentence parsing, category suggestion, monthly and weekly review, Ask Orbit, habit tips. You can turn each off on the same page.</li>
+          <li>When an update adds a new text feature, it turns on automatically if a key is stored and at least one feature is on.</li>
+          <li>Photo reading and Voice are never turned on automatically; you enable them separately.</li>
+          <li>Saving the key makes no network call. The "Kiểm tra key" (check key) button sends the key to <code>api.openai.com/v1/models</code> to see whether it works (no content is sent).</li>
+        </ul>
+
+        <h3>API tier (OpenAI): what each feature sends</h3>
+        <table>
+          <tr><th>Feature</th><th>Content sent to OpenAI</th></tr>
+          <tr>
+            <td>Sentence parsing</td>
+            <td>
+              The sentence you typed, today's date, category names. A sentence is parsed on the device only, and not sent, when it contains the word "chia"
+              (split), the words "vay", "mượn" or "nợ" (borrow, owe; also "muon", "no" when typed without accents), or the name of a person already in your loan
+              or bill-split records. Every other sentence is sent.
+            </td>
+          </tr>
+          <tr><td>Category suggestion</td><td>The entry's note, income or expense, category names.</td></tr>
+          <tr><td>Monthly and weekly review</td><td>Period totals: income, spending, spending in the top categories, plan figures. No individual transactions or notes.</td></tr>
+          <tr><td>Ask Orbit</td><td>Your question and category names; then your question with the figures the app computed to answer it.</td></tr>
+          <tr><td>Habit tips</td><td>Habit names, targets, days achieved in the last two weeks, current streak.</td></tr>
+          <tr><td>Photo reading (separate switch)</td><td>The image you pick (downscaled), today's date, category names. The image is not kept on the device.</td></tr>
+          <tr><td>Voice (separate switch)</td><td>The clip you just recorded, for transcription. The recording is not kept on the device. The resulting text then follows the sentence-parsing rule above.</td></tr>
+        </table>
+        <p>Data sent to OpenAI is governed by OpenAI's API policies. Deleting the key in Settings → AI stops all OpenAI calls. Without a key, every text feature still works on the device.</p>
+
+        <h2>Permissions</h2>
+        <p>The test APK declares exactly these permissions:</p>
+        <ul>
+          <li><b>Internet</b> (<code>INTERNET</code>) and <b>network state</b> (<code>ACCESS_NETWORK_STATE</code>, declared by ML Kit's data-transport library): for the cases in the table above.</li>
+          <li><b>Record audio</b> (<code>RECORD_AUDIO</code>) and <b>modify audio settings</b> (<code>MODIFY_AUDIO_SETTINGS</code>; the WebView needs both to record): used only when you press the record button (Voice via OpenAI) or "Nói" on the device-test screen. Android asks you first.</li>
+          <li>An internal permission only this app can hold (<code>app.orbit.thu.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</code>, created by AndroidX); it touches no data.</li>
+        </ul>
+        <p>
+          The app does not request camera, photos or storage permissions: images and backup files are chosen through the system picker, and the app reads only the
+          file you pick. The web version has no permissions of its own; the browser asks for the microphone the first time you record.
+        </p>
+
+        <h2>Backup files</h2>
+        <p>
+          Settings → Backup creates JSON and CSV files with your data (without your OpenAI key) and opens the share sheet or downloads them. You keep these files
+          and decide where they go; Orbit never sends them anywhere by itself. The APK writes them temporarily to a folder in the app's cache to open the share
+          sheet; that folder is emptied before each backup and when you delete all data.
+        </p>
+
+        <h2>Deleting your data</h2>
+        <ul>
+          <li>
+            In the app: Settings → Delete all data (type DELETE to confirm). This deletes all transactions, your own categories, monthly plans, no-spend day marks, savings
+            goals, loans, quick-add buttons, recurring entries, habits, bill splits, alert history, settings, your OpenAI key, AI usage counters and cache, the records
+            cache, and the device-test results; in the APK also the temporary files in the cache. A few interface preferences (debug console, folded sections)
+            remain; they are not data.
+          </li>
+          <li>Web: clear site data for Orbit's address in your browser. Android: uninstall the app, or Android Settings → Apps → Orbit thử → Storage → Clear data.</li>
+        </ul>
+
+        <h2>Test APK (v0.17)</h2>
+        <p>
+          The test APK adds a device-test screen that measures performance on the phone. Results stay on the device unless you press "Chép kết quả" (copy results)
+          and paste them somewhere yourself. This build bundles Google components, so for the test APK Orbit does NOT claim "no analytics":
+        </p>
+        <ul>
+          <li>
+            <b>Google ML Kit Text Recognition</b> (reads text in images, on the device). Android initializes ML Kit when the app starts (<code>MlKitInitProvider</code>),
+            and it includes a component that sends data to Google (<code>datatransport</code>). According to Google's documentation, ML Kit sends device information
+            (manufacturer, model, OS version), the app's package name and version, and performance metrics. Orbit cannot turn this off.
+          </li>
+          <li>
+            <b>Android speech recognition</b>: the "Nói" button uses the phone's default recognizer, which, depending on the device and settings, may send audio to
+            Google (or the phone maker) for recognition.
+          </li>
+          <li>
+            <b>Android WebView</b>: the app declares <code>android.webkit.WebView.MetricsOptOut</code>, so WebView does not send this app's diagnostic data to Google
+            even if you consented at the device level.
+          </li>
+        </ul>
+
+        <h2>Children</h2>
+        <p>Orbit is not directed at children and collects no one's data for the project.</p>
+
+        <h2>Contact</h2>
+        <p>Privacy questions: open an issue at <a href="https://github.com/nekloyh/orbit/issues">github.com/nekloyh/orbit/issues</a>.</p>
+      </section>
+    </main>
+  </body>
+</html>

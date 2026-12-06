@@ -13,6 +13,7 @@ App ghi thu chi cá nhân tiếng Việt: React, TypeScript, Vite, Dexie (Indexe
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Quyết định từ D-82, mới nhất ở cuối |
 | [docs/DECISIONS-v0.2-v0.13.md](docs/DECISIONS-v0.2-v0.13.md) | D-01 – D-81 rút gọn; tra bằng `grep "^| D-58 "` khi chú thích mã nhắc tới |
 | [docs/MODELS.md](docs/MODELS.md) | Model đã dùng, đã xét, giấy phép |
+| [docs/PHEP-THU-v0.17.md](docs/PHEP-THU-v0.17.md) | Nhánh `feat/v0.17-phep-thu`: hướng dẫn chủ dự án đo trên Galaxy S9+ bằng APK thử, cách dựng APK |
 
 Không viết nhật ký sprint hay file kế hoạch riêng: việc đã làm nằm ở thông điệp commit, việc sẽ làm nằm ở spec. Spec và nhật ký cũ đọc bằng `git show v0.13.0:docs/<tên file>`.
 
@@ -27,7 +28,14 @@ pnpm e2e          # test giao diện, cần build trước
 pnpm e2e:docker   # e2e trong container Playwright; thêm `--repeat-each 2` để thay cho bước e2e của gate
 pnpm gate         # unit + build + e2e chạy hai lần; chạy trước khi gắn tag
 pnpm perf         # đo Lưu, khởi động, số dòng đọc ở 0 / 2.000 / 20.000 khoản (Chromium)
+pnpm build:native # bản cho vỏ Capacitor: dist-native/, base /, không service worker, không manifest PWA
+bash scripts/android-docker.sh apk   # APK debug của bộ thử v0.17 (Capacitor CLI và Gradle chạy trong container)
+bash scripts/android-emu.sh start    # máy ảo Android 15 trong container (cần /dev/kvm); install, shot, adb, stop
 ```
+
+Bộ thử v0.17 (nhánh `feat/v0.17-phep-thu`): máy chính không có Java hay Android SDK; mọi việc Android chạy trong ảnh
+`scripts/android/Dockerfile`, SDK và đệm Gradle nằm trong volume Docker. Không import tĩnh `@capacitor/*` vào gói khởi đầu:
+nhận biết vỏ native bằng `isNative()` (`src/app/env.ts`), plugin nạp bằng `import()` động.
 
 Máy chính (CachyOS) không chạy được WebKit của Playwright vì thiếu `libicu74` và `libxml2` bản cũ: dùng `pnpm e2e:docker` thay cho `pnpm e2e`. `pnpm test` chạy cả benchmark tách câu ở `bench/`.
 

@@ -13,6 +13,9 @@ const LOADERS = {
   settings: () => import('../features/settings/SettingsPage'),
   backup: () => import('../features/settings/BackupPage'),
   diagnostics: () => import('../features/settings/DiagnosticsPage'),
+  // Phép thử máy (bộ thử v0.17): không tải sẵn, chỉ tải khi mở.
+  lab: () => import('../features/settings/LabPage'),
+  privacy: () => import('../features/settings/PrivacyPage'),
   manage: () => import('../features/settings/ManagePages'),
   plan: () => import('../features/overview/PlanPage'),
   reports: () => import('../features/overview/ReportPages'),
@@ -57,6 +60,8 @@ function named<M extends Record<string, any>, K extends keyof M>(load: () => Pro
 const SettingsPage = named(LOADERS.settings, 'SettingsPage');
 const BackupPage = named(LOADERS.backup, 'BackupPage');
 const DiagnosticsPage = named(LOADERS.diagnostics, 'DiagnosticsPage');
+const LabPage = named(LOADERS.lab, 'LabPage');
+const PrivacyPage = named(LOADERS.privacy, 'PrivacyPage');
 const CategoriesPage = named(LOADERS.manage, 'CategoriesPage');
 const CategoryEditSheet = named(LOADERS.manage, 'CategoryEditSheet');
 const QuickAddEditSheet = named(LOADERS.manage, 'QuickAddEditSheet');
@@ -85,13 +90,13 @@ const MonthSheet = named(LOADERS.month, 'MonthSheet');
 
 /**
  * Tải sẵn các gói trang nhỏ khi app rảnh (sau lần vẽ đầu) để lần mở đầu không chờ; lỗi thì bỏ qua, mở trang sẽ tải lại.
- * Gói Sao lưu (có Zod, lớn nhất) chỉ tải khi mở trang Sao lưu (B-05).
+ * Gói Sao lưu (có Zod, lớn nhất) chỉ tải khi mở trang Sao lưu (B-05); Phép thử máy chỉ tải khi mở.
  */
 function usePrefetchPages() {
   useEffect(() => {
     const run = () =>
       Object.entries(LOADERS).forEach(([name, load]) => {
-        if (name !== 'backup') void load().catch(() => undefined);
+        if (name !== 'backup' && name !== 'lab' && name !== 'privacy') void load().catch(() => undefined);
       });
     const id = window.setTimeout(run, 1500);
     return () => window.clearTimeout(id);
@@ -117,6 +122,10 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
       return <RecurringsPage onBack={onBack} />;
     case 'diagnostics':
       return <DiagnosticsPage onBack={onBack} />;
+    case 'lab':
+      return <LabPage onBack={onBack} />;
+    case 'privacy':
+      return <PrivacyPage onBack={onBack} />;
     case 'goal':
       return <GoalPage goalId={route.goalId} onBack={onBack} />;
     case 'debts':

@@ -1,13 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { debugEnabled, setDebug } from '../../app/debug';
-import { APP_VERSION } from '../../app/env';
+import { APP_VERSION, isNative } from '../../app/env';
 import { shareOrDownload } from '../../app/files';
 import { useCategories, useSettings } from '../../app/hooks';
 import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
+import { wipeEverything } from '../../app/actions';
 import { dailyReminderICS } from '../../domain/exportFormats';
-import { ensureSeed, wipeAllData } from '../../db/repo';
 import { db } from '../../db/schema';
 import { Avatar, Button, LinkRow, Row, SectionTitle, Toggle } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
@@ -103,6 +103,15 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           />
         </Row>
         <LinkRow label="Phiên bản" value={APP_VERSION} />
+        {/* M-15: trang tĩnh public/privacy.html. Bản web mở thẻ mới; vỏ native hiện trong một trang chồng (PrivacyPage). */}
+        <LinkRow
+          label="Chính sách quyền riêng tư"
+          onClick={() => {
+            if (isNative()) ui.push({ name: 'privacy' });
+            else window.open(`${import.meta.env.BASE_URL}privacy.html`, '_blank', 'noopener');
+          }}
+          testId="privacy-row"
+        />
         <LinkRow label="Xóa toàn bộ dữ liệu" danger onClick={() => setWipe(true)} />
       </section>
 
@@ -120,8 +129,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
               disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
               data-testid="wipe-confirm"
               onClick={async () => {
-                await wipeAllData();
-                await ensureSeed();
+                await wipeEverything();
                 setWipe(false);
                 ui.setCard(null);
                 ui.showToast({ text: 'Đã xóa toàn bộ dữ liệu' });
@@ -132,7 +140,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             </Button>
           }
         >
-          <p className="m-0 text-[15px] leading-[22px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
+          <p className="m-0 text-[15px] leading-[22px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay, thói quen, chia tiền, danh mục tự tạo và key OpenAI trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
           <label className="mt-4 flex flex-col gap-0.5">
             <span className="text-[13px] leading-[18px] font-semibold">Gõ DELETE để xác nhận</span>
             <input
