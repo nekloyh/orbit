@@ -1056,13 +1056,20 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
                     noteRef.current?.blur();
                   }}
                   className="flex h-12 w-full items-center gap-2 rounded-xl px-3 text-left active:bg-muc/[0.05]"
+                  // Số đọc chưa chắc ("lẩu 1.200"): viền cam và "kiểm lại" như trang Kiểm tra (D-100, M-23).
+                  aria-label={parsed.unsure ? `Điền ${parsed.note || 'Không ghi chú'}, ${formatNumber(parsed.amount)} đồng, nên kiểm lại` : undefined}
+                  data-testid="note-fill"
+                  data-unsure={parsed.unsure || undefined}
                 >
                   <span className="text-[13px] font-semibold">Điền</span>
                   <span className="min-w-0 flex-1 truncate text-[15px]">
                     {parsed.note || 'Không ghi chú'}
                     {parsed.categoryId && <span className="text-chu-phu"> {categories.find((c) => c.id === parsed.categoryId)?.name}</span>}
+                    {parsed.unsure && <b className="font-semibold"> · kiểm lại</b>}
                   </span>
-                  <span className="text-[15px] font-semibold tabular">{formatNumber(parsed.amount)}</span>
+                  <span className={`text-[15px] font-semibold tabular ${parsed.unsure ? 'rounded-md px-1 outline-2 outline-offset-[3px] outline-nhiet-4 outline-solid' : ''}`}>
+                    {formatNumber(parsed.amount)}
+                  </span>
                 </button>
               )}
               {suggestions.map((s) => (
