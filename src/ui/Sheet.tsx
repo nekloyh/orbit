@@ -41,7 +41,7 @@ export function Sheet({
         style={drag.style}
         className="anim-sheet-in pb-home relative mx-auto flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col bg-giay"
       >
-        <div className="touch-none px-4" {...drag.handlers} data-testid="sheet-grab">
+        <div className="relative touch-none px-4" {...drag.handlers} data-testid="sheet-grab">
           <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-vien-dut" aria-hidden="true" />
           <header className="flex min-h-11 items-center justify-between gap-2 pt-1">
             <h2 className="ten-muc m-0 min-w-0 truncate">{title}</h2>
@@ -52,7 +52,8 @@ export function Sheet({
             )}
           </header>
         </div>
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
+        {/* -mt/pt 6px: vùng chạm của chip hàng đầu không bị khung cuộn cắt (D-108); phần tay nắm nằm trên (relative) nên vẫn kéo được. */}
+        <div className="-mt-1.5 min-h-0 overflow-y-auto overscroll-contain px-4 pt-1.5 pb-4">{children}</div>
         <div className="px-4 pt-1 pb-3">
           {footer ?? (
             <Button variant="secondary" block onClick={onClose}>

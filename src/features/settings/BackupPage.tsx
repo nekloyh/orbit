@@ -8,6 +8,7 @@ import { transactionsToCSV } from '../../domain/exportFormats';
 import type { BackupFile } from '../../domain/types';
 import { BackupError, backupFileName, backupStats, exportBackup, importBackup, parseBackupText } from '../../db/backup';
 import { ensureSeed, updateSettings } from '../../db/repo';
+import { isIOS } from '../../app/env';
 import { Button, Card, SectionTitle } from '../../ui/controls';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
@@ -95,8 +96,11 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
           <Button block className="mt-3" disabled={!files} onClick={backupNow} data-testid="backup-now">
             Sao lưu ngay ({files?.count ?? '…'} giao dịch)
           </Button>
-          <p className="mt-2 text-[13px] text-muted">
-            Chọn "Lưu vào Tệp" → iCloud Drive để file nằm ngoài iPhone. Gồm file JSON (đủ mọi dữ liệu, dùng để khôi phục) và file CSV giao dịch (mở bằng Numbers/Excel).
+          {/* U-02: lời chỉ chỗ lưu theo máy; iPhone giữ câu cũ. */}
+          <p className="mt-2 text-[13px] text-muted" data-testid="backup-where">
+            {isIOS()
+              ? 'Chọn "Lưu vào Tệp" → iCloud Drive để file nằm ngoài iPhone. Gồm file JSON (đủ mọi dữ liệu, dùng để khôi phục) và file CSV giao dịch (mở bằng Numbers/Excel).'
+              : 'Chọn Drive trong bảng chia sẻ để file nằm ngoài điện thoại (trên máy tính, file vào thư mục Tải xuống). Gồm file JSON (đủ mọi dữ liệu, dùng để khôi phục) và file CSV giao dịch (mở bằng Google Trang tính/Excel).'}
           </p>
           <Button variant="ghost" className="mt-1 px-0" disabled={!files} onClick={() => files && void shareOrDownload([files.csv], 'Giao dịch Orbit')}>
             Chỉ xuất CSV giao dịch

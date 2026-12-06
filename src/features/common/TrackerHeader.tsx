@@ -13,7 +13,7 @@ export function TrackerHeader({ name }: { name: string }) {
       <DropButton label={`Đổi tracker, đang chọn ${name}`} onClick={() => ui.openSheet({ name: 'tracker' })}>
         {name}
       </DropButton>
-      <button type="button" onClick={() => ui.push({ name: 'settings' })} aria-label="Tài khoản và cài đặt" className="press relative">
+      <button type="button" onClick={() => ui.push({ name: 'settings' })} aria-label="Tài khoản và cài đặt" className="press hit">
         <Avatar name={settings?.name} />
         {pwa.needRefresh && <span className="absolute -top-0.5 -right-0.5 h-[11px] w-[11px] rounded-full bg-cham-bao shadow-[0_0_0_2px_var(--color-vang)]" />}
       </button>

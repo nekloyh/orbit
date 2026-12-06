@@ -339,6 +339,23 @@
       0 0 0 4px #17172b;
   }
 }
+/*
+ * Vùng chạm tối thiểu 48 × 48 (D-108) mà không đổi hình hay xê dịch bố cục: lớp ::after trong suốt canh giữa nút,
+ * chỉ nới chiều còn thiếu. Dùng cho nút nhỏ hơn 44; nút đã 44 giữ nguyên. `--hit-h`/`--hit-w` hạ xuống khi hàng sát nhau
+ * hơn 48 (dòng công tắc hai chữ cao 47,5) để vùng chạm không lấn nút bên cạnh.
+ */
+@utility hit {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--hit-w, 48px));
+    height: max(100%, var(--hit-h, 48px));
+    transform: translate(-50%, -50%);
+  }
+}
 
 :root {
   --safe-top: var(--sat, env(safe-area-inset-top));

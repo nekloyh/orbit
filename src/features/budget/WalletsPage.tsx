@@ -60,7 +60,7 @@ function WalletSheet({ wallet, balance, list, onClose }: { wallet: Wallet | null
           <div className="border-t border-ke-nhat pt-3">
             <Button
               variant="ghost"
-              className="text-vuot"
+              className="hit text-vuot"
               disabled={!canHide && !wallet.archived}
               onClick={async () => {
                 await setWalletArchived(wallet.id, !wallet.archived).then(

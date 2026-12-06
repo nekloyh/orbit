@@ -219,6 +219,7 @@ export function DateChip({
   );
 }
 
+/** Công tắc 50 × 30, vùng chạm 50 × 47,5: dòng công tắc có hai dòng chữ cách nhau 47,5 nên không nới hết 48 (D-108). */
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
@@ -228,7 +229,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`press relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors disabled:opacity-40 ${checked ? 'bg-muc' : 'bg-ke-nhat'}`}
+      className={`press hit h-[30px] w-[50px] shrink-0 [--hit-h:47.5px] rounded-full transition-colors disabled:opacity-40 ${checked ? 'bg-muc' : 'bg-ke-nhat'}`}
     >
       <span className={`absolute top-[3px] left-[3px] h-6 w-6 rounded-full bg-giay transition-transform ${checked ? 'translate-x-5' : ''}`} />
     </button>
@@ -297,10 +298,10 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
 /** Nút văn bản nhỏ đặt cạnh tên mục ("Sửa", "+ Quỹ"). */
 export function TextAction({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    // Chữ cao 36 cho gọn dòng; vùng chạm kéo ra 44 bằng lớp trước (HIG).
+    // Chữ cao 36 cho gọn dòng; vùng chạm 48 × 48 bằng lớp `hit` (D-108), chữ ngắn như "Sửa" cũng đủ rộng.
     <button
       type="button"
-      className="press relative -my-1 flex h-9 items-center px-1 text-[13px] font-semibold text-muc before:absolute before:inset-x-0 before:-inset-y-1"
+      className="press hit -my-1 flex h-9 items-center px-1 text-[13px] font-semibold text-muc"
       {...rest}
     >
       {children}
