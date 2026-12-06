@@ -471,3 +471,68 @@ describe('v0.16.3: đọc đúng hoặc gắn chưa chắc, không đoán ngầm
     expect(normalizeSpokenAmounts('kỷ niệm trăm năm')).toBe('kỷ niệm trăm năm');
   });
 });
+
+describe('v0.16.3 (bo-6): chiều thu/chi theo ai đưa tiền cho ai', () => {
+  const flagged = (text: string) => markUnsure(read(text).items, null, cats).map((i) => [i.kind, i.unsure]);
+
+  it('mình đưa tiền cho người khác là khoản chi, kể cả khi ghi chú có chữ của danh mục thu', () => {
+    for (const text of [
+      'mua thuốc bổ cho mẹ 480k',
+      'thuốc bổ cho bà 350k',
+      'trả lương giúp việc 4tr',
+      'trả lương thợ sửa nhà 3tr',
+      'phát lương bảo mẫu 5tr',
+      'thưởng cho con 200k vì được điểm 10',
+      'thưởng cho nhân viên 1tr',
+      'thuong cho be 100k',
+      'mua ban do cho con 60k',
+      'biếu bố mẹ 3 triệu',
+      'lì xì cháu 200k',
+      'li xi cho may dua chau 500k',
+      'mừng tân gia anh Nam 1 triệu',
+      'chuyển cho em gái 500k',
+      'gửi tiền cho mẹ 2tr',
+      'mua quà cho bố 300k',
+    ]) {
+      expect(kinds(text), text).toEqual(['expense']);
+    }
+  });
+
+  it('khoản chi vừa đổi chiều lấy danh mục chi theo từ khóa, không giữ danh mục thu', () => {
+    expect(read('mua thuốc bổ cho mẹ 480k').items[0]).toMatchObject({ kind: 'expense', categoryId: 'suc-khoe' });
+    expect(read('trả lương thợ sửa nhà 3tr').items[0]).toMatchObject({ kind: 'expense', categoryId: 'hoa-don' });
+  });
+
+  it('người khác đưa tiền cho mình, hoặc "được …", vẫn là khoản thu', () => {
+    for (const text of [
+      'mẹ cho 500k',
+      'anh trai cho em 1 triệu',
+      'mẹ cho con 200k',
+      'bố mẹ cho tiền mua xe 5 triệu',
+      'được bà ngoại cho 500k',
+      'sếp thưởng nóng 2tr',
+      'được thưởng tết 8 triệu',
+      'lì xì được 1tr2',
+      'chị gái tặng 300k',
+      'nhận lương tháng 11 15tr',
+      'được thưởng cho thành tích 1tr',
+    ]) {
+      expect(kinds(text), text).toEqual(['income']);
+    }
+  });
+
+  it('câu gõ không dấu "ban … duoc" là bán được tiền: khoản thu, có viền cam', () => {
+    expect(flagged('ban xe dap cu duoc 1tr2')).toEqual([['income', true]]);
+    // "ra chợ" gõ không dấu không phải "cho" + người nhận.
+    expect(kinds('ra cho ban do cu duoc 300k')).toEqual(['income']);
+  });
+
+  it('câu có vay, mượn, nợ: khoản có viền cam (Nhập nhanh không ghi vay nợ theo cách thường, D-48)', () => {
+    expect(flagged('Tuấn trả nợ 500k')[0]![1]).toBe(true);
+    expect(flagged('Lan trả nợ 1tr')[0]![1]).toBe(true);
+    expect(flagged('tuan tra no 500k')[0]![1]).toBe(true);
+    expect(flagged('trả nợ thẻ tín dụng 2tr')).toEqual([['expense', true]]);
+    // Chữ trông giống mà không phải vay nợ ("váy") thì không gắn cờ.
+    expect(flagged('mua váy 300k')).toEqual([['expense', false]]);
+  });
+});

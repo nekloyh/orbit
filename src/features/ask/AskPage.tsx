@@ -19,6 +19,7 @@ import {
   type QueryContext,
   SAMPLE_QUESTIONS,
   askOnDevice,
+  fixedNamesOf,
   isLocalQuery,
   mentionsOwnWallet,
   queryNeeds,
@@ -63,7 +64,7 @@ const READ_FAIL = 'Không đọc được dữ liệu để trả lời. Thử h
 /** Đọc đúng dữ liệu câu hỏi cần (queryNeeds), không đọc cả bảng giao dịch. */
 async function loadContext(q: Query, today: string, categories: Category[], settings: Settings | undefined): Promise<QueryContext> {
   const need = queryNeeds(q, today);
-  const [lists, plan, goals, goalTxs, debts, debtTxs, nets] = await Promise.all([
+  const [lists, plan, goals, goalTxs, debts, debtTxs, nets, fixedPlans] = await Promise.all([
     Promise.all(need.ranges.map(([from, to]) => db.transactions.where('date').between(from, to, true, true).toArray())),
     need.plan ? db.monthPlans.get(need.plan) : undefined,
     need.goals ? db.goals.toArray() : [],
@@ -71,6 +72,8 @@ async function loadContext(q: Query, today: string, categories: Category[], sett
     need.debts ? db.debts.toArray() : [],
     need.debts ? db.transactions.where('debtId').above('').toArray() : [],
     need.wallets ? readWalletNets() : null,
+    // Hỏi theo ghi chú: tên khoản cố định của các tháng trong kỳ ("tiền nhà" khớp khoản trả cho "Tiền nhà").
+    need.fixedMonths.length ? db.monthPlans.bulkGet(need.fixedMonths) : [],
   ]);
   // Các khoảng có thể chồng nhau: mỗi giao dịch chỉ tính một lần.
   const byId = new Map<string, Transaction>();
@@ -84,6 +87,7 @@ async function loadContext(q: Query, today: string, categories: Category[], sett
     plan: plan ?? null,
     goals,
     debts,
+    ...(fixedPlans.length ? { fixedNames: fixedNamesOf(fixedPlans) } : {}),
   };
 }
 
@@ -120,7 +124,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
     const today = ui.today;
 
     // Vay nợ theo kỳ, kỳ chưa hỗ trợ, so hai kỳ khác loại, xếp hạng khoản thu: nói rõ, không hỏi AI.
-    const understood = understandQuestion(question, categories, today, goals);
+    const understood = understandQuestion(question, categories, today, goals, people);
     if (understood.unsupported) {
       setShown({ question, answer: null, text: understood.unsupported, by: 'device', ai: null, note: null });
       return;

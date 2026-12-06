@@ -3,6 +3,10 @@
  * bo-3 do người chưa xem bộ tách viết (nửa dùng để chỉnh); ngưỡng thấp hơn một nấc so với kết quả lúc thêm (100%, 0 sai ngầm): đúng trên 97,5% (sai tối đa 2 câu), sai ngầm không quá 1%.
  * bo-5 (v0.16.3): 158 câu của đợt soát 05/12/2026 và 30 câu thêm về "chục", nhân sau số tiền, đơn giá, chữ chỉ khoảng ngày,
  * chiều thu/chi; lúc thêm đúng 187/188, 0 sai ngầm; ngưỡng thấp hơn một nấc: đúng trên 97,5%, sai ngầm không quá 1%.
+ * bo-6 (v0.16.3): 115 câu của bộ niêm phong bo-6 do người không đọc mã viết (đo lần đầu 109/120, sai ngầm 6,8%), chuyển
+ * thành bộ chỉnh sau khi trưởng nhóm xem câu trượt: "hoàn tiền" là thu (D-97); 4 câu "chia" và "Tuấn trả nợ" chuyển thành
+ * test (splitSentence.test.ts, parseV014.test.ts); thêm 24 câu chiều thu/chi (ai đưa tiền cho ai). Lúc thêm đúng 139/139,
+ * 0 sai ngầm; ngưỡng: đúng trên 97,5%, sai ngầm không quá 1%.
  *
  * Mọi file `*-niem-phong.jsonl` là bộ niêm phong (D-100): tự nhận, chỉ in số câu, không in câu hỏng, không sửa luật theo nó.
  */
@@ -35,6 +39,7 @@ describe('Bộ tách câu trên máy', () => {
     ['bo-2.jsonl', 0.95],
     ['bo-3.jsonl', 0.975],
     ['bo-5.jsonl', 0.975],
+    ['bo-6.jsonl', 0.975],
   ];
   for (const [name, minExact] of gates) {
     it(name, () => {

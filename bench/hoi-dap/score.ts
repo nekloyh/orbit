@@ -10,7 +10,8 @@
  * - sai chắc nịch: app đưa ra con số hay câu trả lời khác đáp án.
  */
 import { checkBackup } from '../../src/db/backup';
-import { type Query, type QueryContext, askOnDevice, queryNeeds, understandQuestion } from '../../src/domain/query';
+import { type Query, type QueryContext, askOnDevice, fixedNamesOf, queryNeeds, understandQuestion } from '../../src/domain/query';
+import { normalizeText } from '../../src/domain/text';
 import type { BackupData, Transaction } from '../../src/domain/types';
 import { balancesFromNets, setWalletRegistry, walletListOf, walletNets } from '../../src/domain/wallets';
 
@@ -32,6 +33,25 @@ export interface Row {
   cau: Cau;
   verdict: Verdict;
   text: string;
+  /** Câu hỏi app hiểu được (null: chưa hiểu) và số lớn của câu trả lời, để kiểm các lớp lỗi (zeroForUnnamedCategory). */
+  query: Query | null;
+  big: number | null;
+}
+
+/**
+ * Lớp lỗi "khớp nhầm danh mục": câu trả lời là tổng của một danh mục bằng 0 mà câu hỏi không nêu rõ danh mục đó (tên đầy đủ,
+ * hoặc một phần tên dài từ 4 chữ cái, so bỏ dấu). Ví dụ cũ: "hum qua tieu bn" ra "Tháng này chi cho Hiếu hỉ/Quà 0 ₫" vì "qua".
+ * Trả tên danh mục bị khớp nhầm, hoặc null.
+ */
+export function zeroForUnnamedCategory(row: Row, categories: { id: string; name: string }[]): string | null {
+  const q = row.query;
+  if (!q || row.big !== 0 || (q.fn !== 'total_expense' && q.fn !== 'total_income') || !q.categoryId) return null;
+  const cat = categories.find((c) => c.id === q.categoryId);
+  if (!cat) return null;
+  const plain = (s: string) => ` ${normalizeText(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const asked = plain(row.cau.q);
+  const parts = [cat.name, ...cat.name.split(/\s*[/&,]\s*/)].map((p) => plain(p).trim()).filter((p) => p.length >= 4);
+  return parts.some((p) => asked.includes(` ${p} `)) ? null : cat.name;
 }
 
 /**
@@ -79,15 +99,19 @@ function contextFor(q: Query, today: string, d: BackupData): QueryContext {
     plan: need.plan ? (d.monthPlans.find((p) => p.month === need.plan) ?? null) : null,
     goals: need.goals ? d.goals : [],
     debts: need.debts ? d.debts : [],
+    ...(need.fixedMonths.length ? { fixedNames: fixedNamesOf(d.monthPlans.filter((p) => need.fixedMonths.includes(p.month))) } : {}),
   };
 }
 
 export function runBo(bo: Bo): Row[] {
   const d = checkBackup(bo.data).file.data;
   setWalletRegistry(d.settings[0]?.wallets);
+  // Tên người trong sổ vay nợ, như trang Hỏi Orbit truyền vào (usePeopleNames).
+  const people = [...new Set(d.debts.map((x) => x.person.trim()).filter(Boolean))];
   return bo.cau.map((cau) => {
-    const understood = understandQuestion(cau.q, d.categories, bo.today, d.goals);
+    const understood = understandQuestion(cau.q, d.categories, bo.today, d.goals, people);
     const r = askOnDevice(understood, understood.query ? contextFor(understood.query, bo.today, d) : null);
-    return { cau, verdict: grade(cau.dap, r.text, r.answer !== null, r.answer?.big ?? null), text: r.text };
+    const big = r.answer?.big ?? null;
+    return { cau, verdict: grade(cau.dap, r.text, r.answer !== null, big), text: r.text, query: r.answer?.query ?? null, big };
   });
 }

@@ -313,12 +313,21 @@ export function parseLine(line: string, categories: Category[], history: History
   let kind = categories.find((c) => c.id === categoryId)?.type ?? 'expense';
   // "tiền lãi vay": từ khóa "tiền lãi" là danh mục thu, nhưng lãi vay là tiền mình trả.
   // "được tặng voucher": từ khóa "duoc tang" là danh mục thu, nhưng câu nói về khoản mua có voucher.
-  if (!fromHistory && kind === 'income' && notIncome(note)) [categoryId, kind] = [null, 'expense'];
+  // "trả lương giúp việc", "thuốc bổ cho mẹ": mình đưa tiền cho người khác (givesOut). Danh mục chi đoán lại theo từ khóa.
+  if (!fromHistory && kind === 'income' && (notIncome(note) || givesOut(note))) {
+    const spend = new Set(categories.filter((c) => !c.archived && c.type === 'expense').map((c) => c.id));
+    // Động từ đưa tiền đứng đầu không nói gì về món ("trả" bỏ dấu trùng "trà").
+    [categoryId, kind] = [keywordCategory(noteKey.replace(/^(?:tra|dong|nop|phat|chi|bieu|cho|gui|chuyen|dua)\s+/, ''), spend), 'expense'];
+  }
   // Lịch sử của người dùng đã nói ghi chú này thuộc danh mục nào thì tin lịch sử, không áp dấu hiệu thu.
   const cue = kind === 'expense' && !fromHistory ? incomeCue(note) : null;
   // Dưới 1.000 ₫ thì gần như chắc là đọc nhầm ("45,000đ" đọc thành 45 ₫): không bao giờ lưu ngầm.
   const tiny = chosen.amount < 1_000;
-  const unsure = tiny || unclearTail || per.unsure || (GROUPED.test(tokens[chosen.i]!) && chosen.used === 1 && chosen.amount < 10_000) ? { unsure: true } : {};
+  // Ghi chú có chuyện vay nợ: luôn kiểm lại (mentionsDebtWord).
+  const unsure =
+    tiny || unclearTail || per.unsure || (GROUPED.test(tokens[chosen.i]!) && chosen.used === 1 && chosen.amount < 10_000) || mentionsDebtWord(note)
+      ? { unsure: true }
+      : {};
   if (cue) return { amount: chosen.amount, note, kind: 'income', categoryId: cue !== 'khac' && active.has(cue) ? cue : null, ...unsure };
   return { amount: chosen.amount, note, kind, categoryId, ...unsure };
 }
@@ -424,7 +433,61 @@ function quantityBefore(tokens: string[], amountAt: number): number {
 }
 
 const KIN = 'mẹ|má|bố|ba|cha|ông|bà|ông bà|chị|chị gái|anh|anh trai|em|em gái|em trai|vợ|chồng|cô|chú|dì|cậu|bác|bạn|sếp|công ty';
-const INCOME_GIFT = new RegExp(`(?:^|\\s)(?:${KIN})\\s+(?:cho|gửi|gửi cho|chuyển|chuyển cho|biếu|tặng|mừng tuổi|lì xì)$`);
+/** Chữ người viết dùng để chỉ chính mình khi nhận tiền: "anh trai cho em", "mẹ cho con". */
+const SELF = 'tôi|mình|tui|tớ|em|con|cháu';
+const INCOME_GIFT = new RegExp(`(?:^|\\s)(?:${KIN})\\s+(?:cho|gửi|gửi cho|chuyển|chuyển cho|biếu|tặng|mừng tuổi|lì xì)(?:\\s+(?:${SELF}))?$`);
+
+/** Dạng bỏ dấu của người thân, người cho (người đứng đầu ghi chú rồi tới "cho": người đó cho mình). */
+const KIN_PLAIN = [...new Set(KIN.split('|').map(normalizeText))].join('|');
+/** Người nhận đứng sau "cho" hay sau động từ đưa tiền: "cho mẹ", "biếu ông bà", "lì xì cháu". */
+const RECIPIENT = `${KIN}|con|bé|cháu|người yêu|nhân viên|giúp việc|osin|ô sin|thợ|bảo mẫu|đồng nghiệp|thầy|mấy đứa|cả nhà|gia đình`;
+/** Dạng bỏ dấu; bỏ "di" (dì hay đi). */
+const RECIPIENT_PLAIN = [...new Set(RECIPIENT.split('|').map(normalizeText))].filter((w) => w !== 'di').join('|');
+/** Người cho đứng đầu, chữ "cho" (hay động từ cho) ngay sau, cách tối đa một chữ (tên): "mẹ cho con", "chị Lan tặng". */
+const GIVER_FIRST = new RegExp(`^(?:${KIN})(?:\\s+\\S+)?\\s+(?:cho|tặng|biếu|thưởng|lì xì|mừng tuổi|gửi|chuyển)(?:\\s|$)`);
+const GIVER_FIRST_PLAIN = new RegExp(`^(?:${KIN_PLAIN})(?:\\s+\\S+)?\\s+(?:cho|tang|bieu|thuong|li xi|mung tuoi|gui|chuyen)(?:\\s|$)`);
+/** Động từ đưa tiền đứng đầu ghi chú: "trả lương", "biếu mẹ", "thưởng cho con", "gửi tiền cho mẹ". */
+const OUT_VERB = new RegExp(
+  `^(?:trả|đóng|nộp|phát|chi|biếu|tặng|mừng|lì xì|cho|bao|khao|đãi|thưởng cho)(?:\\s|$)|^(?:gửi|chuyển|đưa)(?:\\s+(?:tiền|khoản))?(?:\\s+cho)?\\s+(?:${RECIPIENT})(?:\\s|$)`,
+);
+/** Câu không dấu: chỉ động từ không lẫn với chữ khác khi bỏ dấu ("chi" có thể là "chị", "cho" có thể là "chợ"). */
+const OUT_VERB_PLAIN = new RegExp(
+  `^(?:tra|nop|phat|bieu|li xi|thuong cho|dong tien|dong hoc)(?:\\s|$)|^(?:gui|chuyen)(?:\\s+tien)?(?:\\s+cho)?\\s+(?:${RECIPIENT_PLAIN})(?:\\s|$)`,
+);
+const GIVE_TO = new RegExp(`(?:^|\\s)cho\\s+(?:${RECIPIENT})(?:\\s|$)`);
+/** Câu không dấu: "cho" sau "ra", "đi", "ở"… là "chợ" ("ra cho ban do"). */
+const GIVE_TO_PLAIN = new RegExp(`(?<!(?:^|\\s)(?:ra|di|o|den|toi|qua|ve|tai|ngoai|trong|sieu))(?:^|\\s)cho\\s+(?:${RECIPIENT_PLAIN})(?:\\s|$)`);
+
+/**
+ * Ghi chú nói mình đưa tiền cho người khác (khoản chi), dù có chữ của danh mục thu ("lương", "thưởng", "bổ cho" giống
+ * "bố cho"): động từ đưa tiền đứng đầu ("trả lương giúp việc", "biếu mẹ", "thưởng cho con"), hoặc "cho" + người nhận
+ * ("thuốc bổ cho mẹ", "quà cho bố", "cho Lan"). Không phải khi ghi chú nói rõ mình nhận: "được …", "… được", có hoàn tiền,
+ * hoặc người cho đứng đầu ("mẹ cho con", "anh trai cho em", "sếp thưởng").
+ */
+export function givesOut(note: string): boolean {
+  const raw = note.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const s = raw.toLowerCase();
+  const p = normalizeText(s);
+  const plain = s === p;
+  if (/^duoc\s|\sduoc$|(?:^|\s)(?:hoan|cashback)(?:\s|$)/.test(p)) return false;
+  if (plain) return !GIVER_FIRST_PLAIN.test(p) && (OUT_VERB_PLAIN.test(p) || GIVE_TO_PLAIN.test(p));
+  if (GIVER_FIRST.test(s) || KIN_PAYS.test(raw.replace(/^\p{Lu}/u, (c) => c.toLowerCase()))) return false;
+  return OUT_VERB.test(s) || GIVE_TO.test(s) || /(?:^|\s)cho\s+\p{Lu}/u.test(raw);
+}
+
+/** Chữ vay nợ trong ghi chú (có dấu; câu gõ không dấu thì so bỏ dấu, D-26). */
+const DEBT_NOTE = /(?:^|[^\p{L}\p{N}])(?:vay|mượn|nợ)(?=$|[^\p{L}\p{N}])/u;
+const DEBT_NOTE_PLAIN = /(?:^|\s)(?:vay|muon|no)(?:\s|$)/;
+
+/**
+ * Ghi chú có chuyện vay nợ ("Tuấn trả nợ", "trả nợ thẻ"): Nhập nhanh không ghi vay nợ theo cách thường (D-48), nên khoản
+ * đọc ra luôn gắn chưa chắc để người dùng chọn đúng loại.
+ */
+export function mentionsDebtWord(note: string): boolean {
+  const s = note.normalize('NFC').toLowerCase();
+  const p = normalizeText(s);
+  return DEBT_NOTE.test(s) || (s === p && DEBT_NOTE_PLAIN.test(p));
+}
 /** Sau "nhận", "thu" phải là tiền thì mới là khoản thu: "nhận lương", "thu tiền nhà"; "nhận hàng shopee" là khoản chi. */
 const MONEY_NOUN =
   'tiền|lương|thưởng|cọc|lãi|hoa hồng|học bổng|trợ cấp|phụ cấp|lì xì|mừng tuổi|chuyển khoản|ck|cổ tức|nợ|hoàn tiền|tip|boa';
@@ -459,10 +522,12 @@ export function incomeCue(note: string): 'duoc-cho' | 'thu-nhap-phu' | 'khac' | 
   // Gõ không dấu: chỉ nhận người thân mà chữ vốn không có dấu ("anh trai cho"), để "di cho" (đi chợ) vẫn là khoản chi;
   // và "cashback" (chữ tiếng Anh, không có dấu để lẫn).
   if (s === normalizeText(s)) {
-    if (/(?:^|\s)(?:anh|anh trai|em|em trai|em gai|ba|cha) cho$/.test(s)) return 'duoc-cho';
+    if (/(?:^|\s)(?:anh|anh trai|em|em trai|em gai|ba|cha) cho(?: (?:em|con|chau|toi|minh|tui))?$/.test(s)) return 'duoc-cho';
+    // "ban xe dap cu duoc": "bán … được" (không dấu nên chưa chắc: rơi vào Khác, có viền cam).
+    if (/^ban\s.+\sduoc$/.test(s)) return 'khac';
     return /(?:^|\s)cashback(?:\s|$)/.test(s) ? 'thu-nhap-phu' : null;
   }
-  if (notIncome(s)) return null;
+  if (notIncome(s) || givesOut(raw)) return null;
   if (CUSTOMER_PAYS.test(s)) return 'thu-nhap-phu';
   if (INCOME_GIFT.test(s) || /^được (?:cho|tặng|biếu|lì xì|mừng tuổi)/.test(s) || /(?:lì xì|mừng tuổi) được$/.test(s)) return 'duoc-cho';
   // Tên người viết hoa ngay sau danh xưng ("chị Lan trả") xét trên chữ gốc, nên dùng `raw` với cờ không phân biệt hoa thường

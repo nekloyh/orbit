@@ -52,7 +52,7 @@ test('Q-02 + Q-03 không có AI: câu mẫu trả lời đúng số, bảng số
   await ask.getByLabel('Hỏi về chi tiêu').fill('tuần này so với tháng trước');
   await ask.getByTestId('ask-submit').click();
   await expect(ask.getByTestId('ask-text')).toHaveText(
-    'Orbit so được hai kỳ cùng loại, kỳ để so phải đã qua: ví dụ tháng 11 với tháng 9, tuần này với tuần trước, năm nay với năm ngoái.',
+    'Orbit so được hai kỳ cùng loại: ví dụ tháng 11 với tháng 9, tuần này với tuần trước, năm nay với năm ngoái.',
   );
   // Câu mẫu là nút bấm, không phải nút bật/tắt.
   await expect(ask.getByRole('group', { name: 'Câu mẫu' }).getByRole('button').first()).not.toHaveAttribute('aria-pressed');

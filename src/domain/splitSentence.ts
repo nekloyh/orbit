@@ -185,8 +185,23 @@ function parseAt(all: string[], chiaAt: number, known: string[]): Omit<SplitSent
   const people = [...(payer ? [payer] : []), ...names.filter((x) => !payer || !samePerson(x, payer))];
   const least = people.length + 1;
   if (count !== null && (count < 2 || count > 30)) count = null;
+  // "ăn trưa 4 người 480k chia đều": sau "chia" không có số người thì lấy "N người" ở trước, và bỏ cụm đó khỏi ghi chú.
+  let note = line.note.trim();
+  const heads = count === null ? headcount(note) : null;
+  if (heads) [count, note] = [heads.n, heads.rest];
   if (count !== null || names.length || payer) count = count === null && !names.length ? null : Math.max(count ?? 0, least);
-  return { total: line.amount, note: line.note.trim(), count, people, payer, ...(line.unsure ? { unsure: true as const } : {}) };
+  return { total: line.amount, note, count, people, payer, ...(line.unsure ? { unsure: true as const } : {}) };
+}
+
+/** "N người" (2–30) trong ghi chú: số người cùng chia; trả ghi chú đã bỏ cụm đó. "2 vé", "3 ly" không phải số người. */
+function headcount(note: string): { n: number; rest: string } | null {
+  const words = note.split(/\s+/).filter(Boolean);
+  for (let i = 0; i + 1 < words.length; i++) {
+    const n = countWord(words[i]);
+    if (!n || n < 2 || n > 30 || !/^(?:người|nguoi|ng|đứa|dua)$/iu.test(words[i + 1]!)) continue;
+    return { n, rest: [...words.slice(0, i), ...words.slice(i + 2)].join(' ') };
+  }
+  return null;
 }
 
 const NAME_SEPARATOR = /\s*(?:,|;|\+|&|\s(?:và|va)\s)\s*/iu;
