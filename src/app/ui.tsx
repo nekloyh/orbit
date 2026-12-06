@@ -46,6 +46,8 @@ export type PageRoute =
   | { name: 'rules' }
   | { name: 'recurrings' }
   | { name: 'diagnostics' }
+  | { name: 'lab' }
+  | { name: 'privacy' }
   | { name: 'goal'; goalId: string }
   | { name: 'debts' }
   | { name: 'goals' }

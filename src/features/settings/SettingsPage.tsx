@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { debugEnabled, setDebug } from '../../app/debug';
-import { APP_VERSION } from '../../app/env';
+import { APP_VERSION, isNative } from '../../app/env';
 import { shareOrDownload } from '../../app/files';
 import { useCategories, useSettings } from '../../app/hooks';
 import { usePwa } from '../../app/pwa';
@@ -103,6 +103,15 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           />
         </Row>
         <LinkRow label="Phiên bản" value={APP_VERSION} />
+        {/* M-15: trang tĩnh public/privacy.html. Bản web mở thẻ mới; vỏ native hiện trong một trang chồng (PrivacyPage). */}
+        <LinkRow
+          label="Chính sách quyền riêng tư"
+          onClick={() => {
+            if (isNative()) ui.push({ name: 'privacy' });
+            else window.open(`${import.meta.env.BASE_URL}privacy.html`, '_blank', 'noopener');
+          }}
+          testId="privacy-row"
+        />
         <LinkRow label="Xóa toàn bộ dữ liệu" danger onClick={() => setWipe(true)} />
       </section>
 

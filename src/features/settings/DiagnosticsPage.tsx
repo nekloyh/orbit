@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { APP_VERSION, isIOS, isStandalone } from '../../app/env';
 import { canShareFiles, shareOrDownload } from '../../app/files';
+import { labEnabled } from '../../app/labStore';
 import { useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
@@ -38,7 +39,7 @@ function readInsets() {
 }
 
 export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
-  const { today } = useUI();
+  const { today, push } = useUI();
   const settings = useSettings();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [estimate, setEstimate] = useState<{ usage: number; quota: number } | null>(null);
@@ -65,6 +66,12 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
         <p className="text-[13px] text-muted" data-testid="diag-viewport">
           Khổ màn {window.innerWidth} × {window.innerHeight} điểm · tỷ lệ điểm ảnh {window.devicePixelRatio}
         </p>
+
+        {labEnabled() && (
+          <Button block onClick={() => push({ name: 'lab' })} data-testid="lab-open">
+            Phép thử máy (v0.17)
+          </Button>
+        )}
 
         <Check n={1} title="Chạy dạng app đã cài" ok={isStandalone()}>
           <p>display-mode standalone: {String(matchMedia('(display-mode: standalone)').matches)} · navigator.standalone: {String((navigator as { standalone?: boolean }).standalone)}</p>

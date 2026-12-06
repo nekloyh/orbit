@@ -5,8 +5,11 @@ import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
 
 // Địa chỉ app cố định: https://<tài-khoản>.github.io/orbit/ — đổi base là đổi origin/path, dữ liệu trên iPhone gắn với nó.
-export default defineConfig({
-  base: '/orbit/',
+// `vite build --mode native` (pnpm build:native, bộ thử v0.17, C3): bản cho vỏ Capacitor, phục vụ ở https://localhost/,
+// ra dist-native/, không service worker, không manifest PWA.
+export default defineConfig(({ mode }) => ({
+  base: mode === 'native' ? '/' : '/orbit/',
+  build: mode === 'native' ? { outDir: 'dist-native' } : {},
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
@@ -14,6 +17,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      // Vỏ native tự chứa mọi file: tắt service worker; virtual:pwa-register thành bản rỗng (không hỏi cập nhật).
+      disable: mode === 'native',
       registerType: 'prompt',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
@@ -47,4 +52,4 @@ export default defineConfig({
     // cloudflared quick tunnel để thử trên iPhone qua HTTPS
     allowedHosts: ['.trycloudflare.com'],
   },
-});
+}));

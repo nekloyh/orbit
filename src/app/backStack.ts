@@ -6,7 +6,7 @@
  * iPhone không có nút Quay lại và app đã cài không có cử chỉ lùi trang, nên ở đó tắt hẳn: không thêm mục lịch sử nào.
  */
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { isIOS } from './env';
+import { isIOS, isNative } from './env';
 
 interface Layer {
   close: () => void;
@@ -56,6 +56,25 @@ export function initBackButton() {
   if (enabled || isIOS()) return;
   enabled = true;
   window.addEventListener('popstate', onPop);
+  // Vỏ native (bộ thử v0.17, C5): plugin App của Capacitor chặn nút Quay lại, chỉ gọi WebView.goBack() khi canGoBack() và
+  // không bao giờ thoát app; mục lịch sử thêm khi chưa có thao tác chạm thì Chromium bỏ qua, nên canGoBack() có thể sai.
+  // Nối sự kiện backButton vào đúng cơ chế trên (kiểm trên máy ảo Android 15, 06/12/2026).
+  if (isNative()) void import('./nativeBack').then((m) => m.wireNativeBack(nativeBack));
+}
+
+/**
+ * Nút Quay lại của vỏ native: còn mục lịch sử của app thì lùi một mục (popstate đóng lớp trên cùng như trên trình duyệt);
+ * còn lớp mà không có mục nào thì đóng thẳng lớp đó. Trả false khi không còn lớp nào (người gọi thoát app).
+ */
+export function nativeBack(): boolean {
+  if (pushed > 0) {
+    history.back();
+    return true;
+  }
+  const top = layers[layers.length - 1];
+  if (!top) return false;
+  top.close();
+  return true;
 }
 
 /** Lớp đang mở: Quay lại của hệ thống gọi `onClose`. `active = false` thì không đăng ký (ví dụ đang ở tab Tổng quan). */

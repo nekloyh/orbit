@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Orbit — Chính sách quyền riêng tư / Privacy policy</title>
+    <!-- Trang tĩnh, không JavaScript, không tải gì từ nơi khác (M-15). Mỗi câu đã đối chiếu với mã nguồn của bản v0.17. -->
+    <style>
+      body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: #fffdf6; color: #1d1b16; }
+      main { max-width: 42rem; margin: 0 auto; padding: 24px 20px 64px; }
+      h1 { font-size: 26px; line-height: 1.25; margin: 8px 0 4px; }
+      h2 { font-size: 19px; margin: 32px 0 8px; }
+      h3 { font-size: 16px; margin: 20px 0 4px; }
+      table { border-collapse: collapse; width: 100%; font-size: 14px; }
+      th, td { text-align: left; vertical-align: top; border-bottom: 1px solid #e6e0cf; padding: 6px 8px 6px 0; }
+      .meta { color: #6b6455; font-size: 14px; }
+      hr { border: 0; border-top: 2px solid #e6e0cf; margin: 48px 0 8px; }
+      a { color: #1d1b16; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="meta"><a href="./" target="_top">← Về Orbit</a> · <a href="#en">English below</a></p>
+      <h1>Chính sách quyền riêng tư của Orbit</h1>
+      <p class="meta">Áp dụng cho bản 0.17 (web và APK thử). Cập nhật ngày 06/12/2026.</p>
+
+      <h2>Tóm tắt</h2>
+      <ul>
+        <li>Mọi dữ liệu bạn ghi (giao dịch, kế hoạch, quỹ, khoản vay, thói quen) chỉ nằm trên máy của bạn, trong bộ nhớ của trình duyệt hoặc của app.</li>
+        <li>Orbit không có tài khoản, không có máy chủ của dự án, không đo lường hành vi, không quảng cáo, không bán hay chia sẻ dữ liệu.</li>
+        <li>Chỉ khi bạn tự nhập key OpenAI của riêng bạn và bật từng tính năng AI, app mới gửi một phần nội dung tới OpenAI (chi tiết bên dưới).</li>
+      </ul>
+
+      <h2>Dữ liệu nằm ở đâu</h2>
+      <p>
+        Orbit lưu dữ liệu trong IndexedDB và localStorage của trình duyệt (bản web) hoặc của WebView trong app (bản Android). Dự án không có máy chủ nào
+        nhận dữ liệu này. Bản Android tắt tính năng sao lưu tự động của Android lên Google Drive, nên dữ liệu không rời máy theo đường đó.
+      </p>
+
+      <h2>App gọi mạng khi nào</h2>
+      <table>
+        <tr><th>Nơi nhận</th><th>Khi nào</th><th>Gửi gì</th></tr>
+        <tr>
+          <td>Máy chủ trang web (GitHub Pages)</td>
+          <td>Bản web: khi mở trang và khi service worker kiểm tra bản mới. Bản Android không gọi, mọi file nằm sẵn trong app.</td>
+          <td>Yêu cầu tải file của app (HTML, JavaScript, phông chữ, biểu tượng). Như mọi máy chủ web, GitHub có thể ghi địa chỉ IP và trình duyệt trong nhật ký truy cập. Không có dữ liệu bạn ghi.</td>
+        </tr>
+        <tr>
+          <td>OpenAI (api.openai.com)</td>
+          <td>Chỉ khi bạn đã nhập key OpenAI của bạn và bật tính năng tương ứng trong Cài đặt → AI.</td>
+          <td>Xem bảng tiếp theo. Key gửi kèm mỗi yêu cầu để OpenAI tính phí vào tài khoản của bạn.</td>
+        </tr>
+      </table>
+      <p>Phông chữ, biểu tượng và công cụ gỡ lỗi (eruda, chỉ khi bạn bật) đều đóng kèm app, không tải từ dịch vụ bên ngoài.</p>
+
+      <h3>Tầng API (OpenAI): gửi gì cho từng tính năng</h3>
+      <table>
+        <tr><th>Tính năng</th><th>Nội dung gửi tới OpenAI</th></tr>
+        <tr><td>Tách câu gõ</td><td>Câu bạn gõ, ngày hôm nay, tên các danh mục. Câu có chia tiền, vay nợ hoặc tên người trong sổ thì không gửi, chỉ tách trên máy.</td></tr>
+        <tr><td>Gợi ý danh mục</td><td>Ghi chú của khoản, loại thu hay chi, tên các danh mục.</td></tr>
+        <tr><td>Nhận xét tháng, tuần</td><td>Số tổng của kỳ: tổng thu, tổng chi, chi theo vài danh mục lớn, số của kế hoạch. Không gửi từng giao dịch hay ghi chú.</td></tr>
+        <tr><td>Hỏi Orbit</td><td>Câu hỏi của bạn và tên các danh mục; sau đó câu hỏi kèm các con số app đã tính để trả lời.</td></tr>
+        <tr><td>Gợi ý thói quen</td><td>Tên thói quen, mục tiêu, số ngày đạt trong hai tuần gần nhất, chuỗi hiện tại.</td></tr>
+        <tr><td>Đọc ảnh (phải bật riêng)</td><td>Ảnh bạn chọn (đã thu nhỏ), ngày hôm nay, tên các danh mục. Ảnh không được lưu lại trên máy.</td></tr>
+        <tr><td>Giọng nói (phải bật riêng)</td><td>Đoạn ghi âm bạn vừa nói. Ghi âm không được lưu lại trên máy.</td></tr>
+      </table>
+      <p>
+        Dữ liệu gửi tới OpenAI chịu chính sách của OpenAI cho API. Xóa key trong Cài đặt → AI là app ngừng gọi OpenAI. Không có key thì mọi tính năng chữ
+        vẫn chạy trên máy.
+      </p>
+
+      <h2>Quyền của app</h2>
+      <ul>
+        <li><b>Micro</b>: chỉ khi bạn bấm nút ghi âm (tính năng Giọng nói qua OpenAI) hoặc nút "Nói" trong màn Phép thử máy của bản APK thử.</li>
+        <li><b>Ảnh, máy ảnh, tệp</b>: chỉ qua bảng chọn tệp của hệ thống khi bạn chọn ảnh hoặc file sao lưu. App chỉ đọc đúng file bạn chọn.</li>
+        <li><b>Mạng</b>: dùng cho các trường hợp ở bảng trên.</li>
+      </ul>
+
+      <h2>File sao lưu</h2>
+      <p>
+        Cài đặt → Sao lưu và khôi phục tạo file JSON và CSV chứa dữ liệu của bạn (không gồm key OpenAI), rồi mở bảng chia sẻ hoặc tải file về. File đó do bạn
+        giữ và gửi đi đâu là do bạn chọn; Orbit không tự gửi nó tới đâu cả.
+      </p>
+
+      <h2>Xóa dữ liệu</h2>
+      <ul>
+        <li>Trong app: Cài đặt → Xóa toàn bộ dữ liệu (gõ DELETE để xác nhận). Thao tác này cũng xóa key OpenAI.</li>
+        <li>Bản web: xóa dữ liệu trang của trình duyệt cho địa chỉ của Orbit. Bản Android: gỡ app, hoặc Cài đặt Android → Ứng dụng → Orbit → Bộ nhớ → Xóa dữ liệu.</li>
+      </ul>
+
+      <h2>Bản APK thử (v0.17)</h2>
+      <p>
+        Bản APK thử có thêm màn "Phép thử máy" để đo tốc độ trên điện thoại. Số đo lưu trên máy; chỉ rời máy khi bạn bấm "Chép kết quả" rồi tự dán đi.
+        Màn này dùng hai thành phần của Google:
+      </p>
+      <ul>
+        <li>
+          <b>Nhận dạng giọng nói của Android</b>: nút "Nói" dùng bộ nhận dạng mặc định của máy. Tùy máy và cài đặt, bộ nhận dạng đó có thể gửi âm thanh tới
+          Google để nhận dạng.
+        </li>
+        <li>
+          <b>ML Kit Text Recognition</b>: đọc chữ trong ảnh ngay trên máy. Theo tài liệu của Google, ML Kit gửi về Google thông tin máy (hãng, đời máy, phiên
+          bản hệ điều hành), tên gói và phiên bản app, và số đo hiệu năng.
+        </li>
+      </ul>
+
+      <h2>Trẻ em</h2>
+      <p>Orbit không nhắm tới trẻ em và không thu thập dữ liệu của bất kỳ ai.</p>
+
+      <h2>Liên hệ</h2>
+      <p>Câu hỏi về quyền riêng tư: mở một issue tại <a href="https://github.com/nekloyh/orbit/issues">github.com/nekloyh/orbit/issues</a>.</p>
+
+      <hr />
+
+      <section id="en" lang="en">
+        <h1>Orbit privacy policy</h1>
+        <p class="meta">Applies to version 0.17 (web and test APK). Last updated 6 December 2026.</p>
+
+        <h2>Summary</h2>
+        <ul>
+          <li>Everything you record (transactions, plans, savings goals, loans, habits) stays on your device, in the browser's or the app's storage.</li>
+          <li>Orbit has no accounts, no project server, no analytics, no ads, and does not sell or share data.</li>
+          <li>Only if you enter your own OpenAI API key and turn on individual AI features does the app send some content to OpenAI (details below).</li>
+        </ul>
+
+        <h2>Where data is stored</h2>
+        <p>
+          Orbit stores data in IndexedDB and localStorage of your browser (web version) or of the app's WebView (Android version). The project runs no server
+          that receives this data. The Android version disables Android's automatic backup to Google Drive.
+        </p>
+
+        <h2>When the app uses the network</h2>
+        <table>
+          <tr><th>Destination</th><th>When</th><th>What is sent</th></tr>
+          <tr>
+            <td>Web host (GitHub Pages)</td>
+            <td>Web version: when you open the page and when the service worker checks for an update. The Android version does not; all files ship inside the app.</td>
+            <td>Requests for the app's files. Like any web server, GitHub may log IP addresses and browser details. None of your records.</td>
+          </tr>
+          <tr>
+            <td>OpenAI (api.openai.com)</td>
+            <td>Only after you enter your OpenAI key and enable the feature in Settings → AI.</td>
+            <td>See the next table. Your key is sent with each request so OpenAI bills your account.</td>
+          </tr>
+        </table>
+        <p>Fonts, icons and the debug console (eruda, only when you enable it) ship with the app; nothing is loaded from third-party services.</p>
+
+        <h3>API tier (OpenAI): what each feature sends</h3>
+        <table>
+          <tr><th>Feature</th><th>Content sent to OpenAI</th></tr>
+          <tr><td>Sentence parsing</td><td>The sentence you typed, today's date, category names. Sentences that mention splitting a bill, a loan or a person in your ledger are never sent; they are parsed on the device.</td></tr>
+          <tr><td>Category suggestion</td><td>The entry's note, income or expense, category names.</td></tr>
+          <tr><td>Monthly and weekly review</td><td>Period totals: income, spending, spending in the top categories, plan figures. No individual transactions or notes.</td></tr>
+          <tr><td>Ask Orbit</td><td>Your question and category names; then your question with the figures the app computed to answer it.</td></tr>
+          <tr><td>Habit tips</td><td>Habit names, targets, days achieved in the last two weeks, current streak.</td></tr>
+          <tr><td>Photo reading (separate opt-in)</td><td>The image you pick (downscaled), today's date, category names. The image is not kept on the device.</td></tr>
+          <tr><td>Voice (separate opt-in)</td><td>The clip you just recorded. The recording is not kept on the device.</td></tr>
+        </table>
+        <p>Data sent to OpenAI is governed by OpenAI's API policies. Deleting the key in Settings → AI stops all OpenAI calls. Without a key, every text feature still works on the device.</p>
+
+        <h2>Permissions</h2>
+        <ul>
+          <li><b>Microphone</b>: only when you press the record button (Voice via OpenAI) or "Nói" on the test APK's device-test screen.</li>
+          <li><b>Photos, camera, files</b>: only through the system file picker when you choose an image or a backup file. The app reads only the file you pick.</li>
+          <li><b>Network</b>: for the cases in the table above.</li>
+        </ul>
+
+        <h2>Backup files</h2>
+        <p>Settings → Backup creates JSON and CSV files with your data (without your OpenAI key) and opens the share sheet or downloads them. You keep these files and decide where they go; Orbit never sends them anywhere by itself.</p>
+
+        <h2>Deleting your data</h2>
+        <ul>
+          <li>In the app: Settings → Delete all data (type DELETE to confirm). This also deletes your OpenAI key.</li>
+          <li>Web: clear site data for Orbit's address in your browser. Android: uninstall the app, or Android Settings → Apps → Orbit → Storage → Clear data.</li>
+        </ul>
+
+        <h2>Test APK (v0.17)</h2>
+        <p>The test APK adds a device-test screen that measures performance on the phone. Results stay on the device unless you press "Chép kết quả" (copy results) and paste them somewhere yourself. That screen uses two Google components:</p>
+        <ul>
+          <li><b>Android speech recognition</b>: the "Nói" button uses the phone's default recognizer, which, depending on the device and settings, may send audio to Google.</li>
+          <li><b>ML Kit Text Recognition</b>: reads text in an image on the device. According to Google's documentation, ML Kit sends Google device information (manufacturer, model, OS version), the app's package name and version, and performance metrics.</li>
+        </ul>
+
+        <h2>Children</h2>
+        <p>Orbit is not directed at children and collects no one's data.</p>
+
+        <h2>Contact</h2>
+        <p>Privacy questions: open an issue at <a href="https://github.com/nekloyh/orbit/issues">github.com/nekloyh/orbit/issues</a>.</p>
+      </section>
+    </main>
+  </body>
+</html>
