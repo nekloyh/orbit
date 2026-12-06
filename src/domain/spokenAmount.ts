@@ -3,7 +3,7 @@
  * Model chuyển giọng nói thành chữ khi thì trả "45 nghìn", khi thì "bốn mươi lăm nghìn"; bộ tách câu trên máy chỉ hiểu số viết.
  *
  * "bốn mươi lăm nghìn" → "45.000", "sáu chục" → "60", "ba trăm hai" → "320", "một triệu hai" → "1.200.000",
- * "hai nghìn rưỡi" → "2.500", "bốn lăm" → "45". Có chữ hàng nghìn trở lên thì viết đủ số đồng; không có thì giữ số trơn
+ * "hai nghìn rưỡi" → "2.500", "bốn lăm" → "45", "nửa triệu" → "500.000", "trăm rưỡi" → "150". Có chữ hàng nghìn trở lên thì viết đủ số đồng; không có thì giữ số trơn
  * (bộ tách câu hiểu số dưới 10.000 là nghìn đồng). Chỉ đổi cụm có chữ cấu trúc (mươi, trăm, nghìn…): "một ly", "năm nay"
  * giữ nguyên. Dấu phẩy ngay trước số bị bỏ ("phở, bốn mươi lăm nghìn"), để bộ tách câu không cắt món khỏi số tiền của nó.
  */
@@ -13,7 +13,7 @@ const DIGIT: Record<string, number> = {
   không: 0, một: 1, mốt: 1, hai: 2, ba: 3, bốn: 4, tư: 4, năm: 5, lăm: 5, sáu: 6, bảy: 7, bẩy: 7, tám: 8, chín: 9,
 };
 const SCALE: Record<string, number> = { nghìn: 1_000, ngàn: 1_000, triệu: 1_000_000, củ: 1_000_000, tỷ: 1_000_000_000, tỉ: 1_000_000_000 };
-const STRUCT = new Set(['mười', 'mươi', 'chục', 'trăm', 'linh', 'lẻ', 'rưỡi', 'mốt', 'lăm', ...Object.keys(SCALE)]);
+const STRUCT = new Set(['mười', 'mươi', 'chục', 'trăm', 'linh', 'lẻ', 'rưỡi', 'mốt', 'lăm', 'nửa', ...Object.keys(SCALE)]);
 const WORDS = new Set([...Object.keys(DIGIT), ...STRUCT]);
 
 const isDigit = (w: string | undefined): w is string => w !== undefined && w in DIGIT;
@@ -21,6 +21,9 @@ const isDigit = (w: string | undefined): w is string => w !== undefined && w in 
 /** Số 0..999 từ một cụm chữ không có chữ hàng nghìn. Chữ số lẻ cuối sau "trăm" là hàng chục ("ba trăm hai" = 320). */
 function under1000(ts: string[]): number | null {
   if (ts.length === 0) return null;
+  // "trăm rưỡi", "trăm hai" (= một trăm rưỡi, một trăm hai mươi). "trăm" một mình và "trăm năm" thì không đọc.
+  if (ts.length === 2 && ts[0] === 'trăm' && ts[1] === 'rưỡi') return 150;
+  if (ts.length === 2 && ts[0] === 'trăm' && isDigit(ts[1]) && ts[1] !== 'năm' && DIGIT[ts[1]] > 0) return 100 + DIGIT[ts[1]] * 10;
   let v = 0;
   let i = 0;
   if (isDigit(ts[0]) && ts[1] === 'trăm') {
@@ -55,7 +58,8 @@ export function spokenNumber(words: string[]): { value: number; scaled: boolean 
   let buf: string[] = [];
   for (const w of words) {
     if (w in SCALE) {
-      const n = buf.length ? under1000(buf) : null;
+      // "nửa triệu" = 500 nghìn.
+      const n = buf.length === 1 && buf[0] === 'nửa' ? 0.5 : buf.length ? under1000(buf) : null;
       if (n === null || n === 0) return null;
       total += n * SCALE[w];
       last = SCALE[w];
@@ -137,11 +141,20 @@ function plainSpokenAmounts(src: string): string {
 
 export function normalizeSpokenAmounts(text: string): string {
   const src = plainSpokenAmounts(text.normalize('NFC'));
-  const tokens = [...src.matchAll(WORD)].map((m) => ({ w: m[0].toLowerCase(), start: m.index!, end: m.index! + m[0].length }));
+  // "rưởi" là cách gõ sai thường gặp của "rưỡi".
+  const tokens = [...src.matchAll(WORD)].map((m) => {
+    const w = m[0].toLowerCase();
+    return { w: w === 'rưởi' ? 'rưỡi' : w, start: m.index!, end: m.index! + m[0].length };
+  });
   let out = '';
   let at = 0;
   let i = 0;
   while (i < tokens.length) {
+    // "3 trăm rưỡi" có chữ số đứng trước: bộ tách câu đọc cả cụm ("N trăm M"), không đổi riêng phần chữ.
+    if (tokens[i].w === 'trăm' && /\d\s*$/.test(src.slice(0, tokens[i].start))) {
+      i++;
+      continue;
+    }
     if (!WORDS.has(tokens[i].w)) {
       i++;
       continue;

@@ -123,6 +123,8 @@ const FAIL_WHAT: Partial<Record<AiFailReason, string>> = {
   timeout: 'AI trả lời quá 20 giây, chưa đọc được',
   auth: 'Key AI không hợp lệ, chưa đọc được',
   rate: 'OpenAI đang giới hạn lượt gọi, chưa đọc được',
+  quota: 'Tài khoản OpenAI hết tiền hoặc đã chạm hạn mức chi tiêu, chưa đọc được',
+  model: 'Model đang chọn không dùng được với key này, chưa đọc được',
 };
 const failText = (what: 'ảnh' | 'giọng nói', reason: AiFailReason) => `${FAIL_WHAT[reason] ?? 'Chưa đọc được'} ${what}. Gõ câu ở đây cũng được.`;
 

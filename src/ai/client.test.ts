@@ -116,6 +116,37 @@ describe('A-02 cổng gọi AI', () => {
     }
   });
 
+  it('v0.16.3: bấm Hủy giữa chừng thì dừng lời gọi, trả "cancelled", không chờ đủ 20 giây', async () => {
+    await saveKey(KEY);
+    await repo.updateSettings({ ai: { ...DEFAULT_AI, features: ALL_ON } });
+    fetchMock.mockImplementationOnce(
+      (_url: string, init?: RequestInit) =>
+        new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))),
+    );
+    const stop = new AbortController();
+    const pending = askAI(req({ signal: stop.signal }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    stop.abort();
+    expect(await pending).toEqual({ ok: false, reason: 'cancelled' });
+    // Đã hủy trước khi gọi thì không gọi.
+    expect(await askAI(req({ signal: stop.signal }))).toEqual({ ok: false, reason: 'cancelled' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('v0.16.3: 429 hết tiền khác 429 gọi dày; 404 model không có', async () => {
+    await saveKey(KEY);
+    await repo.updateSettings({ ai: { ...DEFAULT_AI, features: ALL_ON } });
+    const fail = (status: number, code: string, type = 'invalid_request_error') => new Response(JSON.stringify({ error: { code, type, message: '' } }), { status });
+    fetchMock.mockResolvedValueOnce(fail(429, 'insufficient_quota', 'insufficient_quota'));
+    expect(await askAI(req())).toEqual({ ok: false, reason: 'quota' });
+    fetchMock.mockResolvedValueOnce(fail(429, 'rate_limit_exceeded', 'requests'));
+    expect(await askAI(req())).toEqual({ ok: false, reason: 'rate' });
+    fetchMock.mockResolvedValueOnce(fail(404, 'model_not_found'));
+    expect(await askAI(req())).toEqual({ ok: false, reason: 'model' });
+    fetchMock.mockResolvedValueOnce(new Response('lỗi', { status: 401 }));
+    expect(await askAI(req())).toEqual({ ok: false, reason: 'auth' });
+  });
+
   it('lưu đệm theo khóa: lần sau không gọi lại; "Viết lại" thì gọi', async () => {
     await saveKey(KEY);
     await repo.updateSettings({ ai: { ...DEFAULT_AI, features: ALL_ON } });
@@ -187,6 +218,31 @@ describe('D-77 ảnh và giọng nói', () => {
     expect(await transcribe(clip, 'noi.m4a')).toEqual({ ok: false, reason: 'invalid' });
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401 }));
     expect(await transcribe(clip, 'noi.m4a')).toEqual({ ok: false, reason: 'auth' });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'insufficient_quota', type: 'insufficient_quota' } }), { status: 429 }));
+    expect(await transcribe(clip, 'noi.m4a')).toEqual({ ok: false, reason: 'quota' });
+  });
+
+  it('v0.16.3: chuyển giọng nói có phản hồi nhưng phần thân treo thì vẫn hủy sau 20 giây', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const clip = new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/mp4' });
+      await saveKey(KEY);
+      await repo.updateSettings({ ai: { ...DEFAULT_AI, features: ALL_ON } });
+      // Phản hồi tới ngay, nhưng đọc thân chỉ xong khi bị hủy.
+      fetchMock.mockImplementationOnce((_url: string, init?: RequestInit) =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))),
+        }),
+      );
+      const pending = transcribe(clip, 'noi.m4a');
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await pending).toEqual({ ok: false, reason: 'timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -235,3 +235,50 @@ test('H-07: gợi ý tuần bằng model lớn chỉ từ số liệu thói quen
   await expect(tips.getByTestId('habit-tips-why')).toContainText('7 ngày qua 0 lần');
   expect(chats(calls)).toHaveLength(2);
 });
+
+test('v0.16.3: đang chờ AI thì có nút Hủy; Hủy dừng lượt hỏi, nút Hỏi dùng lại được', async ({ app: page }) => {
+  await mockOpenAI(page);
+  await finishOnboarding(page);
+  await seed(page);
+  await saveFakeKey(page);
+  await back(page);
+  await back(page);
+  // AI không trả lời (giữ yêu cầu): trang phải cho dừng, không bắt chờ 20 giây.
+  const held: (() => Promise<void>)[] = [];
+  await page.route('https://api.openai.com/v1/chat/completions', (route) => {
+    held.push(() => route.abort().catch(() => {}));
+  });
+  const ask = await openAsk(page);
+  await ask.getByLabel('Hỏi về chi tiêu').fill('khoản nào ngốn tiền nhất?');
+  await ask.getByTestId('ask-submit').click();
+  await expect(ask.getByTestId('ask-submit')).toHaveText('Đang tính…');
+  await ask.getByTestId('ask-cancel').click();
+  await expect(ask.getByTestId('ask-cancel')).toHaveCount(0);
+  await expect(ask.getByTestId('ask-submit')).toHaveText('Hỏi');
+  await expect(ask.getByTestId('ask-submit')).toBeEnabled();
+  await expect(ask.getByTestId('ask-text')).toHaveCount(0);
+  for (const abort of held) await abort();
+});
+
+test('v0.16.3: đọc dữ liệu lỗi thì báo lỗi, nút không kẹt ở "Đang tính…"', async ({ app: page }) => {
+  await finishOnboarding(page);
+  await seed(page);
+  const ask = await openAsk(page);
+  // Giả IndexedDB hỏng khi đọc: mọi lệnh đọc đều lỗi.
+  await page.evaluate(() => {
+    const fail = () => {
+      throw new DOMException('hỏng', 'UnknownError');
+    };
+    for (const proto of [IDBIndex.prototype, IDBObjectStore.prototype] as unknown as Record<string, unknown>[]) {
+      proto.getAll = fail;
+      proto.openCursor = fail;
+      proto.get = fail;
+      proto.count = fail;
+    }
+  });
+  await ask.getByLabel('Hỏi về chi tiêu').fill('tháng này chi bao nhiêu');
+  await ask.getByTestId('ask-submit').click();
+  await expect(ask.getByTestId('ask-text')).toHaveText('Không đọc được dữ liệu để trả lời. Thử hỏi lại.');
+  await expect(ask.getByTestId('ask-submit')).toHaveText('Hỏi');
+  await expect(ask.getByTestId('ask-big')).toHaveCount(0);
+});

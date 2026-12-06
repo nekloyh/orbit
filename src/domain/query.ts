@@ -28,7 +28,7 @@ export const MAX_DAYS = 90;
 export const QUERY_FNS = ['total_expense', 'total_income', 'top_category', 'largest_expense', 'daily_average', 'compare', 'wallet_balance'] as const;
 export type QueryFn = (typeof QUERY_FNS)[number];
 /** Hàm chỉ chạy theo quy tắc trên máy (gói H). */
-export const LOCAL_FNS = ['note_total', 'budget_left', 'fund_balance', 'debt_balance'] as const;
+export const LOCAL_FNS = ['note_total', 'budget_left', 'fund_balance', 'debt_balance', 'top_day', 'top_month'] as const;
 export type AskFn = QueryFn | (typeof LOCAL_FNS)[number];
 
 /** Mô tả hàm cho AI chọn (Q-04) và cho "Vì sao?". */
@@ -49,6 +49,8 @@ export const ASK_FN_INFO: Record<AskFn, string> = {
   budget_left: 'phần còn tiêu được theo kế hoạch tháng',
   fund_balance: 'số dư một quỹ hoặc mọi quỹ',
   debt_balance: 'số còn phải thu, phải trả trong sổ vay nợ',
+  top_day: 'ngày chi nhiều nhất trong kỳ',
+  top_month: 'tháng chi nhiều nhất trong năm',
 };
 
 /** Một kỳ nêu trong câu hỏi. */
@@ -65,6 +67,13 @@ export interface NotePhrase {
   label: string;
   /** Câu hỏi có dấu dù cụm này không có dấu ("Lan", "hoa"): coi cụm là viết đúng dấu khi so ghi chú. */
   accented?: true;
+  /**
+   * Cụm có được sau khi bỏ động từ đầu ("mua sữa" → "sữa"): chỉ khớp khi cụm đứng đầu ghi chú, hoặc chỉ có số lượng, từ đếm,
+   * động từ, buổi đứng trước ("2 ly trà sữa", "đi grab"). "sữa" không khớp "trà sữa", "cafe sữa đá".
+   */
+  head?: true;
+  /** Câu gõ không dấu, cụm còn một chữ ngắn ("hoa": hoa hay hóa?): khớp được thì không đoán, xin gõ có dấu. */
+  ambiguous?: true;
 }
 
 export interface Query {
@@ -75,6 +84,8 @@ export interface Query {
   /** Số ngày khi period = 'last_days'. */
   days?: number;
   categoryId?: string;
+  /** total_expense, total_income: hai danh mục trở lên ("mua sắm và học tập"), trả từng danh mục và tổng cộng. */
+  categoryIds?: string[];
   walletId?: string;
   /** compare: kỳ để so khi không phải kỳ liền trước. */
   against?: PeriodSpec;
@@ -92,6 +103,8 @@ export interface Query {
   shortfall?: true;
   /** debt_balance: người khác nợ mình, mình nợ người khác, hay cả hai. */
   direction?: 'lent' | 'borrowed' | 'both';
+  /** budget_left: câu hỏi có vượt hay chưa ("mua sắm có vượt hạn mức không"); câu trả lời nói rõ vượt hay chưa. */
+  check?: true;
 }
 
 export interface Period {
@@ -116,11 +129,13 @@ export interface QueryAnswer {
    * Loại câu chỉ trên máy (isLocalQuery, hỏi theo ghi chú) không bao giờ gửi facts đi; vay nợ để trống vì có tên người.
    */
   facts: { label: string; value: string }[];
+  /** Không phải câu trả lời mà là lời xin hỏi lại (câu không dấu không biết chữ nào): trang coi như chưa hiểu. */
+  unclear?: true;
 }
 
 /** Câu hỏi thuộc loại chỉ trả lời trên máy: không gọi bộ định tuyến AI, không gửi số liệu cho AI diễn đạt. */
 export function isLocalQuery(q: Query): boolean {
-  return !(QUERY_FNS as readonly string[]).includes(q.fn) || !(PERIODS as readonly string[]).includes(q.period) || !!q.against;
+  return !(QUERY_FNS as readonly string[]).includes(q.fn) || !(PERIODS as readonly string[]).includes(q.period) || !!q.against || !!q.categoryIds;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -276,6 +291,7 @@ export function runQuery(q: Query, ctx: QueryContext): QueryAnswer {
     case 'total_expense':
     case 'total_income': {
       const income = q.fn === 'total_income';
+      if (q.categoryIds && q.categoryIds.length > 1) return manyCategories(q, period, ctx, upTo);
       const cat = q.categoryId ? name(q.categoryId) : null;
       const v = income ? sumIncome(txs, period.from, period.to, q.categoryId) : sumExpense(txs, period.from, period.to, q.categoryId);
       const what = income ? (cat ? `thu từ ${cat}` : 'thu') : cat ? `chi cho ${cat}` : 'chi';
@@ -364,7 +380,7 @@ export function runQuery(q: Query, ctx: QueryContext): QueryAnswer {
           ? `${spent}${upTo}; ${prevLabel} chưa có khoản chi${forCat} để so${ongoing && whole > 0 ? ` (cả ${prev.label} ${formatVND(whole)})` : ''}.`
           : now === before
             ? `${spent}, bằng ${prevLabel}.`
-            : `${spent}, ${now > before ? 'nhiều' : 'ít'} hơn ${prevLabel} ${formatPercent(Math.abs(change))} (${formatVND(before)}).`;
+            : `${spent}, ${prevLabel} ${formatVND(before)}: ${now > before ? 'nhiều' : 'ít'} hơn ${formatVND(Math.abs(now - before))} (${formatPercent(Math.abs(change))}).`;
       const rows = [
         { label: cap(period.label) + (ongoing ? ' (đến hôm nay)' : ''), value: formatVND(now) },
         { label: cap(prevLabel), value: formatVND(before) },
@@ -378,7 +394,12 @@ export function runQuery(q: Query, ctx: QueryContext): QueryAnswer {
         facts: [
           ...(q.categoryId ? [{ label: 'Danh mục', value: name(q.categoryId) }] : []),
           ...rows,
-          ...(change === null ? [] : [{ label: 'Chênh lệch', value: `${now >= before ? '+' : '−'}${formatPercent(Math.abs(change))}` }]),
+          ...(change === null
+            ? []
+            : [
+                { label: 'Chênh lệch', value: `${now >= before ? '+' : '−'}${formatPercent(Math.abs(change))}` },
+                { label: 'Chênh lệch số tiền', value: `${now >= before ? '+' : '−'}${formatVND(Math.abs(now - before))}` },
+              ]),
         ],
       };
     }
@@ -412,7 +433,78 @@ export function runQuery(q: Query, ctx: QueryContext): QueryAnswer {
       return fundAnswer(q, period, ctx);
     case 'debt_balance':
       return debtAnswer(q, period, ctx);
+    case 'top_day':
+      return topDayAnswer(q, period, ctx, upTo);
+    case 'top_month':
+      return topMonthAnswer(q, period, ctx, upTo);
   }
+}
+
+/** Tổng chi (thu) của từng danh mục được nêu và tổng cộng: "Tháng này chi cho Mua sắm 1.811.000 ₫ và Học tập 2.000.000 ₫". */
+function manyCategories(q: Query, period: Period, ctx: QueryContext, upTo: string): QueryAnswer {
+  const income = q.fn === 'total_income';
+  const name = (id: string) => ctx.categories.find((c) => c.id === id)?.name ?? 'Khác';
+  const parts = q.categoryIds!.map((id) => ({
+    label: name(id),
+    v: income ? sumIncome(ctx.txs, period.from, period.to, id) : sumExpense(ctx.txs, period.from, period.to, id),
+  }));
+  const total = parts.reduce((s, p) => s + p.v, 0);
+  const list = parts.map((p) => `${p.label} ${formatVND(p.v)}`);
+  const said = `${list.slice(0, -1).join(', ')} và ${list[list.length - 1]}`;
+  const rows = [...parts.map((p) => ({ label: p.label, value: formatVND(p.v) })), { label: 'Cộng', value: formatVND(total) }];
+  return {
+    query: q,
+    period,
+    headline: `${cap(period.label)} ${income ? 'thu từ' : 'chi cho'} ${said}; cộng ${formatVND(total)}${upTo}.`,
+    big: total,
+    rows,
+    facts: rows,
+  };
+}
+
+/** Ngày có tổng chi (chi − hoàn tiền) lớn nhất trong kỳ, có thể theo một danh mục. Hai ngày bằng nhau thì lấy ngày sau. */
+function topDayAnswer(q: Query, period: Period, ctx: QueryContext, upTo: string): QueryAnswer {
+  const by = new Map<string, number>();
+  for (const t of ctx.txs) {
+    if (!inRange(t, period.from, period.to) || (q.categoryId && t.categoryId !== q.categoryId)) continue;
+    const v = expenseOf(t);
+    if (v) by.set(t.date, (by.get(t.date) ?? 0) + v);
+  }
+  const days = [...by].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]));
+  const forCat = q.categoryId ? ` cho ${ctx.categories.find((c) => c.id === q.categoryId)?.name ?? 'Khác'}` : '';
+  const base = { query: q, period };
+  const top = days[0];
+  if (!top) return { ...base, headline: `${cap(period.label)} chưa có khoản chi${forCat} nào.`, big: null, rows: [], facts: [] };
+  const rows = days.slice(0, 3).map(([d, v]) => ({ label: `Ngày ${dayMonth(d)}`, value: formatVND(v) }));
+  return {
+    ...base,
+    headline: `${cap(period.label)} chi${forCat} nhiều nhất vào ngày ${dayMonth(top[0])}: ${formatVND(top[1])}${upTo}.`,
+    big: top[1],
+    rows,
+    facts: rows,
+  };
+}
+
+/** Tháng có tổng chi lớn nhất trong năm (năm nay tính tới hôm nay). */
+function topMonthAnswer(q: Query, period: Period, ctx: QueryContext, upTo: string): QueryAnswer {
+  const by = new Map<string, number>();
+  for (const t of ctx.txs) {
+    if (!inRange(t, period.from, period.to)) continue;
+    const v = expenseOf(t);
+    if (v) by.set(monthOf(t.date), (by.get(monthOf(t.date)) ?? 0) + v);
+  }
+  const months = [...by].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]));
+  const base = { query: q, period };
+  const top = months[0];
+  if (!top) return { ...base, headline: `${cap(period.label)} chưa có khoản chi nào.`, big: null, rows: [], facts: [] };
+  const rows = months.slice(0, 3).map(([m, v]) => ({ label: `Tháng ${Number(m.slice(5))}`, value: formatVND(v) }));
+  return {
+    ...base,
+    headline: `${cap(period.label)}, tháng ${Number(top[0].slice(5))} chi nhiều nhất: ${formatVND(top[1])}${upTo}.`,
+    big: top[1],
+    rows,
+    facts: rows,
+  };
 }
 
 // ---------- Gói H: hàm chỉ chạy trên máy ----------
@@ -448,6 +540,7 @@ export function noteMatchKind(note: string, phrase: NotePhrase): WordMatch {
   if (!q.length) return null;
   let best: WordMatch = null;
   for (let i = 0; i + q.length <= n.length; i++) {
+    if (phrase.head && !n.slice(0, i).every((w) => HEAD_PREFIX.has(normalizeText(w)) || /^\d+$/.test(w))) continue;
     let kind: WordMatch = 'exact';
     for (let j = 0; j < q.length && kind; j++) {
       let m = wordMatch(n[i + j]!, q[j]!, accented);
@@ -465,6 +558,13 @@ export function noteMatchKind(note: string, phrase: NotePhrase): WordMatch {
   return best;
 }
 
+/** Chữ được đứng trước cụm `head` trong ghi chú: từ đếm, động từ, buổi ("2 ly trà sữa", "đi grab", "sáng ăn phở"). */
+const HEAD_PREFIX = new Set([
+  ...['ly', 'coc', 'to', 'bat', 'dia', 'chai', 'lon', 'hop', 'goi', 'phan', 'suat', 'cai', 'chiec', 've', 'kg', 'tui', 'bich', 'qua', 'trai', 'bo', 'doi'],
+  ...['uong', 'an', 'di', 'mua', 'nap', 'dong', 'goi', 'dat', 'do', 'tien'],
+  ...['sang', 'trua', 'chieu', 'toi', 'dem'],
+]);
+
 /** Ghi chú có chứa cụm không (xem noteMatchKind). */
 export function noteHas(note: string, phrase: NotePhrase): boolean {
   return noteMatchKind(note, phrase) !== null;
@@ -476,45 +576,28 @@ interface NoteHit {
   items: Transaction[];
   /** Hoàn tiền có cùng cụm ghi chú (chỉ nêu, không trừ). */
   refunds: number;
-  /** Có ít nhất một khoản khớp nguyên văn, không chỉ khớp sau khi bỏ dấu. */
-  exact: boolean;
+  /** Khớp nhờ cụm một chữ ngắn của câu không dấu: không đoán. */
+  ambiguous: boolean;
 }
 
 const sumAmount = (xs: Transaction[]) => xs.reduce((s, t) => s + t.amount, 0);
 const dayMonth = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
 
-/** Cụm đầu tiên có khoản khớp trong các khoản của kỳ; khoản chi được thử trước khoản thu. */
+/**
+ * Cụm đầu tiên có khoản khớp trong các khoản của kỳ (cụm đầy đủ trước, rồi cụm bỏ động từ: "uống trà sữa", "trà sữa");
+ * khoản chi được thử trước khoản thu. Không gộp các cụm: "tiền nhà" đã khớp thì không cộng thêm "nhà sách".
+ */
 function noteMatch(q: Pick<Query, 'notes' | 'kind'>, inPeriod: Transaction[]): NoteHit | null {
   const kinds: ('expense' | 'income')[] = q.kind ? [q.kind] : ['expense', 'income'];
   for (const phrase of q.notes ?? []) {
     for (const kind of kinds) {
-      const kinds = inPeriod.filter((t) => t.kind === kind).map((t) => [t, noteMatchKind(t.note, phrase)] as const);
-      const items = kinds.filter(([, m]) => m).map(([t]) => t);
+      const items = inPeriod.filter((t) => t.kind === kind && noteHas(t.note, phrase));
       if (!items.length) continue;
       const refunds = kind === 'expense' ? sumAmount(inPeriod.filter((t) => t.kind === 'refund' && noteHas(t.note, phrase))) : 0;
-      return { phrase, kind, items, refunds, exact: kinds.some(([, m]) => m === 'exact') };
+      return { phrase, kind, items, refunds, ambiguous: !!phrase.ambiguous };
     }
   }
   return null;
-}
-
-/**
- * Câu tổng chi/thu có danh mục đoán theo từ khóa ("uống trà sữa" → Cà phê/Đồ uống): nếu trong kỳ có khoản mà ghi chú
- * chứa đúng cụm người dùng nói thì trả lời theo ghi chú (sát câu hỏi hơn); không có thì null, giữ câu hỏi theo danh mục.
- * Chỉ khớp sau khi bỏ dấu (không khoản nào trùng nguyên văn) thì chưa chắc, cũng giữ câu hỏi theo danh mục.
- */
-export function noteQueryFor(query: Query, noteAlt: NotePhrase[], txs: Transaction[], today: string): Query | null {
-  if (query.fn !== 'total_expense' && query.fn !== 'total_income') return null;
-  const period = resolvePeriod(query.period, today, query.month, query.days);
-  const q: Query = {
-    fn: 'note_total',
-    period: query.period,
-    ...(query.month ? { month: query.month } : {}),
-    ...(query.days ? { days: query.days } : {}),
-    notes: noteAlt,
-    kind: query.fn === 'total_income' ? 'income' : 'expense',
-  };
-  return noteMatch(q, txs.filter((t) => inRange(t, period.from, period.to)))?.exact ? q : null;
 }
 
 function noteAnswer(q: Query, period: Period, ctx: QueryContext, upTo: string): QueryAnswer {
@@ -533,6 +616,17 @@ function noteAnswer(q: Query, period: Period, ctx: QueryContext, upTo: string): 
   };
 
   const hit = noteMatch(q, inPeriod);
+  if (hit?.ambiguous) {
+    // "thang nay mua hoa": "hoa" của câu không dấu khớp cả "hóa đơn". Không đoán chữ nào, xin gõ có dấu.
+    return {
+      ...base,
+      headline: `Câu gõ không dấu nên Orbit chưa biết "${hit.phrase.label}" là chữ nào. Gõ có dấu để tìm đúng ghi chú.`,
+      big: null,
+      rows: [],
+      facts: [],
+      unclear: true,
+    };
+  }
   if (hit) {
     const total = sumAmount(hit.items);
     const n = hit.items.length;
@@ -547,19 +641,34 @@ function noteAnswer(q: Query, period: Period, ctx: QueryContext, upTo: string): 
     return { ...base, headline, big: total, rows, facts: rows };
   }
 
-  // Không thấy ghi chú nào khớp: nói rõ, không trả 0 như thể đã tính.
+  // Không thấy ghi chú nào khớp: nói rõ, không trả 0 như thể đã tính, cũng không trả lời bằng tổng của danh mục đoán được
+  // ("mua hoa" không phải cả Mua sắm). Tổng của danh mục đó chỉ hiện ở bảng số liệu.
   const notes = q.notes ?? [];
   const broadest = notes[notes.length - 1]?.label;
-  if (broadest !== undefined && !q.categoryId) {
-    const what = q.kind === 'expense' ? 'khoản chi nào' : q.kind === 'income' ? 'khoản thu nào' : 'khoản nào';
-    const seen = inPeriod.filter((t) => t.kind === 'expense' || t.kind === 'income').length;
+  // Cụm bỏ động từ chỉ khớp ở đầu ghi chú ("mua sữa" không cộng "trà sữa"). Có ghi chú chứa cụm đó ở chỗ khác ("ăn trưa" và
+  // "cơm trưa") thì không nói "không thấy" mà nêu điều đã thấy và xin hỏi đúng chữ.
+  const loose = noteMatch({ ...q, notes: notes.map(({ head: _, ...p }) => p) }, inPeriod);
+  if (loose && broadest !== undefined) {
+    const sample = loose.items[loose.items.length - 1]!.note;
     return {
       ...base,
-      headline: `${P} không thấy ${what} có ghi chú "${broadest}".`,
+      headline: `${P} không thấy khoản nào ghi "${notes[0]!.label}"; có ${loose.items.length} khoản có chữ "${loose.phrase.label}", như "${sample}". Hỏi đúng chữ trong ghi chú để Orbit cộng.`,
       big: null,
-      rows: [{ label: `Đã xem các khoản thu, chi ${period.label}`, value: `${seen} khoản` }],
+      rows: [],
       facts: [],
+      unclear: true,
     };
+  }
+  if (broadest !== undefined) {
+    const what = q.kind === 'expense' ? 'khoản chi nào' : q.kind === 'income' ? 'khoản thu nào' : 'khoản nào';
+    const seen = inPeriod.filter((t) => t.kind === 'expense' || t.kind === 'income').length;
+    const rows = [{ label: `Đã xem các khoản thu, chi ${period.label}`, value: `${seen} khoản` }];
+    if (q.categoryId) {
+      const income = q.kind === 'income';
+      const v = income ? sumIncome(inPeriod, period.from, period.to, q.categoryId) : sumExpense(inPeriod, period.from, period.to, q.categoryId);
+      rows.push({ label: `${income ? 'Thu từ' : 'Chi cho'} ${name(q.categoryId)} ${period.label}`, value: formatVND(v) });
+    }
+    return { ...base, headline: `${P} không thấy ${what} có ghi chú "${broadest}".`, big: null, rows, facts: [] };
   }
   // Đếm theo danh mục (hoặc mọi khoản chi), nói rõ là theo danh mục khi đã tìm ghi chú mà không thấy.
   const income = q.kind === 'income';
@@ -568,20 +677,9 @@ function noteAnswer(q: Query, period: Period, ctx: QueryContext, upTo: string): 
   const items = inPeriod.filter((t) => t.kind === (income ? 'income' : 'expense') && ofCat(t));
   const refunds = income ? 0 : sumAmount(inPeriod.filter((t) => t.kind === 'refund' && ofCat(t)));
   const forCat = q.categoryId ? ` ${income ? 'từ' : 'cho'} ${name(q.categoryId)}` : '';
-  const missed = broadest !== undefined ? `${P} không thấy khoản nào có ghi chú "${broadest}"` : null;
-  if (!items.length) {
-    return {
-      ...base,
-      headline: missed ? `${missed}, cũng chưa có khoản ${word}${forCat} nào.` : `${P} chưa có khoản ${word}${forCat} nào.`,
-      big: null,
-      rows: [],
-      facts: [],
-    };
-  }
+  if (!items.length) return { ...base, headline: `${P} chưa có khoản ${word}${forCat} nào.`, big: null, rows: [], facts: [] };
   const total = sumAmount(items);
-  const headline = missed
-    ? `${missed}; ${name(q.categoryId)} có ${items.length} khoản ${word}, tổng ${formatVND(total)}${upTo}.`
-    : `${P} có ${items.length} khoản ${word}${forCat}, tổng ${formatVND(total)}${upTo}.`;
+  const headline = `${P} có ${items.length} khoản ${word}${forCat}, tổng ${formatVND(total)}${upTo}.`;
   const rows = [...(q.categoryId ? [{ label: 'Danh mục', value: name(q.categoryId) }] : []), ...detail(items, income, refunds)];
   return { ...base, headline, big: total, rows, facts: rows };
 }
@@ -607,8 +705,13 @@ function budgetAnswer(q: Query, period: Period, ctx: QueryContext): QueryAnswer 
     ];
     return {
       ...base,
-      headline:
-        left > 0
+      headline: q.check
+        ? left > 0
+          ? `${cat} tháng này chưa vượt hạn mức: đã chi ${formatVND(spent)} trong ${formatVND(limit)}, còn ${formatVND(left)}.`
+          : left === 0
+            ? `${cat} tháng này chưa vượt hạn mức nhưng đã dùng hết ${formatVND(limit)}.`
+            : `${cat} tháng này đã vượt hạn mức ${formatVND(-left)} (đã chi ${formatVND(spent)}, hạn mức ${formatVND(limit)}).`
+        : left > 0
           ? `${cat} tháng này còn ${formatVND(left)} trong hạn mức ${formatVND(limit)}.`
           : left === 0
             ? `${cat} tháng này đã dùng hết hạn mức ${formatVND(limit)}.`
@@ -661,7 +764,12 @@ function budgetAnswer(q: Query, period: Period, ctx: QueryContext): QueryAnswer 
   ];
   return {
     ...base,
-    headline: b.flexLeft > 0 ? `Tháng này còn ${formatVND(b.flexLeft)} để tiêu theo kế hoạch.` : `${over}.`,
+    headline:
+      b.flexLeft > 0
+        ? q.check
+          ? `Tháng này chưa vượt kế hoạch: còn ${formatVND(b.flexLeft)} để tiêu.`
+          : `Tháng này còn ${formatVND(b.flexLeft)} để tiêu theo kế hoạch.`
+        : `${over}.`,
     big: b.flexLeft,
     rows,
     facts: rows,
@@ -961,7 +1069,7 @@ const QUESTION_WORDS =
 const FILLER =
   / (?:tien|cho|roi|chua|the|xem|biet|hoi|giup|cua|trong|tat ca|cac|nhung|moi|khoan|xai|tieu xai|mat|dung|hien|hien tai|vua|tuan|thang|ngay|nam|hom|nay|may|gi|nao|dau|bao|sao|vi|bay gio)(?= )/g;
 /** Chữ của câu hỏi ngân sách ("còn tiêu được", "kế hoạch còn"), bỏ đi trước khi tìm danh mục của hạn mức. */
-const BUDGET_WORDS = / (?:con|lai|du|nua|de|ngan sach|ke hoach|han muc)(?= )/g;
+const BUDGET_WORDS = / (?:con|lai|du|nua|de|ngan sach|ke hoach|han muc|vuot|lo)(?= )/g;
 
 const strip = (s: string, re: RegExp) => ` ${s.replace(re, ' ').replace(/\s+/g, ' ').trim()} `;
 
@@ -981,6 +1089,10 @@ const NOTE_STOP_PLAIN = new Set([...NOTE_STOP_MARKED].map(normalizeText));
 const NOTE_SOFT = new Set(['tien']);
 /** Động từ đứng đầu cụm, thử bỏ đi nếu cụm đầy đủ không khớp: "uống trà sữa" → "trà sữa", "đi grab" → "grab". */
 const NOTE_VERBS = new Set(['uong', 'an', 'di', 'mua', 'nap', 'dong', 'goi', 'dat']);
+/** Câu có dấu so động từ đúng dấu ("đồ ăn" không phải "đổ"). */
+const NOTE_VERBS_MARKED = new Set(['uống', 'ăn', 'đi', 'mua', 'nạp', 'đóng', 'gọi', 'đặt', 'đổ']);
+/** Người hay cho tiền, đứng trước "cho" ("mẹ cho", "bố cho"): "cho" thuộc cụm ghi chú. */
+const NOTE_GIVERS = new Set(['me', 'ma', 'bo', 'ba', 'cha', 'ong', 'ba', 'chi', 'anh', 'em', 'co', 'chu', 'di', 'cau', 'bac', 'sep', 'vo', 'chong']);
 const NOTE_MAX_WORDS = 4;
 
 /**
@@ -989,11 +1101,14 @@ const NOTE_MAX_WORDS = 4;
  */
 function notePhrases(kw: string[], lw: string[], marked: boolean, skip: (i: number) => boolean): NotePhrase[] {
   const aligned = lw.length === kw.length;
+  const isStop = (i: number) => skip(i) || (marked && aligned ? NOTE_STOP_MARKED.has(lw[i]!) : NOTE_STOP_PLAIN.has(kw[i]!));
   const runs: number[][] = [];
   let run: number[] = [];
   for (let i = 0; i < kw.length; i++) {
-    const stop = skip(i) || (marked && aligned ? NOTE_STOP_MARKED.has(lw[i]!) : NOTE_STOP_PLAIN.has(kw[i]!));
-    if (!stop) run.push(i);
+    // "cho" nối hai chữ của cùng một cụm ("sữa cho con"), hoặc đứng sau người cho ("mẹ cho"): giữ trong cụm.
+    const glue =
+      kw[i] === 'cho' && !skip(i) && run.length > 0 && (i + 1 < kw.length && !isStop(i + 1) ? true : NOTE_GIVERS.has(kw[i - 1]!) && run.length === 1);
+    if (!isStop(i) || glue) run.push(i);
     else if (run.length) {
       runs.push(run);
       run = [];
@@ -1003,17 +1118,32 @@ function notePhrases(kw: string[], lw: string[], marked: boolean, skip: (i: numb
   const real = runs.filter((r) => !r.every((i) => NOTE_SOFT.has(kw[i]!)));
   if (real.length !== 1 || real[0]!.length > NOTE_MAX_WORDS) return [];
   const out: NotePhrase[] = [];
+  // Động từ, hoặc chữ "tiền" ("tiền cafe" → "cafe"), đứng đầu cụm thì thử bỏ đi.
+  const isVerb = (i: number) => kw[i] === 'tien' || (marked && aligned ? NOTE_VERBS_MARKED.has(lw[i]!) : NOTE_VERBS.has(kw[i]!));
   for (let r = real[0]!; r.length; r = r.slice(1)) {
     const key = r.map((i) => kw[i]).join(' ');
     const label = r.map((i) => (aligned ? lw[i] : kw[i])).join(' ');
-    if (key.length >= 3) out.push({ key, label, ...(marked && label === key ? { accented: true as const } : {}) });
-    if (!NOTE_VERBS.has(kw[r[0]!]!)) break;
+    const stripped = out.length > 0;
+    const short = !marked && r.length === 1 && key.length < 4;
+    if (key.length >= 3) {
+      out.push({ key, label, ...(marked && label === key ? { accented: true as const } : {}), ...(stripped ? { head: true as const } : {}), ...(stripped && short ? { ambiguous: true as const } : {}) });
+    }
+    if (!isVerb(r[0]!)) break;
   }
   return out;
 }
 
 /** Chữ chỉ thời gian (đã bỏ dấu) còn sót sau khi bóc kỳ. */
 const TIME_WORDS = new Set(['tuan', 'thang', 'nam', 'ngay', 'hom', 'quy', 'tet']);
+/**
+ * Chữ chỉ kỳ mà không thuộc kỳ nào đã nhận ra ("tuầm trước", "hôm trước", "tuần sau"): câu có dấu so dạng có dấu; câu không
+ * dấu bỏ "nam" (tên Nam), "toi" (tôi), "sau" (sáu).
+ */
+const STRAY_TIME_MARKED = new Set(['tuần', 'tháng', 'năm', 'hôm', 'ngày', 'quý', 'trước', 'tới', 'sau']);
+const STRAY_TIME_PLAIN = new Set(['tuan', 'thang', 'hom', 'ngay', 'truoc']);
+/** Chữ đếm sau "mấy", "bao nhiêu" của câu hỏi số lần: "mấy lần", "mấy ly", "bao nhiêu đơn". */
+const COUNT_ASK_MARKED = new Set(['lần', 'khoản', 'bữa', 'ly', 'cốc', 'tô', 'bát', 'chai', 'lon', 'gói', 'cuốc', 'chuyến', 'vé', 'cái', 'hộp', 'suất', 'đơn']);
+const COUNT_ASK_UNITS = new Set([...COUNT_ASK_MARKED].map(normalizeText));
 /** Số đếm bằng chữ: câu có dấu so dạng có dấu; câu không dấu chỉ dùng các chữ ít trùng nghĩa khác ("tu" có thể là "tủ"). */
 const COUNT_MARKED = new Set(['một', 'hai', 'ba', 'bốn', 'tư', 'năm', 'sáu', 'bảy', 'tám', 'chín', 'mười', 'mươi', 'nửa', 'vài']);
 const COUNT_PLAIN = new Set(['mot', 'hai', 'ba', 'bon', 'muoi', 'nua', 'vai']);
@@ -1049,18 +1179,34 @@ export interface Understood {
   query: Query | null;
   /** Câu hỏi thuộc loại Orbit không trả lời (nói rõ vì sao); khi đó không hỏi AI. */
   unsupported: string | null;
-  /**
-   * Danh mục đoán theo từ khóa, không phải tên danh mục ("uống trà sữa" → Cà phê/Đồ uống): các cụm để thử tìm trong ghi chú
-   * trước (noteQueryFor). Chỉ có khi query là tổng chi hoặc tổng thu.
-   */
-  noteAlt?: NotePhrase[];
 }
 
 /** Quỹ dùng để hiểu câu hỏi: chỉ cần id, tên và đã ẩn chưa. */
 export type GoalName = Pick<Goal, 'id' | 'name' | 'archived'>;
 
-function understand(text: string, categories: Category[], today?: string, goals: readonly GoalName[] = []): Understood {
+/** Chữ viết tắt hay gặp khi gõ nhanh, đổi thành chữ đủ: [viết tắt, dạng có dấu, dạng không dấu]. */
+const ABBREVIATIONS: [string, string, string][] = [
+  ['trc', 'trước', 'truoc'],
+  ['hnay', 'hôm nay', 'hom nay'],
+  ['hqua', 'hôm qua', 'hom qua'],
+  ['bn', 'bao nhiêu', 'bao nhieu'],
+  ['bnhiu', 'bao nhiêu', 'bao nhieu'],
+  ['bnhieu', 'bao nhiêu', 'bao nhieu'],
+];
+
+/** Mở chữ viết tắt; câu gõ không dấu thì mở thành chữ không dấu, để câu không đổi từ không dấu sang có dấu. */
+function expandAbbreviations(text: string): string {
+  const marked = hasMarks(text);
+  let out = text.normalize('NFC');
+  for (const [short, accented, plain] of ABBREVIATIONS) {
+    out = out.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${short}(?![\\p{L}\\p{N}])`, 'giu'), `$1${marked ? accented : plain}`);
+  }
+  return out;
+}
+
+function understand(raw: string, categories: Category[], today?: string, goals: readonly GoalName[] = []): Understood {
   const none = (unsupported: string | null = null): Understood => ({ query: null, unsupported });
+  const text = expandAbbreviations(raw);
   // k: bỏ dấu, để so quy tắc. low: giữ dấu, để phân biệt chữ trùng khi bỏ dấu ("thu"/"thứ", "nợ"/"nó").
   const k = ` ${normalizeText(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `.replace(/\s+/g, ' ');
   const low = ` ${text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `.replace(/\s+/g, ' ');
@@ -1156,10 +1302,9 @@ function understand(text: string, categories: Category[], today?: string, goals:
   const period = main?.period ?? 'this_month';
   const month = main?.month;
   const days = main?.days;
-  const withPeriod = (q: Omit<Query, 'period'>, extra: Partial<Understood> = {}): Understood => ({
+  const withPeriod = (q: Omit<Query, 'period'>): Understood => ({
     query: { ...q, period, ...(month ? { month } : {}), ...(days ? { days } : {}), ...(against && q.fn === 'compare' ? { against } : {}) },
     unsupported: null,
-    ...extra,
   });
 
   // Số dư ví. Tên ví người dùng đặt khớp trước ("MoMo" là ví MoMo tự thêm, không phải Ví điện tử), rồi mới tới tên gọi chung.
@@ -1170,7 +1315,7 @@ function understand(text: string, categories: Category[], today?: string, goals:
       { id: 'bank', re: / (?:ngan hang|tai khoan) / },
       { id: 'ewallet', re: / (?:vi dien tu|momo|zalopay|vi momo) / },
     ].find((w) => w.re.test(k));
-  if (wallet && / (?:con|so du|du|bao nhieu) /.test(k)) return { query: { fn: 'wallet_balance', period: 'today', walletId: wallet.id }, unsupported: null };
+  if (wallet && (says(' còn ') || / (?:so du|du|bao nhieu) /.test(k))) return { query: { fn: 'wallet_balance', period: 'today', walletId: wallet.id }, unsupported: null };
   if (/ so du /.test(k) || / (?:cac|tat ca|moi) vi /.test(k)) return { query: { fn: 'wallet_balance', period: 'today' }, unsupported: null };
 
   // Phần còn lại của câu (bỏ chữ chỉ kỳ, bỏ chữ trùng khi mất dấu) để tìm danh mục.
@@ -1180,6 +1325,21 @@ function understand(text: string, categories: Category[], today?: string, goals:
   // "cả tháng này" là kỳ; "cá tháng này" thì "cá" là đối tượng.
   if (marked && lw.length === kw.length) masked.forEach((w, i) => w === '_' && kw[i] === 'ca' && lw[i] !== 'cả' && (masked[i] = 'ca'));
   const aligned = lw.length === kw.length;
+  // Chữ chỉ thời gian còn sót sau khi bóc kỳ ("tuầm trước", "ngày 5", "tháng tới"): không đoán là tháng này.
+  // "mỗi ngày", "hằng ngày" (trung bình), "ngày nào", "tháng nào" (ngày, tháng chi nhiều nhất), "trước đó" (kỳ liền trước,
+  // câu so sánh) thì không phải kỳ.
+  const stray = masked.some(
+    (w, i) =>
+      w !== '_' &&
+      (marked && aligned ? STRAY_TIME_MARKED.has(lw[i]!) : STRAY_TIME_PLAIN.has(w)) &&
+      kw[i + 1] !== 'nao' &&
+      !(w === 'truoc' && kw[i + 1] === 'do') &&
+      !/^(?:moi|hang|trong|tung)$/.test(kw[i - 1] ?? ''),
+  );
+  if (stray) return none(TEXT_UNSUPPORTED.period);
+  // Câu xin lời khuyên hay hỏi giá cả, không hỏi số liệu trong sổ: "có nên mua xe không", "giá vàng hôm nay".
+  if (says(' nên ') || (says(' giá ') && !says(' (?:mua|ăn) giá '))) return none();
+
   const kept = (w: string, i: number) => w !== '_' && !(marked && aligned && TRAPS[w] && !TRAPS[w].includes(lw[i]!));
   const body = ` ${masked.filter(kept).join(' ')} `;
   // Bản để bỏ chữ của câu hỏi: câu có dấu thì chữ trùng chữ đệm khi bỏ dấu mà dấu khác ("nhẫn"/"nhận", "cá"/"cả", "dầu"/"đâu")
@@ -1189,8 +1349,20 @@ function understand(text: string, categories: Category[], today?: string, goals:
     .filter(Boolean)
     .join(' ')} `;
   const aliases = categoryAliases(categories);
-  const aliasOf = (type: Category['type']) => aliases.find((a) => a.type === type && body.includes(` ${a.key} `));
-  const expenseAlias = aliasOf('expense');
+  /** Các danh mục được nêu tên, theo thứ tự trong câu; tên dài khớp trước ("hóa đơn" không còn là "đơn"). */
+  const aliasIds = (type: Category['type']): string[] => {
+    let b = body;
+    const found: { id: string; at: number }[] = [];
+    for (const a of aliases) {
+      const at = b.indexOf(` ${a.key} `);
+      if (a.type !== type || at < 0) continue;
+      if (!found.some((f) => f.id === a.id)) found.push({ id: a.id, at });
+      b = b.slice(0, at) + ` ${a.key.replace(/[^ ]+/g, '_')} ` + b.slice(at + a.key.length + 2);
+    }
+    return found.sort((x, y) => x.at - y.at).map((f) => f.id);
+  };
+  const expenseIds = aliasIds('expense');
+  const expenseAlias = expenseIds[0];
   const rest = strip(guarded, QUESTION_WORDS);
   const guessIn = (words: string, kind: Category['type']) => {
     if (!words.trim()) return undefined;
@@ -1199,36 +1371,62 @@ function understand(text: string, categories: Category[], today?: string, goals:
     return guess && normalizeText(categories.find((c) => c.id === guess)?.name ?? '') !== 'khac' ? guess : undefined;
   };
 
-  // Ngân sách: "còn tiêu được bao nhiêu" (tháng này, hôm nay), "ăn uống còn bao nhiêu" (hạn mức danh mục).
-  // "tiêu được bao nhiêu" không có "còn" là hỏi đã tiêu, để phần tổng chi bên dưới trả lời.
+  // Ngân sách: "còn tiêu được bao nhiêu" (tháng này, hôm nay), "ăn uống còn bao nhiêu" (hạn mức danh mục), "mua sắm có
+  // vượt hạn mức không". "tiêu được bao nhiêu" không có "còn" là hỏi đã tiêu, để phần tổng chi bên dưới trả lời.
+  // "còn" so đúng dấu: "sữa cho con bao nhiêu", "tiền học của con" không phải câu hỏi còn lại. Câu không dấu thì "con" ngay
+  // sau "cho", "của", "bé" là đứa con.
+  const childCon = !marked && / (?:cho|cua|be|voi) con /.test(k);
   const budgetAsked =
-    / con (?:duoc )?(?:tieu|xai|chi|dung)(?: duoc)? (?:bao nhieu|bao nhiu|nhieu khong|nua khong) /.test(k) ||
-    / con (?:bao nhieu|bao nhiu)(?: tien)? (?:de|duoc) (?:tieu|xai|chi|dung) /.test(k) ||
-    (/ (?:ngan sach|ke hoach|han muc) /.test(k) && / con /.test(k));
-  const leftAsked = / con (?:bao nhieu|bao nhiu|lai|du) /.test(k);
-  if (budgetAsked || leftAsked) {
+    says(' còn (?:được )?(?:tiêu|xài|chi|dùng)(?: được)? (?:bao nhiêu|bao nhiu|nhiều không|nữa không) ') ||
+    says(' còn (?:bao nhiêu|bao nhiu)(?: tiền)? (?:để|được) (?:tiêu|xài|chi|dùng) ') ||
+    (says(' (?:ngân sách|kế hoạch|hạn mức) ') && says(' còn ') && !childCon);
+  const leftAsked = says(' còn (?:được )?(?:bao nhiêu|bao nhiu|lại|dư) ') && !childCon;
+  const overAsked = says(' (?:vượt|lố) ') && mentions.length <= 1 && !compareAsked;
+  if (budgetAsked || leftAsked || overAsked) {
+    const check = overAsked ? ({ check: true } as const) : {};
     const budgetRest = strip(rest, BUDGET_WORDS);
-    const budgetCat = expenseAlias?.id ?? guessIn(budgetRest, 'expense');
+    const budgetCat = expenseAlias ?? guessIn(budgetRest, 'expense');
+    if (expenseIds.length > 1) return none();
     // "Còn bao nhiêu tiền?" không kèm kỳ hay danh mục: tổng các ví (như trước).
-    if (!budgetAsked && !main && !budgetCat) return strip(budgetRest, FILLER).trim() ? none() : { query: { fn: 'wallet_balance', period: 'today' }, unsupported: null };
+    if (!budgetAsked && !overAsked && !main && !budgetCat) return strip(budgetRest, FILLER).trim() ? none() : { query: { fn: 'wallet_balance', period: 'today' }, unsupported: null };
     if (!budgetCat && strip(budgetRest, FILLER).trim()) return none();
     const current = !main || main.period === 'this_month' || (main.period === 'month' && !!today && resolvePeriod('month', today, main.month).from === monthStart(monthOf(today)));
-    if (budgetCat && (current || main?.period === 'today')) return { query: { fn: 'budget_left', period: 'this_month', categoryId: budgetCat }, unsupported: null };
-    if (main?.period === 'today') return { query: { fn: 'budget_left', period: 'today' }, unsupported: null };
-    if (current) return { query: { fn: 'budget_left', period: 'this_month' }, unsupported: null };
+    if (budgetCat && (current || main?.period === 'today')) return { query: { fn: 'budget_left', period: 'this_month', categoryId: budgetCat, ...check }, unsupported: null };
+    if (main?.period === 'today') return { query: { fn: 'budget_left', period: 'today', ...check }, unsupported: null };
+    if (current) return { query: { fn: 'budget_left', period: 'this_month', ...check }, unsupported: null };
     return none(TEXT_UNSUPPORTED.budget);
   }
 
   const spending = has(/ (?:chi|tiêu|tốn|xài) /, / (?:chi|tieu|ton|xai) /);
   const incomeWord = has(/ (?:thu|kiếm|nhận được) /, / (?:thu|kiem|nhan duoc) /);
-  const incomeAlias = aliasOf('income');
+  const incomeIds = aliasIds('income');
+  const incomeAlias = incomeIds[0];
   const income = !spending && (!!incomeAlias || (incomeWord && !expenseAlias));
   const ranked = / (?:lon nhat|to nhat|dat nhat|nhieu nhat|vao dau|vao cai gi|danh muc nao|trung binh|binh quan|moi ngay) /.test(k);
+  // Ngày, tháng chi nhiều nhất ("tháng này tiêu nhiều nhất vào ngày nào", "tháng nào tiêu nhiều nhất"). Hỏi ít nhất,
+  // hỏi về thu, hay kỳ không chứa nhiều ngày/tháng thì chưa có hàm: nói chưa hiểu, không trả lời bằng danh mục.
+  const whichDay = says(' (?:ngày|hôm) nào ');
+  const whichMonth = says(' tháng nào ');
+  if (whichDay || whichMonth) {
+    if (!says(' (?:nhiều|lớn|cao|tốn|đắt)(?: tiền)? nhất ') || income || compareAsked || expenseIds.length > 1) return none();
+    if (whichMonth) {
+      const year = !main ? 'this_year' : isYear(main.period) ? main.period : null;
+      return year ? { query: { fn: 'top_month', period: year }, unsupported: null } : none();
+    }
+    if (main && kindOf(main) === 'day') return none();
+    return withPeriod({ fn: 'top_day', ...(expenseAlias ? { categoryId: expenseAlias } : {}) });
+  }
   // Các hàm xếp hạng, trung bình, so sánh chỉ tính khoản chi: hỏi về thu thì nói rõ, không trả lời bằng số chi.
   if (income && (ranked || compareAsked)) return none(TEXT_UNSUPPORTED.income);
 
   const kind = income ? 'income' : 'expense';
-  const alias = (income ? incomeAlias : expenseAlias)?.id;
+  // Hai danh mục trở lên ("mua sắm và học tập"): chỉ trả lời tổng chi, tổng thu của từng danh mục.
+  const named = income ? incomeIds : expenseIds;
+  if (named.length > 1) {
+    if (ranked || compareAsked || says(' (?:mấy|bao nhiêu|bao nhiu) (?:lần|khoản|bữa) ')) return none();
+    return withPeriod({ fn: income ? 'total_income' : 'total_expense', categoryIds: named });
+  }
+  const alias = named[0];
   const guessed = alias ? undefined : guessIn(rest, kind);
   const categoryId = alias ?? guessed;
   const cat = categoryId ? { categoryId } : {};
@@ -1239,21 +1437,32 @@ function understand(text: string, categories: Category[], today?: string, goals:
   if (/ (?:trung binh|binh quan|moi ngay) /.test(k)) return withPeriod({ fn: 'daily_average', ...cat });
   if (compareAsked) return withPeriod({ fn: 'compare', ...cat });
 
+  // Hỏi số lần: "mấy lần", "bao nhiêu khoản", "mấy ly". Chữ đếm sau "mấy" không thuộc cụm tìm trong ghi chú.
+  const countAt = kw.findIndex(
+    (w, i) =>
+      i > 0 &&
+      (kw[i - 1] === 'may' || (/^(?:nhieu|nhiu)$/.test(kw[i - 1]!) && kw[i - 2] === 'bao')) &&
+      COUNT_ASK_UNITS.has(w) &&
+      (!marked || !aligned || COUNT_ASK_MARKED.has(lw[i]!)),
+  );
+  const countAsked = countAt > 0 && (kw[countAt - 1] !== 'may' || !marked || !aligned || lw[countAt - 1] === 'mấy');
+
   // Hỏi theo ghi chú: cụm đối tượng còn lại khi bỏ chữ chỉ kỳ và chữ của câu hỏi.
   // Phần còn lại mà còn chữ chỉ thời gian hay số đếm (kỳ chưa nhận ra, "chị Hai", "2 cái"): không đem đi tìm ghi chú.
   // Số đếm chỉ tính khi đứng trước chữ chỉ thời gian hay đơn vị đếm ("hai tuần", "2 cái"); "hải sản", "chị Hai" thì không.
   const counted = (w: string, i: number) =>
     (/^\d+$/.test(w) || (marked && aligned ? COUNT_MARKED.has(lw[i]!) : COUNT_PLAIN.has(w))) && (masked[i + 1] === '_' || TIME_WORDS.has(kw[i + 1] ?? '') || COUNT_UNITS.has(kw[i + 1] ?? ''));
-  const timeLeft = masked.some((w, i) => w !== '_' && (TIME_WORDS.has(w) || counted(w, i)));
-  const phrases = alias || timeLeft ? [] : notePhrases(kw, lw, marked, (i) => masked[i] === '_');
+  const timeLeft = masked.some((w, i) => w !== '_' && i !== countAt && (TIME_WORDS.has(w) || counted(w, i)));
+  const phrases = alias || timeLeft ? [] : notePhrases(kw, lw, marked, (i) => masked[i] === '_' || (countAsked && i === countAt));
   const incomeKind = income ? ({ kind: 'income' } as const) : {};
-  // "mấy lần", "bao nhiêu khoản": luôn trả lời trên máy, theo ghi chú; không khớp thì đếm theo danh mục.
-  if (/ (?:may|bao nhieu|bao nhiu) (?:lan|khoan|bua) /.test(k)) {
+  // Hỏi số lần: luôn trả lời trên máy, theo ghi chú; danh mục nêu tên thì đếm theo danh mục.
+  if (countAsked) {
     if (timeLeft) return none();
     // Không ra cụm ghi chú hay danh mục: chỉ đếm mọi khoản khi câu không còn nói tới thứ gì khác ("Tháng này chi mấy lần");
-    // "thang nay Lan may lan" (tên trùng chữ "lần") thì chưa hiểu, không đếm mọi khoản chi.
-    const other = strip(rest.replace(/ (?:may )?(?:lan|khoan|bua) /, ' '), FILLER).trim();
-    if (!phrases.length && !categoryId && (other || !(spending || incomeWord))) return none();
+    // "thang nay Lan may lan" (tên trùng chữ "lần") thì chưa hiểu, không đếm mọi khoản chi. Danh mục đoán theo từ khóa mà
+    // không ra cụm ghi chú ("mua mấy cái áo") thì không đếm cả danh mục.
+    const other = strip(` ${kw.filter((_, i) => i !== countAt).join(' ')} `.replace(PERIOD_WORDS, ' '), QUESTION_WORDS);
+    if (!phrases.length && (guessed || (!categoryId && (strip(other, FILLER).trim() || !(spending || incomeWord))))) return none();
     return withPeriod({ fn: 'note_total', count: true, ...cat, ...incomeKind, ...(phrases.length ? { notes: phrases } : {}) });
   }
 
@@ -1265,9 +1474,11 @@ function understand(text: string, categories: Category[], today?: string, goals:
     if (!phrases.length || !moneyAsked) return none();
     return withPeriod({ fn: 'note_total', notes: phrases, ...(spending ? { kind: 'expense' as const } : incomeWord ? { kind: 'income' as const } : {}) });
   }
-  const noteAlt = guessed && phrases.length ? { noteAlt: phrases } : {};
-  if (income && (asksAmount || main)) return withPeriod({ fn: 'total_income', ...cat }, noteAlt);
-  if (categoryId || spending || (main && asksAmount)) return withPeriod({ fn: 'total_expense', ...cat }, noteAlt);
+  // Danh mục chỉ đoán theo từ khóa ("uống trà sữa" → Cà phê/Đồ uống): trả lời theo ghi chú có đúng cụm người dùng nói, không
+  // thấy thì nói không thấy (kèm tổng của danh mục đoán được ở bảng số liệu), không trả lời bằng tổng của cả danh mục.
+  if (guessed && phrases.length) return withPeriod({ fn: 'note_total', notes: phrases, kind, categoryId: guessed });
+  if (income && (asksAmount || main)) return withPeriod({ fn: 'total_income', ...cat });
+  if (categoryId || spending || (main && asksAmount)) return withPeriod({ fn: 'total_expense', ...cat });
   return none();
 }
 
@@ -1286,6 +1497,19 @@ export function walletNamedIn(text: string): { id: string; name: string } | unde
 export function mentionsOwnWallet(text: string): boolean {
   const w = walletNamedIn(text);
   return !!w && !DEFAULT_WALLETS.some((d) => d.id === w.id && d.name === w.name);
+}
+
+export const NOT_UNDERSTOOD = 'Orbit chưa hiểu câu hỏi này. Thử hỏi theo một câu mẫu ở trên.';
+
+/**
+ * Trả lời trên máy, không AI (trang Hỏi Orbit khi không có key, và bộ chấm bench/hoi-dap). `ctx`: dữ liệu đã nạp theo
+ * queryNeeds(u.query); null khi chưa hiểu câu hỏi. answer null: câu chưa hiểu hoặc chưa hỗ trợ, `text` nói vì sao.
+ */
+export function askOnDevice(u: Understood, ctx: QueryContext | null): { text: string; answer: QueryAnswer | null } {
+  if (u.unsupported) return { text: u.unsupported, answer: null };
+  if (!u.query || !ctx) return { text: NOT_UNDERSTOOD, answer: null };
+  const answer = runQuery(u.query, ctx);
+  return { text: answer.headline, answer: answer.unclear ? null : answer };
 }
 
 /** Q-02: hiểu câu hỏi bằng quy tắc. `today` giúp kiểm tra hai kỳ khi so sánh; `goals` để nhận tên quỹ. */

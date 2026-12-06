@@ -216,7 +216,7 @@ test('A-05: nhận xét tháng bằng AI, "Vì sao?" hiện số đã gửi, "Vi
     tokens: 1_234,
     chat: (body) =>
       schemaName(body) === 'nhan_xet'
-        ? { title: 'Tháng 11 chi gọn', points: ['Ăn uống là khoản chính.', 'Chưa ghi thu nhập.'], suggestion: 'Đặt hạn mức Ăn uống 2 triệu.' }
+        ? { title: 'Tháng 11 chi gọn', points: ['Ăn uống là khoản chính.', 'Chưa ghi thu nhập.'], suggestion: 'Đặt hạn mức cho Ăn uống, bằng 45.000 ₫ của tháng này.' }
         : {},
   });
   await finishOnboarding(page);
@@ -234,7 +234,7 @@ test('A-05: nhận xét tháng bằng AI, "Vì sao?" hiện số đã gửi, "Vi
   await expect(region.getByTestId('summary-expense')).toContainText('45.000');
   await region.getByRole('button', { name: 'Nhận xét bằng AI' }).click();
   await expect(region.getByTestId('ai-review-title')).toHaveText('Tháng 11 chi gọn');
-  await expect(region.getByTestId('ai-review-suggestion')).toHaveText('Đặt hạn mức Ăn uống 2 triệu.');
+  await expect(region.getByTestId('ai-review-suggestion')).toHaveText('Đặt hạn mức cho Ăn uống, bằng 45.000 ₫ của tháng này.');
   await region.getByRole('button', { name: 'Vì sao?' }).click();
   const why = region.getByTestId('ai-review-why');
   await expect(why).toContainText('gpt-5 (1.234 token)');

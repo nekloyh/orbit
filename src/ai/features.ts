@@ -6,7 +6,7 @@
 import { formatNumber, formatPercent } from '../domain/money';
 import { otherCategoryId, type SentenceItem } from '../domain/parseSentence';
 import { addDays } from '../domain/dates';
-import { parseLine } from '../domain/parseLine';
+import { incomeCue, parseLine } from '../domain/parseLine';
 import type { HabitWeekRow } from '../domain/habits';
 import { PERIODS, type PeriodKey, type Query, type QueryAnswer, QUERY_FN_INFO, QUERY_FNS, type QueryFn } from '../domain/query';
 import { mentionsSplitWord } from '../domain/splitSentence';
@@ -74,9 +74,16 @@ export const mentionsSplit = mentionsSplitWord;
 export function mentionsDebt(text: string, people: string[] = []): boolean {
   const lower = text.normalize('NFC').toLowerCase();
   if (DEBT_WORDS.test(lower)) return true;
+  const typedWithoutMarks = !/[\u0300-\u036f]/.test(lower.normalize('NFD')) && !lower.includes('đ');
+  if (typedWithoutMarks && DEBT_WORDS_PLAIN.test(plainWords(text))) return true;
+  return mentionsPerson(text, people);
+}
+
+/** Câu có tên người trong sổ (vay nợ, chia tiền, nhóm): tên đầy đủ hoặc tên gọi, như mentionsDebt. */
+export function mentionsPerson(text: string, people: string[]): boolean {
+  const lower = text.normalize('NFC').toLowerCase();
   const plain = plainWords(text);
   const typedWithoutMarks = !/[\u0300-\u036f]/.test(lower.normalize('NFD')) && !lower.includes('đ');
-  if (typedWithoutMarks && DEBT_WORDS_PLAIN.test(plain)) return true;
   const words = new Set(wordsOf(text));
   return people.some((p) => {
     const name = plainWords(p).trim();
@@ -150,13 +157,16 @@ export function acceptParse(data: unknown, categories: Category[], today: string
     const kind = it.kind === 'income' ? 'income' : it.kind === 'expense' ? 'expense' : null;
     const amount = typeof it.amount === 'number' && Number.isInteger(it.amount) ? it.amount : NaN;
     if (!kind || !(amount > 0 && amount < 100_000_000_000)) return null;
-    const offset = typeof it.dayOffset === 'number' && Number.isInteger(it.dayOffset) && it.dayOffset <= 0 && it.dayOffset >= -31 ? it.dayOffset : 0;
+    // Ngày AI đọc ra ngoài 31 ngày qua, ngày tới hay sai dạng ("hôm 2/11…" đọc thành −40): dùng hôm nay và gắn chưa chắc,
+    // không lặng lẽ đổi thành hôm nay.
+    const offsetOk = typeof it.dayOffset === 'number' && Number.isInteger(it.dayOffset) && it.dayOffset <= 0 && it.dayOffset >= -31;
     out.push({
       amount,
       kind,
       note: cleanNote(typeof it.note === 'string' ? it.note : '', amount),
       categoryId: categoryByName(categories, kind, it.category) ?? otherCategoryId(categories, kind),
-      date: addDays(today, offset),
+      date: addDays(today, offsetOk ? (it.dayOffset as number) : 0),
+      ...(offsetOk ? {} : { unsure: true }),
     });
   }
   return out;
@@ -217,7 +227,22 @@ export function acceptPhoto(data: unknown, categories: Category[], today: string
   const raw = typeof it.date === 'string' ? it.date : '';
   const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) && raw <= today && raw >= addDays(today, -60) ? raw : today;
   const note = (typeof it.note === 'string' ? it.note : '').replace(/\d[\d\s.-]{4,}\d/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  return { kind: 'item', item: { amount, kind, note, date, categoryId: categoryByName(categories, kind, it.category) ?? otherCategoryId(categories, kind) } };
+  const item: SentenceItem = { amount, kind, note, date, categoryId: categoryByName(categories, kind, it.category) ?? otherCategoryId(categories, kind) };
+  return { kind: 'item', item: photoKindDoubt(it.type, kind, note) ? { ...item, unsure: true } : item };
+}
+
+/** Chữ của khoản tiền ra: bắt đầu bằng thanh toán, mua, trả, chuyển cho ("bạn trả tiền" là thu); có chữ hóa đơn. */
+const PAYING_NOTE = /^(?:thanh toán|mua|trả|nộp|đóng|chuyển(?: tiền)? (?:cho|đến|tới))(?:\s|$)|(?:^|\s)(?:hóa đơn|hoá đơn)(?:\s|$)/;
+
+/**
+ * Loại thu/chi model trả về lệch với chữ đọc được trên ảnh: hóa đơn mua hàng mà là khoản thu; khoản chi mà ghi chú là dấu hiệu
+ * thu ("nhận lương", "hoàn tiền"); khoản thu mà ghi chú là trả tiền ("thanh toán điện"). Không đổi loại, chỉ gắn chưa chắc.
+ */
+function photoKindDoubt(type: unknown, kind: 'expense' | 'income', note: string): boolean {
+  const low = note.normalize('NFC').toLowerCase();
+  if (type === 'receipt' && kind === 'income') return true;
+  if (kind === 'expense') return incomeCue(low) !== null;
+  return PAYING_NOTE.test(low);
 }
 
 // ---------- A-04 đoán danh mục ----------
@@ -319,7 +344,7 @@ export function reviewRequest(kind: 'month' | 'week', lines: ReviewLine[], tone:
     system: [
       'Bạn là trợ lý tài chính cá nhân, viết nhận xét ngắn bằng tiếng Việt cho một người ở Việt Nam.',
       `Đây là số liệu ${kind === 'month' ? 'một tháng' : 'một tuần'} chi tiêu. Chỉ dựa vào số liệu được cho, không bịa số, không suy đoán điều không có.`,
-      'Viết số tiền kiểu 1.250.000 ₫ hoặc 1,25 triệu. Không dùng emoji.',
+      'Viết số tiền kiểu 1.250.000 ₫ hoặc 1,25 triệu. Chỉ dùng số có trong số liệu, không đưa ra số mới (kể cả số tiền gợi ý). Không dùng emoji.',
       tonePrompt(tone),
       'title: một câu tóm tắt dưới 60 ký tự. points: 1 đến 3 ý, mỗi ý dưới 140 ký tự. suggestion: một việc cụ thể nên làm ở kỳ tới, dưới 160 ký tự.',
     ].join('\n'),
@@ -337,16 +362,60 @@ export function reviewRequest(kind: 'month' | 'week', lines: ReviewLine[], tone:
     },
     // Giọng Dịu giữ khóa cũ (D-78): máy đang dùng không phải gọi lại AI cho kỳ đã nhận xét.
     cacheKey: `review:${kind}:${hashText(text)}${tone === 'diu' ? '' : `:${tone}`}`,
+    /** Kiểm dạng và kiểm số theo đúng các dòng đã gửi. */
+    accept: (data: unknown) => acceptReview(data, lines),
   };
 }
 
-export function acceptReview(data: unknown): Review | null {
+/** Một số trong lời AI: giá trị, sai số cho phép khi viết gọn ("1,25 triệu" đã làm tròn), và có phải số của lời khuyên không. */
+interface SaidNumber {
+  value: number;
+  tolerance: number;
+  advice: boolean;
+}
+
+/** Chữ đơn vị đứng sau số của một lời khuyên, không phải số liệu: "đọc 5 trang", "đi bộ 10 phút", "bớt 1 ly". */
+const ADVICE_UNITS = new Set(['phút', 'giờ', 'tiếng', 'trang', 'ly', 'cốc', 'bước', 'km', 'lít', 'chén', 'bài', 'cuốn', 'quyển']);
+
+/** Mọi số trong một câu theo giá trị: "1.250.000 ₫" → 1250000, "1,25 triệu" → 1250000 (± 5.000), "15%" → 15, "8/12" → 8 và 12. */
+function saidNumbers(text: string): SaidNumber[] {
+  const out: SaidNumber[] = [];
+  for (const m of text.normalize('NFC').matchAll(/(\d+(?:[.,]\d+)*)(?:\s*(triệu|tr|tỷ|tỉ|nghìn|ngàn|k)(?!\p{L}))?(?:\s*(\p{L}+))?/giu)) {
+    const raw = m[1]!;
+    const grouped = /^\d{1,3}(?:\.\d{3})+$/.test(raw) || /^\d{1,3}(?:,\d{3})+$/.test(raw);
+    const n = grouped ? Number(raw.replace(/[.,]/g, '')) : Number(raw.replace(',', '.'));
+    if (!Number.isFinite(n)) continue;
+    const unit = m[2]?.toLowerCase();
+    const mult = !unit ? 1 : unit === 'tr' || unit === 'triệu' ? 1e6 : unit === 'tỷ' || unit === 'tỉ' ? 1e9 : 1e3;
+    const decimals = grouped ? 0 : (raw.split(/[.,]/)[1]?.length ?? 0);
+    out.push({
+      value: Math.round(n * mult),
+      tolerance: unit ? (mult / 10 ** decimals) / 2 : 0,
+      advice: !unit && ADVICE_UNITS.has((m[3] ?? '').toLowerCase()),
+    });
+  }
+  return out;
+}
+
+/**
+ * Mọi số trong lời AI đều có trong số liệu đã gửi (D-105: AI bịa số thì không hiện). Số tiền viết gọn được làm tròn đúng
+ * chữ số cuối ("1,3 triệu" cho 1.253.000 ₫). Số của lời khuyên ("đọc 5 trang", "10 phút") không phải số liệu nên bỏ qua.
+ */
+export function numbersBacked(text: string, source: string): boolean {
+  const allowed = saidNumbers(source).map((x) => x.value);
+  return saidNumbers(text).every((x) => x.advice || allowed.some((a) => Math.abs(a - x.value) <= x.tolerance));
+}
+
+export function acceptReview(data: unknown, lines?: ReviewLine[]): Review | null {
   const d = data as Partial<Record<keyof Review, unknown>>;
   const clip = (s: unknown, n: number) => (typeof s === 'string' ? s.trim().slice(0, n) : '');
   const title = clip(d?.title, 90);
   const points = Array.isArray(d?.points) ? d.points.map((p) => clip(p, 220)).filter(Boolean).slice(0, 3) : [];
   const suggestion = clip(d?.suggestion, 240);
   if (!title || points.length === 0) return null;
+  // Có số liệu đã gửi thì mọi số trong nhận xét phải lấy từ đó; sai thì dùng nhận xét trên máy.
+  const source = lines?.map((l) => `${l.label}: ${l.value}`).join('\n');
+  if (source !== undefined && ![title, ...points, suggestion].every((t) => numbersBacked(t, source))) return null;
   return { title, points, suggestion };
 }
 
@@ -449,31 +518,47 @@ export function numbersIn(text: string): string[] {
   return (text.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => (/^\d{1,3}(\.\d{3})+$/.test(n) ? n.replace(/\./g, '') : n.replace(',', '.')));
 }
 
+/** Chữ đếm đứng sau một số: số đó là số đếm của dữ liệu ("12 khoản"), phải lấy từ số liệu, không từ ngày của kỳ. */
+const COUNT_WORDS = /^\s*(?:khoản|lần|giao dịch|món|bữa|ngày|tuần|tháng|ly|người)(?!\p{L})/iu;
+
 /**
  * Q-04: câu của AI chỉ được chứa số có trong số liệu đã gửi (hoặc tên kỳ, ngày đầu/cuối kỳ), phải nêu đúng số chính
- * kèm dấu, không đổi đơn vị ("2 triệu", "30k"), và nói đúng chiều so sánh. Sai thì null (dùng câu trên máy).
+ * kèm dấu, không đổi đơn vị ("2 triệu", "30k"), nói đúng chiều so sánh, và nêu đúng danh mục của số chính. Số lấy từ ngày
+ * của kỳ chỉ dùng làm ngày, không dùng làm số đếm ("12 khoản" khi kỳ là tháng 12). Sai thì null (dùng câu trên máy).
  */
-export function acceptAnswer(data: unknown, question: string, answer: QueryAnswer): string | null {
+export function acceptAnswer(data: unknown, question: string, answer: QueryAnswer, categories: Category[] = []): string | null {
   void question; // số trong câu hỏi ("2 triệu chưa?") không phải số app tính, nên không được dùng
   const text = typeof (data as { answer?: unknown })?.answer === 'string' ? (data as { answer: string }).answer.trim() : '';
   if (!text || text.length > 400) return null;
   if (/\d\s*(?:triệu|tr|nghìn|ngàn|k|tỷ|tỉ)(?!\p{L})/iu.test(text)) return null;
-  const allowed = new Set([
-    ...numbersIn(answer.facts.map((f) => `${f.label} ${f.value}`).join(' ')),
+  const facts = new Set(numbersIn(answer.facts.map((f) => `${f.label} ${f.value}`).join(' ')));
+  const period = new Set([
     ...numbersIn(answer.period.label),
     // Ngày đầu/cuối kỳ đã gửi ("2026-12-01 đến 2026-12-31"): năm, tháng, ngày, có và không có số 0 đầu.
     ...[answer.period.from, answer.period.to].flatMap((d) => d.split('-').flatMap((p) => [p, String(Number(p))])),
   ]);
-  if (!numbersIn(text).every((n) => allowed.has(n))) return null;
+  for (const m of text.matchAll(/\d+(?:[.,]\d+)*/g)) {
+    const n = numbersIn(m[0])[0]!;
+    if (facts.has(n)) continue;
+    if (period.has(n) && !COUNT_WORDS.test(text.slice(m.index + m[0].length))) continue;
+    return null;
+  }
   if (answer.big !== null) {
     const abs = formatNumber(Math.abs(answer.big)).replace(/\./g, '\\.');
     const sign = answer.big < 0 ? '(?:[−-]\\s?|âm\\s)' : '(?<![−-]\\s?)';
     if (!new RegExp(`(?<![\\d.,])${sign}${abs}(?!\\d|[.,]\\d)`, 'u').test(text)) return null;
   }
-  const diff = answer.facts.find((f) => f.label === 'Chênh lệch')?.value;
   const said = normalizeText(text);
-  if (diff?.startsWith('+') && diff !== '+0%' && /\b(?:it hon|giam|thap hon)\b/.test(said)) return null;
-  if (diff?.startsWith('−') && /\b(?:nhieu hon|tang|cao hon|vuot)\b/.test(said)) return null;
+  // Danh mục đi kèm số chính phải đúng: câu theo danh mục nêu tên danh mục đó; câu "chi nhiều nhất" nêu danh mục đứng đầu.
+  const mainCategory =
+    answer.query.fn === 'top_category' ? answer.rows[0]?.label : categories.find((c) => c.id === answer.query.categoryId)?.name;
+  if (mainCategory) {
+    const names = [mainCategory, ...mainCategory.split(/\s*[/&,]\s*/)].map(normalizeText).filter((n) => n.length >= 3);
+    if (!names.some((n) => said.includes(n))) return null;
+  }
+  const diff = answer.facts.find((f) => f.label === 'Chênh lệch')?.value;
+  if (diff?.startsWith('+') && diff !== '+0%' && /\b(?:it hon|giam|thap hon|bot|do ton|tiet kiem hon|tiet kiem duoc)\b/.test(said)) return null;
+  if (diff?.startsWith('−') && /\b(?:nhieu hon|tang|cao hon|vuot|ton hon|toi hon)\b/.test(said)) return null;
   return text;
 }
 
@@ -505,6 +590,7 @@ export function habitTipsRequest(rows: HabitWeekRow[], weekOf: string) {
       'Bạn là người kèm thói quen, viết gợi ý ngắn bằng tiếng Việt cho tuần tới.',
       'Chỉ dựa vào số liệu được cho, không bịa. Ưu tiên thói quen tụt nhiều nhất và thói quen sắp mất chuỗi.',
       'tips: 1 đến 3 gợi ý, mỗi gợi ý một câu dưới 140 ký tự, cụ thể, làm được ngay, giọng thân thiện, không rao giảng.',
+      'Số lần, số ngày, chuỗi chỉ được dùng đúng như số liệu; không nêu số lần hay số ngày không có trong số liệu.',
     ].join('\n'),
     user: text,
     schemaName: 'goi_y_thoi_quen',
@@ -515,6 +601,8 @@ export function habitTipsRequest(rows: HabitWeekRow[], weekOf: string) {
       properties: { tips: { type: 'array', items: { type: 'string' } } },
     },
     cacheKey: `habits:${weekOf}:${hashText(rows.map((r) => `${r.name}|${r.perWeek}`).join('\n'))}`,
+    /** Kiểm dạng và kiểm số theo đúng các dòng đã gửi. */
+    accept: (data: unknown) => acceptTips(data, lines),
   };
 }
 
@@ -529,9 +617,12 @@ export function sentLines(user: string): ReviewLine[] {
     });
 }
 
-export function acceptTips(data: unknown): string[] | null {
+export function acceptTips(data: unknown, lines?: ReviewLine[]): string[] | null {
   const tips = (data as { tips?: unknown })?.tips;
   if (!Array.isArray(tips)) return null;
   const out = tips.filter((t): t is string => typeof t === 'string').map((t) => t.trim().slice(0, 200)).filter(Boolean).slice(0, 3);
-  return out.length ? out : null;
+  if (!out.length) return null;
+  // Số lần, số ngày, chuỗi trong gợi ý phải đúng số liệu đã gửi (tên thói quen cũng nằm trong đó).
+  const source = lines?.map((l) => `${l.label}: ${l.value}`).join('\n');
+  return source === undefined || out.every((t) => numbersBacked(t, source)) ? out : null;
 }

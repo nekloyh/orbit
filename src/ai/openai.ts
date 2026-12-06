@@ -62,7 +62,7 @@ export const DEFAULT_AI: AiSettings = {
   features: { parse: false, categorize: false, review: false, ask: false, habits: false, photo: false, voice: false },
 };
 
-export type AiFailReason = 'no-key' | 'off' | 'offline' | 'limit' | 'timeout' | 'auth' | 'rate' | 'http' | 'invalid';
+export type AiFailReason = 'no-key' | 'off' | 'offline' | 'limit' | 'timeout' | 'auth' | 'rate' | 'quota' | 'model' | 'http' | 'invalid' | 'cancelled';
 
 /** Câu ngắn hiện dưới ô nhập khi AI không chạy (A-06). */
 export const FAIL_TEXT: Record<AiFailReason, string> = {
@@ -72,9 +72,12 @@ export const FAIL_TEXT: Record<AiFailReason, string> = {
   limit: 'Đã hết hạn mức token hôm nay, đã dùng cách trên máy.',
   timeout: 'AI trả lời quá 20 giây, đã dùng cách trên máy.',
   auth: 'Key AI không hợp lệ, đã dùng cách trên máy.',
-  rate: 'OpenAI đang giới hạn lượt gọi, đã dùng cách trên máy.',
+  rate: 'OpenAI đang giới hạn lượt gọi, đã dùng cách trên máy. Thử lại sau ít phút.',
+  quota: 'Tài khoản OpenAI hết tiền hoặc đã chạm hạn mức chi tiêu, đã dùng cách trên máy. Cần nạp thêm hoặc nâng hạn mức trên trang OpenAI.',
+  model: 'Model đang chọn không dùng được với key này, đã dùng cách trên máy. Chọn model khác ở Cài đặt → AI.',
   http: 'AI đang lỗi, đã dùng cách trên máy.',
-  invalid: 'AI trả kết quả không đọc được, đã dùng cách trên máy.',
+  invalid: 'AI trả kết quả không dùng được (sai dạng hoặc số không khớp số liệu), đã dùng cách trên máy.',
+  cancelled: 'Đã hủy, đã dùng cách trên máy.',
 };
 
 /**
@@ -155,6 +158,21 @@ export function looksLikeKey(key: string): boolean {
   return /^sk-[A-Za-z0-9_-]{20,}$/.test(key.trim());
 }
 
-export function failFromStatus(status: number): AiFailReason {
-  return status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate' : 'http';
+/**
+ * Lý do lỗi từ mã HTTP và thân lỗi của OpenAI (`{ error: { code, type, message } }`). 429 có hai loại: hết tiền hoặc hết hạn
+ * mức tài khoản (`insufficient_quota`, thử lại không giúp được) và gọi quá dày (`rate_limit_exceeded`). Model không có hoặc
+ * key không được dùng model đó (`model_not_found`, thường là 404) khác với key sai (`invalid_api_key`, 401).
+ */
+export function failFromResponse(status: number, body?: unknown): AiFailReason {
+  const err = (body as { error?: { code?: unknown; type?: unknown; message?: unknown } } | null | undefined)?.error;
+  const code = typeof err?.code === 'string' ? err.code : '';
+  const type = typeof err?.type === 'string' ? err.type : '';
+  const message = typeof err?.message === 'string' ? err.message : '';
+  if (code === 'insufficient_quota' || type === 'insufficient_quota' || code === 'billing_hard_limit_reached') return 'quota';
+  if (code === 'model_not_found' || /\bmodel\b.*(?:does not exist|do not have access)/i.test(message)) return 'model';
+  if (code === 'invalid_api_key' || status === 401) return 'auth';
+  if (status === 403) return 'auth';
+  if (status === 404) return 'model';
+  if (status === 429) return 'rate';
+  return 'http';
 }

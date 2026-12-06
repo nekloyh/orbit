@@ -39,7 +39,8 @@ export function HabitTips({ rows }: { rows: HabitWeekRow[] }) {
     const key = req.cacheKey;
     const fallback = req.lines;
     if (rows.length) {
-      void cachedAI('habits', key, acceptTips).then((r) => alive && r?.ok && setSaved({ ...r, key, sent: r.user ? sentLines(r.user) : fallback }));
+      // Gợi ý đã lưu được kiểm số lúc nhận, theo số liệu tuần lúc đó; số liệu đổi trong tuần (check-in) thì vẫn giữ.
+      void cachedAI('habits', key, (d) => acceptTips(d)).then((r) => alive && r?.ok && setSaved({ ...r, key, sent: r.user ? sentLines(r.user) : fallback }));
     }
     return () => {
       alive = false;
@@ -51,7 +52,7 @@ export function HabitTips({ rows }: { rows: HabitWeekRow[] }) {
     const key = req.cacheKey;
     setBusy(true);
     setFail(null);
-    const r = await askAI({ feature: 'habits', ...req, refresh, accept: acceptTips });
+    const r = await askAI({ feature: 'habits', ...req, refresh });
     if (id !== run.current) return;
     setBusy(false);
     if (r.ok) setSaved({ ...r, key, sent: sentLines(r.user) });

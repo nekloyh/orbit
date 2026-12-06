@@ -4,7 +4,7 @@
  * Phần không có số mà nối bằng "và"/"rồi" thì ghép vào phần sau ("cơm và canh 50" là một khoản).
  * "hôm qua", "hôm kia", "tối qua" đổi ngày cho phần đó và các phần sau; "sáng/trưa/chiều/tối" ở đầu được bỏ khỏi ghi chú.
  */
-import { addDays, addMonths, dateInMonth, daysInMonth, diffDays, monthOf, weekday } from './dates';
+import { addDays, addMonths, dateInMonth, dayOf, daysInMonth, diffDays, monthOf, weekStart, weekday } from './dates';
 import { type History, countedAt, parseLine, unitAmountsIn, unitWord } from './parseLine';
 import { normalizeText } from './text';
 import type { Category } from './types';
@@ -105,8 +105,51 @@ const LEAD_DAY = /^ngay (\d{1,2})(?: thang (truoc|nay))?(?= |$)/;
 interface Lead {
   rest: string;
   dayOffset: number | null;
-  /** Ngày nói ra rơi vào tương lai ("thứ 6 tuần này" khi mới thứ Tư): đã dùng hôm nay, nên kiểm lại. */
+  /** Ngày nói ra rơi vào tương lai ("thứ 6 tuần này" khi mới thứ Tư), hay chỉ nói một khoảng ("tuần trước"): nên kiểm lại. */
   unsureDate?: boolean;
+  /** Ngày đọc từ chữ chỉ một khoảng: tuần ("tuần trước", "cuối tuần"), tháng ("đầu tháng"), "hôm trước". */
+  span?: 'tuan' | 'thang' | 'hom';
+}
+
+/** "tuần trước", "tháng trước nữa", "đầu tháng", "cuối tuần này", "giữa tháng trước", "hôm trước" (chữ đã bỏ dấu). */
+const LEAD_SPAN = /^(?:(dau|cuoi|giua) )?(tuan|thang)(?: (truoc nua|truoc|nay))?(?= |$)|^hom truoc(?: nua)?(?= |$)/;
+/** Chữ có dấu đúng của các chữ trong LEAD_SPAN: câu gõ có dấu thì "tuấn", "thắng", "dầu" không phải chữ chỉ thời gian. */
+const SPAN_MARKED: Record<string, string> = {
+  dau: 'đầu', cuoi: 'cuối', giua: 'giữa', tuan: 'tuần', thang: 'tháng', truoc: 'trước', nua: 'nữa', nay: 'này', hom: 'hôm',
+};
+
+/**
+ * Ngày của chữ chỉ một khoảng ở đầu vế. Không có ngày cụ thể nên lấy một ngày theo quy ước và luôn gắn chưa chắc (người dùng
+ * thấy viền cam và sửa ngày nếu cần), thay vì lặng lẽ ghi hôm nay:
+ * - "tuần trước" là cùng thứ tuần trước (lùi 7 ngày), "tuần trước nữa" lùi 14 ngày; "tuần này", "tháng này" là hôm nay;
+ * - "tháng trước" là cùng ngày tháng trước (tháng ngắn hơn thì ngày cuối tháng);
+ * - "đầu tuần" là thứ Hai, "đầu tháng" là mùng 1, "giữa tháng" là ngày 15, "giữa tuần" là thứ Tư;
+ * - "cuối tuần" là thứ Bảy hay Chủ nhật gần nhất đã qua (hôm nay nếu là cuối tuần); "cuối tuần trước" là Chủ nhật tuần trước;
+ * - "cuối tháng trước" là ngày cuối tháng trước; "cuối tháng" là hôm nay từ ngày 21, trước đó là ngày cuối tháng trước;
+ * - "hôm trước" là một ngày đã qua không rõ: dùng hôm nay.
+ * Ngày rơi vào tương lai ("giữa tháng này" khi mới mùng 5) thì dùng hôm nay.
+ */
+function spanDate(m: RegExpExecArray, today: string): { date: string; span: 'tuan' | 'thang' | 'hom' } {
+  if (m[2] === undefined) return { date: today, span: 'hom' };
+  const [pos, unit, which] = [m[1], m[2], m[3]];
+  const back = which === 'truoc nua' ? 2 : which === 'truoc' ? 1 : 0;
+  let date: string;
+  if (unit === 'tuan') {
+    const monday = addDays(weekStart(today), -7 * back);
+    const wd = weekday(today);
+    if (pos === 'dau') date = monday;
+    else if (pos === 'giua') date = addDays(monday, 2);
+    else if (pos === 'cuoi') date = back > 0 ? addDays(monday, 6) : wd === 6 || wd === 0 ? today : which === 'nay' ? today : addDays(monday, -1);
+    else date = addDays(today, -7 * back);
+  } else {
+    const ym = addMonths(monthOf(today), -back);
+    if (pos === 'dau') date = dateInMonth(ym, 1);
+    else if (pos === 'giua') date = dateInMonth(back === 0 && which !== 'nay' && dayOf(today) < 15 ? addMonths(ym, -1) : ym, 15);
+    else if (pos === 'cuoi') {
+      date = back > 0 ? dateInMonth(ym, 31) : which === 'nay' || dayOf(today) >= 21 ? today : dateInMonth(addMonths(ym, -1), 31);
+    } else date = back > 0 ? dateInMonth(ym, dayOf(today)) : today;
+  }
+  return { date: date > today ? today : date, span: unit === 'tuan' ? 'tuan' : 'thang' };
 }
 
 /**
@@ -163,6 +206,14 @@ function leadDate(rest: string, today: string, plain: boolean): Lead | null {
     if (day > daysInMonth(ym) || dateInMonth(ym, day) > today) return null;
     return { rest: drop(m[0]), dayOffset: diffDays(dateInMonth(ym, day), today) };
   }
+  m = LEAD_SPAN.exec(key);
+  if (m && !plain && !m[0].split(' ').every((w, n) => words[n]!.normalize('NFC').toLowerCase() === SPAN_MARKED[w])) m = null;
+  // "tuần", "tháng" phải có chữ đi kèm ("tuần trước", "đầu tháng"); "tháng 11", "tuần 2" không phải.
+  if (m && m[2] !== undefined && m[1] === undefined && m[3] === undefined) m = null;
+  if (m) {
+    const { date, span } = spanDate(m, today);
+    return { rest: drop(m[0]), dayOffset: diffDays(date, today), unsureDate: true, span };
+  }
   return null;
 }
 
@@ -171,7 +222,8 @@ const DATE_INTRO = new Set(['hom', 'vao', 'hoi']);
 const TIME_INTRO = new Set(['buoi', 'sang', 'trua', 'chieu', 'toi', 'dem', 'khuya']);
 
 /**
- * Ngày nằm giữa hoặc cuối vế ("ăn lẩu 520k tối chủ nhật", "đóng tiền nước hôm 25/11 hết 102k", "trả góp ngày 20 2tr").
+ * Ngày nằm giữa hoặc cuối vế ("ăn lẩu 520k tối chủ nhật", "đóng tiền nước hôm 25/11 hết 102k", "trả góp ngày 20 2tr",
+ * "mua giày tuần trước 900k", "đi chơi cuối tuần 1tr").
  * Chặt hơn ngày ở đầu vế vì giữa câu có nhiều chữ trông giống ngày:
  * - "thứ N" phải có buổi, "hôm" hoặc "vào" ngay trước, hoặc "tuần trước/tuần này" đi kèm ("con thứ 2" không phải ngày);
  * - "d/m" phải có "hôm", "vào", "hồi" hoặc "ngày" ngay trước ("giảm 1/2 giá" không phải ngày);
@@ -183,7 +235,7 @@ function insideDate(rest: string, today: string, plain: boolean): Lead | null {
   const keys = words.map((w) => normalizeText(w));
   for (let j = 1; j < words.length; j++) {
     const k = keys[j]!;
-    if (!['thu', 'chu', 'tuan', 'ngay'].includes(k) && !/^\d{1,2}\/\d{1,2}$/.test(k)) continue;
+    if (!['thu', 'chu', 'tuan', 'ngay', 'dau', 'cuoi', 'giua', 'hom'].includes(k) && !/^\d{1,2}\/\d{1,2}$/.test(k)) continue;
     const lead = leadDate(words.slice(j).join(' '), today, plain);
     if (!lead) continue;
     const used = words.length - j - (lead.rest ? lead.rest.split(/\s+/).length : 0);
@@ -195,6 +247,11 @@ function insideDate(rest: string, today: string, plain: boolean): Lead | null {
       const n = words[j + 1] ?? '';
       ok = !/^\d/.test(keys[j - 1]!) && (/\//.test(n) || used > 2 || (unitWord(words[j + 2]) === undefined && !countedAt(words, j + 2)));
     } else if (k === 'chu' || k === 'tuan') ok = true;
+    // Giữa vế chỉ nhận khoảng theo tuần và "hôm trước": "tiền điện tháng trước", "tiền nhà đầu tháng" thường là tên
+    // kỳ của hóa đơn, trả vào hôm nay.
+    else if (k === 'dau' || k === 'cuoi' || k === 'giua') ok = lead.span === 'tuan';
+    // "hai hôm trước" là số ngày lùi (DAYS_AGO), không phải "hôm trước".
+    else if (k === 'hom') ok = lead.span === 'hom' && !/^(?:\d{1,2}|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi)$/.test(keys[j - 1]!);
     else if (k === 'thu') ok = intro.length > 0 || used > 2;
     else ok = intro.some((w) => DATE_INTRO.has(w));
     if (!ok) continue;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AI, FEATURE_TIER, chatBody, estimateTokens, failFromStatus, looksLikeKey, maskKey, readChat, reasoningEffort, withinLimit } from './openai';
+import { DEFAULT_AI, FEATURE_TIER, chatBody, estimateTokens, failFromResponse, looksLikeKey, maskKey, readChat, reasoningEffort, withinLimit } from './openai';
 
 describe('A-02 dựng yêu cầu', () => {
   it('mức suy luận thấp nhất theo họ model', () => {
@@ -60,10 +60,22 @@ describe('A-02 đọc kết quả và đếm token', () => {
   });
 
   it('mã lỗi HTTP', () => {
-    expect(failFromStatus(401)).toBe('auth');
-    expect(failFromStatus(403)).toBe('auth');
-    expect(failFromStatus(429)).toBe('rate');
-    expect(failFromStatus(500)).toBe('http');
+    expect(failFromResponse(401)).toBe('auth');
+    expect(failFromResponse(403)).toBe('auth');
+    expect(failFromResponse(429)).toBe('rate');
+    expect(failFromResponse(500)).toBe('http');
+  });
+
+  it('v0.16.3: đọc error.code để nói đúng lỗi (hết tiền, model không dùng được, key sai)', () => {
+    const body = (code: string, type = 'invalid_request_error', message = '') => ({ error: { code, type, message } });
+    expect(failFromResponse(429, body('insufficient_quota', 'insufficient_quota'))).toBe('quota');
+    expect(failFromResponse(429, { error: { code: null, type: 'insufficient_quota', message: 'You exceeded your current quota' } })).toBe('quota');
+    expect(failFromResponse(400, body('billing_hard_limit_reached'))).toBe('quota');
+    expect(failFromResponse(429, body('rate_limit_exceeded', 'requests'))).toBe('rate');
+    expect(failFromResponse(404, body('model_not_found'))).toBe('model');
+    expect(failFromResponse(403, body('', 'invalid_request_error', 'The model `gpt-9` does not exist or you do not have access to it.'))).toBe('model');
+    expect(failFromResponse(401, body('invalid_api_key'))).toBe('auth');
+    expect(failFromResponse(500, null)).toBe('http');
   });
 });
 

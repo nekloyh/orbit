@@ -8,7 +8,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { useUI } from '../../app/ui';
 import { type AiResult, askAI, cachedAI } from '../../ai/client';
-import { type Review, type ReviewLine, acceptReview, reviewRequest } from '../../ai/features';
+import { type Review, type ReviewLine, reviewRequest } from '../../ai/features';
 import { FAIL_TEXT } from '../../ai/openai';
 import { type LocalReview, type LocalReviewInput, localReview } from '../../domain/localReview';
 import { formatNumber } from '../../domain/money';
@@ -37,7 +37,7 @@ export function AiReview({ kind, lines, local }: { kind: 'month' | 'week'; lines
     let alive = true;
     const key = req.cacheKey;
     const sent = lines;
-    void cachedAI('review', key, acceptReview).then((r) => alive && r?.ok && setSaved({ ...r, key, sent }));
+    void cachedAI('review', key, req.accept).then((r) => alive && r?.ok && setSaved({ ...r, key, sent }));
     return () => {
       alive = false;
     };
@@ -54,7 +54,7 @@ export function AiReview({ kind, lines, local }: { kind: 'month' | 'week'; lines
     const sent = lines;
     setBusy(true);
     setFail(null);
-    const r = await askAI({ feature: 'review', ...req, refresh, accept: acceptReview });
+    const r = await askAI({ feature: 'review', ...req, refresh });
     if (id !== run.current) return;
     setBusy(false);
     if (r.ok) setSaved({ ...r, key, sent });

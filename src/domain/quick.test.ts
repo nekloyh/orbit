@@ -96,6 +96,15 @@ describe('D-81 khoản chưa chắc', () => {
     expect(markUnsure([ai(40000, 'an-uong'), ai(25000, 'ca-phe')], local, cats).map((i) => i.unsure)).toEqual([false, true]);
     expect(markUnsure([ai(40000, 'an-uong'), ai(40000, 'ca-phe')], local, cats).map((i) => i.unsure)).toEqual([false, true]);
   });
+  it('v0.16.3: khoản trên máy chưa chắc thì AI đọc cùng số vẫn chưa chắc ("phí 3.300", D-97)', () => {
+    const local = [{ ...ai(3300, 'mua-sam'), unsure: true }];
+    expect(markUnsure([ai(3300, 'mua-sam')], local, cats)[0]!.unsure).toBe(true);
+  });
+  it('v0.16.3: AI đọc khác loại thu/chi hoặc khác ngày với máy là chưa chắc', () => {
+    expect(markUnsure([ai(89000, 'mua-sam', 'income')], [ai(89000, 'mua-sam')], cats)[0]!.unsure).toBe(true);
+    expect(markUnsure([{ ...ai(900000, 'mua-sam'), date: '2026-11-27' }], [ai(900000, 'mua-sam')], cats)[0]!.unsure).toBe(true);
+    expect(markUnsure([ai(900000, 'mua-sam')], [ai(900000, 'mua-sam')], cats)[0]!.unsure).toBe(false);
+  });
   it('tổng chi, tổng thu; nhóm theo ngày mới trước, giữ thứ tự và vị trí gốc', () => {
     const xs = [{ ...ai(45000, 'an-uong'), date: '2026-12-04' }, { ...ai(425000, 'an-uong'), date: '2026-12-03' }, { ...ai(60000, 'di-lai'), date: '2026-12-04' }, ai(1_000_000, 'luong', 'income')];
     expect(quickTotals(xs)).toEqual({ expense: 530000, income: 1_000_000 });
