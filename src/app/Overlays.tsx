@@ -149,7 +149,7 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
     case 'recurring-edit':
       return <RecurringEditSheet id={route.id} onClose={onClose} />;
     case 'category-edit':
-      return <CategoryEditSheet id={route.id} type={route.type} onClose={onClose} />;
+      return <CategoryEditSheet id={route.id} type={route.type} onAdded={route.onAdded} onClose={onClose} />;
     case 'quickadd-edit':
       return <QuickAddEditSheet id={route.id} onClose={onClose} />;
     case 'month':

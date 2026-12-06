@@ -14,6 +14,7 @@ Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. C
 - Lời nhắc trung tính, có số, giải thích được ("Vì sao?"), tắt được từng loại.
 - Một màn ghi cho mọi khoản tiền; không bảng chồng bảng; mọi lần ghi hoàn tác được.
 - Một sự thật ở một chỗ: số đã có ở khối đầu màn thì bên dưới không nhắc lại.
+- Chạm nhầm không làm mất chữ đang nhập (v0.16.3): bảng và trang có ô nhập (Chia tiền, Quỹ mới, Sửa quỹ, danh mục, nút ghi nhanh, khoản định kỳ, Thói quen, Hồ sơ, ví, nhóm chia tiền, Kế hoạch tháng) đã khác lúc mở thì chạm nền, kéo xuống, vuốt mép, ✕, Esc hay Quay lại đều hỏi "Bỏ thay đổi?" (Tiếp tục sửa · Bỏ); Quay lại khi đang hỏi là Tiếp tục sửa. Trang Kiểm tra hỏi "Bỏ N khoản chưa lưu?" (`useAskClose` trong `src/ui/Sheet.tsx`).
 - Ghi xong mới đóng màn (v0.16.3). Ghi lỗi (ổ đầy, iOS mất kết nối IndexedDB khi app quay lại từ nền) thì màn và số đã nhập giữ nguyên, thông báo "Chưa lưu được. Thử lại." giữ lâu hơn thông báo thường. Trong lúc ghi, nút ghi tắt: chạm hai lần không ra hai bản (`src/app/once.ts`).
 - Lỗi khi vẽ giao diện hiện màn "Orbit gặp lỗi" có Tải lại và Sao lưu dữ liệu; "Kiểm tra mạng" chỉ dành cho lỗi tải gói. Lỗi không ai bắt báo một câu chung "Có lỗi, việc vừa làm chưa xong", tối đa một lần mỗi 10 giây (`src/app/errors.ts`).
 
@@ -34,8 +35,8 @@ Bốn tab và nút Ghi ở giữa thanh tab: Tổng quan, Giao dịch, Ghi, Th�
 | Màn | Nội dung |
 |---|---|
 | Tổng quan | Vòng quỹ đạo với số "Còn để tiêu"; một dòng về hôm nay (chạm vòng đổi sang câu dự báo cuối tháng); dải tuần, chạm tên tháng mở lịch cả tháng; danh sách của ngày đang chọn; "Cần làm". Bánh răng mở Cài đặt. |
-| Ghi | Số tiền, loại (Chi · Thu · Chuyển ví · Quỹ · Vay nợ), ngày, ví, ghi chú; năm núm danh mục (bốn hay dùng và "Tất cả"); bàn phím số; một nút Lưu. Có key AI: lúc chưa gõ số, chỗ nút Lưu là nút Nói, bên trái là núm Ảnh, góc trên là "Gõ câu". Một khoản thì điền vào màn Ghi; từ hai khoản thì mở trang Kiểm tra. Sửa giao dịch dùng chính màn này. |
-| Giao dịch | Danh sách theo ngày, tìm và lọc, vuốt để nhân bản hoặc xóa. Khoản gắn khoản vay hay lần chia không nhân bản được. Xóa khoản của lần chia là xóa cả lần chia; xóa khoản gốc của khoản vay là xóa cả khoản vay cùng mọi lần trả. Hai việc này hỏi lại, nêu số giao dịch sẽ xóa, có Hoàn tác (`src/domain/txLinks.ts`). |
+| Ghi | Số tiền, loại (Chi · Thu · Chuyển ví · Quỹ · Vay nợ), ngày, ví, ghi chú; năm núm danh mục (bốn hay dùng và "Tất cả"); bàn phím số; một nút Lưu. Đã có số tiền mà nút Lưu còn xám thì dòng chữ ngay trên nút nói thiếu gì: chọn danh mục, chọn quỹ, chọn người, chọn ví nhận, hay chỗ tạo quỹ, thêm ví (`src/domain/addSave.ts`). Danh mục vừa thêm từ bảng "Tất cả" được chọn sẵn. Có key AI: lúc chưa gõ số, chỗ nút Lưu là nút Nói, bên trái là núm Ảnh, góc trên là "Gõ câu". Một khoản thì điền vào màn Ghi; từ hai khoản thì mở trang Kiểm tra (vuốt trái để xóa một khoản, có Hoàn tác). Sửa giao dịch dùng chính màn này. |
+| Giao dịch | Danh sách theo ngày, tìm và lọc, vuốt để nhân bản hoặc xóa. Ô tìm đang mở thì Quay lại của Android đóng ô tìm trước. Khoản gắn khoản vay hay lần chia không nhân bản được. Xóa khoản của lần chia là xóa cả lần chia; xóa khoản gốc của khoản vay là xóa cả khoản vay cùng mọi lần trả. Hai việc này hỏi lại, nêu số giao dịch sẽ xóa, có Hoàn tác (`src/domain/txLinks.ts`). |
 | Thống kê | Cột sáu tháng, chi theo danh mục (chạm mở Giao dịch đã lọc), Hỏi Orbit, Xem lại tuần, Kỷ lục. |
 | Ngân sách | Số Thực có; ba núm Ví · Quỹ · Đang nợ; Lưu ý; Sắp tới; Hạn mức; Kế hoạch tháng; Tổng kết tháng trước. |
 | Trang chồng | Cài đặt, AI, Sao lưu, Kiểm tra thiết bị, Ví, Quỹ, Vay nợ, Chia tiền, Kế hoạch, Tổng kết. |
@@ -154,7 +155,7 @@ Trạng thái "đã trả" của khoản cố định, số gốc khoản vay, s
 - Lúc mở app và lúc lưu, app chỉ đọc giao dịch theo khoảng ngày (D-102): số dòng đọc không tăng theo độ dài lịch sử.
 - Số version của IndexedDB và của file sao lưu tách nhau. Thêm trường không bắt buộc thì không tăng version file.
 - Không nằm trong file sao lưu: key (`secrets`), bộ đếm token (`aiUsage`), kết quả AI lưu đệm (`aiCache`), ảnh, ghi âm, và phần nhớ trong localStorage (mục gập, kỷ lục đã báo).
-- Khôi phục thay toàn bộ dữ liệu trong một giao dịch IndexedDB; file lỗi bị từ chối và dữ liệu hiện tại giữ nguyên. Khôi phục không xóa key; "Xóa toàn bộ dữ liệu" xóa cả key.
+- Khôi phục thay toàn bộ dữ liệu trong một giao dịch IndexedDB; file lỗi bị từ chối và dữ liệu hiện tại giữ nguyên. Khôi phục không xóa key; "Xóa toàn bộ dữ liệu" xóa cả key; xác nhận bằng cách gõ "xóa dữ liệu" (có dấu hay không, hoa hay thường).
 - Kiểm file trước khi xóa bất cứ gì (`checkBackup`): kiểu từng trường, ngày có thật, mã trùng trong mọi bảng, khoản chuyển tiền có ví đến khác ví đi, ví, quỹ, khoản vay mà giao dịch trỏ tới phải có. Danh mục không có thì vẫn nhận (app hiện "Danh mục đã xóa"). Lỗi báo bằng tiếng Việt kèm bảng và số dòng; chi tiết kỹ thuật chỉ ghi console. File trên 50 MB bị từ chối trước khi đọc.
 - Số tiền lẻ từ 1 đồng được làm tròn về đồng khi nhập, bảng xác nhận nói bao nhiêu số; dưới 1 đồng thì từ chối. Trường bản này chưa biết (file của bản mới hơn) được báo ở bảng xác nhận. Kiểu `BackupData` và lược đồ file được kiểm khớp nhau lúc biên dịch.
 - Bảng "Khôi phục từ file?" so số giao dịch và ngày khoản mới nhất trong file với trên máy; file cũ hơn thì cảnh báo số khoản ghi sau lúc xuất file sẽ mất.

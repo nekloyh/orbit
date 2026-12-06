@@ -6,6 +6,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
+import { useOnce } from '../../app/once';
 import { useDebts, useWallets } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { addDays, formatDayShort } from '../../domain/dates';
@@ -21,6 +22,7 @@ import { AmountSheet } from '../../ui/AmountField';
 import { Button, Chip, Segmented, Stepper } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
+import { useChanged } from '../../ui/useChanged';
 
 export interface SplitDraft {
   total: number;
@@ -144,9 +146,11 @@ export function SplitSheet({
   const [quickNote, setQuickNote] = useState<string | null>(null);
   const [editingTotal, setEditingTotal] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  // Chạm hai lần liền không lưu trùng; lỗi thì bảng giữ nguyên, báo "Chưa lưu được. Thử lại." như màn Ghi (v0.16.3).
+  const saving = useOnce();
   const [groupBusy, setGroupBusy] = useState(false);
-  const savingRef = useRef(false);
+  // v0.16.3: đã gõ, đã thêm người hay đổi gì khác lúc mở thì chạm nhầm ra nền, kéo xuống, Quay lại đều hỏi trước khi bỏ.
+  const dirty = useChanged({ total, note, categoryId, date, walletId, mode, myParts, rows, payerKey, quick });
   const inputs = useRef(new Map<number, HTMLInputElement>());
   const [focusKey, setFocusKey] = useState<number | null>(null);
   useEffect(() => {
@@ -215,14 +219,11 @@ export function SplitSheet({
     apply(d);
   };
 
-  const save = async () => {
-    if (problem || savingRef.current) return;
-    savingRef.current = true; // chạm hai lần liền không lưu trùng
-    setSaving(true);
+  const save = () => {
+    if (problem) return;
     const label = `Chia ${rows.length + 1}${note.trim() ? ` · ${note.trim()}` : ''}`;
-    let saved;
-    try {
-      saved = await record(
+    void saving.run(async () => {
+      const saved = await record(
         async () =>
           (
             await createSplit({
@@ -242,13 +243,8 @@ export function SplitSheet({
         `Đã chia ${formatVND(total)} · phần mình ${formatVND(plan.myShare)}`,
         keepToast,
       );
-    } catch {
-      savingRef.current = false;
-      setSaving(false);
-      ui.showToast({ text: 'Chưa lưu được, thử lại.', keep: true });
-      return;
-    }
-    onSaved({ splitId: saved.splitId, walletId });
+      onSaved({ splitId: saved.splitId, walletId });
+    });
   };
 
   const owes = (name: string, amount: number) => (
@@ -262,8 +258,9 @@ export function SplitSheet({
     <Sheet
       title="Chia tiền"
       onClose={onClose}
+      dirty={dirty}
       footer={
-        <Button block disabled={!!problem || saving} onClick={() => void save()} data-testid="split-save">
+        <Button block disabled={!!problem || saving.busy} onClick={save} data-testid="split-save">
           Lưu chia tiền
         </Button>
       }

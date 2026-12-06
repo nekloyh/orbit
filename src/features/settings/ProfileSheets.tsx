@@ -7,6 +7,7 @@ import type { TrackerId } from '../../domain/types';
 import { Button, StatusLabel, TextField } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
+import { useChanged } from '../../ui/useChanged';
 
 export const TRACKERS = [
   { id: 'finance', name: 'Tài chính', sub: 'Thu chi, ngân sách, thống kê', ready: true },
@@ -75,12 +76,14 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
 export function ProfileSheet({ onClose }: { onClose: () => void }) {
   const settings = useSettings();
   const [name, setName] = useState(settings?.name ?? '');
+  const dirty = useChanged(name);
   const { showToast } = useUI();
   const saving = useOnce(); // chạm hai lần: một lần lưu, một thông báo; lỗi thì bảng giữ nguyên
   return (
     <Sheet
       title="Hồ sơ"
       onClose={onClose}
+      dirty={dirty}
       footer={
         <Button
           block

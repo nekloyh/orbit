@@ -48,7 +48,7 @@ test('F-32: sao lưu → xóa sạch → khôi phục lại đủ dữ liệu', 
 
   await back(page);
   await page.getByRole('button', { name: /Xóa toàn bộ dữ liệu/ }).click();
-  await page.getByLabel('Gõ DELETE để xác nhận').fill('delete');
+  await page.getByLabel('Gõ “xóa dữ liệu” để xác nhận').fill('  Xoa du LIEU ');
   await page.getByTestId('wipe-confirm').click();
   await expect(page.getByTestId('onboarding-step')).toBeVisible();
 

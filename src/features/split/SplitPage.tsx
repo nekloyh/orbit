@@ -28,6 +28,7 @@ import { Button, Chip, EmptyState, SectionTitle, TextAction } from '../../ui/con
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
+import { useChanged } from '../../ui/useChanged';
 
 export function SplitPage({ onBack }: { onBack: () => void }) {
   const debts = useDebts();
@@ -282,6 +283,7 @@ function GroupSheet({ group, onClose }: { group: SplitGroup | { members: string[
   const [busy, setBusy] = useState(false); // chạm hai lần không lưu hai nhóm, không xóa hai lần
   const [name, setName] = useState(saved?.name ?? defaultGroupName(group.members));
   const [members, setMembers] = useState<string[]>(group.members.length ? [...group.members, ''] : ['', '']);
+  const dirty = useChanged({ name, members });
   const filled = members.map((m) => m.trim()).filter(Boolean);
   const setAt = (i: number, v: string) => {
     const next = members.map((m, j) => (j === i ? v : m));
@@ -292,6 +294,7 @@ function GroupSheet({ group, onClose }: { group: SplitGroup | { members: string[
     <Sheet
       title={saved ? 'Sửa nhóm' : 'Lưu nhóm'}
       onClose={onClose}
+      dirty={dirty}
       footer={
         <Button
           block

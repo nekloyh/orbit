@@ -7,6 +7,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBackClose } from '../../app/backStack';
 import { useCategories, useTxLookup } from '../../app/hooks';
 import { useSaveFailed } from '../../app/once';
 import { useUI } from '../../app/ui';
@@ -70,6 +71,13 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
   const [filterSheet, setFilterSheet] = useState(false);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
+  const closeSearch = () => {
+    setSearching(false);
+    setQuery('');
+  };
+  // v0.16.3: ô tìm đang mở là một lớp: Quay lại của Android đóng ô tìm trước, lần sau mới về Tổng quan. Chỉ khi đang ở tab
+  // này (tab giữ nguyên khi chuyển đi, ô tìm còn mở ở tab khác thì Quay lại không được đóng nó ngầm).
+  useBackClose(closeSearch, searching && ui.tab === 'transactions');
 
   // B-04: Thống kê yêu cầu mở danh sách đã lọc danh mục và tháng. Tab này chỉ dựng khi mở lần đầu (v0.14), có khi chính
   // là do một yêu cầu lọc, nên yêu cầu có sẵn lúc dựng cũng áp dụng. Yêu cầu có từ trước khi khung app gắn lại
@@ -257,10 +265,7 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
                 type="button"
                 // Vùng chạm 48 × 48 (D-108): bên trái chỉ nới 6px vì sát ô tìm, phần còn lại nới sang mép phải.
                 className="press relative h-11 text-[15px] font-semibold before:absolute before:-inset-y-0.5 before:-right-[13px] before:-left-1.5"
-                onClick={() => {
-                  setSearching(false);
-                  setQuery('');
-                }}
+                onClick={closeSearch}
               >
                 Hủy
               </button>

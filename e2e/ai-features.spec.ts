@@ -113,6 +113,8 @@ test('A-06: AI lỗi hoặc mất mạng thì dùng kết quả trên máy và n
   await expect(review(page).getByTestId('review-source')).toHaveText('Tách trên máy');
   await expect(items(page)).toHaveCount(3);
   await review(page).getByRole('button', { name: 'Quay lại màn Ghi' }).click();
+  // v0.16.3: còn khoản chưa lưu thì hỏi trước khi bỏ.
+  await page.getByRole('dialog', { name: 'Bỏ 3 khoản chưa lưu?' }).getByRole('button', { name: 'Bỏ', exact: true }).click();
   await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
 
   await page.context().setOffline(true);

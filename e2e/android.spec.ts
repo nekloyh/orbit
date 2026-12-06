@@ -4,7 +4,7 @@
  */
 import { test as base, expect, type Download, type Page } from '@playwright/test';
 import { mockOpenAI, saveFakeKey } from './ai-mock';
-import { NOW, addScreen, back, finishOnboarding, onboardWithPlan, openAdd, openBackupPage, openTab, settle } from './fixtures';
+import { NOW, addScreen, back, finishOnboarding, onboardWithPlan, openAdd, openBackupPage, openTab, settle, tapSplit, typeKeys } from './fixtures';
 
 const test = base.extend<{ app: Page }>({
   /** App đã cài trên Android: display-mode standalone (giả lập qua navigator.standalone), không vùng an toàn, giờ cố định. */
@@ -85,7 +85,7 @@ test('D-75: nút Quay lại của Android đóng lớp trên cùng (thẻ chọn
   await expect.poll(() => page.evaluate(() => (history.state as { orbit?: number } | null)?.orbit ?? 0)).toBe(0);
 });
 
-test('D-81: Nhập nhanh trên khổ 412 — Nói, Ảnh vừa một hàng; Quay lại lùi từng lớp: đang nghe → màn Ghi, sửa khoản → Kiểm tra → màn Ghi → đóng', async ({ app: page }) => {
+test('D-81: Nhập nhanh trên khổ 412 — Nói, Ảnh vừa một hàng; Quay lại lùi từng lớp: đang nghe → màn Ghi, sửa khoản → Kiểm tra → (hỏi bỏ) → màn Ghi → đóng', async ({ app: page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) }, configurable: true });
     class FakeRecorder {
@@ -148,12 +148,61 @@ test('D-81: Nhập nhanh trên khổ 412 — Nói, Ảnh vừa một hàng; Quay
   await page.goBack();
   await expect(edit).toHaveCount(0);
   await expect(review).toBeVisible();
+  // v0.16.3: còn 2 khoản chưa lưu thì Quay lại hỏi trước; Quay lại lần nữa là "Tiếp tục sửa"; "Bỏ" mới về màn Ghi.
   await page.goBack();
+  const ask = page.getByRole('dialog', { name: 'Bỏ 2 khoản chưa lưu?' });
+  await expect(ask).toBeVisible();
+  await page.goBack();
+  await expect(ask).toHaveCount(0);
+  await expect(review.getByTestId('review-item')).toHaveCount(2);
+  await page.goBack();
+  await ask.getByRole('button', { name: 'Bỏ', exact: true }).click();
   await expect(review).toHaveCount(0);
   await expect(addScreen(page)).toBeVisible();
   await page.goBack();
   await expect(addScreen(page)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (history.state as { orbit?: number } | null)?.orbit ?? 0)).toBe(0);
+});
+
+test('v0.16.3: Quay lại ở bảng Chia tiền đã gõ thì hỏi, Quay lại lần nữa giữ bảng; ô tìm ở Giao dịch đóng trước khi về Tổng quan', async ({ app: page }) => {
+  await finishOnboarding(page);
+  const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+  const current = (name: string) => expect(nav.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-current', 'page');
+  const orbitState = () => page.evaluate(() => (history.state as { orbit?: number } | null)?.orbit ?? 0);
+
+  const add = await openAdd(page);
+  await typeKeys(add, '120');
+  await tapSplit(add);
+  const sheet = page.getByRole('dialog', { name: 'Chia tiền' });
+  await sheet.getByLabel('Tên người 2').fill('Minh');
+  await page.goBack();
+  const ask = page.getByRole('dialog', { name: 'Bỏ thay đổi?' });
+  await expect(ask).toBeVisible();
+  // Đang hỏi mà bấm Quay lại: là "Tiếp tục sửa", bảng và chữ đã gõ còn nguyên.
+  await page.goBack();
+  await expect(ask).toHaveCount(0);
+  await expect(sheet.getByLabel('Tên người 2')).toHaveValue('Minh');
+  // "Bỏ": bảng đóng, màn Ghi còn; Quay lại tiếp đóng màn Ghi, lịch sử không còn mục thừa.
+  await page.goBack();
+  await ask.getByRole('button', { name: 'Bỏ', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(addScreen(page)).toBeVisible();
+  await page.goBack();
+  await expect(addScreen(page)).toHaveCount(0);
+  await expect.poll(orbitState).toBe(0);
+
+  // Ô tìm đang mở: Quay lại đóng ô tìm (vẫn ở Giao dịch), lần sau mới về Tổng quan.
+  await openTab(page, 'Giao dịch');
+  await page.getByRole('button', { name: 'Tìm giao dịch' }).click();
+  const search = page.getByRole('textbox', { name: 'Tìm theo ghi chú' });
+  await search.fill('phở');
+  await page.goBack();
+  await expect(search).toHaveCount(0);
+  await current('Giao dịch');
+  await expect(page.getByRole('button', { name: 'Tìm giao dịch' })).toBeVisible();
+  await page.goBack();
+  await current('Tổng quan');
+  await expect.poll(orbitState).toBe(0);
 });
 
 test('U-02 v0.16.3: Chrome Android không chia sẻ được file .json — lời hướng dẫn nói tải về Tải xuống; bấm hai lần chỉ tải một lần', async ({ app: page }) => {

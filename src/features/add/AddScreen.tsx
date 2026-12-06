@@ -19,6 +19,7 @@ import { billsOf, computeBudget, fixedIdsOf, incomeStatus, keptIncomeMonth } fro
 import { addDays, formatDayShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
 import { INCOME_WALLET_ID, SALARY_CATEGORY_ID } from '../../domain/defaults';
 import { usableWallet } from '../../domain/wallets';
+import { NEW_GOAL, missingForSave } from '../../domain/addSave';
 import { KIND_LABELS } from '../../domain/exportFormats';
 import { type DebtStatus, debtStatusesFrom, goalBalanceFrom, openDebts } from '../../domain/ledgers';
 import { type KeypadKey, formatCompact, formatNumber, formatVND } from '../../domain/money';
@@ -97,9 +98,6 @@ const SAVE_LABEL: Record<TxKind, string> = {
   collect: 'Lưu khoản thu nợ',
   transfer: 'Lưu chuyển tiền',
 };
-
-/** Quỹ mới gõ tên ngay trong màn Thêm; quỹ chỉ được tạo khi lưu (D-55). */
-const NEW_GOAL = 'new-goal';
 
 type LocalSheet = null | 'split' | 'cats';
 
@@ -349,6 +347,16 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
     setPicked(true);
     setAiGuess(null);
   };
+  // v0.16.3: danh mục vừa thêm từ bảng "Tất cả" được chọn sẵn, khi danh sách đã có nó. Effect này nằm sau effect chọn sẵn
+  // danh mục hay dùng ở trên: lần đọc lại danh sách (do chính việc thêm) chạy effect đó với `picked` cũ, chọn ở đây mới thắng.
+  const [addedCat, setAddedCat] = useState<string | null>(null);
+  useEffect(() => {
+    const c = addedCat && categories.find((x) => x.id === addedCat);
+    if (!c) return;
+    setAddedCat(null);
+    pickCategory(c);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addedCat, categories]);
   // N5: chip hóa đơn chưa trả gắn khoản chi với khoản cố định, để "Còn lại để tiêu" không trừ hai lần.
   // `due`: số còn phải trả (đã trả một phần thì là số còn lại, quyết định 1); không có thì số của kế hoạch.
   const pickBill = (item: FixedItem, month: string, due?: number) => {
@@ -430,15 +438,9 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   const withCategory = kind === 'expense' || kind === 'income' || kind === 'refund';
   const newLoan = kind === 'lend' || kind === 'borrow';
   const goalSpend = tab === 'quy' && kind === 'expense';
-  const canSave =
-    amount > 0 &&
-    (withCategory
-      ? !!categoryId && (!goalSpend || (!!target && target !== NEW_GOAL))
-      : kind === 'transfer'
-        ? !!target && target !== wallet
-        : kind === 'save'
-          ? !!target && (target !== NEW_GOAL || !!newGoal)
-          : !!target);
+  // v0.16.3: một luật cho nút Lưu sáng hay xám và câu nói còn thiếu gì (hiện ngay trên nút).
+  const missing = missingForSave({ amount, kind, categoryId, fromGoal: goalSpend, target, newGoal, wallet, goals: activeGoals.length, wallets: WALLETS.length });
+  const canSave = missing === null;
 
   /**
    * catOverride: danh mục đoán từ ghi chú khi lưu từ thanh trên bàn phím iOS (N9), lúc ô ghi chú chưa mất tiêu điểm.
@@ -1339,6 +1341,11 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
         <div className={`shrink-0 ${busy ? 'pointer-events-none opacity-40' : ''}`} aria-hidden={busy ? true : undefined}>
           <Keypad onKey={press} ground />
         </div>
+        {missing && !busy && (
+          <p className="chu-thich m-0 pb-1.5 text-center text-chu-phu" role="status" data-testid="save-missing">
+            {missing}
+          </p>
+        )}
         <div className="flex shrink-0 gap-2">
           {busy ? (
             busy.step === 'listen' ? (
@@ -1454,7 +1461,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
               addLabel={kind === 'income' ? 'Thêm nguồn thu' : kind === 'expense' ? 'Thêm danh mục' : null}
               onAdd={() => {
                 setSheet(null);
-                ui.openSheet({ name: 'category-edit', type: kind === 'income' ? 'income' : 'expense' });
+                ui.openSheet({ name: 'category-edit', type: kind === 'income' ? 'income' : 'expense', onAdded: (c) => setAddedCat(c.id) });
               }}
               onClose={() => setSheet(null)}
             />

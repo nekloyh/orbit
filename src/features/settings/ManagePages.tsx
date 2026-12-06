@@ -11,7 +11,7 @@ import type { RuleId } from '../../domain/insights/types';
 import { formatCompact } from '../../domain/money';
 import { RULE_LABELS, anchorFor } from '../../domain/recurring';
 import { capitalize } from '../../domain/text';
-import type { CategoryType, RecurringRule } from '../../domain/types';
+import type { Category, CategoryType, RecurringRule } from '../../domain/types';
 import {
   addCategory,
   addQuickAdd,
@@ -32,6 +32,9 @@ import { Button, Card, Empty, Row, Segmented, SectionTitle, SelectField, TextAct
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
+
+/** Bản nháp đã khác bản lúc mở (v0.16.3): đóng mà không lưu thì hỏi. */
+const edited = (draft: unknown, init: unknown) => draft !== null && JSON.stringify(draft) !== JSON.stringify(init);
 
 function MoveButtons({ ids, index, table }: { ids: string[]; index: number; table: 'categories' | 'quickAdds' }) {
   const move = (delta: number) => {
@@ -94,7 +97,7 @@ export function CategoriesPage({ onBack }: { onBack: () => void }) {
   );
 }
 
-export function CategoryEditSheet({ id, type, onClose }: { id?: string; type: CategoryType; onClose: () => void }) {
+export function CategoryEditSheet({ id, type, onClose, onAdded }: { id?: string; type: CategoryType; onClose: () => void; onAdded?: (c: Category) => void }) {
   const { showToast } = useUI();
   const existing = useLiveQuery(() => (id ? db.categories.get(id) : undefined), [id]);
   const [name, setName] = useState<string | null>(null);
@@ -107,7 +110,7 @@ export function CategoryEditSheet({ id, type, onClose }: { id?: string; type: Ca
   const save = () =>
     saving.run(async () => {
       if (existing) await updateCategory(existing.id, { name: currentName.trim(), icon: currentIcon });
-      else await addCategory({ name: currentName.trim(), icon: currentIcon, type });
+      else onAdded?.(await addCategory({ name: currentName.trim(), icon: currentIcon, type }));
       showToast({ text: existing ? 'Đã lưu danh mục' : 'Đã thêm danh mục' });
       onClose();
     });
@@ -123,6 +126,7 @@ export function CategoryEditSheet({ id, type, onClose }: { id?: string; type: Ca
     <Sheet
       title={existing ? 'Sửa danh mục' : `Thêm danh mục ${type === 'income' ? 'thu' : 'chi'}`}
       onClose={onClose}
+      dirty={edited(name, existing?.name ?? '')}
       footer={
         <div className="flex gap-2">
           {existing && (
@@ -190,7 +194,8 @@ export function QuickAddEditSheet({ id, onClose }: { id?: string; onClose: () =>
   // Chạm hai lần không thêm hai nút (v0.16.3).
   const saving = useOnce();
   if (id && !existing) return null;
-  const d = draft ?? (existing ? { ...existing } : { label: '', amount: 0, categoryId: categories[0]?.id ?? '', note: '' });
+  const init = existing ? { ...existing } : { label: '', amount: 0, categoryId: categories[0]?.id ?? '', note: '' };
+  const d = draft ?? init;
   const set = (patch: Partial<typeof d>) => setDraft({ ...d, ...patch });
   const autoLabel = d.note.trim() && d.amount ? `${capitalize(d.note)} ${formatCompact(d.amount)}` : '';
 
@@ -214,6 +219,7 @@ export function QuickAddEditSheet({ id, onClose }: { id?: string; onClose: () =>
     <Sheet
       title={existing ? 'Sửa nút ghi nhanh' : 'Thêm nút ghi nhanh'}
       onClose={onClose}
+      dirty={edited(draft, init)}
       footer={
         <div className="flex gap-2">
           {existing && (
@@ -329,19 +335,18 @@ export function RecurringEditSheet({ id, onClose }: { id?: string; onClose: () =
   } | null>(null);
   if (id && !existing) return null;
   const firstOf = (type: 'expense' | 'income') => categories.find((c) => c.type === type && !c.archived)?.id ?? '';
-  const d =
-    draft ??
-    (existing
-      ? {
-          kind: existing.template.kind === 'income' ? ('income' as const) : ('expense' as const),
-          amount: existing.template.amount,
-          categoryId: existing.template.categoryId ?? '',
-          note: existing.template.note,
-          rule: existing.rule,
-          nextDate: existing.nextDate,
-          active: existing.active,
-        }
-      : { kind: 'expense' as const, amount: 0, categoryId: firstOf('expense'), note: '', rule: 'monthly' as RecurringRule, nextDate: today, active: true });
+  const init = existing
+    ? {
+        kind: existing.template.kind === 'income' ? ('income' as const) : ('expense' as const),
+        amount: existing.template.amount,
+        categoryId: existing.template.categoryId ?? '',
+        note: existing.template.note,
+        rule: existing.rule,
+        nextDate: existing.nextDate,
+        active: existing.active,
+      }
+    : { kind: 'expense' as const, amount: 0, categoryId: firstOf('expense'), note: '', rule: 'monthly' as RecurringRule, nextDate: today, active: true };
+  const d = draft ?? init;
   const set = (patch: Partial<typeof d>) => setDraft({ ...d, ...patch });
   const options = categories.filter((c) => c.type === d.kind && (!c.archived || c.id === d.categoryId));
 
@@ -371,6 +376,7 @@ export function RecurringEditSheet({ id, onClose }: { id?: string; onClose: () =
     <Sheet
       title={existing ? 'Sửa khoản định kỳ' : 'Thêm khoản định kỳ'}
       onClose={onClose}
+      dirty={edited(draft, init)}
       footer={
         <div className="flex gap-2">
           {existing && (

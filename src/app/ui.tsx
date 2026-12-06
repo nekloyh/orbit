@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { monthOf, todayISO } from '../domain/dates';
 import type { Insight } from '../domain/insights/types';
-import type { CategoryType, DebtDirection, GoalTemplate } from '../domain/types';
+import type { Category, CategoryType, DebtDirection, GoalTemplate } from '../domain/types';
 import { APP_ERROR_TEXT, onAppError } from './errors';
 
 export type Tab = 'overview' | 'transactions' | 'stats' | 'budget';
@@ -62,7 +62,8 @@ export type SheetRoute =
   | { name: 'new-goal'; template?: GoalTemplate; target?: number; initialSave?: number }
   | { name: 'new-debt'; direction: DebtDirection; amount: number; date: string; person?: string }
   | { name: 'recurring-edit'; id?: string }
-  | { name: 'category-edit'; id?: string; type: CategoryType }
+  /** `onAdded`: màn Ghi chọn sẵn danh mục vừa thêm (v0.16.3). */
+  | { name: 'category-edit'; id?: string; type: CategoryType; onAdded?: (c: Category) => void }
   | { name: 'quickadd-edit'; id?: string }
   | { name: 'month'; current: string; tracker?: 'habits' }
   | { name: 'tracker' }

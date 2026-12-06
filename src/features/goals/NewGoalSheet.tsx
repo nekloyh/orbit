@@ -11,6 +11,7 @@ import { createGoalAndSave } from '../../db/repo';
 import { AmountField } from '../../ui/AmountField';
 import { Button, Chip, TextField } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
+import { useChanged } from '../../ui/useChanged';
 
 type Choice = GoalTemplate | 'custom';
 
@@ -37,6 +38,7 @@ export function NewGoalSheet({
   const [name, setName] = useState(template ? GOAL_TEMPLATES[template].name : '');
   const [amount, setAmount] = useState(target ?? 0);
   const [deadline, setDeadline] = useState(template === 'tet' ? tetDeadline : '');
+  const dirty = useChanged({ choice, name, amount, deadline });
 
   const pick = (c: Choice) => {
     setChoice(c);
@@ -70,6 +72,7 @@ export function NewGoalSheet({
     <Sheet
       title="Quỹ mới"
       onClose={onClose}
+      dirty={dirty}
       footer={
         <Button block disabled={!name.trim() || saving.busy} onClick={() => void save()} data-testid="goal-create">
           Tạo quỹ

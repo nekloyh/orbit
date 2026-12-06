@@ -139,7 +139,7 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await shot('sao-luu', page.getByRole('region', { name: 'Sao lưu' }).locator('h1'));
   await back(page);
   await page.getByRole('button', { name: /Xóa toàn bộ dữ liệu/ }).click();
-  await page.getByLabel('Gõ DELETE để xác nhận').fill('delete');
+  await page.getByLabel('Gõ “xóa dữ liệu” để xác nhận').fill('xóa dữ liệu');
   await shot('xoa-du-lieu', page.getByRole('dialog'));
   await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
   await back(page);

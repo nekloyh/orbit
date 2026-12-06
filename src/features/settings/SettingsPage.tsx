@@ -8,6 +8,7 @@ import { useOnce } from '../../app/once';
 import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
+import { WIPE_PHRASE, isWipePhrase } from '../../domain/wipe';
 import { ensureSeed, wipeAllData } from '../../db/repo';
 import { db } from '../../db/schema';
 import { Avatar, Button, LinkRow, Row, SectionTitle, Toggle } from '../../ui/controls';
@@ -119,7 +120,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             <Button
               block
               variant="danger"
-              disabled={confirmText.trim().toUpperCase() !== 'DELETE' || wiping.busy}
+              disabled={!isWipePhrase(confirmText) || wiping.busy}
               data-testid="wipe-confirm"
               // Chạm hai lần không xóa hai lần và không đóng luôn trang nằm dưới Cài đặt (v0.16.3).
               onClick={() =>
@@ -139,16 +140,16 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         >
           <p className="m-0 text-[15px] leading-[22px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
           <label className="mt-4 flex flex-col gap-0.5">
-            <span className="text-[13px] leading-[18px] font-semibold">Gõ DELETE để xác nhận</span>
+            <span className="text-[13px] leading-[18px] font-semibold">Gõ “{WIPE_PHRASE}” để xác nhận</span>
             <input
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
-              autoCapitalize="characters"
+              autoCapitalize="none"
               autoCorrect="off"
               autoComplete="off"
               spellCheck={false}
-              placeholder="DELETE"
-              aria-label="Gõ DELETE để xác nhận"
+              placeholder={WIPE_PHRASE}
+              aria-label={`Gõ “${WIPE_PHRASE}” để xác nhận`}
               className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] outline-none focus:border-b-2"
             />
           </label>
