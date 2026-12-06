@@ -91,6 +91,8 @@ const monthPlan = z.object({
   savingTarget: money,
   categoryLimits: z.record(z.string(), money),
   carryOver: money,
+  // v0.16.3: khoản cố định đã chốt "Đủ rồi" của tháng; trường thêm không bắt buộc nên vẫn là version cũ.
+  settledFixedIds: z.array(z.string()).optional(),
 });
 
 const recurringTemplate = z.object({

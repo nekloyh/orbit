@@ -310,6 +310,7 @@ function everyField(): BackupFile {
     savingTarget: 1_000_000,
     categoryLimits: { 'an-uong': 3_000_000 },
     carryOver: -200_000,
+    settledFixedIds: ['rent'],
   };
   const recurring: Required<Recurring> = {
     id: 'r1',

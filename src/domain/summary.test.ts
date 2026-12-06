@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dailyReminderICS, transactionsToCSV } from './exportFormats';
-import { flexSpendIn, monthSummary, prevPeriodUsable, weeklyReview } from './summary';
+import { flexSpendIn, monthSummary, prevPeriodUsable, weekCompare, weeklyReview, weekUsesPlan } from './summary';
+import { fixedIdsOf } from './budget';
 import { plan, tx } from './testing';
 
 describe('F-66 tổng kết tháng', () => {
@@ -37,7 +38,7 @@ describe('N-13 xem lại tuần', () => {
       tx({ amount: 300_000, date: '2026-11-25', categoryId: 'mua-sam' }),
       tx({ kind: 'income', amount: 1_000_000, date: '2026-11-26', categoryId: 'luong' }),
     ];
-    const r = weeklyReview('2026-11-23', txs, [{ date: '2026-11-28', noSpend: true }], undefined, false);
+    const r = weeklyReview('2026-11-23', txs, [{ date: '2026-11-28', noSpend: true }], [], '2026-10-01');
     expect(r.weekEnd).toBe('2026-11-29');
     expect(r.expense).toBe(450_000);
     expect(r.prevExpense).toBe(100_000);
@@ -45,11 +46,45 @@ describe('N-13 xem lại tuần', () => {
     expect(r.topIncrease).toEqual({ categoryId: 'mua-sam', delta: 300_000 });
     expect(r.daysLogged).toBe(5);
     expect(r.planWeekly).toBeNull();
+    expect(r.prevOk).toBe(true);
+    expect(weekCompare(r)).toEqual({ by: 'prev', change: 3.5 });
   });
 
   it('chưa đủ lịch sử: so với phần kế hoạch của tuần', () => {
     const p = plan({ month: '2026-11', expectedIncome: 6_000_000 });
-    expect(weeklyReview('2026-11-23', [], [], p, true).planWeekly).toBe(1_400_000);
+    expect(weeklyReview('2026-11-23', [], [], [p], '2026-11-20').planWeekly).toBe(1_400_000);
+    // Đủ 3 tuần lịch sử tính tới hết tuần thì không so với kế hoạch.
+    expect(weeklyReview('2026-11-23', [], [], [p], '2026-11-01').planWeekly).toBeNull();
+  });
+});
+
+describe('v0.16.3: trang Tuần và N-13 cùng một luật so', () => {
+  it('chưa đủ 3 tuần lịch sử tính tới hết tuần (không tới hôm nay): cài 10/11, tuần 23–29/11 còn so với kế hoạch', () => {
+    expect(weekUsesPlan('2026-11-29', '2026-11-10')).toBe(true);
+    expect(weekUsesPlan('2026-11-29', '2026-11-08')).toBe(false);
+  });
+
+  it('tuần trước bị cắt bởi ngày bắt đầu dùng (cài thứ Sáu 20/11): không so với tuần trước', () => {
+    const txs = [tx({ amount: 50_000, date: '2026-11-21' }), tx({ amount: 400_000, date: '2026-11-24' })];
+    const r = weeklyReview('2026-11-23', txs, [], [], '2026-11-20');
+    expect([r.change, r.prevOk]).toEqual([7, false]);
+    expect(weekCompare(r)).toEqual({ by: 'none', reason: 'cut' });
+    expect(weekCompare(weeklyReview('2026-11-23', txs.slice(1), [], [], '2026-11-20'))).toEqual({ by: 'none', reason: 'empty' });
+  });
+
+  it('so với kế hoạch: vượt khi chi linh hoạt hơn kế hoạch 7 ngày', () => {
+    const p = plan({ month: '2026-11', expectedIncome: 6_000_000 });
+    const r = weeklyReview('2026-11-23', [tx({ amount: 1_500_000, date: '2026-11-24' })], [], [p], '2026-11-20');
+    expect(weekCompare(r)).toEqual({ by: 'plan', plan: 1_400_000, over: true });
+  });
+
+  it('tuần vắt hai tháng: kế hoạch 7 ngày là tổng của từng ngày theo kế hoạch của tháng chứa nó', () => {
+    const nov = plan({ month: '2026-11', expectedIncome: 3_000_000 }); // 100k mỗi ngày
+    const dec = plan({ month: '2026-12', expectedIncome: 6_200_000 }); // 200k mỗi ngày
+    // 30/11 theo tháng 11, 1–6/12 theo tháng 12.
+    expect(weeklyReview('2026-11-30', [], [], [nov, dec], '2026-11-20').planWeekly).toBe(100_000 + 6 * 200_000);
+    // Tháng 12 chưa có kế hoạch: như khi không có kế hoạch, không so với kế hoạch.
+    expect(weeklyReview('2026-11-30', [], [], [nov], '2026-11-20').planWeekly).toBeNull();
   });
 });
 
@@ -62,11 +97,20 @@ describe('M-21 chi linh hoạt của tuần', () => {
       tx({ kind: 'refund', amount: 100_000, date: '2026-11-26', categoryId: 'mua-sam' }),
       tx({ amount: 800_000, date: '2026-11-27', categoryId: 'mua-sam', goalId: 'quy' }),
     ];
-    const r = weeklyReview('2026-11-23', txs, [], plan({ month: '2026-11', expectedIncome: 6_000_000 }), true);
+    const nov = plan({ month: '2026-11', expectedIncome: 11_000_000, fixedItems: [{ id: 'nha', name: 'Nhà', amount: 5_000_000, dueDay: 23, categoryId: 'hoa-don' }] });
+    const r = weeklyReview('2026-11-23', txs, [], [nov], '2026-11-20');
     expect(r.expense).toBe(7_000_000);
     expect(r.flexExpense).toBe(1_200_000);
     expect(r.planWeekly).toBe(1_400_000);
-    expect(flexSpendIn(txs, '2026-11-23', '2026-11-29')).toBe(1_200_000);
+    expect(flexSpendIn(txs, '2026-11-23', '2026-11-29', fixedIdsOf([nov]))).toBe(1_200_000);
+  });
+
+  it('v0.16.3: khoản gắn khoản cố định đã bỏ khỏi kế hoạch là chi linh hoạt, như ở tháng', () => {
+    const txs = [tx({ amount: 200_000, date: '2026-11-24', fixedItemId: 'gym' })];
+    const nov = plan({ month: '2026-11', expectedIncome: 6_000_000 });
+    expect(flexSpendIn(txs, '2026-11-23', '2026-11-29', fixedIdsOf([nov]))).toBe(200_000);
+    // Không biết kế hoạch của tháng đó thì tin dấu gắn: khoản trả khoản cố định.
+    expect(flexSpendIn(txs, '2026-11-23', '2026-11-29', fixedIdsOf([]))).toBe(0);
   });
 });
 

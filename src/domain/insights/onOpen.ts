@@ -9,16 +9,17 @@ import {
   formatMonthShort,
   monthEnd,
   monthOf,
+  monthStart,
   weekStart,
   weekday,
 } from '../dates';
 import { debtStatusesFrom, goalBalanceFrom, openDebts } from '../ledgers';
 import { floorTo, formatCompact, formatPercent, formatVND } from '../money';
 import { walletName } from '../wallets';
-import { weeklyReview } from '../summary';
+import { prevPeriodUsable, weekCompare, weeklyReview } from '../summary';
 import { capitalize, normalizeText } from '../text';
 import type { MonthPlan } from '../types';
-import { catName, historyDays, installDate, planOf } from './helpers';
+import { catName, historyDays, installDate, planOf, startDate } from './helpers';
 import type { Insight, InsightContext } from './types';
 
 const DAY_MS = 86_400_000;
@@ -39,20 +40,28 @@ export function w08(ctx: InsightContext): Insight | null {
   };
 }
 
-/** W-04: khoản cố định chưa trả, còn ≤ 3 ngày đến hạn (kể cả đã quá hạn). */
+/** W-04: khoản cố định chưa trả xong (chưa trả hoặc trả một phần), còn ≤ 3 ngày đến hạn (kể cả đã quá hạn). */
 export function w04(ctx: InsightContext): Insight[] {
   const plan = planOf(ctx, monthOf(ctx.today));
   if (!plan) return [];
   return billsOf(plan, ctx.txs, ctx.today)
-    .filter((b) => b.paidAmount === null && b.daysUntilDue <= 3)
+    .filter((b) => b.status !== 'paid' && b.daysUntilDue <= 3)
     .map((b) => {
       const due = formatDue(b.dueDate, ctx.today);
+      const when = b.daysUntilDue < 0 ? due : `đến hạn ${due}`;
+      const part = b.status === 'partial';
       return {
         ruleId: 'W-04' as const,
         subject: `${b.item.id}:${plan.month}`,
-        text: `${b.item.name} khoảng ${formatCompact(b.item.amount)} ${b.daysUntilDue < 0 ? due : `đến hạn ${due}`}`,
-        why: `Khoản cố định trong kế hoạch ${formatMonthShort(plan.month)}: ${formatVND(b.item.amount)}, đến hạn ngày ${formatDM(b.dueDate)}, chưa ghi "Đã trả".`,
-        actions: [{ type: 'pay-bill' as const, label: 'Đã trả', month: plan.month, fixedItemId: b.item.id }],
+        text: part ? `${b.item.name} còn ${formatCompact(b.remaining)} ${when}` : `${b.item.name} khoảng ${formatCompact(b.item.amount)} ${when}`,
+        why: part
+          ? `Khoản cố định trong kế hoạch ${formatMonthShort(plan.month)}: ${formatVND(b.item.amount)}, đến hạn ngày ${formatDM(b.dueDate)}, đã trả ${formatVND(b.paidAmount ?? 0)}, còn ${formatVND(b.remaining)}.`
+          : `Khoản cố định trong kế hoạch ${formatMonthShort(plan.month)}: ${formatVND(b.item.amount)}, đến hạn ngày ${formatDM(b.dueDate)}, chưa ghi "Đã trả".`,
+        actions: [
+          part
+            ? { type: 'pay-bill' as const, label: 'Trả tiếp', month: plan.month, fixedItemId: b.item.id, amount: b.remaining }
+            : { type: 'pay-bill' as const, label: 'Đã trả', month: plan.month, fixedItemId: b.item.id },
+        ],
       };
     });
 }
@@ -134,24 +143,31 @@ export function w09(ctx: InsightContext): Insight | null {
   };
 }
 
-/** N-13: Chủ nhật xem lại tuần này; ngày khác (lần mở đầu tiên sau Chủ nhật) xem lại tuần trước. */
+/**
+ * N-13: Chủ nhật xem lại tuần này; ngày khác (lần mở đầu tiên sau Chủ nhật) xem lại tuần trước. So với gì (kế hoạch, tuần
+ * trước hay không so) theo weekCompare, cùng kết luận với trang Tuần.
+ */
 export function n13(ctx: InsightContext): Insight | null {
   const ws = weekday(ctx.today) === 0 ? weekStart(ctx.today) : addDays(weekStart(ctx.today), -7);
   const we = addDays(ws, 6);
   if (installDate(ctx) > we) return null;
-  const usePlan = historyDays(ctx) < 21;
-  const r = weeklyReview(ws, ctx.txs, ctx.dayMarks, planOf(ctx, monthOf(ws)), usePlan);
+  const r = weeklyReview(ws, ctx.txs, ctx.dayMarks, ctx.plans, startDate(ctx));
   if (r.daysLogged === 0) return null;
+  const cmp = weekCompare(r);
   let compare = '';
   // Kế hoạch tuần chỉ gồm tiền linh hoạt: tuần có tiền nhà, hóa đơn cố định thì nêu riêng phần linh hoạt (D-107).
-  if (usePlan && r.planWeekly) {
+  if (cmp.by === 'plan') {
     const flex = r.flexExpense === r.expense ? '' : `, trong đó linh hoạt ${formatCompact(r.flexExpense)}`;
-    compare = `${flex}, kế hoạch khoảng ${formatCompact(r.planWeekly)}`;
+    compare = `${flex}, kế hoạch khoảng ${formatCompact(cmp.plan)}`;
+  } else if (cmp.by === 'prev') {
+    compare = Math.round(cmp.change * 100) === 0 ? ', bằng tuần trước' : `, ${cmp.change > 0 ? 'nhiều' : 'ít'} hơn tuần trước ${formatPercent(Math.abs(cmp.change))}`;
   }
-  else if (r.change !== null) compare = `, ${r.change >= 0 ? 'nhiều' : 'ít'} hơn tuần trước ${formatPercent(Math.abs(r.change))}`;
-  const why = usePlan
-    ? 'Chưa đủ 3 tuần lịch sử nên so với phần tiền linh hoạt của 7 ngày theo kế hoạch tháng.'
-    : `Tuần trước (${formatDM(addDays(ws, -7))}–${formatDM(addDays(ws, -1))}) chi ${formatVND(r.prevExpense)}.`;
+  const why =
+    cmp.by === 'plan'
+      ? 'Chưa đủ 3 tuần lịch sử nên so với phần tiền linh hoạt của 7 ngày theo kế hoạch tháng.'
+      : cmp.by === 'none' && cmp.reason === 'cut'
+        ? 'Chưa ghi trọn tuần trước nên chưa so sánh.'
+        : `Tuần trước (${formatDM(addDays(ws, -7))}–${formatDM(addDays(ws, -1))}) chi ${formatVND(r.prevExpense)}.`;
   return {
     ruleId: 'N-13',
     subject: ws,
@@ -207,7 +223,10 @@ export function s09(ctx: InsightContext): Insight | null {
   };
 }
 
-/** S-05: những ngày đầu tháng mới, so tháng vừa qua với tháng trước nữa (chưa có thì so với kế hoạch). */
+/**
+ * S-05: những ngày đầu tháng mới, so tháng vừa qua với tháng trước nữa. Tháng trước nữa chưa có chi hoặc chưa ghi trọn
+ * (cài app giữa tháng đó, prevPeriodUsable như trang Tháng) thì so với kế hoạch.
+ */
 export function s05(ctx: InsightContext): Insight | null {
   if (dayOf(ctx.today) > 7) return null;
   const prev = addMonths(monthOf(ctx.today), -1);
@@ -218,7 +237,7 @@ export function s05(ctx: InsightContext): Insight | null {
   const action = { type: 'open-summary' as const, label: 'Xem tổng kết', month: prev };
   const base = { ruleId: 'S-05' as const, subject: prev, actions: [action] };
   const head = capitalize(formatMonthShort(prev));
-  if (b.expense > 0) {
+  if (prevPeriodUsable(b.expense, monthStart(prev2), startDate(ctx))) {
     let best: { id: string; ch: number } | null = null;
     for (const [id, cur] of Object.entries(a.byCategory)) {
       const old = b.byCategory[id] ?? 0;
@@ -249,7 +268,7 @@ export function s05(ctx: InsightContext): Insight | null {
   return {
     ...base,
     text: `${head} chi linh hoạt ${formatCompact(bud.flexSpent)}, ${ch <= 0 ? 'thấp' : 'cao'} hơn kế hoạch ${formatPercent(Math.abs(ch))}`,
-    why: `Chưa có số liệu ${formatMonthShort(prev2)} nên so với tiền linh hoạt kế hoạch: ${formatVND(bud.flexMonth)}.`,
+    why: `${b.expense > 0 ? 'Chưa ghi trọn' : 'Chưa có số liệu'} ${formatMonthShort(prev2)} nên so với tiền linh hoạt kế hoạch: ${formatVND(bud.flexMonth)}.`,
   };
 }
 

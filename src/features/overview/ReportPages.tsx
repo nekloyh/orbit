@@ -2,12 +2,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCategoryMap, usePlan, useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
-import { monthTotals } from '../../domain/budget';
-import { addDays, addMonths, diffDays, formatDM, formatMonthLabel, formatMonthShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
+import { fixedIdsOf, monthTotals } from '../../domain/budget';
+import { addDays, addMonths, formatDM, formatMonthLabel, formatMonthShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { weekFinding } from '../../domain/findings';
 import { monthReviewInput, weekReviewInput } from '../../domain/localReview';
-import { monthSummary, prevPeriodUsable, weeklyReview } from '../../domain/summary';
+import { monthSummary, prevPeriodUsable, weekCompare, weeklyReview } from '../../domain/summary';
 import { db } from '../../db/schema';
 import { monthReviewLines, weekReviewLines } from '../../ai/features';
 import { ProgressBar, SectionTitle } from '../../ui/controls';
@@ -137,24 +137,26 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
   const cats = useCategoryMap();
   const settings = useSettings();
   const weekEnd = addDays(weekStart, 6);
-  const plan = usePlan(monthOf(weekStart));
   const data = useLiveQuery(async () => {
-    const [txs, marks, first] = await Promise.all([
+    const from = addDays(weekStart, -112);
+    const [txs, marks, first, plans] = await Promise.all([
       // 16 tuần: Phát hiện (D-79) tính lại chuỗi 12 tuần trước, mỗi tuần nhìn lại 4 tuần.
-      db.transactions.where('date').between(addDays(weekStart, -112), weekEnd, true, true).toArray(),
+      db.transactions.where('date').between(from, weekEnd, true, true).toArray(),
       db.dayMarks.where('date').between(weekStart, weekEnd, true, true).toArray(),
       db.transactions.orderBy('date').first(),
+      // Kế hoạch của mọi tháng trong 16 tuần: tuần vắt hai tháng lấy đúng kế hoạch mỗi tháng, khoản cố định theo tháng (v0.16.3).
+      db.monthPlans.where('month').between(monthOf(from), monthOf(weekEnd), true, true).toArray(),
     ]);
-    return { txs, marks, first: first?.date };
+    return { txs, marks, first: first?.date, plans };
   }, [weekStart]);
   const title = `Tuần ${formatDM(weekStart)}–${formatDM(weekEnd)}`;
-  if (!data || !settings || plan === undefined) return <Page title={title} onBack={onBack}>{null}</Page>;
+  if (!data || !settings) return <Page title={title} onBack={onBack}>{null}</Page>;
 
   let start = toISODate(new Date(settings.installedAt));
   if (data.first && data.first < start) start = data.first;
-  const usePlanCompare = diffDays(weekEnd, start) < 21;
-  const r = weeklyReview(weekStart, data.txs, data.marks, plan ?? undefined, usePlanCompare);
-  const prevOk = prevPeriodUsable(r.prevExpense, addDays(weekStart, -7), start);
+  // So với kế hoạch hay tuần trước, tuần trước dùng được không: cùng một kết luận với thẻ N-13 (weekCompare).
+  const r = weeklyReview(weekStart, data.txs, data.marks, data.plans, start);
+  const cmp = weekCompare(r);
   // Kế hoạch tuần chỉ gồm tiền linh hoạt: so với chi linh hoạt. Tuần có tiền nhà, hóa đơn cố định thì nói rõ so cái gì (D-107).
   const planLine = (pw: number) => {
     const verdict = r.flexExpense <= pw ? 'trong kế hoạch' : `vượt ${formatCompact(r.flexExpense - pw)}`;
@@ -165,14 +167,14 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
   const logged = new Set([...data.txs.filter((t) => t.date >= weekStart).map((t) => t.date), ...data.marks.map((m) => m.date)]);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const increase = r.topIncrease ? { name: cats.get(r.topIncrease.categoryId)?.name ?? 'Khác', delta: r.topIncrease.delta, categoryId: r.topIncrease.categoryId } : null;
-  const finding = weekFinding(data.txs, [...cats.values()], weekStart, start);
+  const finding = weekFinding(data.txs, [...cats.values()], weekStart, start, fixedIdsOf(data.plans));
   const lines = weekReviewLines({
     label: title,
     expense: r.expense,
     prevExpense: r.prevExpense,
     topIncrease: increase,
     daysLogged: r.daysLogged,
-    planWeekly: usePlanCompare ? r.planWeekly : null,
+    planWeekly: r.planWeekly,
     flexExpense: r.flexExpense,
   });
 
@@ -196,18 +198,18 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
       )}
       <div className="border-y border-ke-nhat py-3">
         <Big label="Tổng chi trong tuần" value={r.expense} testId="week-expense" />
-        <p className="m-0 mt-1 text-[15px] leading-[22px]">
-          {usePlanCompare && r.planWeekly
-            ? planLine(r.planWeekly)
-            : r.change === null
-              ? 'Tuần trước chưa có khoản chi để so sánh.'
-              : !prevOk
-                ? 'Chưa ghi trọn tuần trước nên chưa so sánh.'
-                : Math.round(r.change * 100) === 0
-                  ? `Bằng tuần trước (${formatCompact(r.prevExpense)}).`
-                  : `${r.change > 0 ? 'Nhiều' : 'Ít'} hơn tuần trước ${formatPercent(Math.abs(r.change))} (${formatCompact(r.prevExpense)}).`}
+        <p className="m-0 mt-1 text-[15px] leading-[22px]" data-testid="week-compare">
+          {cmp.by === 'plan'
+            ? planLine(cmp.plan)
+            : cmp.by === 'none'
+              ? cmp.reason === 'empty'
+                ? 'Tuần trước chưa có khoản chi để so sánh.'
+                : 'Chưa ghi trọn tuần trước nên chưa so sánh.'
+              : Math.round(cmp.change * 100) === 0
+                ? `Bằng tuần trước (${formatCompact(r.prevExpense)}).`
+                : `${cmp.change > 0 ? 'Nhiều' : 'Ít'} hơn tuần trước ${formatPercent(Math.abs(cmp.change))} (${formatCompact(r.prevExpense)}).`}
         </p>
-        {usePlanCompare && <p className="chu-thich m-0 mt-1 text-chu-phu">Chưa đủ 3 tuần lịch sử nên so với kế hoạch tháng.</p>}
+        {cmp.by === 'plan' && <p className="chu-thich m-0 mt-1 text-chu-phu">Chưa đủ 3 tuần lịch sử nên so với kế hoạch tháng.</p>}
       </div>
 
       <section className="mt-5 flex flex-col">
@@ -244,9 +246,11 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
           prevExpense: r.prevExpense,
           topIncrease: increase,
           daysLogged: r.daysLogged,
-          planWeekly: usePlanCompare ? r.planWeekly : null,
+          flexExpense: r.flexExpense,
+          planWeekly: r.planWeekly,
           startDate: start,
           nameOf: (id) => cats.get(id)?.name ?? 'Khác',
+          plans: data.plans,
         })}
       />
     </Page>

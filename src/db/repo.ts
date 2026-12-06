@@ -292,6 +292,22 @@ export async function moveLimit(month: string, from: string, to: string, amount:
   });
 }
 
+/**
+ * Quyết định 1 (v0.16.3): chốt hoặc bỏ chốt "Đủ rồi" cho một khoản cố định của riêng tháng `month` (hóa đơn tháng này
+ * thấp hơn kế hoạch, phần đã trả là đủ). Hoàn tác là gọi lại với `settled` = false.
+ */
+export async function setFixedSettled(month: string, fixedItemId: string, settled: boolean): Promise<void> {
+  await db.transaction('rw', db.monthPlans, async () => {
+    const p = await db.monthPlans.get(month);
+    if (!p) return;
+    const ids = new Set(p.settledFixedIds ?? []);
+    if (settled) ids.add(fixedItemId);
+    else ids.delete(fixedItemId);
+    const { settledFixedIds: _, ...rest } = p;
+    await db.monthPlans.put(ids.size > 0 ? { ...rest, settledFixedIds: [...ids] } : rest);
+  });
+}
+
 /** F-50: "Đã trả" tạo khoản chi gắn fixedItemId với số tiền thực trả. */
 export async function payBill(
   month: string,

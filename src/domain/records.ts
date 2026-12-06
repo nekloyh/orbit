@@ -11,7 +11,7 @@
  *
  * Không có huy hiệu, không báo khi đứt chuỗi (D-80).
  */
-import { computeBudget, todayLeft } from './budget';
+import { computeBudget, fixedIdsOf, todayLeft } from './budget';
 import { dayFlows } from './calendar';
 import { addDays, addMonths, dateInMonth, daysInMonth, monthOf, weekStart } from './dates';
 import { formatCompact } from './money';
@@ -70,8 +70,7 @@ export function computeRecords(txs: Transaction[], plans: MonthPlan[], marks: st
   }
 
   // K-02 và K-03 dùng tiền theo ngày.
-  const fixedIds = new Set(plans.flatMap((p) => p.fixedItems.map((i) => i.id)));
-  const flows = dayFlows(txs, fixedIds);
+  const flows = dayFlows(txs, fixedIdsOf(plans));
 
   let lightWeek: Records['lightWeek'] = null;
   let weeks = 0;

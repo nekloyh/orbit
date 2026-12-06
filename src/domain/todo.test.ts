@@ -41,6 +41,13 @@ describe('D-58 Cần làm', () => {
     expect(dueTodos(dec, [], [], '2026-12-05', '2026-12-05').map((t) => t.key)).toContain('bill:2026-12:rent');
   });
 
+  it('quyết định 1: khoản cố định trả một phần vẫn nhắc với số còn lại; "Đủ rồi" thì thôi nhắc', () => {
+    const part = [tx({ kind: 'expense', amount: 1_000_000, date: '2026-12-01', fixedItemId: 'rent', categoryId: 'hoa-don' })];
+    const bill = dueTodos(dec, part, [], '2026-12-04').find((t) => t.type === 'bill');
+    expect(bill).toMatchObject({ key: 'bill:2026-12:rent', amount: 4_000_000, paid: 1_000_000 });
+    expect(dueTodos({ ...dec, settledFixedIds: ['rent'] }, part, [], '2026-12-04').filter((t) => t.type === 'bill')).toEqual([]);
+  });
+
   it('khoản cố định quá hạn vẫn nhắc; không có kế hoạch thì chỉ còn khoản vay', () => {
     expect(dueTodos(dec, [], [], '2026-12-25').map((t) => t.key)).toEqual(['income:2026-12', 'bill:2026-12:rent', 'bill:2026-12:power']);
     expect(dueTodos(null, [], [debt('lan', '2026-11-30', 50_000)], '2026-12-02').map((t) => t.key)).toEqual(['debt:lan']);

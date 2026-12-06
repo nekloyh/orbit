@@ -471,7 +471,11 @@ describe('ca biên: lịch sử cũ nằm ngoài khoảng nạp (cài lại rồ
     start: '2025-01-01',
     end: '2026-12-06',
     txs: txs.sort(byId),
-    plans: [{ month: '2026-12', expectedIncome: 15_000_000, fixedItems: [{ id: 'rent', name: 'Tiền nhà', amount: 4_000_000, dueDay: 25, categoryId: 'hoa-don' }], savingTarget: 0, categoryLimits: {}, carryOver: 0 }],
+    // Có cả kế hoạch tháng 11: tuần 30/11–6/12 vắt hai tháng chỉ so với kế hoạch khi cả hai tháng có kế hoạch (v0.16.3).
+    plans: [
+      { month: '2026-11', expectedIncome: 15_000_000, fixedItems: [], savingTarget: 0, categoryLimits: {}, carryOver: 0 },
+      { month: '2026-12', expectedIncome: 15_000_000, fixedItems: [{ id: 'rent', name: 'Tiền nhà', amount: 4_000_000, dueDay: 25, categoryId: 'hoa-don' }], savingTarget: 0, categoryLimits: {}, carryOver: 0 },
+    ],
     goals: [],
     debts: [],
     quickAdds: [],

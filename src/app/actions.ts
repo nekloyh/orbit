@@ -96,7 +96,7 @@ export function useInsightActions() {
           return;
         case 'pay-bill':
           ui.closeSheet(); // màn Thêm nằm dưới bảng trượt
-          ui.openAdd({ bill: { month: a.month, fixedItemId: a.fixedItemId } });
+          ui.openAdd({ bill: { month: a.month, fixedItemId: a.fixedItemId, amount: a.amount } });
           return;
         case 'receive-income':
           ui.closeSheet(); // màn Thêm nằm dưới bảng trượt

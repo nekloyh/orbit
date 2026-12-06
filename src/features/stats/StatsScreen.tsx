@@ -41,6 +41,8 @@ export function StatsScreen() {
     () => db.transactions.where('date').between(monthStart(addMonths(month, -5)), monthEnd(month), true, true).toArray(),
     [month],
   );
+  // Đang đọc giao dịch: không hiện số nào (không có "0" hay "chưa có khoản chi" giả), chỉ chỗ trống cùng cỡ.
+  const loading = txs === undefined;
   const all = txs ?? [];
   const total = monthTotal(all, month, type);
   const prevMonth = addMonths(month, -1);
@@ -107,10 +109,19 @@ export function StatsScreen() {
           />
           <div className="mt-3.5 text-[15px] leading-5">{income ? 'Đã thu' : 'Đã chi'}</div>
           <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${income ? 'text-thu' : ''}`}>
-            <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: 1 }} data-testid="stats-total">
-              {totalText}
-            </span>
-            <span className="don-vi">₫</span>
+            {loading ? (
+              // Khối mờ cùng chiều cao với số: báo đang đọc, không phải số 0.
+              <span className="flex items-center" style={{ height: amountSize('0') }} role="status" aria-busy="true" aria-label="Đang đọc số liệu" data-testid="stats-loading">
+                <span className="block h-3/4 w-40 rounded-[12px] bg-muc/10" />
+              </span>
+            ) : (
+              <>
+                <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: 1 }} data-testid="stats-total">
+                  {totalText}
+                </span>
+                <span className="don-vi">₫</span>
+              </>
+            )}
           </div>
           {compare.length > 0 && (
             <p className="m-0 mt-1.5 text-[13px] leading-[18px] text-chu-phu tabular" data-testid="stats-compare">
@@ -120,39 +131,44 @@ export function StatsScreen() {
         </>
       }
     >
-      <div
-        role="img"
-        aria-label={`${income ? 'Thu nhập' : 'Chi tiêu'} 6 tháng gần nhất, đơn vị triệu đồng: ${series.map((s) => `tháng ${Number(s.month.slice(5, 7))} ${millions(s.total)}`).join('; ')}`}
-        className="flex flex-col px-5 pt-3.5"
-        data-testid="stats-bars"
-      >
-        <div className="grid h-[110px] grid-cols-6 items-end gap-2.5">
-          {series.map((s) => {
-            const current = s.month === month;
-            return (
-              <div key={s.month} className="flex h-full flex-col items-center justify-end gap-1">
-                {current && s.total > 0 && <span className="text-[11px] leading-[14px] font-semibold tabular">{formatCompact(s.total)}</span>}
-                <div
-                  className={`w-full rounded-[7px] ${current ? 'bg-vang-dam' : 'bg-muc/10'}`}
-                  style={{ height: Math.max(current ? 6 : 4, Math.round((s.total / maxBar) * BAR_MAX)) }}
-                  data-current={current || undefined}
-                />
-              </div>
-            );
-          })}
+      {loading ? (
+        // Cùng chiều cao với cột và nhãn tháng, để khi số liệu tới trang không nhảy.
+        <div className="mx-5 mt-3.5 h-[130px]" aria-busy="true" />
+      ) : (
+        <div
+          role="img"
+          aria-label={`${income ? 'Thu nhập' : 'Chi tiêu'} 6 tháng gần nhất, đơn vị triệu đồng: ${series.map((s) => `tháng ${Number(s.month.slice(5, 7))} ${millions(s.total)}`).join('; ')}`}
+          className="flex flex-col px-5 pt-3.5"
+          data-testid="stats-bars"
+        >
+          <div className="grid h-[110px] grid-cols-6 items-end gap-2.5">
+            {series.map((s) => {
+              const current = s.month === month;
+              return (
+                <div key={s.month} className="flex h-full flex-col items-center justify-end gap-1">
+                  {current && s.total > 0 && <span className="text-[11px] leading-[14px] font-semibold tabular">{formatCompact(s.total)}</span>}
+                  <div
+                    className={`w-full rounded-[7px] ${current ? 'bg-vang-dam' : 'bg-muc/10'}`}
+                    style={{ height: Math.max(current ? 6 : 4, Math.round((s.total / maxBar) * BAR_MAX)) }}
+                    data-current={current || undefined}
+                  />
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-1.5 grid grid-cols-6 gap-2.5 text-center text-[11px] leading-[14px] text-chu-phu">
+            {series.map((s) => (
+              <span key={s.month} className={s.month === month ? 'font-semibold text-muc' : ''}>
+                T{Number(s.month.slice(5, 7))}
+              </span>
+            ))}
+          </div>
         </div>
-        <div className="mt-1.5 grid grid-cols-6 gap-2.5 text-center text-[11px] leading-[14px] text-chu-phu">
-          {series.map((s) => (
-            <span key={s.month} className={s.month === month ? 'font-semibold text-muc' : ''}>
-              T{Number(s.month.slice(5, 7))}
-            </span>
-          ))}
-        </div>
-      </div>
+      )}
 
       <section className="mt-2 flex flex-col">
         <GroupHeader title={income ? 'Thu từ đâu' : 'Chi vào đâu'} />
-        {shares.length === 0 ? (
+        {loading ? null : shares.length === 0 ? (
           <p className="m-0 px-5 py-3 text-[13px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
         ) : (
           <ListGroup>

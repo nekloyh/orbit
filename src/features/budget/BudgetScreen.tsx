@@ -4,21 +4,23 @@
  * Nền đất: Lưu ý, rồi ba mục gập được (Sắp tới, Hạn mức, Kế hoạch tháng) và Tổng kết tháng trước. Gập thì chỉ còn dòng tiêu đề.
  * Những số đã có ở Tổng quan (đã tiêu, còn lại, hôm nay nên tiêu) không nhắc lại ở đây (SPEC-v0.8: một sự thật ở một chỗ).
  */
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useCategoryMap, useDebts, useGoals, useLinkedSums, useMonthTxs, usePlan, useSettings, useWalletBalances } from '../../app/hooks';
 import { useUI } from '../../app/ui';
-import { billsOf, computeBudget, fixedTotal, incomeStatus, limitStatuses } from '../../domain/budget';
+import { type Bill, billsOf, computeBudget, fixedTotal, incomeStatus, limitStatuses } from '../../domain/budget';
 import { addMonths, formatDMShort, formatDue, formatMonthName, monthOf, toISODate } from '../../domain/dates';
 import { debtNetTotalsFrom, debtStatusesFrom, goalStatusesFrom, openDebts } from '../../domain/ledgers';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import type { MonthPlan, Transaction } from '../../domain/types';
 import { walletName } from '../../domain/wallets';
 import { amountSize } from '../../ui/AmountField';
+import { setFixedSettled } from '../../db/repo';
 import { Button, DropButton, EmptyState } from '../../ui/controls';
 import { FoldSection } from '../../ui/FoldSection';
 import { Icon, type IconName } from '../../ui/Icon';
 import { ListGroup, ListRow, type RowContent } from '../../ui/List';
 import { MiniRing } from '../../ui/MiniRing';
+import { Sheet } from '../../ui/Sheet';
 import { TabScroll } from '../../ui/TabFrame';
 import { glyphOf } from '../ledger/txDisplay';
 import { NoticeSection } from '../insights/CardSlot';
@@ -131,12 +133,16 @@ interface Item {
   order: number;
   action: string;
   run: () => void;
+  /** Chạm vào dòng (hóa đơn trả một phần): mở bảng chọn "Trả tiếp" hoặc "Đủ rồi". */
+  open?: () => void;
+  ariaLabel?: string;
   testId: string;
 }
 
 /**
- * Sắp tới: thu nhập dự kiến, hóa đơn chưa trả và khoản vay có hẹn trong tháng, xếp theo ngày; mỗi dòng một nút
- * "Đã trả" / "Đã nhận" mở màn Ghi đã điền sẵn. Việc đã xong gom thành một dòng chữ phụ ở cuối.
+ * Sắp tới: thu nhập dự kiến, hóa đơn chưa trả xong và khoản vay có hẹn trong tháng, xếp theo ngày; mỗi dòng một nút
+ * "Đã trả" / "Đã nhận" mở màn Ghi đã điền sẵn. Hóa đơn trả một phần (quyết định 1) ghi "đã trả X · còn Y", nút là
+ * "Trả tiếp" (điền sẵn số còn lại); chạm vào dòng mở bảng có thêm "Đủ rồi". Việc đã xong gom thành một dòng chữ phụ ở cuối.
  */
 function Upcoming({ plan, txs, today, month }: { plan: MonthPlan | null; txs: Transaction[]; today: string; month: string }) {
   const ui = useUI();
@@ -144,6 +150,7 @@ function Upcoming({ plan, txs, today, month }: { plan: MonthPlan | null; txs: Tr
   const cats = useCategoryMap();
   const debts = useDebts();
   const linked = useLinkedSums();
+  const [choice, setChoice] = useState<Bill | null>(null);
   const items: Item[] = [];
   const done: string[] = [];
   const tone = (late: boolean, soon: boolean) => (late ? 'font-semibold text-vuot' : soon ? 'font-semibold text-muc' : '');
@@ -181,24 +188,47 @@ function Upcoming({ plan, txs, today, month }: { plan: MonthPlan | null; txs: Tr
       });
     }
     for (const b of billsOf(plan, txs, today)) {
-      if (b.paidAmount !== null) {
-        done.push(`${b.item.name} ${short(b.paidAmount)}`);
+      if (b.status === 'paid') {
+        done.push(`${b.item.name} ${short(b.paidAmount ?? 0)}`);
         continue;
       }
       const c = cats.get(b.item.categoryId);
+      const late = tone(b.daysUntilDue < 0, b.daysUntilDue <= 3);
+      const pay = () => ui.openAdd({ bill: { month: plan.month, fixedItemId: b.item.id, amount: b.remaining } });
+      if (b.status === 'partial') {
+        const paid = b.paidAmount ?? 0;
+        items.push({
+          key: `bill:${b.item.id}`,
+          glyph: { char: c ? glyphOf(c.icon, c.name) : '🧾' },
+          title: b.item.name,
+          sub: (
+            <span className={late}>
+              đã trả {short(paid)} · còn {short(b.remaining)}
+            </span>
+          ),
+          date: b.dueDate,
+          order: 1,
+          action: 'Trả tiếp',
+          run: pay,
+          open: () => setChoice(b),
+          ariaLabel: `${b.item.name}: đã trả ${formatNumber(paid)} đồng, còn ${formatNumber(b.remaining)} đồng. Chạm để chọn trả tiếp hoặc đủ rồi`,
+          testId: 'bill-partial-row',
+        });
+        continue;
+      }
       items.push({
         key: `bill:${b.item.id}`,
         glyph: { char: c ? glyphOf(c.icon, c.name) : '🧾' },
         title: b.item.name,
         sub: (
-          <span className={tone(b.daysUntilDue < 0, b.daysUntilDue <= 3)}>
+          <span className={late}>
             {short(b.item.amount)} · {b.daysUntilDue < 0 ? formatDue(b.dueDate, today) : `hạn ${formatDue(b.dueDate, today)}`}
           </span>
         ),
         date: b.dueDate,
         order: 1,
         action: 'Đã trả',
-        run: () => ui.openAdd({ bill: { month: plan.month, fixedItemId: b.item.id } }),
+        run: pay,
         testId: 'bill-row',
       });
     }
@@ -233,6 +263,8 @@ function Upcoming({ plan, txs, today, month }: { plan: MonthPlan | null; txs: Tr
             glyph={i.glyph}
             title={i.title}
             sub={i.sub}
+            onClick={i.open}
+            ariaLabel={i.ariaLabel}
             trailing={
               <Button variant="secondary" size="md" onClick={i.run}>
                 {i.action}
@@ -242,6 +274,7 @@ function Upcoming({ plan, txs, today, month }: { plan: MonthPlan | null; txs: Tr
           />
         ))}
       </ListGroup>
+      {choice && plan && <PartialBillSheet bill={choice} month={plan.month} onClose={() => setChoice(null)} />}
       {done.length > 0 && (
         <p className="m-0 flex items-center gap-2 px-5 pt-1 pb-1 text-[13px] leading-[18px] text-chu-phu" data-testid="upcoming-done">
           <Icon name="check" size={16} stroke={2.5} className="shrink-0 text-thu" />
@@ -249,6 +282,51 @@ function Upcoming({ plan, txs, today, month }: { plan: MonthPlan | null; txs: Tr
         </p>
       )}
     </FoldSection>
+  );
+}
+
+/**
+ * Hóa đơn trả một phần (quyết định 1): "Trả tiếp" mở màn Ghi điền sẵn số còn lại; "Đủ rồi" chốt khoản này là đã trả xong
+ * cho riêng tháng này (hóa đơn tháng này thấp hơn kế hoạch), phần còn lại trở về tiền để tiêu. Hoàn tác được.
+ */
+function PartialBillSheet({ bill, month, onClose }: { bill: Bill; month: string; onClose: () => void }) {
+  const ui = useUI();
+  const paid = bill.paidAmount ?? 0;
+  const name = bill.item.name;
+  return (
+    <Sheet
+      title={name}
+      onClose={onClose}
+      footer={
+        <div className="flex flex-col gap-2">
+          <Button
+            block
+            onClick={() => {
+              onClose();
+              ui.openAdd({ bill: { month, fixedItemId: bill.item.id, amount: bill.remaining } });
+            }}
+          >
+            Trả tiếp {short(bill.remaining)}
+          </Button>
+          <Button
+            variant="secondary"
+            block
+            onClick={async () => {
+              onClose();
+              await setFixedSettled(month, bill.item.id, true);
+              ui.showToast({ text: `Đã chốt ${name} tháng ${Number(month.slice(5, 7))}: ${short(paid)}`, undo: () => setFixedSettled(month, bill.item.id, false) });
+            }}
+          >
+            Đủ rồi
+          </Button>
+        </div>
+      }
+    >
+      <p className="m-0 text-[15px] leading-[22px] tabular">
+        Đã trả {formatNumber(paid)} ₫, còn {formatNumber(bill.remaining)} ₫ theo kế hoạch.
+      </p>
+      <p className="chu-thich m-0 mt-1 text-chu-phu">Hóa đơn tháng này ít hơn kế hoạch thì chọn Đủ rồi: phần còn lại trở về tiền để tiêu.</p>
+    </Sheet>
   );
 }
 

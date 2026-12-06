@@ -15,7 +15,7 @@ import { useOnce } from '../../app/once';
 import { RECORD_ERROR_TEXT, useVoiceClip } from '../../app/media';
 import { useCategories, useDebts, useGoals, useLinkedSums, useMonthTxs, usePeopleNames, usePlan, useQuickAdds, useSettings, useWallets } from '../../app/hooks';
 import { type AddRoute, useUI } from '../../app/ui';
-import { billsOf, computeBudget, incomeStatus, keptIncomeMonth } from '../../domain/budget';
+import { billsOf, computeBudget, fixedIdsOf, incomeStatus, keptIncomeMonth } from '../../domain/budget';
 import { addDays, formatDayShort, monthEnd, monthOf, monthStart, toISODate } from '../../domain/dates';
 import { INCOME_WALLET_ID, SALARY_CATEGORY_ID } from '../../domain/defaults';
 import { usableWallet } from '../../domain/wallets';
@@ -350,13 +350,14 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
     setAiGuess(null);
   };
   // N5: chip hóa đơn chưa trả gắn khoản chi với khoản cố định, để "Còn lại để tiêu" không trừ hai lần.
-  const pickBill = (item: FixedItem, month: string) => {
+  // `due`: số còn phải trả (đã trả một phần thì là số còn lại, quyết định 1); không có thì số của kế hoạch.
+  const pickBill = (item: FixedItem, month: string, due?: number) => {
     if (bill?.fixedItemId === item.id) return setBill(null);
     setBill({ month, fixedItemId: item.id });
     setCategoryId(item.categoryId);
     setPicked(true);
     setAiGuess(null);
-    if (amount === 0 || fresh) prefill(item.amount);
+    if (amount === 0 || fresh) prefill(due ?? item.amount);
   };
   // N10: chip thu nhập dự kiến ghi "Đã nhận" của kế hoạch tháng, vào ví nhận của kế hoạch.
   const pickIncome = (month: string, expected: number) => {
@@ -410,7 +411,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
       if (plan === undefined || categories.length === 0) return;
       started.current = true;
       const item = route.bill && plan?.fixedItems.find((f) => f.id === route.bill!.fixedItemId);
-      if (item) pickBill(item, route.bill!.month);
+      if (item) pickBill(item, route.bill!.month, route.bill!.amount);
       if (route.income && plan && plan.expectedIncome > 0) pickIncome(route.income, plan.expectedIncome);
       return;
     }
@@ -633,7 +634,8 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
 
   const tabOptions = editTx ? TABS.filter((t) => editTabs(editTx).includes(t.value)) : drafting ? TABS.filter((t) => t.value === 'chi' || t.value === 'thu') : TABS;
   const shownGoals = goals.filter((g) => !g.archived || g.id === editTx?.goalId);
-  const unpaidBills = !editing && !drafting && plan && monthTxs ? billsOf(plan, monthTxs, today).filter((b) => b.paidAmount === null) : [];
+  // Hóa đơn chưa trả xong, kể cả trả một phần (số trên chip là số còn lại, quyết định 1).
+  const unpaidBills = !editing && !drafting && plan && monthTxs ? billsOf(plan, monthTxs, today).filter((b) => b.status !== 'paid') : [];
   // Cùng mốc ngày bắt đầu dùng với Ngân sách và "Cần làm" (D-40).
   const startDate = settings ? toISODate(new Date(settings.installedAt)) : undefined;
   const income = !editing && !drafting && plan && monthTxs ? incomeStatus(plan, monthTxs, today, startDate) : null;
@@ -652,7 +654,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   const quickRun = useRef(0);
   const spoken = useRef(false); // câu đang tách là câu nói
   const photoRef = useRef<HTMLInputElement>(null);
-  const quickBills = unpaidBills.map((b) => ({ id: b.item.id, name: b.item.name, amount: b.item.amount, categoryId: b.item.categoryId }));
+  const quickBills = unpaidBills.map((b) => ({ id: b.item.id, name: b.item.name, amount: b.remaining, categoryId: b.item.categoryId }));
   const quickCtx = (): QuickCtx => ({ categories, history, people, loanPeople, today, walletId: wallet, bills: quickBills });
   // Chỉ khoản chi, khoản thu mới; có key; chưa gõ số. Gõ chữ số đầu tiên thì nút về Lưu như cũ.
   const quickOn = !editing && !drafting && !!hasKey && (tab === 'chi' || (tab === 'thu' && kind === 'income')) && amount === 0 && !bill && !incomeFor;
@@ -775,7 +777,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   if (tab === 'chi' && kind === 'expense' && !editing && !drafting && !bill && date === today && amount > 0 && plan && monthTxs && recent && settings) {
     const b = computeBudget(plan, monthTxs, today);
     const start = recent.reduce((min, t) => (t.date < min ? t.date : min), toISODate(new Date(settings.installedAt)));
-    tryLine = tryWords(b, dailyRate(recent, today, new Set(plan.fixedItems.map((f) => f.id)), start), today, amount);
+    tryLine = tryWords(b, dailyRate(recent, today, fixedIdsOf([plan]), start), today, amount);
   }
 
   if (!ready) return null;
@@ -1421,11 +1423,11 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
                 pickCategory(c);
                 setSheet(null);
               }}
-              bills={tab === 'chi' && !editing ? unpaidBills.map((b) => ({ id: b.item.id, name: b.item.name, amount: b.item.amount })) : []}
+              bills={tab === 'chi' && !editing ? unpaidBills.map((b) => ({ id: b.item.id, name: b.item.name, amount: b.remaining })) : []}
               billId={bill?.fixedItemId ?? null}
               onBill={(id) => {
                 const b = unpaidBills.find((x) => x.item.id === id);
-                if (b) pickBill(b.item, plan!.month);
+                if (b) pickBill(b.item, plan!.month, b.remaining);
                 setSheet(null);
               }}
               quick={tab === 'chi' && !editing ? quickAdds.map((q) => ({ id: q.id, name: q.label, amount: q.amount })) : []}

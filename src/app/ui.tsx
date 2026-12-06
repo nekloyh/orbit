@@ -28,8 +28,8 @@ export interface AddRoute {
   date?: string;
   /** Sửa giao dịch có sẵn (N4). */
   edit?: string;
-  /** Trả một khoản cố định của kế hoạch tháng (N5). */
-  bill?: { month: string; fixedItemId: string };
+  /** Trả một khoản cố định của kế hoạch tháng (N5). amount: số điền sẵn (số còn lại khi đã trả một phần, quyết định 1). */
+  bill?: { month: string; fixedItemId: string; amount?: number };
   /** Ghi đã nhận thu nhập dự kiến của tháng (N10). */
   income?: string;
   /** Ghi trả hoặc thu một khoản nợ đang mở (N3). */

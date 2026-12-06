@@ -1,5 +1,5 @@
 /** Quy tắc chạy ngay sau khi ghi một giao dịch. */
-import { categorySpend, computeBudget, fixedTotal, rangeForRemainingDays } from '../budget';
+import { categorySpend, computeBudget, DAILY_STEP, fixedTotal, rangeForRemainingDays, rangeLabel, todayLeft, todayShare } from '../budget';
 import { addDays, dayOf, daysInMonth, diffDays, formatDM, formatMonthShort, monthOf } from '../dates';
 import { floorTo, formatCompact, formatPercent, formatVND } from '../money';
 import { detectMonthly, nextOccurrence } from '../recurring';
@@ -98,23 +98,28 @@ export function n12(ctx: InsightContext, t: Transaction): Insight | null {
   };
 }
 
-/** W-05: chi linh hoạt hôm nay vượt cận trên hạn mức ngày. */
+/**
+ * W-05: chi linh hoạt hôm nay quá phần của hôm nay. Cùng luật và cùng số với dòng "hôm nay" ở Tổng quan (todayLeft):
+ * Tổng quan nói "còn" thì không có W-05; phần chia mỗi ngày dưới 10k thì so với phần chưa làm tròn.
+ */
 export function w05(ctx: InsightContext, t: Transaction): Insight | null {
   if (t.date !== ctx.today) return null;
   const plan = planOf(ctx, monthOf(ctx.today));
   if (!plan) return null;
   const b = computeBudget(plan, ctx.txs, ctx.today);
-  if (!b.daily || b.todayFlexSpent <= b.daily.upper) return null;
-  const over = b.todayFlexSpent - b.daily.upper;
+  const now = todayLeft(b);
+  if (!b.daily || now?.kind !== 'over') return null;
   const next = rangeForRemainingDays(b.flexLeft, ctx.today);
+  const rest = next && rangeLabel(next);
+  const share = b.daily.upper < DAILY_STEP ? formatVND(todayShare(b) ?? 0) : rangeLabel(b.daily);
   return {
     ruleId: 'W-05',
     subject: ctx.today,
     txId: t.id,
-    text: next
-      ? `Hôm nay vượt ${formatCompact(over)}, các ngày còn lại khoảng ${formatCompact(next.lower)}–${formatCompact(next.upper)}/ngày`
-      : `Hôm nay vượt ${formatCompact(over)} so với hạn mức`,
-    why: `Hạn mức hôm nay ${formatCompact(b.daily.lower)}–${formatCompact(b.daily.upper)} = tiền linh hoạt còn lại đầu ngày chia ${b.daysLeft} ngày còn lại. Đã chi linh hoạt hôm nay: ${formatVND(b.todayFlexSpent)}.`,
+    text: rest
+      ? `Hôm nay vượt ${now.label}, các ngày còn lại ${rest.startsWith('dưới') ? rest : `khoảng ${rest}`}/ngày`
+      : `Hôm nay vượt ${now.label} so với hạn mức`,
+    why: `Hạn mức hôm nay ${share} = tiền linh hoạt còn lại đầu ngày chia ${b.daysLeft} ngày còn lại. Đã chi linh hoạt hôm nay: ${formatVND(b.todayFlexSpent)}.`,
     actions: [],
   };
 }

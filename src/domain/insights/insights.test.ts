@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { computeBudget, todayLeft } from '../budget';
 import { DEFAULT_CATEGORIES } from '../defaults';
 import { linkedSumsOf } from '../ledgers';
 import { plan, tx } from '../testing';
@@ -74,6 +75,20 @@ describe('quy tắc sau giao dịch', () => {
     const c = ctx({ today: '2026-11-01', plans: [nov6m], txs: [t] });
     expect(w05(c, t)?.text).toBe('Hôm nay vượt 120k, các ngày còn lại khoảng 170k–190k/ngày');
     expect(afterTxInsight(c, t)?.ruleId).toBe('W-05');
+  });
+
+  it('W-05: phần chia mỗi ngày dưới 10k nói cùng một điều với Tổng quan (còn 90k cho 10 ngày)', () => {
+    const p = plan({ month: '2026-12', expectedIncome: 1_000_000 });
+    const before = [tx({ amount: 910_000, date: '2026-12-01' })];
+    const small = tx({ amount: 5_000, date: '2026-12-22' });
+    // Tổng quan: "Hôm nay còn tiêu được dưới 10k" thì không có W-05.
+    expect(todayLeft(computeBudget(p, [...before, small], '2026-12-22'))).toEqual({ kind: 'left', label: 'dưới 10k' });
+    expect(w05(ctx({ today: '2026-12-22', plans: [p], txs: [...before, small] }), small)).toBeNull();
+    // Tiêu 15k: quá phần 9k của hôm nay 6k; các ngày còn lại dưới 10k, không phải "0 ₫–0 ₫".
+    const big = tx({ amount: 15_000, date: '2026-12-22' });
+    const c = ctx({ today: '2026-12-22', plans: [p], txs: [...before, big] });
+    expect(todayLeft(computeBudget(p, c.txs, c.today))).toEqual({ kind: 'over', label: '6k' });
+    expect(w05(c, big)?.text).toBe('Hôm nay vượt 6k, các ngày còn lại dưới 10k/ngày');
   });
 
   it('W-01: nhịp chi nhanh', () => {
@@ -170,6 +185,13 @@ describe('quy tắc khi mở app', () => {
     expect(w04({ ...c, today: '2026-11-15' })[0]?.text).toBe('Tiền điện khoảng 600k đã quá hạn 2 ngày');
     const paid = tx({ amount: 620_000, date: '2026-11-10', fixedItemId: 'power', categoryId: 'hoa-don' });
     expect(w04({ ...c, txs: [paid] })).toEqual([]);
+    // Quyết định 1: trả một phần thì vẫn nhắc, nói số còn lại; nút mở màn Ghi điền sẵn số còn lại.
+    const part = tx({ amount: 200_000, date: '2026-11-10', fixedItemId: 'power', categoryId: 'hoa-don' });
+    expect(w04({ ...c, txs: [part] })[0]).toMatchObject({
+      text: 'Tiền điện còn 400k đến hạn thứ Sáu',
+      actions: [{ type: 'pay-bill', label: 'Trả tiếp', month: '2026-11', fixedItemId: 'power', amount: 400_000 }],
+    });
+    expect(w04({ ...c, txs: [part], plans: [{ ...p, settledFixedIds: ['power'] }] })).toEqual([]);
   });
 
   it('W-10: tới ngày nhận thu nhập dự kiến mà chưa ghi đã nhận', () => {
@@ -242,12 +264,29 @@ describe('quy tắc khi mở app', () => {
       tx({ amount: 5_000_000, date: '2026-11-23', categoryId: 'hoa-don', fixedItemId: 'nha' }),
       tx({ amount: 1_000_000, date: '2026-11-24', categoryId: 'an-uong' }),
     ];
+    // Tiền để tiêu 6tr như nov6m, tiền nhà nằm trong kế hoạch.
+    const p = plan({ month: '2026-11', expectedIncome: 11_000_000, fixedItems: [{ id: 'nha', name: 'Nhà', amount: 5_000_000, dueDay: 23, categoryId: 'hoa-don' }] });
     const settings = { ...ctx({ today: '2026-11-29' }).settings, installedAt: new Date('2026-11-20T08:00:00').getTime() };
-    expect(n13(ctx({ today: '2026-11-29', txs, plans: [nov6m], settings }))?.text).toBe(
+    expect(n13(ctx({ today: '2026-11-29', txs, plans: [p], settings }))?.text).toBe(
       'Tuần 23/11–29/11: chi 6tr, trong đó linh hoạt 1tr, kế hoạch khoảng 1,4tr · ghi 2/7 ngày',
     );
     // Không có khoản cố định: câu như cũ.
-    expect(n13(ctx({ today: '2026-11-29', txs: txs.slice(1), plans: [nov6m], settings }))?.text).toBe('Tuần 23/11–29/11: chi 1tr, kế hoạch khoảng 1,4tr · ghi 1/7 ngày');
+    expect(n13(ctx({ today: '2026-11-29', txs: txs.slice(1), plans: [p], settings }))?.text).toBe('Tuần 23/11–29/11: chi 1tr, kế hoạch khoảng 1,4tr · ghi 1/7 ngày');
+  });
+
+  it('N-13: tuần trước bị cắt bởi ngày cài (thứ Sáu 20/11) thì không so, như trang Tuần', () => {
+    const txs = [tx({ amount: 50_000, date: '2026-11-21' }), tx({ amount: 400_000, date: '2026-11-24' })];
+    const settings = { ...ctx({ today: '2026-11-30' }).settings, installedAt: new Date('2026-11-20T08:00:00').getTime() };
+    const r = n13(ctx({ today: '2026-11-30', txs, settings }));
+    expect(r?.text).toBe('Tuần 23/11–29/11: chi 400k · ghi 1/7 ngày');
+    expect(r?.why).toBe('Chưa ghi trọn tuần trước nên chưa so sánh.');
+  });
+
+  it('N-13: chưa đủ 3 tuần tính tới hết tuần thì so với kế hoạch, như trang Tuần (cài 10/11, mở 2/12)', () => {
+    const txs = [tx({ amount: 300_000, date: '2026-11-17' }), tx({ amount: 400_000, date: '2026-11-24' })];
+    const p = plan({ month: '2026-11', expectedIncome: 9_000_000 });
+    const settings = { ...ctx({ today: '2026-12-02' }).settings, installedAt: new Date('2026-11-10T08:00:00').getTime() };
+    expect(n13(ctx({ today: '2026-12-02', txs, plans: [p], settings }))?.text).toBe('Tuần 23/11–29/11: chi 400k, kế hoạch khoảng 2,1tr · ghi 1/7 ngày');
   });
 
   it('S-04 và S-09: ngày cuối tháng còn tiền linh hoạt', () => {
@@ -277,6 +316,15 @@ describe('quy tắc khi mở app', () => {
     ];
     expect(s05(ctx({ today: '2027-01-02', txs }))?.text).toBe('Tháng 12 chi Đi lại ít hơn 18% so với tháng 11');
     expect(s05(ctx({ today: '2027-01-09', txs }))).toBeNull();
+  });
+
+  it('S-05: tháng trước nữa bị cắt bởi ngày cài (27/10) thì không so với nó, so với kế hoạch', () => {
+    const txs = [tx({ amount: 300_000, date: '2026-10-28' }), tx({ amount: 4_000_000, date: '2026-11-10' })];
+    const settings = { ...ctx({ today: '2026-12-02' }).settings, installedAt: new Date('2026-10-27T08:00:00').getTime() };
+    expect(s05(ctx({ today: '2026-12-02', txs, settings }))).toBeNull();
+    const r = s05(ctx({ today: '2026-12-02', txs, settings, plans: [nov6m] }));
+    expect(r?.text).toBe('Tháng 11 chi linh hoạt 4tr, thấp hơn kế hoạch 33%');
+    expect(r?.why).toBe('Chưa ghi trọn tháng 10 nên so với tiền linh hoạt kế hoạch: 6.000.000 ₫.');
   });
 
   it('S-07: quỹ khẩn cấp dưới 3 tháng chi cố định', () => {

@@ -3,7 +3,7 @@
  * tháng vừa hết khép vòng lại và cho biết còn dư (hoặc vượt) bao nhiêu tiền để tiêu, kèm ba số tóm tắt.
  * Chỉ hiện khi tháng trước có kế hoạch với tiền để tiêu > 0 (không có kế hoạch thì không có vòng để khép).
  */
-import { computeBudget } from './budget';
+import { computeBudget, fixedIdsOf } from './budget';
 import { dayFlows } from './calendar';
 import { addMonths, dateInMonth, daysInMonth, monthOf } from './dates';
 import { formatVND } from './money';
@@ -30,7 +30,7 @@ export function roundSummary(plan: MonthPlan, txs: Transaction[], today: string,
   const inMonth = txs.filter((t) => monthOf(t.date) === month);
   const b = computeBudget(plan, inMonth, today);
   if (b.flexMonth <= 0) return null;
-  const flows = dayFlows(inMonth, new Set(plan.fixedItems.map((i) => i.id)));
+  const flows = dayFlows(inMonth, fixedIdsOf([plan]));
   let topDay: RoundSummary['topDay'] = null;
   let zeroDays = 0;
   for (let d = 1; d <= daysInMonth(month); d++) {

@@ -126,21 +126,26 @@ Bộ máy ở `src/domain/insights/`; tên, ưu tiên, thời gian chờ từng 
 
 Nguồn đúng là `src/domain` và test của nó. Tóm tắt:
 
-- **Số tiền** là số nguyên đồng, lớn hơn 0. Gõ dưới 10.000 thì nhân 1.000 (`35` là 35.000 ₫); từ 10.000 là đồng; phím `000` gõ đúng số đồng. Mọi đường ghi tiền của `src/db/repo.ts` kiểm số (`src/domain/amountCheck.ts`): số tiền giao dịch, nút ghi nhanh, khoản định kỳ là số nguyên dương; số dư đầu của ví, kế hoạch, mục tiêu quỹ là số nguyên (được âm). Sai thì ném `InvalidAmountError`, không ghi gì, nên file sao lưu xuất ra luôn đọc lại được.
+- **Số tiền** là số nguyên đồng, lớn hơn 0. Gõ dưới 10.000 thì nhân 1.000 (`35` là 35.000 ₫); từ 10.000 là đồng; phím `000` gõ đúng số đồng. Mọi đường ghi tiền của `src/db/repo.ts` kiểm số (`src/domain/amountCheck.ts`): số tiền giao dịch, nút ghi nhanh, khoản định kỳ là số nguyên dương; số dư đầu của ví, kế hoạch, mục tiêu quỹ là số nguyên (được âm). Sai thì ném `InvalidAmountError`, không ghi gì, nên file sao lưu xuất ra luôn đọc lại được. Khi hiện số (`formatNumber`, `formatCompact`), dấu trừ theo số đã làm tròn (−0,4 là "0", không phải "−0"); số không hữu hạn hiện "—".
 - **Tiền để tiêu của tháng** = thu nhập dự kiến + tiền dư tháng trước − tổng khoản cố định − mục tiêu tiết kiệm.
-- **Đã tiêu** = chi không gắn khoản cố định, không gắn quỹ − hoàn tiền của các khoản đó + phần trả vượt kế hoạch của khoản cố định + phần góp quỹ vượt mục tiêu tiết kiệm.
+- **Chi linh hoạt** (`isFlexSpend`, một luật cho mọi nơi: tháng, tuần, ô lịch, Kỷ lục, Hết vòng, nhịp dự báo, Phát hiện, khoản lớn nhất của nhận xét) = chi − hoàn tiền, bỏ chi từ quỹ và khoản trả cho khoản cố định còn trong kế hoạch của tháng chứa giao dịch. Khoản gắn một khoản cố định đã bỏ khỏi kế hoạch là chi linh hoạt. Nơi không có kế hoạch của tháng đó (thường là tháng trước, trong nhịp 14 ngày) thì tin dấu gắn.
+- **Đã tiêu** (của tháng) = chi linh hoạt trong tháng + phần khoản cố định + phần góp quỹ vượt mục tiêu tiết kiệm. Hai phần sau chỉ tính vào tháng, không chia vào ngày hay tuần (D-107): đã tiêu của tháng = tổng chi linh hoạt từng ngày + hai phần đó.
+- **Phần khoản cố định** (`fixedOverOf`): tháng chưa kết thúc chỉ tính phần trả vượt kế hoạch, phần chưa trả vẫn giữ chỗ (trả trước 1tr tiền nhà 5tr không làm "Còn để tiêu" tăng). Tháng đã qua (tiền dư dời sang tháng sau, xem lại tháng cũ) hoặc khoản đã chốt "Đủ rồi" thì tính thực trả − kế hoạch, nên phần trả thiếu được trả lại. Khoản chưa có khoản trả nào luôn giữ chỗ.
+- **Hóa đơn** (`billsOf`): chưa trả; trả một phần (đã trả hơn 0, chưa đủ; còn lại = kế hoạch − đã trả); đã trả (trả đủ, hoặc đã trả hơn 0 và chốt "Đủ rồi"). Hóa đơn trả một phần vẫn hiện ở Cần làm, W-04, dấu trên lịch, chip ở màn Ghi và Sắp tới với số còn lại; Sắp tới có "Trả tiếp" (điền sẵn số còn lại) và "Đủ rồi" (chốt cho riêng tháng đó, hoàn tác được, không chép sang tháng sau).
 - **Hạn mức ngày**: cận trên = làm tròn xuống 10k của (còn lại + đã tiêu hôm nay) ÷ số ngày còn lại kể cả hôm nay; cận dưới = 90% cận trên. Cố định theo số dư đầu ngày.
+- **Phần của hôm nay** (`todayShare`, `todayLeft`): cận trên; phần chia dưới 10k thì cận trên thành 0 nên dùng phần chia chưa làm tròn, làm tròn về đồng. Tiêu linh hoạt hôm nay ít hơn là "còn", bằng là "hết phần", hơn là "quá". Dòng "hôm nay" ở Tổng quan, W-05 và dòng thử ở màn Ghi cùng dùng luật này: Tổng quan nói "còn dưới 10k" thì không có W-05, màn Ghi nói điều Tổng quan sẽ nói sau khi lưu. Các ngày còn lại (W-05) có cận trên dưới 10k thì nói "dưới 10k".
 - **Tổng thu, chi**: thu = `income`; chi = `expense` − `refund`. Vay nợ, góp quỹ, chuyển ví không tính.
 - **Số dư ví** = số dư đầu + thu, hoàn tiền, đi vay, thu nợ − chi, cho vay, trả nợ. Góp quỹ không đổi ví. Chuyển ví trừ ví đi, cộng ví đến.
 - **Thực có** = tổng ví − đang nợ.
 - **Số dư quỹ** = tổng góp − tổng chi từ quỹ.
 - **Dự báo cuối tháng** (`forecast.ts`): nhịp = trung bình tối đa 14 ngày trước hôm nay, cần 5 ngày có ghi; ngày tiêu hơn 3 lần trung vị chỉ tính 3 lần; dự báo = đã tiêu tới hôm qua + max(hôm nay, nhịp) + nhịp × số ngày còn lại.
-- **Chi linh hoạt của tuần** (`flexSpendIn`) = chi không gắn khoản cố định, không gắn quỹ − hoàn tiền của các khoản đó. Kế hoạch 7 ngày = tiền để tiêu của tháng × 7 ÷ số ngày của tháng. Trang Tuần, N-13 và nhận xét so chi linh hoạt với kế hoạch 7 ngày; tổng chi tuần vẫn hiện tổng thật (D-107).
-- **So với kỳ trước** (`prevPeriodUsable`): chỉ khi kỳ trước có chi và ngày bắt đầu dùng (ngày cài hoặc khoản sớm nhất) không sau ngày đầu kỳ trước. Trang Tháng, trang Tuần và nhận xét dùng chung luật này (D-107).
+- **Chi linh hoạt của tuần** (`flexSpendIn`) = chi linh hoạt của 7 ngày. Kế hoạch 7 ngày (`planWeeklyOf`) = tổng phần mỗi ngày (tiền để tiêu ÷ số ngày của tháng) theo kế hoạch của tháng chứa ngày đó, nên tuần vắt hai tháng lấy đúng kế hoạch mỗi tháng; một ngày mà tháng chưa có kế hoạch thì không so với kế hoạch. Trang Tuần, N-13 và nhận xét so chi linh hoạt với kế hoạch 7 ngày; tổng chi tuần vẫn hiện tổng thật (D-107).
+- **Tuần so với gì** (`weeklyReview`, `weekCompare`, dùng chung cho trang Tuần và N-13): lịch sử tính từ ngày bắt đầu dùng tới hết tuần chưa đủ 3 tuần (`weekUsesPlan`) và có kế hoạch thì so với kế hoạch 7 ngày; không thì so tổng chi với tuần trước nếu tuần trước dùng được; không nữa thì không so.
+- **So với kỳ trước** (`prevPeriodUsable`): chỉ khi kỳ trước có chi và ngày bắt đầu dùng (ngày cài hoặc khoản sớm nhất) không sau ngày đầu kỳ trước. Trang Tháng, trang Tuần, nhận xét, N-13 và S-05 dùng chung luật này (D-107); S-05 không so được với tháng trước nữa thì so với kế hoạch.
 - **Chia tiền**: làm tròn tới 1.000 ₫, phần lẻ mình chịu.
 - **Ngày** là chuỗi `YYYY-MM-DD` theo giờ máy.
 
-Trạng thái "đã trả" của khoản cố định, số gốc khoản vay, số dư quỹ, số lần dùng danh mục đều tính từ giao dịch, không lưu trường riêng.
+Trạng thái "đã trả" của khoản cố định, số gốc khoản vay, số dư quỹ, số lần dùng danh mục đều tính từ giao dịch, không lưu trường riêng; riêng dấu "Đủ rồi" của khoản cố định lưu trong kế hoạch tháng (`settledFixedIds`, có trong file sao lưu).
 
 ## 6. Dữ liệu
 

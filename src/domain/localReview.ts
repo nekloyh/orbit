@@ -6,11 +6,11 @@
  * Mỗi loại câu có vài cách nói cho mỗi giọng, chọn theo khóa kỳ (tháng hoặc tuần): cùng một kỳ luôn ra cùng câu.
  * Nạp cùng ReportPages (lười), không vào gói JS khởi đầu.
  */
-import { computeBudget, DAILY_STEP, limitStatuses } from './budget';
+import { computeBudget, DAILY_STEP, type FixedIdsOf, fixedIdsOf, isFlexSpend, limitStatuses } from './budget';
 import { addDays, addMonths, dayOf, daysInMonth, diffDays, formatDM, monthOf } from './dates';
 import { floorTo, formatNumber, formatPercent } from './money';
 import type { AiTone, DayMark, MonthPlan, Transaction } from './types';
-import { flexSpendIn, prevPeriodUsable } from './summary';
+import { prevPeriodUsable } from './summary';
 
 export interface LocalReview {
   title: string;
@@ -97,11 +97,14 @@ function cleanNote(note: string): string | null {
   return n.length >= 2 && n.length <= 24 && !/\d/.test(n) && !/["{}]/.test(n) ? n : null;
 }
 
-/** Khoản chi lớn nhất trong [from, to]; bỏ khoản trả cho khoản cố định và chi từ quỹ (như Phát hiện, D-79). */
-function largestIn(txs: Transaction[], from: string, to: string, nameOf: (id: string) => string): Largest | null {
+/**
+ * Khoản chi linh hoạt lớn nhất trong [from, to] (isFlexSpend: bỏ khoản trả cho khoản cố định và chi từ quỹ, như Phát hiện,
+ * D-79). Câu nói rõ "chi linh hoạt" vì tiền nhà có thể lớn hơn mà không được nêu.
+ */
+function largestIn(txs: Transaction[], from: string, to: string, nameOf: (id: string) => string, fixedIds: FixedIdsOf): Largest | null {
   let best: Transaction | null = null;
   for (const t of txs) {
-    if (t.kind !== 'expense' || t.date < from || t.date > to || t.fixedItemId || t.goalId) continue;
+    if (t.kind !== 'expense' || t.date < from || t.date > to || !isFlexSpend(t, fixedIds(monthOf(t.date)))) continue;
     if (!best || t.amount > best.amount || (t.amount === best.amount && t.date < best.date)) best = t;
   }
   if (!best || best.amount <= 0) return null;
@@ -189,13 +192,14 @@ export function monthReviewInput(args: {
     daysTotal: daysInMonth(month),
     limits: plan ? limitStatuses(plan, txs).map((l) => ({ name: nameOf(l.categoryId), limit: l.limit, spent: l.spent })) : [],
     noSpendDays: new Set(marks.filter((m) => m.date >= from && m.date <= to && m.date <= today).map((m) => m.date)).size,
-    largest: largestIn(txs, from, to, nameOf),
+    largest: largestIn(txs, from, to, nameOf, fixedIdsOf([plan])),
   };
 }
 
 /**
- * Dữ liệu nhận xét tuần: số của weeklyReview (đưa vào), cộng danh mục lớn nhất, chi linh hoạt, ngày không chi,
- * khoản lớn nhất. `txs` phải có cả tuần trước.
+ * Dữ liệu nhận xét tuần: số của weeklyReview (đưa vào, kể cả chi linh hoạt và kế hoạch 7 ngày), cộng danh mục lớn nhất,
+ * ngày không chi, khoản lớn nhất. `txs` phải có cả tuần trước. `plans`: kế hoạch của các tháng trong tuần, để biết khoản
+ * nào là khoản cố định (isFlexSpend); không có thì tin dấu gắn.
  */
 export function weekReviewInput(args: {
   weekStart: string;
@@ -206,9 +210,12 @@ export function weekReviewInput(args: {
   prevExpense: number;
   topIncrease: { name: string; delta: number; categoryId?: string } | null;
   daysLogged: number;
+  /** Chi linh hoạt của tuần (WeeklyReview.flexExpense). */
+  flexExpense: number;
   planWeekly: number | null;
   startDate: string;
   nameOf: (id: string) => string;
+  plans?: readonly MonthPlan[];
 }): LocalWeekInput {
   const { weekStart, today, txs, marks, nameOf } = args;
   const weekEnd = addDays(weekStart, 6);
@@ -230,7 +237,7 @@ export function weekReviewInput(args: {
     expense: args.expense,
     prevExpense: args.prevExpense,
     expenseCount: expenseCountIn(txs, weekStart, weekEnd),
-    flexExpense: flexSpendIn(txs, weekStart, weekEnd),
+    flexExpense: args.flexExpense,
     topIncrease: inc && {
       name: inc.name,
       delta: inc.delta,
@@ -242,7 +249,7 @@ export function weekReviewInput(args: {
     daysLogged: args.daysLogged,
     planWeekly: args.planWeekly && args.planWeekly > 0 ? args.planWeekly : null,
     noSpendDays: new Set(marks.filter((m) => m.date >= weekStart && m.date <= weekEnd && m.date <= today).map((m) => m.date)).size,
-    largest: largestIn(txs, weekStart, weekEnd, nameOf),
+    largest: largestIn(txs, weekStart, weekEnd, nameOf, fixedIdsOf(args.plans ?? [])),
   };
 }
 
@@ -385,10 +392,11 @@ export const TEMPLATES = {
     thang: ['Ngày không chi: {n}.', 'Có {n} ngày không chi.'],
     khia: ['Có {n} ngày ví được ngủ yên.', '{n} ngày không chi đồng nào, quán xá chắc nhớ lắm.'],
   },
+  // Chỉ xét chi linh hoạt (largestIn): tiền nhà, chi từ quỹ có thể lớn hơn nên câu nói rõ "chi linh hoạt".
   p_largest: {
-    diu: ['Khoản lớn nhất là {what}, {a} ngày {dm}.', 'Ngày {dm} có khoản lớn nhất: {what}, {a}.'],
-    thang: ['Khoản lớn nhất: {what}, {a}, ngày {dm}.', 'Lớn nhất: {what}, {a} ({dm}).'],
-    khia: ['Cú chi đậm nhất: {what}, {a} ngày {dm}.', 'Giải khoản to nhất thuộc về {what}: {a}, ngày {dm}.'],
+    diu: ['Khoản chi linh hoạt lớn nhất là {what}, {a} ngày {dm}.', 'Ngày {dm} có khoản chi linh hoạt lớn nhất: {what}, {a}.'],
+    thang: ['Khoản chi linh hoạt lớn nhất: {what}, {a}, ngày {dm}.', 'Chi linh hoạt lớn nhất: {what}, {a} ({dm}).'],
+    khia: ['Cú chi linh hoạt đậm nhất: {what}, {a} ngày {dm}.', 'Giải khoản chi linh hoạt to nhất thuộc về {what}: {a}, ngày {dm}.'],
   },
   p_income_plus: {
     diu: ['Thu {i}, chi {e}, còn lại {d}.', 'Thu nhiều hơn chi {d}.'],

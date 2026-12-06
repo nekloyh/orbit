@@ -98,14 +98,19 @@ export function formatInput(input: AmountInput): string {
   return input.unit && input.unit !== 'd' ? `${body} ${input.unit}` : body;
 }
 
+/** Chỗ của một số không hữu hạn (NaN, vô cực): không bịa số, cũng không hiện "NaN". */
+const NOT_A_NUMBER = '—';
+
+/** 1500000 → "1.500.000". Dấu trừ theo số đã làm tròn, nên −0,4 là "0" chứ không phải "−0". */
 export function formatNumber(n: number): string {
-  const sign = n < 0 ? '−' : '';
-  return sign + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  if (!Number.isFinite(n)) return NOT_A_NUMBER;
+  const r = Math.round(n);
+  return (r < 0 ? '−' : '') + String(Math.abs(r)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 /** 1500000 → "1.500.000 ₫" (thiết kế: ký hiệu ₫ cách số một khoảng). */
 export function formatVND(n: number): string {
-  return `${formatNumber(n)} ₫`;
+  return Number.isFinite(n) ? `${formatNumber(n)} ₫` : NOT_A_NUMBER;
 }
 
 function oneDecimal(x: number): string {
@@ -115,9 +120,11 @@ function oneDecimal(x: number): string {
 
 /** Dạng gọn: 35000 → "35k", 1500000 → "1,5tr" (long: "1,5 triệu"). Có làm tròn 1 chữ số thập phân. */
 export function formatCompact(n: number, opts: { long?: boolean } = {}): string {
+  if (!Number.isFinite(n)) return NOT_A_NUMBER;
   const sign = n < 0 ? '−' : '';
   const a = Math.abs(n);
-  if (a < 1_000) return `${sign}${formatNumber(a)} ₫`;
+  // Dưới 1.000: formatNumber lo dấu theo số đã làm tròn (−0,4 → "0 ₫").
+  if (a < 1_000) return `${formatNumber(n)} ₫`;
   if (a < 1_000_000) {
     const k = oneDecimal(a / 1_000);
     if (k !== '1000') return `${sign}${k}${opts.long ? ' nghìn' : 'k'}`;
