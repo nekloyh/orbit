@@ -4,7 +4,7 @@ import { addDays, formatDM } from './dates';
 import { type LocalMonthInput, type LocalReview, type LocalReviewInput, type LocalWeekInput, type Slot, TEMPLATES, localReview, monthReviewInput, weekReviewInput } from './localReview';
 import { computeBudget, dailyRangeLabel } from './budget';
 import { floorTo, formatCompact, formatNumber, formatPercent } from './money';
-import { monthSummary, weeklyReview } from './summary';
+import { monthSummary, planWeeklyOf, weeklyReview } from './summary';
 import { plan, tx } from './testing';
 import type { AiTone, MonthPlan, Transaction } from './types';
 
@@ -144,13 +144,23 @@ function allowedNumbers(x: LocalReviewInput): Set<string> {
     text.push(formatDM(x.weekStart), formatDM(addDays(x.weekStart, 6)), '7');
     add(x.expense, x.prevExpense, x.expense - x.prevExpense, x.daysLogged, Math.round(x.expense / x.daysPassed));
     if (x.prevExpense > 0) pct.push(Math.abs(x.expense - x.prevExpense) / x.prevExpense);
-    if (x.topIncrease) (text.push(x.topIncrease.name), add(x.topIncrease.delta));
-    if (x.top) (text.push(x.top.name), add(x.top.amount), pct.push(x.top.amount / x.catTotal));
+    if (x.topIncrease) {
+      text.push(x.topIncrease.name);
+      add(x.topIncrease.delta);
+    }
+    if (x.top) {
+      text.push(x.top.name);
+      add(x.top.amount);
+      pct.push(x.top.amount / x.catTotal);
+    }
     // Tuần không nêu mức mỗi ngày: chỉ kế hoạch, chi linh hoạt và chênh lệch giữa hai số.
     if (x.planWeekly !== null) add(x.planWeekly, x.flexExpense, x.planWeekly - x.flexExpense);
   }
   add(x.noSpendDays);
-  if (x.largest) (text.push(x.largest.what, formatDM(x.largest.date)), add(x.largest.amount));
+  if (x.largest) {
+    text.push(x.largest.what, formatDM(x.largest.date));
+    add(x.largest.amount);
+  }
   return new Set(numbersIn([...text, ...money.map(formatNumber), ...pct.map(formatPercent)].join(' ')));
 }
 
@@ -297,10 +307,11 @@ function fromTransactions(seed: number): LocalReviewInput[] {
   const nameOf = (id: string) => names[id] ?? 'Khác';
   const monthInput = monthReviewInput({ month, today, txs, marks, plan: p, income: sum(month, 'income'), expense: sum(month, 'expense'), prevExpense: sum('2026-10', 'expense'), startDate, nameOf });
   const ws = pick(['2026-11-16', '2026-11-23']);
-  // Như ReviewPage: số của weeklyReview, danh mục tăng mạnh nhất kèm id.
-  const r = weeklyReview(ws, txs, marks, p, chance(0.5));
+  // Như WeekReviewPage: số của weeklyReview, danh mục tăng mạnh nhất kèm id.
+  const plans = p ? [p] : [];
+  const r = weeklyReview(ws, txs, marks, plans, startDate);
   const inc = r.topIncrease ? { name: nameOf(r.topIncrease.categoryId), delta: r.topIncrease.delta, categoryId: r.topIncrease.categoryId } : null;
-  const weekInput = weekReviewInput({ weekStart: ws, today, txs, marks, expense: r.expense, prevExpense: r.prevExpense, topIncrease: inc, daysLogged: r.daysLogged, planWeekly: r.planWeekly, startDate, nameOf });
+  const weekInput = weekReviewInput({ weekStart: ws, today, txs, marks, expense: r.expense, prevExpense: r.prevExpense, topIncrease: inc, daysLogged: r.daysLogged, flexExpense: r.flexExpense, planWeekly: r.planWeekly, startDate, nameOf, plans });
   return [monthInput, weekInput];
 }
 
@@ -317,7 +328,8 @@ describe('G1 dựng dữ liệu nhận xét từ giao dịch', () => {
       tx({ amount: 400_000, date: '2026-10-20', categoryId: 'di-lai' }),
     ];
     const marks = [{ date: '2026-11-10', noSpend: true as const }, { date: '2026-11-10', noSpend: true as const }, { date: '2026-11-25', noSpend: true as const }];
-    const m = monthReviewInput({ month: '2026-11', today: '2026-11-20', txs, marks, plan: plan({ month: '2026-11', expectedIncome: 10_000_000, categoryLimits: { 'an-uong': 200_000 } }), income: 0, expense: 8_150_000, prevExpense: 400_000, startDate: '2026-01-01', nameOf });
+    const nha = { id: 'nha', name: 'Tiền nhà', amount: 5_000_000, dueDay: 5, categoryId: 'mua-sam' };
+    const m = monthReviewInput({ month: '2026-11', today: '2026-11-20', txs, marks, plan: plan({ month: '2026-11', expectedIncome: 15_000_000, fixedItems: [nha], categoryLimits: { 'an-uong': 200_000 } }), income: 0, expense: 8_150_000, prevExpense: 400_000, startDate: '2026-01-01', nameOf });
     expect(m.finished).toBe(false);
     expect(m.daysPassed).toBe(20);
     expect(m.categories).toEqual([
@@ -338,7 +350,7 @@ describe('G1 dựng dữ liệu nhận xét từ giao dịch', () => {
       tx({ amount: 80_000, date: '2026-11-24', categoryId: 'di-lai', note: 'grab' }),
       tx({ amount: 60_000, date: '2026-11-25', categoryId: 'di-lai' }),
     ];
-    const w = weekReviewInput({ weekStart: '2026-11-23', today: '2026-11-25', txs, marks: [], expense: 260_000, prevExpense: 0, topIncrease: null, daysLogged: 3, planWeekly: 0, startDate: '2026-01-01', nameOf });
+    const w = weekReviewInput({ weekStart: '2026-11-23', today: '2026-11-25', txs, marks: [], expense: 260_000, prevExpense: 0, topIncrease: null, daysLogged: 3, flexExpense: 260_000, planWeekly: 0, startDate: '2026-01-01', nameOf });
     expect(w).toMatchObject({ finished: false, daysPassed: 3, top: { name: 'Đi lại', amount: 140_000 }, planWeekly: null, largest: { what: 'bún chả', amount: 120_000 } });
   });
 });
@@ -557,7 +569,7 @@ describe('G1 gợi ý không đụng khoản thiết yếu, tuần ghi thiếu k
     const txs = [tx({ amount: 3_000_000, date: '2026-11-24', categoryId: 'di-lai', fixedItemId: 'thue-xe' })];
     const w = weekReviewInput({
       weekStart: '2026-11-23', today: '2026-11-30', txs, marks: [], expense: 3_000_000, prevExpense: 0,
-      topIncrease: { name: 'Đi lại', delta: 3_000_000, categoryId: 'di-lai' }, daysLogged: 6, planWeekly: null, startDate: '2026-01-01', nameOf: () => 'Đi lại',
+      topIncrease: { name: 'Đi lại', delta: 3_000_000, categoryId: 'di-lai' }, daysLogged: 6, flexExpense: 0, planWeekly: null, startDate: '2026-01-01', nameOf: () => 'Đi lại',
     });
     expect(w.topIncrease).toEqual({ name: 'Đi lại', delta: 3_000_000, prev: 0, essential: true });
   });
@@ -587,11 +599,11 @@ function monthFrom(m: string, today: string, txs: Transaction[], p: MonthPlan | 
   return monthReviewInput({ month: m, today, txs, marks: [], plan: p, income: s.income, expense: s.expense, prevExpense: s.prevExpense, startDate, nameOf: nameOfDefault });
 }
 
-/** Dựng nhận xét tuần như ReviewPage. */
-function weekFrom(ws: string, today: string, txs: Transaction[], p: MonthPlan | undefined, usePlan: boolean, startDate: string) {
-  const r = weeklyReview(ws, txs, [], p, usePlan);
+/** Dựng nhận xét tuần như WeekReviewPage: so với kế hoạch hay không do weeklyReview quyết theo ngày bắt đầu dùng. */
+function weekFrom(ws: string, today: string, txs: Transaction[], plans: MonthPlan[], startDate: string) {
+  const r = weeklyReview(ws, txs, [], plans, startDate);
   const inc = r.topIncrease ? { name: nameOfDefault(r.topIncrease.categoryId), delta: r.topIncrease.delta, categoryId: r.topIncrease.categoryId } : null;
-  return weekReviewInput({ weekStart: ws, today, txs, marks: [], expense: r.expense, prevExpense: r.prevExpense, topIncrease: inc, daysLogged: r.daysLogged, planWeekly: usePlan ? r.planWeekly : null, startDate, nameOf: nameOfDefault });
+  return weekReviewInput({ weekStart: ws, today, txs, marks: [], expense: r.expense, prevExpense: r.prevExpense, topIncrease: inc, daysLogged: r.daysLogged, flexExpense: r.flexExpense, planWeekly: r.planWeekly, startDate, nameOf: nameOfDefault, plans });
 }
 
 function allTones(input: LocalReviewInput) {
@@ -619,8 +631,8 @@ describe('v0.16 bản soát, phần G', () => {
 
   it('G1 tuần đầu dùng app: không gợi ý bớt 850.000 ₫ "về mức tuần trước"', () => {
     const txs = [ex('2026-11-23', 300_000, 'an-uong'), ex('2026-11-24', 250_000, 'an-uong'), ex('2026-11-25', 100_000, 'di-lai'), ex('2026-11-26', 100_000, 'an-uong'), ex('2026-11-27', 100_000, 'an-uong'), ex('2026-11-28', 100_000, 'an-uong')];
-    for (const usePlan of [true, false]) {
-      for (const { text } of allTones(weekFrom('2026-11-23', '2026-12-06', txs, plan({ month: '2026-11', expectedIncome: 10_000_000 }), usePlan, '2026-11-23'))) {
+    for (const plans of [[plan({ month: '2026-11', expectedIncome: 10_000_000 })], []]) {
+      for (const { text } of allTones(weekFrom('2026-11-23', '2026-12-06', txs, plans, '2026-11-23'))) {
         expect(text).not.toMatch(/tuần trước|về mức/);
       }
     }
@@ -629,7 +641,7 @@ describe('v0.16 bản soát, phần G', () => {
   it('G2 nhận xét tuần không nêu mức mỗi ngày; nhận xét tháng nêu đúng cận trên của Tổng quan', () => {
     const p = plan({ month: '2026-12', expectedIncome: 10_000_000 });
     const txs = [ex('2026-12-01', 3_000_000, 'mua-sam'), ex('2026-12-03', 3_000_000, 'mua-sam'), ex('2026-12-05', 600_000, 'an-uong'), ex('2026-12-07', 150_000, 'an-uong'), ex('2026-12-08', 150_000, 'an-uong')];
-    for (const { r } of allTones(weekFrom('2026-12-07', '2026-12-08', txs, p, true, '2026-01-01'))) expect(r.suggestion).not.toMatch(/mỗi ngày (khoảng|quanh|tối đa|không quá)|320\.000/);
+    for (const { r } of allTones(weekFrom('2026-12-07', '2026-12-08', txs, [p], '2026-12-01'))) expect(r.suggestion).not.toMatch(/mỗi ngày (khoảng|quanh|tối đa|không quá)|320\.000/);
     const b = computeBudget(p, txs, '2026-12-08');
     expect(dailyRangeLabel(b)).toBe('110k–130k');
     for (const { r, used } of allTones(monthFrom('2026-12', '2026-12-08', txs, p, '2026-01-01'))) {
@@ -653,14 +665,14 @@ describe('v0.16 bản soát, phần G', () => {
     const txs = [ex('2026-10-17', 3_000_000, 'mua-sam'), ex('2026-11-03', 600_000, 'an-uong'), ex('2026-11-24', 500_000, 'mua-sam', { kind: 'refund' })];
     for (const { text } of allTones(monthFrom('2026-11', '2026-12-06', txs, undefined, '2026-01-01'))) expect(text).not.toMatch(/600%/);
     const wk = [ex('2026-11-16', 500_000, 'mua-sam'), ex('2026-11-17', 200_000, 'an-uong'), ex('2026-11-23', 300_000, 'an-uong'), ex('2026-11-24', 250_000, 'mua-sam', { kind: 'refund' })];
-    for (const { text } of allTones(weekFrom('2026-11-23', '2026-12-06', wk, undefined, false, '2026-01-01'))) {
+    for (const { text } of allTones(weekFrom('2026-11-23', '2026-12-06', wk, [], '2026-01-01'))) {
       for (const pct of text.match(/\d+%/g) ?? []) expect(Number(pct.slice(0, -1)), text).toBeLessThanOrEqual(100);
     }
   });
 
   it('G4 tuần đang chạy (thứ Ba): không so danh mục với cả tuần trước, không gợi ý bớt', () => {
     const txs = [ex('2026-11-24', 100_000, 'an-uong'), ex('2026-11-26', 900_000, 'mua-sam'), ex('2026-11-30', 150_000, 'an-uong'), ex('2026-12-01', 50_000, 'ca-phe')];
-    for (const { text, used } of allTones(weekFrom('2026-11-30', '2026-12-01', txs, undefined, false, '2026-01-01'))) {
+    for (const { text, used } of allTones(weekFrom('2026-11-30', '2026-12-01', txs, [], '2026-01-01'))) {
       expect(text).not.toMatch(/tuần trước/);
       expect(used).not.toContain('s_week_cut');
       expect(used).not.toContain('p_week_up');
@@ -679,11 +691,14 @@ describe('v0.16 bản soát, phần G', () => {
   it('G6 tuần có tiền nhà (khoản cố định): so tiền linh hoạt với kế hoạch linh hoạt, không "vượt 3.400.000 ₫"', () => {
     const p = plan({ month: '2026-11', expectedIncome: 10_000_000, fixedItems: [{ id: 'f1', name: 'Nhà', amount: 4_000_000, dueDay: 1, categoryId: 'hoa-don' }] });
     const txs = [ex('2026-12-01', 4_000_000, 'hoa-don', { fixedItemId: 'f1' }), ...['02', '03', '04', '05'].map((d) => ex(`2026-12-${d}`, 200_000, 'an-uong'))];
-    for (const { text, used } of allTones(weekFrom('2026-11-30', '2026-12-08', txs, p, true, '2026-01-01'))) {
+    // Tuần vắt hai tháng (v0.16.3): kế hoạch 7 ngày lấy từng ngày theo kế hoạch của tháng chứa nó; tiền nhà ngày 1/12 thuộc kế hoạch tháng 12.
+    const plans = [p, { ...p, month: '2026-12' }];
+    const planWeekly = planWeeklyOf('2026-11-30', plans)!;
+    for (const { text, used } of allTones(weekFrom('2026-11-30', '2026-12-08', txs, plans, '2026-11-20'))) {
       expect(text).not.toMatch(/3\.400\.000|vượt kế hoạch/);
       expect(used).not.toContain('t_over');
       expect(used).toContain('p_plan_left');
-      expect(text).toContain(formatNumber(1_400_000 - 800_000));
+      expect(text).toContain(formatNumber(planWeekly - 800_000));
     }
   });
 
@@ -701,5 +716,20 @@ describe('v0.16 bản soát, phần G', () => {
       expect(used).not.toContain('p_empty');
       expect(text).not.toMatch(/trống|chưa có khoản|chưa ghi/);
     }
+  });
+
+  it('v0.16.3 mục 9: khoản lớn nhất chỉ xét chi linh hoạt nên câu nói rõ "chi linh hoạt", hai cách nói mỗi giọng', () => {
+    for (const tone of TONES) {
+      expect(TEMPLATES.p_largest[tone]).toHaveLength(2);
+      for (const t of TEMPLATES.p_largest[tone]) expect(t).toMatch(/[Cc]hi linh hoạt/);
+    }
+    // Tiền nhà 5tr nằm trong kế hoạch: khoản chi linh hoạt lớn nhất là lẩu 500k, câu không gọi nó là khoản lớn nhất.
+    const p = plan({ month: '2026-11', expectedIncome: 15_000_000, fixedItems: [{ id: 'nha', name: 'Nhà', amount: 5_000_000, dueDay: 5, categoryId: 'hoa-don' }] });
+    const txs = [ex('2026-11-05', 5_000_000, 'hoa-don', { fixedItemId: 'nha', note: 'tiền nhà' }), ex('2026-11-08', 500_000, 'an-uong', { note: 'lẩu' })];
+    const input = monthFrom('2026-11', '2026-12-06', txs, p, '2026-01-01');
+    expect(input.largest).toMatchObject({ what: 'lẩu', amount: 500_000 });
+    const said = allTones(input).filter(({ used }) => used.includes('p_largest'));
+    expect(said.length).toBeGreaterThan(0);
+    for (const { text } of said) expect(text).toMatch(/[Cc]hi linh hoạt (lớn|to|đậm)/);
   });
 });

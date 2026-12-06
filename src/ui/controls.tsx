@@ -4,7 +4,7 @@
  */
 import { type ButtonHTMLAttributes, type ReactNode, useState } from 'react';
 import { formatNumber } from '../domain/money';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const VARIANTS: Record<Variant, string> = {
@@ -229,7 +229,9 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`press hit h-[30px] w-[50px] shrink-0 [--hit-h:47.5px] rounded-full transition-colors disabled:opacity-40 ${checked ? 'bg-muc' : 'bg-ke-nhat'}`}
+      // Lúc tắt: rãnh Kẻ nhạt chỉ tương phản 1,28:1 với nền trắng (M-25), nên có viền trong 2px màu chữ phụ 60% (khoảng 3,2:1),
+      // đạt mức 3:1 cho thành phần giao diện (WCAG 1.4.11). Lúc bật: rãnh Mực đã đủ tương phản.
+      className={`press hit h-[30px] w-[50px] shrink-0 [--hit-h:47.5px] rounded-full transition-colors disabled:opacity-40 ${checked ? 'bg-muc' : 'bg-ke-nhat ring-2 ring-chu-phu/60 ring-inset'}`}
     >
       <span className={`absolute top-[3px] left-[3px] h-6 w-6 rounded-full bg-giay transition-transform ${checked ? 'translate-x-5' : ''}`} />
     </button>
@@ -350,14 +352,29 @@ export function Row({ children, onClick, className = '', ariaLabel }: { children
   );
 }
 
-export function LinkRow({ label, value, onClick, danger, testId }: { label: string; value?: ReactNode; onClick?: () => void; danger?: boolean; testId?: string }) {
+/** Dòng mở trang con (mũi tên). `icon`: việc khác mở trang, ví dụ chia sẻ một file, thì thay mũi tên bằng icon nói đúng việc đó (M-25). */
+export function LinkRow({
+  label,
+  value,
+  onClick,
+  danger,
+  testId,
+  icon = 'forward',
+}: {
+  label: string;
+  value?: ReactNode;
+  onClick?: () => void;
+  danger?: boolean;
+  testId?: string;
+  icon?: IconName;
+}) {
   return (
     <Row onClick={onClick}>
       <span className={`flex-1 text-[15px] ${danger ? 'text-vuot' : ''}`} data-testid={testId}>
         {label}
       </span>
       {value !== undefined && <span className="text-[13px] text-chu-phu">{value}</span>}
-      {onClick && <Icon name="forward" size={18} className="text-muc" />}
+      {onClick && <Icon name={icon} size={18} className="text-muc" />}
     </Row>
   );
 }

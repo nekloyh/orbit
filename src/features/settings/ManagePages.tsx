@@ -2,6 +2,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useCategories, useCategoryMap, useQuickAdds, useRecurrings, useSettings } from '../../app/hooks';
+import { useOnce } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { formatDM } from '../../domain/dates';
 import { KIND_LABELS } from '../../domain/exportFormats';
@@ -10,7 +11,7 @@ import type { RuleId } from '../../domain/insights/types';
 import { formatCompact } from '../../domain/money';
 import { RULE_LABELS, anchorFor } from '../../domain/recurring';
 import { capitalize } from '../../domain/text';
-import type { CategoryType, RecurringRule } from '../../domain/types';
+import type { Category, CategoryType, RecurringRule } from '../../domain/types';
 import {
   addCategory,
   addQuickAdd,
@@ -18,6 +19,8 @@ import {
   deleteQuickAdd,
   deleteRecurring,
   reorder,
+  restoreQuickAdd,
+  restoreRecurring,
   toggleMutedRule,
   updateCategory,
   updateQuickAdd,
@@ -29,6 +32,9 @@ import { Button, Card, Empty, Row, Segmented, SectionTitle, SelectField, TextAct
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
+
+/** Bản nháp đã khác bản lúc mở (v0.16.3): đóng mà không lưu thì hỏi. */
+const edited = (draft: unknown, init: unknown) => draft !== null && JSON.stringify(draft) !== JSON.stringify(init);
 
 function MoveButtons({ ids, index, table }: { ids: string[]; index: number; table: 'categories' | 'quickAdds' }) {
   const move = (delta: number) => {
@@ -91,39 +97,44 @@ export function CategoriesPage({ onBack }: { onBack: () => void }) {
   );
 }
 
-export function CategoryEditSheet({ id, type, onClose }: { id?: string; type: CategoryType; onClose: () => void }) {
+export function CategoryEditSheet({ id, type, onClose, onAdded }: { id?: string; type: CategoryType; onClose: () => void; onAdded?: (c: Category) => void }) {
   const { showToast } = useUI();
   const existing = useLiveQuery(() => (id ? db.categories.get(id) : undefined), [id]);
   const [name, setName] = useState<string | null>(null);
+  // Chạm hai lần không thêm hai danh mục (v0.16.3).
+  const saving = useOnce();
   if (id && !existing) return null;
   const currentName = name ?? existing?.name ?? '';
   const currentIcon = existing?.icon ?? '📦';
 
-  const save = async () => {
-    if (existing) await updateCategory(existing.id, { name: currentName.trim(), icon: currentIcon });
-    else await addCategory({ name: currentName.trim(), icon: currentIcon, type });
-    showToast({ text: existing ? 'Đã lưu danh mục' : 'Đã thêm danh mục' });
-    onClose();
-  };
-  const toggleArchive = async () => {
-    if (!existing) return;
-    await updateCategory(existing.id, { archived: !existing.archived });
-    showToast({ text: existing.archived ? 'Đã hiện lại danh mục' : 'Đã ẩn danh mục; giao dịch cũ vẫn giữ nguyên' });
-    onClose();
-  };
+  const save = () =>
+    saving.run(async () => {
+      if (existing) await updateCategory(existing.id, { name: currentName.trim(), icon: currentIcon });
+      else onAdded?.(await addCategory({ name: currentName.trim(), icon: currentIcon, type }));
+      showToast({ text: existing ? 'Đã lưu danh mục' : 'Đã thêm danh mục' });
+      onClose();
+    });
+  const toggleArchive = () =>
+    saving.run(async () => {
+      if (!existing) return;
+      await updateCategory(existing.id, { archived: !existing.archived });
+      showToast({ text: existing.archived ? 'Đã hiện lại danh mục' : 'Đã ẩn danh mục; giao dịch cũ vẫn giữ nguyên' });
+      onClose();
+    });
 
   return (
     <Sheet
       title={existing ? 'Sửa danh mục' : `Thêm danh mục ${type === 'income' ? 'thu' : 'chi'}`}
       onClose={onClose}
+      dirty={edited(name, existing?.name ?? '')}
       footer={
         <div className="flex gap-2">
           {existing && (
-            <Button variant={existing.archived ? 'secondary' : 'danger'} onClick={toggleArchive}>
+            <Button variant={existing.archived ? 'secondary' : 'danger'} disabled={saving.busy} onClick={() => void toggleArchive()}>
               {existing.archived ? 'Hiện lại' : 'Ẩn'}
             </Button>
           )}
-          <Button className="flex-1" disabled={!currentName.trim()} onClick={save}>
+          <Button className="flex-1" disabled={!currentName.trim() || saving.busy} onClick={() => void save()}>
             Lưu
           </Button>
         </div>
@@ -180,37 +191,43 @@ export function QuickAddEditSheet({ id, onClose }: { id?: string; onClose: () =>
   const categories = useCategories().filter((c) => c.type === 'expense' && !c.archived);
   const existing = useLiveQuery(() => (id ? db.quickAdds.get(id) : undefined), [id]);
   const [draft, setDraft] = useState<{ label: string; amount: number; categoryId: string; note: string } | null>(null);
+  // Chạm hai lần không thêm hai nút (v0.16.3).
+  const saving = useOnce();
   if (id && !existing) return null;
-  const d = draft ?? (existing ? { ...existing } : { label: '', amount: 0, categoryId: categories[0]?.id ?? '', note: '' });
+  const init = existing ? { ...existing } : { label: '', amount: 0, categoryId: categories[0]?.id ?? '', note: '' };
+  const d = draft ?? init;
   const set = (patch: Partial<typeof d>) => setDraft({ ...d, ...patch });
   const autoLabel = d.note.trim() && d.amount ? `${capitalize(d.note)} ${formatCompact(d.amount)}` : '';
 
-  const save = async () => {
-    const value = { ...d, label: d.label.trim() || autoLabel || formatCompact(d.amount), note: d.note.trim() };
-    if (existing) await updateQuickAdd(existing.id, value);
-    else await addQuickAdd(value);
-    showToast({ text: 'Đã lưu nút ghi nhanh' });
-    onClose();
-  };
+  const save = () =>
+    saving.run(async () => {
+      const value = { ...d, label: d.label.trim() || autoLabel || formatCompact(d.amount), note: d.note.trim() };
+      if (existing) await updateQuickAdd(existing.id, value);
+      else await addQuickAdd(value);
+      showToast({ text: 'Đã lưu nút ghi nhanh' });
+      onClose();
+    });
+  const remove = () =>
+    saving.run(async () => {
+      if (!existing) return;
+      const removed = await deleteQuickAdd(existing.id);
+      onClose();
+      if (removed) showToast({ text: `Đã xóa nút "${removed.label}"`, undo: () => restoreQuickAdd(removed) });
+    });
 
   return (
     <Sheet
       title={existing ? 'Sửa nút ghi nhanh' : 'Thêm nút ghi nhanh'}
       onClose={onClose}
+      dirty={edited(draft, init)}
       footer={
         <div className="flex gap-2">
           {existing && (
-            <Button
-              variant="danger"
-              onClick={async () => {
-                await deleteQuickAdd(existing.id);
-                onClose();
-              }}
-            >
+            <Button variant="danger" disabled={saving.busy} onClick={() => void remove()}>
               Xóa
             </Button>
           )}
-          <Button className="flex-1" disabled={d.amount <= 0 || !d.categoryId} onClick={save}>
+          <Button className="flex-1" disabled={d.amount <= 0 || !d.categoryId || saving.busy} onClick={() => void save()}>
             Lưu
           </Button>
         </div>
@@ -269,7 +286,7 @@ export function RecurringsPage({ onBack }: { onBack: () => void }) {
   const cats = useCategoryMap();
   return (
     <Page
-      title="Định kỳ"
+      title="Khoản định kỳ"
       onBack={onBack}
       right={
         <button type="button" className="press -mr-1 h-11 px-1 text-[15px] font-semibold text-muc" onClick={() => ui.openSheet({ name: 'recurring-edit' })}>
@@ -305,6 +322,8 @@ export function RecurringEditSheet({ id, onClose }: { id?: string; onClose: () =
   const { today, showToast } = useUI();
   const categories = useCategories();
   const existing = useLiveQuery(() => (id ? db.recurrings.get(id) : undefined), [id]);
+  // Chạm hai lần không thêm hai khoản định kỳ (v0.16.3).
+  const saving = useOnce();
   const [draft, setDraft] = useState<{
     kind: 'expense' | 'income';
     amount: number;
@@ -316,54 +335,56 @@ export function RecurringEditSheet({ id, onClose }: { id?: string; onClose: () =
   } | null>(null);
   if (id && !existing) return null;
   const firstOf = (type: 'expense' | 'income') => categories.find((c) => c.type === type && !c.archived)?.id ?? '';
-  const d =
-    draft ??
-    (existing
-      ? {
-          kind: existing.template.kind === 'income' ? ('income' as const) : ('expense' as const),
-          amount: existing.template.amount,
-          categoryId: existing.template.categoryId ?? '',
-          note: existing.template.note,
-          rule: existing.rule,
-          nextDate: existing.nextDate,
-          active: existing.active,
-        }
-      : { kind: 'expense' as const, amount: 0, categoryId: firstOf('expense'), note: '', rule: 'monthly' as RecurringRule, nextDate: today, active: true });
+  const init = existing
+    ? {
+        kind: existing.template.kind === 'income' ? ('income' as const) : ('expense' as const),
+        amount: existing.template.amount,
+        categoryId: existing.template.categoryId ?? '',
+        note: existing.template.note,
+        rule: existing.rule,
+        nextDate: existing.nextDate,
+        active: existing.active,
+      }
+    : { kind: 'expense' as const, amount: 0, categoryId: firstOf('expense'), note: '', rule: 'monthly' as RecurringRule, nextDate: today, active: true };
+  const d = draft ?? init;
   const set = (patch: Partial<typeof d>) => setDraft({ ...d, ...patch });
   const options = categories.filter((c) => c.type === d.kind && (!c.archived || c.id === d.categoryId));
 
-  const save = async () => {
-    const value = {
-      template: { kind: d.kind, amount: d.amount, categoryId: d.categoryId, note: d.note.trim() },
-      rule: d.rule,
-      dayOfMonth: anchorFor(d.rule, d.nextDate),
-      nextDate: d.nextDate,
-      active: d.active,
-    };
-    if (existing) await updateRecurring(existing.id, value);
-    else await addRecurring(value);
-    showToast({ text: 'Đã lưu khoản định kỳ' });
-    onClose();
-  };
+  const save = () =>
+    saving.run(async () => {
+      const value = {
+        template: { kind: d.kind, amount: d.amount, categoryId: d.categoryId, note: d.note.trim() },
+        rule: d.rule,
+        dayOfMonth: anchorFor(d.rule, d.nextDate),
+        nextDate: d.nextDate,
+        active: d.active,
+      };
+      if (existing) await updateRecurring(existing.id, value);
+      else await addRecurring(value);
+      showToast({ text: 'Đã lưu khoản định kỳ' });
+      onClose();
+    });
+  const remove = () =>
+    saving.run(async () => {
+      if (!existing) return;
+      const removed = await deleteRecurring(existing.id);
+      onClose();
+      if (removed) showToast({ text: 'Đã xóa khoản định kỳ', undo: () => restoreRecurring(removed) });
+    });
 
   return (
     <Sheet
       title={existing ? 'Sửa khoản định kỳ' : 'Thêm khoản định kỳ'}
       onClose={onClose}
+      dirty={edited(draft, init)}
       footer={
         <div className="flex gap-2">
           {existing && (
-            <Button
-              variant="danger"
-              onClick={async () => {
-                await deleteRecurring(existing.id);
-                onClose();
-              }}
-            >
+            <Button variant="danger" disabled={saving.busy} onClick={() => void remove()}>
               Xóa
             </Button>
           )}
-          <Button className="flex-1" disabled={d.amount <= 0 || !d.categoryId || !d.nextDate} onClick={save}>
+          <Button className="flex-1" disabled={d.amount <= 0 || !d.categoryId || !d.nextDate || saving.busy} onClick={() => void save()}>
             Lưu
           </Button>
         </div>

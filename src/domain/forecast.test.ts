@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeBudget } from './budget';
+import { computeBudget, fixedIdsOf } from './budget';
 import { addDays } from './dates';
 import { dailyRate, forecastFrom, forecastOf, forecastWords, tryWords } from './forecast';
 import { plan, tx } from './testing';
@@ -8,8 +8,9 @@ import type { Transaction } from './types';
 const rent = { id: 'rent', name: 'Tiền nhà', amount: 5_000_000, dueDay: 5, categoryId: 'hoa-don' };
 // Tiền để tiêu 6.200.000, tháng 31 ngày: mức ngày 200k.
 const dec = plan({ month: '2026-12', expectedIncome: 11_200_000, fixedItems: [rent] });
-const NONE = new Set<string>();
-const FIXED = new Set(['rent']);
+// Không có kế hoạch nào trong tay; kế hoạch tháng 12 có tiền nhà (tháng 11 không có trong tay: tin dấu gắn).
+const NONE = fixedIdsOf([]);
+const FIXED = fixedIdsOf([dec]);
 
 /** Mỗi ngày một khoản chi, từ `from`, theo danh sách số tiền (0 = bỏ ngày đó). */
 function daily(from: string, amounts: number[]): Transaction[] {
@@ -54,6 +55,11 @@ describe('nhịp một ngày', () => {
       tx({ kind: 'refund', amount: 50_000, date: '2026-12-01' }),
     ];
     expect(dailyRate(txs, '2026-12-03', FIXED, '2026-11-28')).toBe(190_000);
+  });
+
+  it('v0.16.3: khoản gắn khoản cố định đã bỏ khỏi kế hoạch tháng này là tiền tiêu, như ở "Còn để tiêu"', () => {
+    const txs = [...daily('2026-12-01', [200_000, 200_000, 200_000, 200_000, 200_000]), tx({ amount: 300_000, date: '2026-12-02', fixedItemId: 'gym' })];
+    expect(dailyRate(txs, '2026-12-06', FIXED, '2026-12-01')).toBe(260_000);
   });
 
   it('ngày tiêu hơn 3 lần ngày thường chỉ tính bằng 3 lần', () => {
@@ -143,9 +149,19 @@ describe('Ghi là thử', () => {
 
   it('khoản trong phần của hôm nay: chỉ nói hôm nay còn bao nhiêu', () => {
     expect(b.daily?.upper).toBe(210_000);
-    expect(tryWords(b, 170_000, '2026-12-12', 65_000)).toEqual([{ text: 'Lưu xong, hôm nay còn', value: '140k' }]);
+    // Cùng câu với dòng "hôm nay" ở Tổng quan sau khi lưu (todayLeft): hạn mức 180k–210k trừ 65k là 110k–140k.
+    expect(tryWords(b, 170_000, '2026-12-12', 65_000)).toEqual([{ text: 'Lưu xong, hôm nay còn', value: '110k–140k' }]);
     expect(tryWords(b, 170_000, '2026-12-12', 210_000)).toEqual([{ text: 'Lưu xong là hết phần của hôm nay' }]);
-    expect(tryWords(b, 170_000, '2026-12-12', 205_000)).toEqual([{ text: 'Lưu xong là hết phần của hôm nay' }]);
+    // Còn 5k thì Tổng quan nói "còn dưới 10k", không phải "hết phần".
+    expect(tryWords(b, 170_000, '2026-12-12', 205_000)).toEqual([{ text: 'Lưu xong, hôm nay còn', value: 'dưới 10k' }]);
+  });
+
+  it('phần chia mỗi ngày dưới 10k (còn 90k cho 10 ngày): nói như Tổng quan, so với phần chưa làm tròn 9k', () => {
+    const p = plan({ month: '2026-12', expectedIncome: 1_000_000 });
+    const b0 = computeBudget(p, [tx({ amount: 910_000, date: '2026-12-01' })], '2026-12-22');
+    expect(tryWords(b0, null, '2026-12-22', 5_000)).toEqual([{ text: 'Lưu xong, hôm nay còn', value: 'dưới 10k' }]);
+    expect(tryWords(b0, null, '2026-12-22', 9_000)).toEqual([{ text: 'Lưu xong là hết phần của hôm nay' }]);
+    expect(tryWords(b0, null, '2026-12-22', 15_000)).toEqual([{ text: 'Quá phần hôm nay', value: '6k' }]);
   });
 
   it('quá phần hôm nay một ít: nói phần quá và cuối tháng', () => {

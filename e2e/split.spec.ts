@@ -27,7 +27,7 @@ async function fillPeople(page: Page, names: string[]) {
   }
 }
 
-/** D-74: trang Chia tiền mở từ trang Vay nợ (núm Đang nợ trên khối Trăng của Ngân sách). */
+/** D-74: trang Chia tiền mở từ trang Vay nợ (núm Vay nợ trên khối Trăng của Ngân sách). */
 async function openSplits(page: Page) {
   await page.getByTestId('tile-debts').click();
   await page.getByTestId('debts-open-splits').click();

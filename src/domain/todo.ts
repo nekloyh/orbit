@@ -11,7 +11,8 @@ export const TODO_DAYS_AHEAD = 3;
 
 export type Todo =
   | { type: 'income'; key: string; month: string; amount: number; date: string }
-  | { type: 'bill'; key: string; month: string; fixedItemId: string; name: string; amount: number; date: string }
+  /** amount: số còn phải trả; paid: số đã trả (trả một phần, quyết định 1), 0 khi chưa trả. */
+  | { type: 'bill'; key: string; month: string; fixedItemId: string; name: string; amount: number; paid: number; date: string }
   | { type: 'debt'; key: string; debtId: string; person: string; direction: DebtDirection; amount: number; date: string };
 
 const ORDER: Record<Todo['type'], number> = { income: 0, bill: 1, debt: 2 };
@@ -37,8 +38,18 @@ export function dueTodos(
     }
     for (const b of billsOf(plan, txs, today)) {
       // Hạn trước ngày bắt đầu dùng Orbit: coi như đã trả trước đó (như thu nhập, D-40).
-      if (b.paidAmount !== null || b.dueDate > until || (startDate && b.dueDate < startDate)) continue;
-      out.push({ type: 'bill', key: `bill:${plan.month}:${b.item.id}`, month: plan.month, fixedItemId: b.item.id, name: b.item.name, amount: b.item.amount, date: b.dueDate });
+      // Trả một phần vẫn nhắc, với số còn lại (quyết định 1).
+      if (b.status === 'paid' || b.dueDate > until || (startDate && b.dueDate < startDate)) continue;
+      out.push({
+        type: 'bill',
+        key: `bill:${plan.month}:${b.item.id}`,
+        month: plan.month,
+        fixedItemId: b.item.id,
+        name: b.item.name,
+        amount: b.remaining,
+        paid: b.status === 'partial' ? (b.paidAmount ?? 0) : 0,
+        date: b.dueDate,
+      });
     }
   }
   for (const s of debts) {

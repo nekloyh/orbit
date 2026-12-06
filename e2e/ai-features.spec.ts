@@ -113,6 +113,8 @@ test('A-06: AI lỗi hoặc mất mạng thì dùng kết quả trên máy và n
   await expect(review(page).getByTestId('review-source')).toHaveText('Tách trên máy');
   await expect(items(page)).toHaveCount(3);
   await review(page).getByRole('button', { name: 'Quay lại màn Ghi' }).click();
+  // v0.16.3: còn khoản chưa lưu thì hỏi trước khi bỏ.
+  await page.getByRole('dialog', { name: 'Bỏ 3 khoản chưa lưu?' }).getByRole('button', { name: 'Bỏ', exact: true }).click();
   await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
 
   await page.context().setOffline(true);
@@ -216,7 +218,7 @@ test('A-05: nhận xét tháng bằng AI, "Vì sao?" hiện số đã gửi, "Vi
     tokens: 1_234,
     chat: (body) =>
       schemaName(body) === 'nhan_xet'
-        ? { title: 'Tháng 11 chi gọn', points: ['Ăn uống là khoản chính.', 'Chưa ghi thu nhập.'], suggestion: 'Đặt hạn mức Ăn uống 2 triệu.' }
+        ? { title: 'Tháng 11 chi gọn', points: ['Ăn uống là khoản chính.', 'Chưa ghi thu nhập.'], suggestion: 'Đặt hạn mức cho Ăn uống, bằng 45.000 ₫ của tháng này.' }
         : {},
   });
   await finishOnboarding(page);
@@ -234,7 +236,7 @@ test('A-05: nhận xét tháng bằng AI, "Vì sao?" hiện số đã gửi, "Vi
   await expect(region.getByTestId('summary-expense')).toContainText('45.000');
   await region.getByRole('button', { name: 'Nhận xét bằng AI' }).click();
   await expect(region.getByTestId('ai-review-title')).toHaveText('Tháng 11 chi gọn');
-  await expect(region.getByTestId('ai-review-suggestion')).toHaveText('Đặt hạn mức Ăn uống 2 triệu.');
+  await expect(region.getByTestId('ai-review-suggestion')).toHaveText('Đặt hạn mức cho Ăn uống, bằng 45.000 ₫ của tháng này.');
   await region.getByRole('button', { name: 'Vì sao?' }).click();
   const why = region.getByTestId('ai-review-why');
   await expect(why).toContainText('gpt-5 (1.234 token)');

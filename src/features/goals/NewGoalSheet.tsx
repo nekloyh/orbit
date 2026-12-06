@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { usePlan } from '../../app/hooks';
+import { useOnce } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { fixedTotal } from '../../domain/budget';
 import { monthOf } from '../../domain/dates';
 import { GOAL_TEMPLATES, TET_2027 } from '../../domain/ledgers';
 import { formatVND } from '../../domain/money';
 import type { Goal, GoalTemplate } from '../../domain/types';
-import { createGoal, saveToGoal } from '../../db/repo';
+import { createGoalAndSave } from '../../db/repo';
 import { AmountField } from '../../ui/AmountField';
 import { Button, Chip, TextField } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
+import { useChanged } from '../../ui/useChanged';
 
 type Choice = GoalTemplate | 'custom';
 
@@ -36,6 +38,7 @@ export function NewGoalSheet({
   const [name, setName] = useState(template ? GOAL_TEMPLATES[template].name : '');
   const [amount, setAmount] = useState(target ?? 0);
   const [deadline, setDeadline] = useState(template === 'tet' ? tetDeadline : '');
+  const dirty = useChanged({ choice, name, amount, deadline });
 
   const pick = (c: Choice) => {
     setChoice(c);
@@ -52,25 +55,26 @@ export function NewGoalSheet({
     }
   };
 
-  const save = async () => {
-    const goal = await createGoal({
-      name: name.trim(),
-      target: amount,
-      deadline: deadline || undefined,
-      template: choice === 'custom' ? undefined : choice,
+  // Chạm hai lần không tạo hai quỹ; quỹ và khoản góp sẵn ghi trong một giao dịch Dexie, lỗi thì bảng giữ nguyên (v0.16.3).
+  const saving = useOnce();
+  const save = () =>
+    saving.run(async () => {
+      const { goal } = await createGoalAndSave(
+        { name: name.trim(), target: amount, deadline: deadline || undefined, template: choice === 'custom' ? undefined : choice },
+        initialSave ? { amount: initialSave, date: today } : null,
+      );
+      showToast({ text: initialSave ? `Đã tạo ${goal.name} và góp ${formatVND(initialSave)}` : `Đã tạo ${goal.name}` });
+      onCreated?.(goal);
+      onClose();
     });
-    if (initialSave) await saveToGoal(goal.id, initialSave, today);
-    showToast({ text: initialSave ? `Đã tạo ${goal.name} và góp ${formatVND(initialSave)}` : `Đã tạo ${goal.name}` });
-    onCreated?.(goal);
-    onClose();
-  };
 
   return (
     <Sheet
       title="Quỹ mới"
       onClose={onClose}
+      dirty={dirty}
       footer={
-        <Button block disabled={!name.trim()} onClick={save}>
+        <Button block disabled={!name.trim() || saving.busy} onClick={() => void save()} data-testid="goal-create">
           Tạo quỹ
         </Button>
       }

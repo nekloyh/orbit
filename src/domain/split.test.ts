@@ -9,6 +9,7 @@ import {
   splitDebts,
   splitNets,
   splitProblem,
+  splitRowText,
   splitShares,
   splitTotals,
   suggestedGroups,
@@ -386,6 +387,48 @@ describe('D-60 tổng vay nợ dùng chung', () => {
     const page = splitTotals(splitNets(debts, txs));
     expect(debtNetTotals(debts, txs, '2026-12-02')).toEqual({ lent: page.owedToMe, borrowed: page.iOwe });
     expect(page).toEqual({ owedToMe: 5_000, iOwe: 20_000 });
+  });
+});
+
+describe('v0.16.3: hàng "Chia tiền" ở đầu trang Vay nợ', () => {
+  const debt = (id: string, person: string, direction: Debt['direction']): Debt => ({ id, person, direction, note: '', createdAt: 1, split: true });
+
+  it('chưa chia lần nào: chỉ cách ghi', () => {
+    expect(splitRowText(false, [])).toBe('Ghi khoản chung rồi bấm Chia ở màn Ghi');
+  });
+
+  it('số người và hai số ròng lấy đúng từ splitNets, splitTotals như trang Chia tiền', () => {
+    const debts = [debt('m', 'Minh', 'lent'), debt('l', 'Lan', 'lent'), debt('h', 'Hà', 'lent')];
+    const txs = [
+      tx({ kind: 'lend', amount: 100_000, date: '2026-12-01', debtId: 'm' }),
+      tx({ kind: 'lend', amount: 100_000, date: '2026-12-01', debtId: 'l' }),
+      tx({ kind: 'lend', amount: 50_000, date: '2026-12-01', debtId: 'h' }),
+    ];
+    const nets = splitNets(debts, txs);
+    expect(splitRowText(true, nets)).toBe('3 người · người khác nợ mình 250k');
+    // Mình nợ: chỉ chiều mình nợ.
+    expect(splitRowText(true, splitNets([debt('b', 'Lan', 'borrowed')], [tx({ kind: 'borrow', amount: 120_000, date: '2026-12-01', debtId: 'b' })]))).toBe(
+      '1 người · mình nợ 120k',
+    );
+  });
+
+  it('hai chiều với hai người khác nhau: nói cả hai số, như hai số đầu trang Chia tiền', () => {
+    const debts = [debt('m', 'Minh', 'lent'), debt('l', 'Lan', 'borrowed')];
+    const txs = [tx({ kind: 'lend', amount: 250_000, date: '2026-12-01', debtId: 'm' }), tx({ kind: 'borrow', amount: 120_000, date: '2026-12-01', debtId: 'l' })];
+    const nets = splitNets(debts, txs);
+    expect(splitTotals(nets)).toEqual({ owedToMe: 250_000, iOwe: 120_000 });
+    expect(splitRowText(true, nets)).toBe('2 người · người khác nợ mình 250k · mình nợ 120k');
+  });
+
+  it('đã trả đủ hết: "Đã xong"; còn khoản hai chiều bằng nhau: "bù trừ hết"', () => {
+    const debts = [debt('m', 'Minh', 'lent')];
+    const paid = [tx({ kind: 'lend', amount: 40_000, date: '2026-12-01', debtId: 'm' }), tx({ kind: 'collect', amount: 40_000, date: '2026-12-02', debtId: 'm' })];
+    expect(splitRowText(true, splitNets(debts, paid))).toBe('Đã xong');
+    const even = splitNets(
+      [debt('a', 'Minh', 'lent'), debt('b', 'Minh', 'borrowed')],
+      [tx({ kind: 'lend', amount: 30_000, date: '2026-12-01', debtId: 'a' }), tx({ kind: 'borrow', amount: 30_000, date: '2026-12-02', debtId: 'b' })],
+    );
+    expect(splitRowText(true, even)).toBe('1 người · bù trừ hết');
   });
 });
 

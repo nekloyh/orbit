@@ -36,7 +36,8 @@ test('D-76: đủ 5 ngày có ghi thì vòng có điểm hạ cánh, chạm vòn
   add = await openAdd(page);
   await expect(add.getByTestId('add-try')).toHaveCount(0);
   await typeKeys(add, '65');
-  await expect(add.getByTestId('add-try')).toHaveText('Lưu xong, hôm nay còn 130k');
+  // v0.16.3: đúng câu Tổng quan sẽ nói sau khi lưu (180k–200k trừ 65k là 110k–130k).
+  await expect(add.getByTestId('add-try')).toHaveText('Lưu xong, hôm nay còn 110k–130k');
   await add.getByRole('button', { name: 'Xóa một số' }).click();
   await add.getByRole('button', { name: 'Xóa một số' }).click();
   await typeKeys(add, '1300');

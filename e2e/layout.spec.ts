@@ -69,7 +69,9 @@ async function lightOnly(page: Page) {
  * (kiểm tĩnh ở src/ui/lightOnly.test.ts), nên lượt tối chỉ cần mở ba màn đại diện ở test kế tiếp.
  */
 test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info) => {
-  test.setTimeout(90_000); // đi qua mọi màn và chụp ảnh
+  // Đi qua mọi màn và chụp ảnh. 06/12/2026: chạy riêng 28–59 giây, nhưng trong `pnpm gate` (8 luồng, lặp hai lần) ba lượt liền
+  // vượt trần 90 giây cũ do tải máy. Lỗi bố cục thì hỏng ở bước kiểm, không ở hết giờ, nên nâng trần không che lỗi.
+  test.setTimeout(180_000);
   const shot = shooter(page, `${info.project.name}-light`);
 
   await onboardWithPlan(page, { income: '6200', fixed: { name: 'Tiền nhà', amount: '2KK' } });
@@ -125,7 +127,7 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await addScreen(page).getByRole('button', { name: 'Đóng' }).click();
   await back(page);
   await page.getByTestId('plan-row').click();
-  await shot('lap-ngan-sach', page.getByRole('region', { name: 'Ngân sách tháng 12' }).locator('h1'));
+  await shot('lap-ngan-sach', page.getByRole('region', { name: 'Kế hoạch tháng 12' }).locator('h1'));
   await back(page);
 
   await openSettings(page);
@@ -139,7 +141,7 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await shot('sao-luu', page.getByRole('region', { name: 'Sao lưu' }).locator('h1'));
   await back(page);
   await page.getByRole('button', { name: /Xóa toàn bộ dữ liệu/ }).click();
-  await page.getByLabel('Gõ DELETE để xác nhận').fill('delete');
+  await page.getByLabel('Gõ “xóa dữ liệu” để xác nhận').fill('xóa dữ liệu');
   await shot('xoa-du-lieu', page.getByRole('dialog'));
   await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
   await back(page);

@@ -50,7 +50,8 @@ export type InsightAction =
     }
   | { type: 'save-to-goal'; label: string; goalId: string; amount: number }
   | { type: 'create-goal'; label: string; template: GoalTemplate; target: number; initialSave?: number }
-  | { type: 'pay-bill'; label: string; month: string; fixedItemId: string }
+  /** amount: số điền sẵn ở màn Ghi (số còn lại khi đã trả một phần); không có thì điền số của kế hoạch. */
+  | { type: 'pay-bill'; label: string; month: string; fixedItemId: string; amount?: number }
   | { type: 'receive-income'; label: string; month: string }
   | { type: 'backfill'; label: string; date: string }
   | { type: 'backup'; label: string }

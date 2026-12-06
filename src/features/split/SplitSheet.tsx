@@ -6,14 +6,16 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { useRecorder } from '../../app/actions';
+import { useOnce } from '../../app/once';
 import { useDebts, useWallets } from '../../app/hooks';
 import { useUI } from '../../app/ui';
-import { addDays, formatDayShort } from '../../domain/dates';
+import { formatDayShort } from '../../domain/dates';
 import { formatNumber, formatVND } from '../../domain/money';
-import { type History, guessCategory } from '../../domain/parseLine';
+import type { History } from '../../domain/parseLine';
 import { otherCategoryId } from '../../domain/parseSentence';
 import { defaultGroupName, groupKey, knownPeople, personKey, splitProblem, splitShares, suggestedGroups } from '../../domain/split';
-import { mentionsSplitWord, parseSplitSentence } from '../../domain/splitSentence';
+import { type SplitDraft, draftFromSentence } from '../../domain/splitDraft';
+import { mentionsSplitWord } from '../../domain/splitSentence';
 import type { Category, SplitMode } from '../../domain/types';
 import { createSplit, deleteSplit, saveSplitGroup } from '../../db/splits';
 import { db } from '../../db/schema';
@@ -21,50 +23,12 @@ import { AmountSheet } from '../../ui/AmountField';
 import { Button, Chip, Segmented, Stepper } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
-
-export interface SplitDraft {
-  total: number;
-  note: string;
-  categoryId: string | null;
-  /** Danh mục do người dùng tự chọn ở màn Thêm (không phải chọn sẵn): giữ khi đọc câu chia tiền từ ghi chú. */
-  categoryPicked?: boolean;
-  date: string;
-  walletId: string;
-  /** Tổng số người kể cả mình ("chia 3"). */
-  count?: number | null;
-  people?: string[];
-  /** null: mình trả. */
-  payer?: string | null;
-  /** Tổng đọc từ câu chưa chắc ("lẩu 1.200 chia 4"): hiện viền cam đến khi người dùng sửa tổng (M-23). */
-  unsure?: boolean;
-}
+import { useChanged } from '../../ui/useChanged';
 
 interface PersonRow {
   key: number;
   name: string;
   parts: number;
-}
-
-/** Bản nháp từ một câu chia tiền: đoán danh mục theo ghi chú, ngày theo "hôm qua". */
-export function draftFromSentence(
-  text: string,
-  ctx: { today: string; walletId: string; categories: Category[]; history: History; known?: string[] },
-): SplitDraft | null {
-  const s = parseSplitSentence(text, { known: ctx.known });
-  if (!s) return null;
-  const expense = ctx.categories.filter((c) => c.type === 'expense');
-  const date = addDays(ctx.today, s.dayOffset);
-  return {
-    total: s.total,
-    note: s.note,
-    categoryId: guessCategory(s.note, expense, ctx.history) ?? otherCategoryId(ctx.categories, 'expense'),
-    date: date > ctx.today ? ctx.today : date,
-    walletId: ctx.walletId,
-    count: s.count,
-    people: s.people,
-    payer: s.payer,
-    ...(s.unsure ? { unsure: true } : {}),
-  };
 }
 
 export function SplitSheet({
@@ -96,7 +60,6 @@ export function SplitSheet({
   const groups = useLiveQuery(() => db.splitGroups.toArray().then((gs) => gs.sort((a, b) => a.createdAt - b.createdAt)), [], []);
   const expenseCats = categories.filter((c) => c.type === 'expense' && !c.archived).sort((a, b) => a.order - b.order);
 
-  const seq = useRef(0);
   /**
    * Ghi chú ở màn Thêm là câu chia tiền ("trà sữa 120 chia 3", hoặc "trà sữa chia với Minh" kèm số đã gõ): đọc người,
    * số người, người trả từ câu. Số tiền, danh mục, ngày đã chọn ở màn Thêm được giữ.
@@ -117,18 +80,22 @@ export function SplitSheet({
       date: draft.date !== today ? draft.date : d.date,
     };
   }
-  const rowsOf = (d: SplitDraft): { rows: PersonRow[]; payerKey: number | null } => {
+  /** Các dòng người của một bản nháp; `nextKey` cấp khóa mới cho từng dòng. */
+  const rowsOf = (d: SplitDraft, nextKey: () => number): { rows: PersonRow[]; payerKey: number | null } => {
     const named = d.people ?? [];
     const n = Math.max(named.length, (d.count ?? 0) - 1, 1);
-    const rows = Array.from({ length: n }, (_, i) => ({ key: ++seq.current, name: named[i] ?? '', parts: 1 }));
+    const rows = Array.from({ length: n }, (_, i) => ({ key: nextKey(), name: named[i] ?? '', parts: 1 }));
     const payer = d.payer ? rows.find((r) => personKey(r.name) === personKey(d.payer!)) : undefined;
     return { rows, payerKey: payer?.key ?? null };
   };
   const [first] = useState(() => {
     const start = fromNote() ?? draft;
-    return { start, ...rowsOf(start) };
+    let key = 0;
+    return { start, ...rowsOf(start, () => ++key) };
   });
   const { start } = first;
+  // Khóa dòng người tăng dần trong phiên của bảng; các dòng đầu đã dùng 1…n.
+  const seq = useRef(first.rows.length);
 
   const [total, setTotal] = useState(start.total);
   const [unsure, setUnsure] = useState(!!start.unsure);
@@ -144,19 +111,22 @@ export function SplitSheet({
   const [quickNote, setQuickNote] = useState<string | null>(null);
   const [editingTotal, setEditingTotal] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  // Chạm hai lần liền không lưu trùng; lỗi thì bảng giữ nguyên, báo "Chưa lưu được. Thử lại." như màn Ghi (v0.16.3).
+  const saving = useOnce();
   const [groupBusy, setGroupBusy] = useState(false);
-  const savingRef = useRef(false);
+  // v0.16.3: đã gõ, đã thêm người hay đổi gì khác lúc mở thì chạm nhầm ra nền, kéo xuống, Quay lại đều hỏi trước khi bỏ.
+  const dirty = useChanged({ total, note, categoryId, date, walletId, mode, myParts, rows, payerKey, quick });
   const inputs = useRef(new Map<number, HTMLInputElement>());
-  const [focusKey, setFocusKey] = useState<number | null>(null);
+  // Dòng vừa thêm: chọn sẵn ô tên ngay sau lần vẽ có dòng đó (kiểm sau mỗi lần vẽ, chỉ làm khi có dòng đang chờ).
+  const focusKey = useRef<number | null>(null);
   useEffect(() => {
-    if (focusKey === null) return;
-    inputs.current.get(focusKey)?.focus();
-    setFocusKey(null);
-  }, [focusKey]);
+    if (focusKey.current === null) return;
+    inputs.current.get(focusKey.current)?.focus();
+    focusKey.current = null;
+  });
 
   const apply = (d: SplitDraft) => {
-    const r = rowsOf(d);
+    const r = rowsOf(d, () => ++seq.current);
     setTotal(d.total);
     setUnsure(!!d.unsure);
     setNote(d.note);
@@ -196,8 +166,8 @@ export function SplitSheet({
   };
   const addEmpty = () => {
     const key = ++seq.current;
+    focusKey.current = key;
     setRows((r) => [...r, { key, name: '', parts: 1 }]);
-    setFocusKey(key);
   };
   const removeRow = (key: number) => {
     setRows((r) => r.filter((x) => x.key !== key));
@@ -215,14 +185,11 @@ export function SplitSheet({
     apply(d);
   };
 
-  const save = async () => {
-    if (problem || savingRef.current) return;
-    savingRef.current = true; // chạm hai lần liền không lưu trùng
-    setSaving(true);
+  const save = () => {
+    if (problem) return;
     const label = `Chia ${rows.length + 1}${note.trim() ? ` · ${note.trim()}` : ''}`;
-    let saved;
-    try {
-      saved = await record(
+    void saving.run(async () => {
+      const saved = await record(
         async () =>
           (
             await createSplit({
@@ -242,13 +209,8 @@ export function SplitSheet({
         `Đã chia ${formatVND(total)} · phần mình ${formatVND(plan.myShare)}`,
         keepToast,
       );
-    } catch {
-      savingRef.current = false;
-      setSaving(false);
-      ui.showToast({ text: 'Chưa lưu được, thử lại.', keep: true });
-      return;
-    }
-    onSaved({ splitId: saved.splitId, walletId });
+      onSaved({ splitId: saved.splitId, walletId });
+    });
   };
 
   const owes = (name: string, amount: number) => (
@@ -262,8 +224,9 @@ export function SplitSheet({
     <Sheet
       title="Chia tiền"
       onClose={onClose}
+      dirty={dirty}
       footer={
-        <Button block disabled={!!problem || saving} onClick={() => void save()} data-testid="split-save">
+        <Button block disabled={!!problem || saving.busy} onClick={save} data-testid="split-save">
           Lưu chia tiền
         </Button>
       }

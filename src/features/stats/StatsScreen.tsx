@@ -4,13 +4,15 @@
  * D-66 (bản final v0.7): cột bo tròn trên tờ giấy, tháng đang xem màu Nắng và chỉ cột đó có số; danh mục là dòng 56
  * có emoji, thanh mảnh dưới tên, số tiền và phần trăm bên phải.
  * D-80: mục Kỷ lục gập sẵn ở cuối, không phụ thuộc tháng đang xem.
+ * v0.16.3: mục Nhìn lại (tuần trước, tháng trước) ngay trên Kỷ lục, cũng không phụ thuộc tháng đang xem.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
-import { useCategoryMap } from '../../app/hooks';
+import { useCategoryMap, useSettings } from '../../app/hooks';
 import { readRecordsCache, refreshRecordsCache } from '../../app/records';
 import { useUI } from '../../app/ui';
-import { addMonths, formatDM, formatMonthName, monthEnd, monthStart } from '../../domain/dates';
+import { addDays, addMonths, formatDM, formatMonthName, monthEnd, monthOf, monthStart, toISODate, weekStart } from '../../domain/dates';
+import { lookBack } from '../../domain/lookBack';
 import { type Records, needsRefresh } from '../../domain/records';
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { type StatType, categoryShares, elapsedDays, monthSeries, monthTotal } from '../../domain/stats';
@@ -41,6 +43,8 @@ export function StatsScreen() {
     () => db.transactions.where('date').between(monthStart(addMonths(month, -5)), monthEnd(month), true, true).toArray(),
     [month],
   );
+  // Đang đọc giao dịch: không hiện số nào (không có "0" hay "chưa có khoản chi" giả), chỉ chỗ trống cùng cỡ.
+  const loading = txs === undefined;
   const all = txs ?? [];
   const total = monthTotal(all, month, type);
   const prevMonth = addMonths(month, -1);
@@ -107,10 +111,19 @@ export function StatsScreen() {
           />
           <div className="mt-3.5 text-[15px] leading-5">{income ? 'Đã thu' : 'Đã chi'}</div>
           <div className={`flex items-baseline gap-1.5 whitespace-nowrap ${income ? 'text-thu' : ''}`}>
-            <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: 1 }} data-testid="stats-total">
-              {totalText}
-            </span>
-            <span className="don-vi">₫</span>
+            {loading ? (
+              // Khối mờ cùng chiều cao với số: báo đang đọc, không phải số 0.
+              <span className="flex items-center" style={{ height: amountSize('0') }} role="status" aria-busy="true" aria-label="Đang đọc số liệu" data-testid="stats-loading">
+                <span className="block h-3/4 w-40 rounded-[12px] bg-muc/10" />
+              </span>
+            ) : (
+              <>
+                <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(totalText), lineHeight: 1 }} data-testid="stats-total">
+                  {totalText}
+                </span>
+                <span className="don-vi">₫</span>
+              </>
+            )}
           </div>
           {compare.length > 0 && (
             <p className="m-0 mt-1.5 text-[13px] leading-[18px] text-chu-phu tabular" data-testid="stats-compare">
@@ -120,39 +133,44 @@ export function StatsScreen() {
         </>
       }
     >
-      <div
-        role="img"
-        aria-label={`${income ? 'Thu nhập' : 'Chi tiêu'} 6 tháng gần nhất, đơn vị triệu đồng: ${series.map((s) => `tháng ${Number(s.month.slice(5, 7))} ${millions(s.total)}`).join('; ')}`}
-        className="flex flex-col px-5 pt-3.5"
-        data-testid="stats-bars"
-      >
-        <div className="grid h-[110px] grid-cols-6 items-end gap-2.5">
-          {series.map((s) => {
-            const current = s.month === month;
-            return (
-              <div key={s.month} className="flex h-full flex-col items-center justify-end gap-1">
-                {current && s.total > 0 && <span className="text-[11px] leading-[14px] font-semibold tabular">{formatCompact(s.total)}</span>}
-                <div
-                  className={`w-full rounded-[7px] ${current ? 'bg-vang-dam' : 'bg-muc/10'}`}
-                  style={{ height: Math.max(current ? 6 : 4, Math.round((s.total / maxBar) * BAR_MAX)) }}
-                  data-current={current || undefined}
-                />
-              </div>
-            );
-          })}
+      {loading ? (
+        // Cùng chiều cao với cột và nhãn tháng, để khi số liệu tới trang không nhảy.
+        <div className="mx-5 mt-3.5 h-[130px]" aria-busy="true" />
+      ) : (
+        <div
+          role="img"
+          aria-label={`${income ? 'Thu nhập' : 'Chi tiêu'} 6 tháng gần nhất, đơn vị triệu đồng: ${series.map((s) => `tháng ${Number(s.month.slice(5, 7))} ${millions(s.total)}`).join('; ')}`}
+          className="flex flex-col px-5 pt-3.5"
+          data-testid="stats-bars"
+        >
+          <div className="grid h-[110px] grid-cols-6 items-end gap-2.5">
+            {series.map((s) => {
+              const current = s.month === month;
+              return (
+                <div key={s.month} className="flex h-full flex-col items-center justify-end gap-1">
+                  {current && s.total > 0 && <span className="text-[11px] leading-[14px] font-semibold tabular">{formatCompact(s.total)}</span>}
+                  <div
+                    className={`w-full rounded-[7px] ${current ? 'bg-vang-dam' : 'bg-muc/10'}`}
+                    style={{ height: Math.max(current ? 6 : 4, Math.round((s.total / maxBar) * BAR_MAX)) }}
+                    data-current={current || undefined}
+                  />
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-1.5 grid grid-cols-6 gap-2.5 text-center text-[11px] leading-[14px] text-chu-phu">
+            {series.map((s) => (
+              <span key={s.month} className={s.month === month ? 'font-semibold text-muc' : ''}>
+                T{Number(s.month.slice(5, 7))}
+              </span>
+            ))}
+          </div>
         </div>
-        <div className="mt-1.5 grid grid-cols-6 gap-2.5 text-center text-[11px] leading-[14px] text-chu-phu">
-          {series.map((s) => (
-            <span key={s.month} className={s.month === month ? 'font-semibold text-muc' : ''}>
-              T{Number(s.month.slice(5, 7))}
-            </span>
-          ))}
-        </div>
-      </div>
+      )}
 
       <section className="mt-2 flex flex-col">
         <GroupHeader title={income ? 'Thu từ đâu' : 'Chi vào đâu'} />
-        {shares.length === 0 ? (
+        {loading ? null : shares.length === 0 ? (
           <p className="m-0 px-5 py-3 text-[13px] text-chu-phu">{income ? 'Tháng này chưa có khoản thu nào.' : 'Tháng này chưa có khoản chi nào.'}</p>
         ) : (
           <ListGroup>
@@ -182,8 +200,65 @@ export function StatsScreen() {
           </ListGroup>
         )}
       </section>
+      <LookBackSection today={today} />
       <RecordsSection today={today} />
     </TabScroll>
+  );
+}
+
+/**
+ * Nhìn lại (v0.16.3): lối vào trang Tuần của tuần trước và Tổng kết tháng trước, không phụ thuộc thẻ nhắc N-13 (tắt được).
+ * Kết luận của tuần tính bằng đúng hàm của trang Tuần (lookBack: weeklyReview, weekCompare). Kỳ kết thúc trước ngày bắt
+ * đầu dùng thì không có hàng; không còn hàng nào thì không có mục.
+ */
+function LookBackSection({ today }: { today: string }) {
+  const ui = useUI();
+  const settings = useSettings();
+  const ws = addDays(weekStart(today), -7);
+  const data = useLiveQuery(async () => {
+    // Tuần trước và tuần trước nữa (weeklyReview so hai tuần); kế hoạch của các tháng trong khoảng đó.
+    const from = addDays(ws, -7);
+    const to = addDays(ws, 6);
+    const [txs, first, plans] = await Promise.all([
+      db.transactions.where('date').between(from, to, true, true).toArray(),
+      db.transactions.orderBy('date').first(),
+      db.monthPlans.where('month').between(monthOf(from), monthOf(to), true, true).toArray(),
+    ]);
+    return { txs, first: first?.date, plans };
+  }, [ws]);
+  if (!data || !settings) return null;
+  // Ngày bắt đầu dùng: ngày cài hoặc khoản sớm nhất, như trang Tuần và trang Tổng kết.
+  const installed = toISODate(new Date(settings.installedAt));
+  const start = data.first && data.first < installed ? data.first : installed;
+  const { week, month } = lookBack(today, start, data.txs, data.plans);
+  if (!week && !month) return null;
+  const weekSub = week ? (week.verdict ? `${week.range} · ${week.verdict}` : week.range) : '';
+  return (
+    <section className="mt-2 flex flex-col" data-testid="lookback-section">
+      <GroupHeader title="Nhìn lại" />
+      <ListGroup>
+        {week && (
+          <ListRow
+            title="Tuần trước"
+            sub={weekSub}
+            value={<Icon name="forward" size={18} />}
+            onClick={() => ui.push({ name: 'review', weekStart: week.weekStart })}
+            ariaLabel={`Tuần trước, ${weekSub}. Xem lại tuần`}
+            testId="lookback-week"
+          />
+        )}
+        {month && (
+          <ListRow
+            title="Tháng trước"
+            sub={month.title}
+            value={<Icon name="forward" size={18} />}
+            onClick={() => ui.push({ name: 'summary', month: month.month })}
+            ariaLabel={`Tháng trước, ${month.title}`}
+            testId="lookback-month"
+          />
+        )}
+      </ListGroup>
+    </section>
   );
 }
 

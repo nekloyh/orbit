@@ -16,19 +16,21 @@ import {
 } from 'react';
 import { monthOf, todayISO } from '../domain/dates';
 import type { Insight } from '../domain/insights/types';
-import type { CategoryType, DebtDirection, GoalTemplate } from '../domain/types';
+import type { Category, CategoryType, GoalTemplate } from '../domain/types';
+import { APP_ERROR_TEXT, onAppError } from './errors';
 
 export type Tab = 'overview' | 'transactions' | 'stats' | 'budget';
 
 /** Mở màn Thêm giao dịch, có thể chọn sẵn loại và ngày (ghi bù từ lịch). */
 /** Mở màn Thêm (D-55, D-58): ghi mới, ghi có điền sẵn từ kế hoạch, khoản nợ, quỹ, hoặc sửa một giao dịch. */
 export interface AddRoute {
-  kind?: 'expense' | 'income' | 'transfer';
+  /** Loại mở sẵn. 'lend': tab Vay nợ, khoản cho vay mới (nút "+ Khoản vay" của trang Vay nợ, v0.16.3). */
+  kind?: 'expense' | 'income' | 'transfer' | 'lend';
   date?: string;
   /** Sửa giao dịch có sẵn (N4). */
   edit?: string;
-  /** Trả một khoản cố định của kế hoạch tháng (N5). */
-  bill?: { month: string; fixedItemId: string };
+  /** Trả một khoản cố định của kế hoạch tháng (N5). amount: số điền sẵn (số còn lại khi đã trả một phần, quyết định 1). */
+  bill?: { month: string; fixedItemId: string; amount?: number };
   /** Ghi đã nhận thu nhập dự kiến của tháng (N10). */
   income?: string;
   /** Ghi trả hoặc thu một khoản nợ đang mở (N3). */
@@ -59,9 +61,9 @@ export type PageRoute =
 
 export type SheetRoute =
   | { name: 'new-goal'; template?: GoalTemplate; target?: number; initialSave?: number }
-  | { name: 'new-debt'; direction: DebtDirection; amount: number; date: string; person?: string }
   | { name: 'recurring-edit'; id?: string }
-  | { name: 'category-edit'; id?: string; type: CategoryType }
+  /** `onAdded`: màn Ghi chọn sẵn danh mục vừa thêm (v0.16.3). */
+  | { name: 'category-edit'; id?: string; type: CategoryType; onAdded?: (c: Category) => void }
   | { name: 'quickadd-edit'; id?: string }
   | { name: 'month'; current: string; tracker?: 'habits' }
   | { name: 'tracker' }
@@ -86,6 +88,8 @@ export interface Toast {
   txId?: string;
   /** Vẫn hiện khi màn Thêm đang mở (lỗi lưu trong bảng con của màn Thêm). */
   keep?: boolean;
+  /** Giữ lâu hơn thông báo thường (báo lỗi: người dùng cần kịp đọc rồi bấm lại). */
+  long?: boolean;
 }
 
 /** B-04: yêu cầu mở tab Giao dịch đã lọc sẵn danh mục và tháng; `seq` tăng mỗi lần để chạm lại cùng dòng vẫn lọc lại. */
@@ -176,6 +180,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
     setToast({ ...t, id: toastSeq.current });
   }, []);
   const hideToast = useCallback(() => setToast(null), []);
+  // v0.16.3: lỗi không ai bắt (lời hứa bị từ chối, lỗi ngoài React) báo một câu chung, gộp các lỗi lặp lại (src/app/errors.ts).
+  useEffect(() => onAppError(() => showToast({ text: APP_ERROR_TEXT, keep: true, long: true })), [showToast]);
 
   const value = useMemo<UIValue>(
     () => ({

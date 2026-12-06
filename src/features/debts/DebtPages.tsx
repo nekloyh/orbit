@@ -1,4 +1,8 @@
-/** F-64: danh sách khoản vay, chi tiết, trả từng phần, sửa ngày hẹn. */
+/**
+ * F-64: danh sách khoản vay, chi tiết, trả từng phần, sửa ngày hẹn.
+ * v0.16.3: "+ Khoản vay" mở màn Ghi ở tab Vay nợ ngay trên trang (D-58: một màn ghi cho mọi khoản tiền); hàng "Chia tiền"
+ * luôn ở đầu danh sách.
+ */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useDebts, useLinkedSums } from '../../app/hooks';
@@ -7,9 +11,12 @@ import { formatDM, formatDMY } from '../../domain/dates';
 import { KIND_LABELS } from '../../domain/exportFormats';
 import { debtNetTotalsFrom, debtStatuses, debtStatusesFrom } from '../../domain/ledgers';
 import { formatCompact, formatVND } from '../../domain/money';
+import { splitNets, splitRowText } from '../../domain/split';
+import type { Debt } from '../../domain/types';
 import { updateDebt } from '../../db/repo';
 import { db } from '../../db/schema';
-import { Button, Card, Empty, LinkRow, SectionTitle, TextField } from '../../ui/controls';
+import { Button, Card, Empty, SectionTitle, TextAction, TextField } from '../../ui/controls';
+import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 
 export function DebtsPage({ onBack }: { onBack: () => void }) {
@@ -19,7 +26,15 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
   const statuses = debtStatusesFrom(debts, linked, ui.today).sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0) || b.debt.createdAt - a.debt.createdAt);
   const totals = debtNetTotalsFrom(debts, linked, ui.today);
   return (
-    <Page title="Vay nợ" onBack={onBack}>
+    <Page
+      title="Vay nợ"
+      onBack={onBack}
+      right={
+        <TextAction onClick={() => ui.openAdd({ kind: 'lend' })} data-testid="debts-add">
+          + Khoản vay
+        </TextAction>
+      }
+    >
       <Card className="mb-3 grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
         <div>
           <div className="text-[13px] text-muted">Đang cho vay</div>
@@ -30,8 +45,7 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
           <div className="ten-muc tabular">{formatVND(totals.borrowed)}</div>
         </div>
       </Card>
-      <p className="mb-3 text-[13px] text-muted">Ghi khoản mới: nút + → Vay nợ.</p>
-      {debts.some((d) => d.split) && <LinkRow label="Chia tiền: số ròng theo từng người" onClick={() => ui.push({ name: 'splits' })} testId="debts-open-splits" />}
+      <SplitsRow debts={debts} />
       {statuses.length === 0 ? (
         <Empty>Chưa có khoản vay nào.</Empty>
       ) : (
@@ -57,6 +71,35 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
         </Card>
       )}
     </Page>
+  );
+}
+
+/**
+ * Hàng "Chia tiền" luôn ở đầu danh sách (v0.16.3). Đã chia: số người và hai số ròng của trang Chia tiền (splitNets qua
+ * splitRowText, không tính lại cách khác); chưa chia: chỉ cách ghi. Chạm mở trang Chia tiền.
+ */
+function SplitsRow({ debts }: { debts: Debt[] }) {
+  const ui = useUI();
+  const ever = debts.some((d) => d.split);
+  // Chỉ đọc giao dịch gắn khoản vay khi đã có lần chia. Đang đọc thì chưa có dòng phụ (không hiện "Đã xong" giả).
+  const txs = useLiveQuery(() => (ever ? db.transactions.where('debtId').above('').toArray() : []), [ever]);
+  const sub = !ever ? splitRowText(false, []) : txs ? splitRowText(true, splitNets(debts, txs)) : null;
+  return (
+    <button
+      type="button"
+      onClick={() => ui.push({ name: 'splits' })}
+      className="mb-3 flex min-h-14 w-full items-center gap-2 border-b border-ke-nhat py-1.5 text-left text-muc active:bg-muc/[0.05]"
+      data-testid="debts-open-splits"
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-[15px] leading-5">Chia tiền</span>
+        {/* Hai chiều cùng lúc ("… nợ mình 250k · mình nợ 120k") dài hơn một dòng ở khổ 375: xuống dòng, không cắt mất số. */}
+        <span className="min-h-[17px] text-[13px] leading-[17px] text-chu-phu" data-testid="debts-splits-sub">
+          {sub}
+        </span>
+      </span>
+      <Icon name="forward" size={18} />
+    </button>
   );
 }
 

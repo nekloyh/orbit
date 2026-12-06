@@ -11,7 +11,7 @@ import { formatDMShort } from '../../domain/dates';
 import { RULES } from '../../domain/insights/rules';
 import { formatNumber } from '../../domain/money';
 import { dueOccurrences } from '../../domain/recurring';
-import { answerRecurring, dismissInsight, toggleMutedRule } from '../../db/repo';
+import { type RecurringAnswer, answerRecurring, dismissInsight, toggleMutedRule, undoRecurringAnswers } from '../../db/repo';
 import { db } from '../../db/schema';
 import { Button, SectionTitle, TextAction } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
@@ -102,13 +102,18 @@ function RecurringDue() {
 
   if (!items.length) return null;
 
+  // Ghi có Hoàn tác (v0.16.3): xóa khoản vừa ghi và hỏi lại đúng lần đến hạn đó.
   const answer = async (id: string, date: string, record: boolean) => {
-    await answerRecurring(id, date, record);
-    if (record) showToast({ text: 'Đã ghi khoản định kỳ' });
+    const done = await answerRecurring(id, date, record);
+    if (record && done?.tx) showToast({ text: 'Đã ghi khoản định kỳ', undo: () => undoRecurringAnswers([done]) });
   };
   const recordAll = async () => {
-    for (const i of items) for (const d of i.all) await answerRecurring(i.r.id, d, true);
-    showToast({ text: `Đã ghi ${total} khoản định kỳ` });
+    const done: RecurringAnswer[] = [];
+    for (const i of items) for (const d of i.all) {
+      const a = await answerRecurring(i.r.id, d, true);
+      if (a) done.push(a);
+    }
+    if (done.length) showToast({ text: `Đã ghi ${done.length} khoản định kỳ`, undo: () => undoRecurringAnswers(done) });
   };
 
   return (

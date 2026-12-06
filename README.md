@@ -27,18 +27,25 @@ Cần Node 22 và pnpm 12.
 pnpm install
 pnpm dev           # http://localhost:5173/orbit/
 pnpm test          # unit test (Vitest)
+pnpm lint          # ESLint, có quy tắc hook của React; không được có lỗi hay cảnh báo
 pnpm build         # kiểm tra kiểu + build vào dist/
 pnpm e2e           # test giao diện: WebKit giả lập iPhone 12 mini, Chromium khổ Galaxy S9+ (cần build trước)
-pnpm gate          # unit + build + e2e lặp hai lần; chạy trước khi gắn tag
+pnpm e2e:docker    # như pnpm e2e nhưng chạy trong container Playwright (máy thiếu thư viện cho WebKit, ví dụ Arch/CachyOS)
+pnpm e2e:screens   # so 13 ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/ (container, cần build trước)
+pnpm e2e:screens:update  # tạo lại ảnh mẫu sau khi đổi giao diện có chủ ý
+pnpm perf          # đo Lưu, khởi động, số dòng đọc ở 0 / 2.000 / 20.000 khoản (Chromium)
+pnpm gate          # lint + unit + build + e2e lặp hai lần + so ảnh chụp; chạy trước khi gắn tag
 ```
 
-Lần đầu chạy e2e: `pnpm exec playwright install webkit chromium`. Ảnh chụp các màn hình nằm ở `test-results/screens/`.
+Lần đầu chạy e2e: `pnpm exec playwright install webkit chromium`. Ảnh chụp các màn hình nằm ở `test-results/screens/`. Các lệnh chạy trong container cần Docker; `E2E_PORT` đổi cổng khi chạy song song ở nhiều worktree.
+
+So ảnh chụp chỉ chạy trong container Playwright chính thức (`mcr.microsoft.com/playwright`, cùng phiên bản với `@playwright/test`), ở máy dev cũng như trên GitHub Actions. Font và cách khử răng cưa khác nhau giữa các máy làm ảnh lệch dù giao diện không đổi; trong cùng một container thì hai lần chụp giống nhau, nên ảnh mẫu có nghĩa. Ca hỏng để lại ảnh thực tế và ảnh khác biệt trong `test-results/`. Đổi giao diện có chủ ý: chạy `pnpm e2e:screens:update`, mở từng ảnh trong `e2e/anh-mau/` xem đúng ý rồi commit cùng thay đổi.
 
 Thử trên iPhone khi đang code: `pnpm dev --host` rồi mở qua `cloudflared tunnel --url http://localhost:5173` (Safari cần HTTPS cho service worker).
 
 ## Phát hành
 
-Push lên `main` và pull request chỉ chạy test. Gắn tag `vX.Y.Z` khớp `version` trong `package.json` thì GitHub Actions chạy test, build rồi chờ chủ dự án duyệt trước khi đưa lên GitHub Pages. Máy người dùng nhận bản mới ở lần mở app kế tiếp (có nút "Cập nhật"). Quy tắc phiên bản và nhánh: [CLAUDE.md](CLAUDE.md).
+Push lên `main` và pull request chỉ chạy test. Gắn tag có chú thích (`git tag -a vX.Y.Z`) khớp `version` trong `package.json` thì GitHub Actions chạy test, build rồi chờ chủ dự án duyệt trước khi đưa lên GitHub Pages. Máy người dùng nhận bản mới ở lần mở app kế tiếp (có nút "Cập nhật"). Quy tắc phiên bản và nhánh: [CLAUDE.md](CLAUDE.md).
 
 ## Cấu trúc
 

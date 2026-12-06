@@ -5,6 +5,7 @@
  * chưa có kế hoạch thì r là mức chi trung bình mỗi ngày của 30 ngày gần nhất.
  * Hai dấu: có tiền vào (chấm Cực quang), hóa đơn tới hạn chưa trả (hình thoi).
  */
+import { type FixedIdsOf, flexAmount } from './budget';
 import { addDays, dateInMonth, daysInMonth, monthOf, monthStart, weekday } from './dates';
 import type { Transaction } from './types';
 
@@ -13,21 +14,21 @@ export type DayLevel = 0 | 1 | 2 | 3;
 export interface DayFlow {
   /** Chi − hoàn tiền trong ngày (không âm). Không tính vay nợ, góp quỹ. */
   spend: number;
-  /** Như spend nhưng bỏ các khoản trả cho khoản cố định trong `fixedIds` và khoản chi từ quỹ, như `flexSpentOf` (không âm). */
+  /** Chi linh hoạt của ngày (isFlexSpend, như `flexSpentOf`): bỏ khoản trả cho khoản cố định và chi từ quỹ (không âm). */
   flex: number;
   income: number;
 }
 
-export function dayFlows(txs: Transaction[], fixedIds: ReadonlySet<string> = new Set()): Map<string, DayFlow> {
+/** `fixedIds`: khoản cố định theo kế hoạch của từng tháng (isFlexSpend); mặc định không có kế hoạch nào. */
+export function dayFlows(txs: Transaction[], fixedIds: FixedIdsOf = () => null): Map<string, DayFlow> {
   const map = new Map<string, DayFlow>();
   for (const t of txs) {
     if (t.kind !== 'expense' && t.kind !== 'refund' && t.kind !== 'income') continue;
     const f = map.get(t.date) ?? { spend: 0, flex: 0, income: 0 };
     if (t.kind === 'income') f.income += t.amount;
     else {
-      const v = t.kind === 'expense' ? t.amount : -t.amount;
-      f.spend += v;
-      if (!t.goalId && !(t.fixedItemId && fixedIds.has(t.fixedItemId))) f.flex += v;
+      f.spend += t.kind === 'expense' ? t.amount : -t.amount;
+      f.flex += flexAmount(t, fixedIds(monthOf(t.date)));
     }
     map.set(t.date, f);
   }
@@ -84,7 +85,8 @@ export interface CalendarPlan {
 }
 
 export function calendarMonth(txs: Transaction[], month: string, today: string, plan?: CalendarPlan): CalendarMonth {
-  const flows = dayFlows(txs, plan?.fixedIds);
+  // Ô chỉ có ngày của tháng này: khoản cố định theo kế hoạch tháng này; không có kế hoạch thì ô so tổng chi, không dùng flex.
+  const flows = dayFlows(txs, (m) => (plan && m === month ? plan.fixedIds : null));
   const days = daysInMonth(month);
   const byPlan = plan !== undefined && plan.flexMonth > 0;
   const ref = byPlan ? plan.flexMonth / days : dailyMean(flows, today);

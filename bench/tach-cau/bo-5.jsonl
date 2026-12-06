@@ -1,0 +1,188 @@
+{"id": 0, "text": "cafe sữa đá 29k, bánh mì 20k", "items": [{"amount": 29000, "kind": "expense", "date": "2026-12-05", "key": "cafe"}, {"amount": 20000, "kind": "expense", "date": "2026-12-05", "key": "banh mi"}], "tags": ["kiem-tra-1"]}
+{"id": 1, "text": "hôm qua đổ xăng 80k", "items": [{"amount": 80000, "kind": "expense", "date": "2026-12-04", "key": "xang"}], "tags": ["kiem-tra-1"]}
+{"id": 2, "text": "tối qua ăn lẩu 350k", "items": [{"amount": 350000, "kind": "expense", "date": "2026-12-04", "key": "lau"}], "tags": ["kiem-tra-1"]}
+{"id": 3, "text": "tien dien thang 11 856k", "items": [{"amount": 856000, "kind": "expense", "date": "2026-12-05", "key": "tien dien"}], "tags": ["kiem-tra-1"]}
+{"id": 4, "text": "lương tháng 11 15tr", "items": [{"amount": 15000000, "kind": "income", "date": "2026-12-05", "key": "luong"}], "tags": ["kiem-tra-1"]}
+{"id": 5, "text": "được thưởng 2 triệu", "items": [{"amount": 2000000, "kind": "income", "date": "2026-12-05", "key": "thuong"}], "tags": ["kiem-tra-1"]}
+{"id": 6, "text": "grab đi làm 32k grab về 35k", "items": [{"amount": 32000, "kind": "expense", "date": "2026-12-05", "key": "grab"}, {"amount": 35000, "kind": "expense", "date": "2026-12-05", "key": "grab"}], "tags": ["kiem-tra-1"]}
+{"id": 7, "text": "mua 3 hộp sữa chua 45k", "items": [{"amount": 45000, "kind": "expense", "date": "2026-12-05", "key": "sua chua"}], "tags": ["kiem-tra-1"]}
+{"id": 8, "text": "trà sữa 2 ly 60k", "items": [{"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "tra sua"}], "tags": ["kiem-tra-1"]}
+{"id": 9, "text": "tiền nhà 3tr5", "items": [{"amount": 3500000, "kind": "expense", "date": "2026-12-05", "key": "tien nha"}], "tags": ["kiem-tra-1"]}
+{"id": 10, "text": "tien nha 3 trieu ruoi", "items": [{"amount": 3500000, "kind": "expense", "date": "2026-12-05", "key": "tien nha"}], "tags": ["kiem-tra-1"]}
+{"id": 11, "text": "ba trăm nghìn tiền điện", "items": [{"amount": 300000, "kind": "expense", "date": "2026-12-05", "key": "tien dien"}], "tags": ["kiem-tra-1"]}
+{"id": 12, "text": "hai mươi lăm nghìn gửi xe", "items": [{"amount": 25000, "kind": "expense", "date": "2026-12-05", "key": "gui xe"}], "tags": ["kiem-tra-1"]}
+{"id": 13, "text": "một triệu hai tiền học", "items": [{"amount": 1200000, "kind": "expense", "date": "2026-12-05", "key": "tien hoc"}], "tags": ["kiem-tra-1"]}
+{"id": 14, "text": "cắt tóc 70 nghìn", "items": [{"amount": 70000, "kind": "expense", "date": "2026-12-05", "key": "cat toc"}], "tags": ["kiem-tra-1"]}
+{"id": 15, "text": "mua áo 250k và quần 300k", "items": [{"amount": 250000, "kind": "expense", "date": "2026-12-05", "key": "ao"}, {"amount": 300000, "kind": "expense", "date": "2026-12-05", "key": "quan"}], "tags": ["kiem-tra-1"]}
+{"id": 16, "text": "bún bò 45k; nước mía 10k", "items": [{"amount": 45000, "kind": "expense", "date": "2026-12-05", "key": "bun bo"}, {"amount": 10000, "kind": "expense", "date": "2026-12-05", "key": "nuoc mia"}], "tags": ["kiem-tra-1"]}
+{"id": 17, "text": "sáng phở 50 trưa cơm 40 tối bún 35", "items": [{"amount": 50000, "kind": "expense", "date": "2026-12-05", "key": "pho"}, {"amount": 40000, "kind": "expense", "date": "2026-12-05", "key": "com"}, {"amount": 35000, "kind": "expense", "date": "2026-12-05", "key": "bun"}], "tags": ["kiem-tra-1"]}
+{"id": 18, "text": "bán đồ cũ được 500k", "items": [{"amount": 500000, "kind": "income", "date": "2026-12-05", "key": "ban"}], "tags": ["kiem-tra-1"]}
+{"id": 19, "text": "mẹ gửi 2tr", "items": [{"amount": 2000000, "kind": "income", "date": "2026-12-05", "key": "me"}], "tags": ["kiem-tra-1"]}
+{"id": 20, "text": "hoàn tiền shopee 120k", "items": [{"amount": 120000, "kind": "income", "date": "2026-12-05", "key": "shopee"}], "tags": ["kiem-tra-1"]}
+{"id": 21, "text": "nạp điện thoại 100k", "items": [{"amount": 100000, "kind": "expense", "date": "2026-12-05", "key": "nap"}], "tags": ["kiem-tra-1"]}
+{"id": 22, "text": "đóng tiền nước 150.000", "items": [{"amount": 150000, "kind": "expense", "date": "2026-12-05", "key": "tien nuoc"}], "tags": ["kiem-tra-1"]}
+{"id": 23, "text": "tiền net 1.200.000đ", "items": [{"amount": 1200000, "kind": "expense", "date": "2026-12-05", "key": "tien net"}], "tags": ["kiem-tra-1"]}
+{"id": 24, "text": "sửa xe 1tr2", "items": [{"amount": 1200000, "kind": "expense", "date": "2026-12-05", "key": "sua xe"}], "tags": ["kiem-tra-1"]}
+{"id": 25, "text": "mua sách 89.000 đồng", "items": [{"amount": 89000, "kind": "expense", "date": "2026-12-05", "key": "sach"}], "tags": ["kiem-tra-1"]}
+{"id": 26, "text": "hom kia an oc 200k", "items": [{"amount": 200000, "kind": "expense", "date": "2026-12-03", "key": "oc"}], "tags": ["kiem-tra-1"]}
+{"id": 27, "text": "thứ 5 đi siêu thị 650k", "items": [{"amount": 650000, "kind": "expense", "date": "2026-12-03", "key": "sieu thi"}], "tags": ["kiem-tra-1"]}
+{"id": 28, "text": "bảo hiểm xe 66k", "items": [{"amount": 66000, "kind": "expense", "date": "2026-12-05", "key": "bao hiem"}], "tags": ["kiem-tra-1"]}
+{"id": 29, "text": "tiền lì xì 500k", "items": [{"amount": 500000, "kind": "expense", "date": "2026-12-05", "key": "li xi"}], "tags": ["kiem-tra-1"]}
+{"id": 30, "text": "trả góp điện thoại 2.5tr", "items": [{"amount": 2500000, "kind": "expense", "date": "2026-12-05", "key": "tra gop"}], "tags": ["kiem-tra-1"]}
+{"id": 31, "text": "vé xem phim 2 vé 180k", "items": [{"amount": 180000, "kind": "expense", "date": "2026-12-05", "key": "phim"}], "tags": ["kiem-tra-1"]}
+{"id": 32, "text": "bánh tráng trộn 15k với nước 10k", "items": [{"amount": 15000, "kind": "expense", "date": "2026-12-05", "key": "banh trang"}, {"amount": 10000, "kind": "expense", "date": "2026-12-05", "key": "nuoc"}], "tags": ["kiem-tra-1"]}
+{"id": 33, "text": "đi chợ 300 nghìn", "items": [{"amount": 300000, "kind": "expense", "date": "2026-12-05", "key": "cho"}], "tags": ["kiem-tra-1"]}
+{"id": 34, "text": "di cho 300k", "items": [{"amount": 300000, "kind": "expense", "date": "2026-12-05", "key": "cho"}], "tags": ["kiem-tra-1"]}
+{"id": 35, "text": "mua thuốc cho con 120k", "items": [{"amount": 120000, "kind": "expense", "date": "2026-12-05", "key": "thuoc"}], "tags": ["kiem-tra-1"]}
+{"id": 36, "text": "tiền lãi tiết kiệm 1tr", "items": [{"amount": 1000000, "kind": "income", "date": "2026-12-05", "key": "lai"}], "tags": ["kiem-tra-1"]}
+{"id": 37, "text": "cho em 200k", "items": [{"amount": 200000, "kind": "expense", "date": "2026-12-05", "key": "em"}], "tags": ["kiem-tra-1"]}
+{"id": 38, "text": "bố cho 1 triệu", "items": [{"amount": 1000000, "kind": "income", "date": "2026-12-05", "key": "bo"}], "tags": ["kiem-tra-1"]}
+{"id": 39, "text": "ăn sáng 25k uống cafe 20k đổ xăng 50k", "items": [{"amount": 25000, "kind": "expense", "date": "2026-12-05", "key": "an sang"}, {"amount": 20000, "kind": "expense", "date": "2026-12-05", "key": "cafe"}, {"amount": 50000, "kind": "expense", "date": "2026-12-05", "key": "xang"}], "tags": ["kiem-tra-1"]}
+{"id": 40, "text": "tiền điện 1.250k", "items": [{"amount": 1250000, "kind": "expense", "date": "2026-12-05", "key": "tien dien"}], "tags": ["kiem-tra-1"]}
+{"id": 41, "text": "taxi 150 nghìn", "items": [{"amount": 150000, "kind": "expense", "date": "2026-12-05", "key": "taxi"}], "tags": ["kiem-tra-1"]}
+{"id": 42, "text": "mua rau 15k thịt 80k cá 60k", "items": [{"amount": 15000, "kind": "expense", "date": "2026-12-05", "key": "rau"}, {"amount": 80000, "kind": "expense", "date": "2026-12-05", "key": "thit"}, {"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "ca"}], "tags": ["kiem-tra-1"]}
+{"id": 43, "text": "trả tiền nhà tháng 12 4 triệu", "items": [{"amount": 4000000, "kind": "expense", "date": "2026-12-05", "key": "tien nha"}], "tags": ["kiem-tra-1"]}
+{"id": 44, "text": "mua 2 kg cam 70k", "items": [{"amount": 70000, "kind": "expense", "date": "2026-12-05", "key": "cam"}], "tags": ["kiem-tra-1"]}
+{"id": 45, "text": "khách trả tiền hàng 1tr5", "items": [{"amount": 1500000, "kind": "income", "date": "2026-12-05", "key": "khach"}], "tags": ["kiem-tra-1"]}
+{"id": 46, "text": "phí chuyển khoản 3.300", "items": [{"amount": 3300, "kind": "expense", "date": "2026-12-05", "key": "phi"}], "tags": ["kiem-tra-1"]}
+{"id": 47, "text": "tiền gas 450k", "items": [{"amount": 450000, "kind": "expense", "date": "2026-12-05", "key": "gas"}], "tags": ["kiem-tra-1"]}
+{"id": 48, "text": "mua giày 1 triệu 2", "items": [{"amount": 1200000, "kind": "expense", "date": "2026-12-05", "key": "giay"}], "tags": ["kiem-tra-1"]}
+{"id": 49, "text": "gửi xe năm nghìn", "items": [{"amount": 5000, "kind": "expense", "date": "2026-12-05", "key": "gui xe"}], "tags": ["kiem-tra-1"]}
+{"id": 50, "text": "ăn trưa năm mươi nghìn", "items": [{"amount": 50000, "kind": "expense", "date": "2026-12-05", "key": "an trua"}], "tags": ["kiem-tra-1"]}
+{"id": 51, "text": "hớt tóc 60k tip 20k", "items": [{"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "hot toc"}, {"amount": 20000, "kind": "expense", "date": "2026-12-05", "key": "tip"}], "tags": ["kiem-tra-1"]}
+{"id": 52, "text": "mua quà sinh nhật bạn 400k", "items": [{"amount": 400000, "kind": "expense", "date": "2026-12-05", "key": "qua"}], "tags": ["kiem-tra-1"]}
+{"id": 53, "text": "netflix 260k", "items": [{"amount": 260000, "kind": "expense", "date": "2026-12-05", "key": "netflix"}], "tags": ["kiem-tra-1"]}
+{"id": 54, "text": "học phí tiếng anh 3.500.000", "items": [{"amount": 3500000, "kind": "expense", "date": "2026-12-05", "key": "hoc phi"}], "tags": ["kiem-tra-1"]}
+{"id": 55, "text": "bán xe cũ 8 triệu", "items": [{"amount": 8000000, "kind": "income", "date": "2026-12-05", "key": "ban xe"}], "tags": ["kiem-tra-1"]}
+{"id": 56, "text": "lì xì cháu 200k", "items": [{"amount": 200000, "kind": "expense", "date": "2026-12-05", "key": "li xi"}], "tags": ["kiem-tra-1"]}
+{"id": 57, "text": "an pho 40k cafe 25k", "items": [{"amount": 40000, "kind": "expense", "date": "2026-12-05", "key": "pho"}, {"amount": 25000, "kind": "expense", "date": "2026-12-05", "key": "cafe"}], "tags": ["kiem-tra-1"]}
+{"id": 58, "text": "tháng này tiền nhà 3tr", "items": [{"amount": 3000000, "kind": "expense", "date": "2026-12-05", "key": "tien nha"}], "tags": ["kiem-tra-1"]}
+{"id": 59, "text": "mua 5 tô bún mỗi tô 35k", "items": [{"amount": 175000, "kind": "expense", "date": "2026-12-05", "key": "bun"}], "tags": ["kiem-tra-1"]}
+{"id": 60, "text": "mua 3 ly cafe mỗi ly 25k", "items": [{"amount": 75000, "kind": "expense", "date": "2026-12-05", "key": "cafe"}], "tags": ["kiem-tra-1"]}
+{"id": 61, "text": "tiền điện nước 700k", "items": [{"amount": 700000, "kind": "expense", "date": "2026-12-05", "key": "dien"}], "tags": ["kiem-tra-1"]}
+{"id": 62, "text": "hôm qua grab 45k hôm nay grab 50k", "items": [{"amount": 45000, "kind": "expense", "date": "2026-12-04", "key": "grab"}, {"amount": 50000, "kind": "expense", "date": "2026-12-05", "key": "grab"}], "tags": ["kiem-tra-1"]}
+{"id": 63, "text": "thu tiền nhà cho thuê 5tr", "items": [{"amount": 5000000, "kind": "income", "date": "2026-12-05", "key": "tien nha"}], "tags": ["kiem-tra-1"]}
+{"id": 64, "text": "tiền làm thêm 800k", "items": [{"amount": 800000, "kind": "income", "date": "2026-12-05", "key": "lam them"}], "tags": ["kiem-tra-1"]}
+{"id": 65, "text": "trúng số 200k", "items": [{"amount": 200000, "kind": "income", "date": "2026-12-05", "key": "trung so"}], "tags": ["kiem-tra-1"]}
+{"id": 66, "text": "mua bàn 1tr", "items": [{"amount": 1000000, "kind": "expense", "date": "2026-12-05", "key": "ban"}], "tags": ["kiem-tra-1"]}
+{"id": 67, "text": "thử áo mua luôn 350k", "items": [{"amount": 350000, "kind": "expense", "date": "2026-12-05", "key": "ao"}], "tags": ["kiem-tra-1"]}
+{"id": 68, "text": "ăn bún chả hai người 120 nghìn", "items": [{"amount": 120000, "kind": "expense", "date": "2026-12-05", "key": "bun cha"}], "tags": ["kiem-tra-1"]}
+{"id": 69, "text": "mua 1 chục trứng 35k", "items": [{"amount": 35000, "kind": "expense", "date": "2026-12-05", "key": "trung"}], "tags": ["kiem-tra-1"]}
+{"id": 70, "text": "đổ xăng 100 ngàn", "items": [{"amount": 100000, "kind": "expense", "date": "2026-12-05", "key": "xang"}], "tags": ["kiem-tra-1"]}
+{"id": 71, "text": "cafe 25 ca phe 30", "items": [{"amount": 25000, "kind": "expense", "date": "2026-12-05", "key": "cafe"}, {"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "ca phe"}], "tags": ["kiem-tra-1"]}
+{"id": 72, "text": "tien hoc them cho be 1tr8", "items": [{"amount": 1800000, "kind": "expense", "date": "2026-12-05", "key": "tien hoc"}], "tags": ["kiem-tra-1"]}
+{"id": 73, "text": "ăn kem 15k, gửi xe 5k, mua nước 12k", "items": [{"amount": 15000, "kind": "expense", "date": "2026-12-05", "key": "kem"}, {"amount": 5000, "kind": "expense", "date": "2026-12-05", "key": "gui xe"}, {"amount": 12000, "kind": "expense", "date": "2026-12-05", "key": "nuoc"}], "tags": ["kiem-tra-1"]}
+{"id": 74, "text": "ngày 1 đóng tiền nhà 3tr", "items": [{"amount": 3000000, "kind": "expense", "date": "2026-12-01", "key": "tien nha"}], "tags": ["kiem-tra-1"]}
+{"id": 75, "text": "2/12 mua sách 120k", "items": [{"amount": 120000, "kind": "expense", "date": "2026-12-02", "key": "sach"}], "tags": ["kiem-tra-1"]}
+{"id": 76, "text": "tuần trước mua giày 900k", "items": [{"amount": 900000, "kind": "expense", "date": "2026-11-28", "key": "giay"}], "tags": ["kiem-tra-1"]}
+{"id": 77, "text": "mua iphone 15 20tr", "items": [{"amount": 20000000, "kind": "expense", "date": "2026-12-05", "key": "iphone"}], "tags": ["kiem-tra-2"]}
+{"id": 78, "text": "bia 333 6 lon 90k", "items": [{"amount": 90000, "kind": "expense", "date": "2026-12-05", "key": "bia"}], "tags": ["kiem-tra-2"]}
+{"id": 79, "text": "thuê xe 7 chỗ 1tr5", "items": [{"amount": 1500000, "kind": "expense", "date": "2026-12-05", "key": "xe"}], "tags": ["kiem-tra-2"]}
+{"id": 80, "text": "phòng 205 tiền điện 300k", "items": [{"amount": 300000, "kind": "expense", "date": "2026-12-05", "key": "tien dien"}], "tags": ["kiem-tra-2"]}
+{"id": 81, "text": "nạp sim 0912345678 100k", "items": [{"amount": 100000, "kind": "expense", "date": "2026-12-05", "key": "sim"}], "tags": ["kiem-tra-2"]}
+{"id": 82, "text": "gửi xe tầng 3 5k", "items": [{"amount": 5000, "kind": "expense", "date": "2026-12-05", "key": "gui xe"}], "tags": ["kiem-tra-2"]}
+{"id": 83, "text": "mua 2 cái áo 300k", "items": [{"amount": 300000, "kind": "expense", "date": "2026-12-05", "key": "ao"}], "tags": ["kiem-tra-2"]}
+{"id": 84, "text": "khách sạn 3 đêm 1tr5", "items": [{"amount": 1500000, "kind": "expense", "date": "2026-12-05", "key": "khach san"}], "tags": ["kiem-tra-2"]}
+{"id": 85, "text": "cho mẹ 1tr", "items": [{"amount": 1000000, "kind": "expense", "date": "2026-12-05", "key": "me"}], "tags": ["kiem-tra-2"]}
+{"id": 86, "text": "nhận lương 10tr", "items": [{"amount": 10000000, "kind": "income", "date": "2026-12-05", "key": "luong"}], "tags": ["kiem-tra-2"]}
+{"id": 87, "text": "chuyển cho vợ 2tr", "items": [{"amount": 2000000, "kind": "expense", "date": "2026-12-05", "key": "vo"}], "tags": ["kiem-tra-2"]}
+{"id": 88, "text": "tiền phạt nguội 200k", "items": [{"amount": 200000, "kind": "expense", "date": "2026-12-05", "key": "phat"}], "tags": ["kiem-tra-2"]}
+{"id": 89, "text": "lãi vay ngân hàng 1tr", "items": [{"amount": 1000000, "kind": "expense", "date": "2026-12-05", "key": "lai"}], "tags": ["kiem-tra-2"]}
+{"id": 90, "text": "nửa triệu tiền quà", "items": [{"amount": 500000, "kind": "expense", "date": "2026-12-05", "key": "qua"}], "tags": ["kiem-tra-2"]}
+{"id": 91, "text": "trăm rưỡi tiền ăn", "items": [{"amount": 150000, "kind": "expense", "date": "2026-12-05", "key": "an"}], "tags": ["kiem-tra-2"]}
+{"id": 92, "text": "2 triệu 5 tiền nhà", "items": [{"amount": 2500000, "kind": "expense", "date": "2026-12-05", "key": "tien nha"}], "tags": ["kiem-tra-2"]}
+{"id": 93, "text": "pho bo bon muoi lam nghin", "items": [{"amount": 45000, "kind": "expense", "date": "2026-12-05", "key": "pho"}], "tags": ["kiem-tra-2"]}
+{"id": 94, "text": "cà phê ba mươi nghìn bánh mì hai mươi nghìn", "items": [{"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "ca phe"}, {"amount": 20000, "kind": "expense", "date": "2026-12-05", "key": "banh mi"}], "tags": ["kiem-tra-2"]}
+{"id": 95, "text": "đổ xăng tám chục nghìn", "items": [{"amount": 80000, "kind": "expense", "date": "2026-12-05", "key": "xang"}], "tags": ["kiem-tra-2"]}
+{"id": 96, "text": "tiền chợ hai trăm năm mươi nghìn", "items": [{"amount": 250000, "kind": "expense", "date": "2026-12-05", "key": "cho"}], "tags": ["kiem-tra-2"]}
+{"id": 97, "text": "mua 1 xị rượu 50k", "items": [{"amount": 50000, "kind": "expense", "date": "2026-12-05", "key": "ruou"}], "tags": ["kiem-tra-2"]}
+{"id": 98, "text": "vé số 10k", "items": [{"amount": 10000, "kind": "expense", "date": "2026-12-05", "key": "ve so"}], "tags": ["kiem-tra-2"]}
+{"id": 99, "text": "mua vé số trúng 500k", "items": [{"amount": 500000, "kind": "income", "date": "2026-12-05", "key": "trung"}], "tags": ["kiem-tra-2"]}
+{"id": 100, "text": "bán hàng online được 2tr", "items": [{"amount": 2000000, "kind": "income", "date": "2026-12-05", "key": "ban hang"}], "tags": ["kiem-tra-2"]}
+{"id": 101, "text": "mua bàn học 1tr2", "items": [{"amount": 1200000, "kind": "expense", "date": "2026-12-05", "key": "ban hoc"}], "tags": ["kiem-tra-2"]}
+{"id": 102, "text": "mua 3 cuốn tập 30k", "items": [{"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "tap"}], "tags": ["kiem-tra-2"]}
+{"id": 103, "text": "tiền điện 450", "items": [{"amount": 450000, "kind": "expense", "date": "2026-12-05", "key": "tien dien"}], "tags": ["kiem-tra-2"]}
+{"id": 104, "text": "an trua 35 uong nuoc 10", "items": [{"amount": 35000, "kind": "expense", "date": "2026-12-05", "key": "an trua"}, {"amount": 10000, "kind": "expense", "date": "2026-12-05", "key": "nuoc"}], "tags": ["kiem-tra-2"]}
+{"id": 105, "text": "mua 2 ổ bánh mì 30k", "items": [{"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "banh mi"}], "tags": ["kiem-tra-2"]}
+{"id": 106, "text": "sửa máy lạnh 2 lần 600k", "items": [{"amount": 600000, "kind": "expense", "date": "2026-12-05", "key": "may lanh"}], "tags": ["kiem-tra-2"]}
+{"id": 107, "text": "tiền nhà 3tr tiền điện 500k tiền nước 100k", "items": [{"amount": 3000000, "kind": "expense", "date": "2026-12-05", "key": "tien nha"}, {"amount": 500000, "kind": "expense", "date": "2026-12-05", "key": "tien dien"}, {"amount": 100000, "kind": "expense", "date": "2026-12-05", "key": "tien nuoc"}], "tags": ["kiem-tra-2"]}
+{"id": 108, "text": "đi đám cưới 500k", "items": [{"amount": 500000, "kind": "expense", "date": "2026-12-05", "key": "dam cuoi"}], "tags": ["kiem-tra-2"]}
+{"id": 109, "text": "mừng cưới bạn 1 triệu", "items": [{"amount": 1000000, "kind": "expense", "date": "2026-12-05", "key": "mung cuoi"}], "tags": ["kiem-tra-2"]}
+{"id": 110, "text": "được mừng tuổi 300k", "items": [{"amount": 300000, "kind": "income", "date": "2026-12-05", "key": "mung tuoi"}], "tags": ["kiem-tra-2"]}
+{"id": 111, "text": "tiền cọc nhà 5tr", "items": [{"amount": 5000000, "kind": "expense", "date": "2026-12-05", "key": "coc"}], "tags": ["kiem-tra-2"]}
+{"id": 112, "text": "thu hồi tiền cọc 5tr", "items": [{"amount": 5000000, "kind": "income", "date": "2026-12-05", "key": "coc"}], "tags": ["kiem-tra-2"]}
+{"id": 113, "text": "cashback momo 15k", "items": [{"amount": 15000, "kind": "income", "date": "2026-12-05", "key": "cashback"}], "tags": ["kiem-tra-2"]}
+{"id": 114, "text": "ăn tối với Lan 300k", "items": [{"amount": 300000, "kind": "expense", "date": "2026-12-05", "key": "an toi"}], "tags": ["kiem-tra-2"]}
+{"id": 115, "text": "mua 10 quả trứng 30k", "items": [{"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "trung"}], "tags": ["kiem-tra-2"]}
+{"id": 116, "text": "mua 500g thịt bò 150k", "items": [{"amount": 150000, "kind": "expense", "date": "2026-12-05", "key": "thit bo"}], "tags": ["kiem-tra-2"]}
+{"id": 117, "text": "1 kg tôm 350k", "items": [{"amount": 350000, "kind": "expense", "date": "2026-12-05", "key": "tom"}], "tags": ["kiem-tra-2"]}
+{"id": 118, "text": "mua 2 lít sữa 60k", "items": [{"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "sua"}], "tags": ["kiem-tra-2"]}
+{"id": 119, "text": "taxi 2 chiều 300k", "items": [{"amount": 300000, "kind": "expense", "date": "2026-12-05", "key": "taxi"}], "tags": ["kiem-tra-2"]}
+{"id": 120, "text": "ăn lẩu hôm thứ 2 400k", "items": [{"amount": 400000, "kind": "expense", "date": "2026-11-30", "key": "lau"}], "tags": ["kiem-tra-2"]}
+{"id": 121, "text": "tiền học thêm lớp 9 1tr", "items": [{"amount": 1000000, "kind": "expense", "date": "2026-12-05", "key": "hoc"}], "tags": ["kiem-tra-2"]}
+{"id": 122, "text": "mua sữa cho bé 2 hộp 500k", "items": [{"amount": 500000, "kind": "expense", "date": "2026-12-05", "key": "sua"}], "tags": ["kiem-tra-2"]}
+{"id": 123, "text": "trả tiền điện thoại 199k", "items": [{"amount": 199000, "kind": "expense", "date": "2026-12-05", "key": "dien thoai"}], "tags": ["kiem-tra-2"]}
+{"id": 124, "text": "gói 4G 70k", "items": [{"amount": 70000, "kind": "expense", "date": "2026-12-05", "key": "4g"}], "tags": ["kiem-tra-2"]}
+{"id": 125, "text": "mua kính 1tr 2", "items": [{"amount": 1200000, "kind": "expense", "date": "2026-12-05", "key": "kinh"}], "tags": ["kiem-tra-2"]}
+{"id": 126, "text": "bạn trả tiền ăn hôm trước 200k", "items": [{"amount": 200000, "kind": "income", "date": "2026-12-05", "key": "ban"}], "tags": ["kiem-tra-2"]}
+{"id": 127, "text": "hoàn tiền vé máy bay 1tr2", "items": [{"amount": 1200000, "kind": "income", "date": "2026-12-05", "key": "hoan"}], "tags": ["kiem-tra-2"]}
+{"id": 128, "text": "lazada hoàn 89k", "items": [{"amount": 89000, "kind": "income", "date": "2026-12-05", "key": "lazada"}], "tags": ["kiem-tra-2"]}
+{"id": 129, "text": "ăn sáng 30k ăn trưa 45k và tối 60k", "items": [{"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "an sang"}, {"amount": 45000, "kind": "expense", "date": "2026-12-05", "key": "an trua"}, {"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "toi"}], "tags": ["kiem-tra-2"]}
+{"id": 130, "text": "mua đồ 1 triệu 200", "items": [{"amount": 1200000, "kind": "expense", "date": "2026-12-05", "key": "do"}], "tags": ["kiem-tra-2"]}
+{"id": 131, "text": "tiền điện 1.200", "items": [{"amount": 1200000, "kind": "expense", "date": "2026-12-05", "key": "tien dien"}], "tags": ["kiem-tra-2"]}
+{"id": 132, "text": "mua dép 99", "items": [{"amount": 99000, "kind": "expense", "date": "2026-12-05", "key": "dep"}], "tags": ["kiem-tra-2"]}
+{"id": 133, "text": "Phở bò 45.000 đồng, cà phê 25.000.", "items": [{"amount": 45000, "kind": "expense", "date": "2026-12-05", "key": "pho"}, {"amount": 25000, "kind": "expense", "date": "2026-12-05", "key": "ca phe"}], "tags": ["kiem-tra-3"]}
+{"id": 134, "text": "Ăn sáng 30.000 đồng. Cà phê 20.000 đồng.", "items": [{"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "an sang"}, {"amount": 20000, "kind": "expense", "date": "2026-12-05", "key": "ca phe"}], "tags": ["kiem-tra-3"]}
+{"id": 135, "text": "Hôm qua đổ xăng 80 nghìn", "items": [{"amount": 80000, "kind": "expense", "date": "2026-12-04", "key": "xang"}], "tags": ["kiem-tra-3"]}
+{"id": 136, "text": "Tiền nhà 3 triệu rưỡi.", "items": [{"amount": 3500000, "kind": "expense", "date": "2026-12-05", "key": "tien nha"}], "tags": ["kiem-tra-3"]}
+{"id": 137, "text": "Mua rau 15 nghìn thịt 80 nghìn", "items": [{"amount": 15000, "kind": "expense", "date": "2026-12-05", "key": "rau"}, {"amount": 80000, "kind": "expense", "date": "2026-12-05", "key": "thit"}], "tags": ["kiem-tra-3"]}
+{"id": 138, "text": "Grab 35.000 đồng gửi xe 5.000 đồng", "items": [{"amount": 35000, "kind": "expense", "date": "2026-12-05", "key": "grab"}, {"amount": 5000, "kind": "expense", "date": "2026-12-05", "key": "gui xe"}], "tags": ["kiem-tra-3"]}
+{"id": 139, "text": "Lương tháng này 12 triệu.", "items": [{"amount": 12000000, "kind": "income", "date": "2026-12-05", "key": "luong"}], "tags": ["kiem-tra-3"]}
+{"id": 140, "text": "Cắt tóc 70.000, gội đầu 30.000.", "items": [{"amount": 70000, "kind": "expense", "date": "2026-12-05", "key": "cat toc"}, {"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "goi dau"}], "tags": ["kiem-tra-3"]}
+{"id": 141, "text": "Mua sữa 1 triệu 2.", "items": [{"amount": 1200000, "kind": "expense", "date": "2026-12-05", "key": "sua"}], "tags": ["kiem-tra-3"]}
+{"id": 142, "text": "Tiền điện 1.250.000 đồng", "items": [{"amount": 1250000, "kind": "expense", "date": "2026-12-05", "key": "tien dien"}], "tags": ["kiem-tra-3"]}
+{"id": 143, "text": "Trà sữa 2 ly 60.000", "items": [{"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "tra sua"}], "tags": ["kiem-tra-3"]}
+{"id": 144, "text": "Ăn trưa 45 ngàn, uống nước 10 ngàn", "items": [{"amount": 45000, "kind": "expense", "date": "2026-12-05", "key": "an trua"}, {"amount": 10000, "kind": "expense", "date": "2026-12-05", "key": "nuoc"}], "tags": ["kiem-tra-3"]}
+{"id": 145, "text": "Mua đồ ăn 200 nghìn với nước 20 nghìn", "items": [{"amount": 200000, "kind": "expense", "date": "2026-12-05", "key": "do an"}, {"amount": 20000, "kind": "expense", "date": "2026-12-05", "key": "nuoc"}], "tags": ["kiem-tra-3"]}
+{"id": 146, "text": "Đổ xăng 100.000 rửa xe 50.000", "items": [{"amount": 100000, "kind": "expense", "date": "2026-12-05", "key": "xang"}, {"amount": 50000, "kind": "expense", "date": "2026-12-05", "key": "rua xe"}], "tags": ["kiem-tra-3"]}
+{"id": 147, "text": "Mua quần áo hết 1.500.000", "items": [{"amount": 1500000, "kind": "expense", "date": "2026-12-05", "key": "quan ao"}], "tags": ["kiem-tra-3"]}
+{"id": 148, "text": "Tiền học 2,5 triệu", "items": [{"amount": 2500000, "kind": "expense", "date": "2026-12-05", "key": "tien hoc"}], "tags": ["kiem-tra-3"]}
+{"id": 149, "text": "Mẹ cho 500 nghìn.", "items": [{"amount": 500000, "kind": "income", "date": "2026-12-05", "key": "me"}], "tags": ["kiem-tra-3"]}
+{"id": 150, "text": "Ăn tối 150 nghìn đồng", "items": [{"amount": 150000, "kind": "expense", "date": "2026-12-05", "key": "an toi"}], "tags": ["kiem-tra-3"]}
+{"id": 151, "text": "Taxi 120.000 đồng.", "items": [{"amount": 120000, "kind": "expense", "date": "2026-12-05", "key": "taxi"}], "tags": ["kiem-tra-3"]}
+{"id": 152, "text": "Bánh mì 20 nghìn, sữa đậu nành 10 nghìn, xôi 15 nghìn.", "items": [{"amount": 20000, "kind": "expense", "date": "2026-12-05", "key": "banh mi"}, {"amount": 10000, "kind": "expense", "date": "2026-12-05", "key": "sua dau"}, {"amount": 15000, "kind": "expense", "date": "2026-12-05", "key": "xoi"}], "tags": ["kiem-tra-3"]}
+{"id": 153, "text": "Tiền nước 87.500 đồng", "items": [{"amount": 87500, "kind": "expense", "date": "2026-12-05", "key": "tien nuoc"}], "tags": ["kiem-tra-3"]}
+{"id": 154, "text": "Phí ship 15k", "items": [{"amount": 15000, "kind": "expense", "date": "2026-12-05", "key": "ship"}], "tags": ["kiem-tra-3"]}
+{"id": 155, "text": "Mua thuốc 85 nghìn 500", "items": [{"amount": 85500, "kind": "expense", "date": "2026-12-05", "key": "thuoc"}], "tags": ["kiem-tra-3"]}
+{"id": 156, "text": "Siêu thị 1 triệu 350 nghìn", "items": [{"amount": 1350000, "kind": "expense", "date": "2026-12-05", "key": "sieu thi"}], "tags": ["kiem-tra-3"]}
+{"id": 157, "text": "Ăn phở 50.000 Uống cà phê 30.000", "items": [{"amount": 50000, "kind": "expense", "date": "2026-12-05", "key": "pho"}, {"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "ca phe"}], "tags": ["kiem-tra-3"]}
+{"id": 158, "text": "1 chục bánh bao 60k", "items": [{"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "banh bao"}], "tags": ["them-0612", "chuc"]}
+{"id": 159, "text": "1 chục trứng 35k", "items": [{"amount": 35000, "kind": "expense", "date": "2026-12-05", "key": "trung"}], "tags": ["them-0612", "chuc"]}
+{"id": 160, "text": "2 chục cam 100k", "items": [{"amount": 100000, "kind": "expense", "date": "2026-12-05", "key": "cam"}], "tags": ["them-0612", "chuc"]}
+{"id": 161, "text": "mua 1 chục bánh bao 60k", "items": [{"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "banh bao"}], "tags": ["them-0612", "chuc"]}
+{"id": 162, "text": "trứng 1 chục 35k", "items": [{"amount": 35000, "kind": "expense", "date": "2026-12-05", "key": "trung"}], "tags": ["them-0612", "chuc"]}
+{"id": 163, "text": "mua chục trứng 30k", "items": [{"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "trung"}], "tags": ["them-0612", "chuc"]}
+{"id": 164, "text": "lấy 2 chục trứng gà 70k", "items": [{"amount": 70000, "kind": "expense", "date": "2026-12-05", "key": "trung"}], "tags": ["them-0612", "chuc"]}
+{"id": 165, "text": "rau 2 chục thịt 5 chục", "items": [{"amount": 20000, "kind": "expense", "date": "2026-12-05", "key": "rau"}, {"amount": 50000, "kind": "expense", "date": "2026-12-05", "key": "thit"}], "tags": ["them-0612", "chuc"]}
+{"id": 166, "text": "cắt tóc 8 chục", "items": [{"amount": 80000, "kind": "expense", "date": "2026-12-05", "key": "cat toc"}], "tags": ["them-0612", "chuc"]}
+{"id": 167, "text": "cafe 30k x 2", "items": [{"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "cafe"}], "tags": ["them-0612", "nhan"]}
+{"id": 168, "text": "mua sách 100k x 3", "items": [{"amount": 300000, "kind": "expense", "date": "2026-12-05", "key": "sach"}], "tags": ["them-0612", "nhan"]}
+{"id": 169, "text": "trà sữa 45k x2", "items": [{"amount": 90000, "kind": "expense", "date": "2026-12-05", "key": "tra sua"}], "tags": ["them-0612", "nhan"]}
+{"id": 170, "text": "cà phê ba mươi nghìn nhân hai", "items": [{"amount": 60000, "kind": "expense", "date": "2026-12-05", "key": "ca phe"}], "tags": ["them-0612", "nhan", "noi"]}
+{"id": 171, "text": "mua 4 bánh 10k 1 cái", "items": [{"amount": 40000, "kind": "expense", "date": "2026-12-05", "key": "banh"}], "tags": ["them-0612", "don-gia"]}
+{"id": 172, "text": "phở 2 tô 45k/tô", "items": [{"amount": 90000, "kind": "expense", "date": "2026-12-05", "key": "pho"}], "tags": ["them-0612", "don-gia"]}
+{"id": 173, "text": "cafe 25k/ly 2 ly", "items": [{"amount": 50000, "kind": "expense", "date": "2026-12-05", "key": "cafe"}], "tags": ["them-0612", "don-gia"]}
+{"id": 174, "text": "nước 10k 1 chai mua 3 chai", "items": [{"amount": 30000, "kind": "expense", "date": "2026-12-05", "key": "nuoc"}], "tags": ["them-0612", "don-gia"]}
+{"id": 175, "text": "tháng trước tiền điện 500k", "items": [{"amount": 500000, "kind": "expense", "date": "2026-11-05", "key": "tien dien"}], "tags": ["them-0612", "ngay"]}
+{"id": 176, "text": "đầu tháng đóng học 2tr", "items": [{"amount": 2000000, "kind": "expense", "date": "2026-12-01", "key": "hoc"}], "tags": ["them-0612", "ngay"]}
+{"id": 177, "text": "cuối tuần đi chơi 1tr", "items": [{"amount": 1000000, "kind": "expense", "date": "2026-12-05", "key": "choi"}], "tags": ["them-0612", "ngay"]}
+{"id": 178, "text": "đầu tuần mua đồ 300k", "items": [{"amount": 300000, "kind": "expense", "date": "2026-11-30", "key": "do"}], "tags": ["them-0612", "ngay"]}
+{"id": 179, "text": "cuối tháng trước đóng tiền nhà 5tr", "items": [{"amount": 5000000, "kind": "expense", "date": "2026-11-30", "key": "tien nha"}], "tags": ["them-0612", "ngay"]}
+{"id": 180, "text": "tuần trước nữa mua áo 500k", "items": [{"amount": 500000, "kind": "expense", "date": "2026-11-21", "key": "ao"}], "tags": ["them-0612", "ngay"]}
+{"id": 181, "text": "tuần này mua giày 900k", "items": [{"amount": 900000, "kind": "expense", "date": "2026-12-05", "key": "giay"}], "tags": ["them-0612", "ngay"]}
+{"id": 182, "text": "chị trả lại tiền 200k", "items": [{"amount": 200000, "kind": "income", "date": "2026-12-05", "key": "tra lai"}], "tags": ["them-0612", "thu"]}
+{"id": 183, "text": "trúng thưởng 1tr", "items": [{"amount": 1000000, "kind": "income", "date": "2026-12-05", "key": "trung thuong"}], "tags": ["them-0612", "thu"]}
+{"id": 184, "text": "thu hồi nợ 500k", "items": [{"amount": 500000, "kind": "income", "date": "2026-12-05", "key": "thu hoi"}], "tags": ["them-0612", "thu"]}
+{"id": 185, "text": "tiền tăng ca 1tr2", "items": [{"amount": 1200000, "kind": "income", "date": "2026-12-05", "key": "tang ca"}], "tags": ["them-0612", "thu"]}
+{"id": 186, "text": "shopee hoàn lại 50k", "items": [{"amount": 50000, "kind": "income", "date": "2026-12-05", "key": "shopee"}], "tags": ["them-0612", "thu"]}
+{"id": 187, "text": "mua thuốc 85 nghìn 500 đồng", "items": [{"amount": 85500, "kind": "expense", "date": "2026-12-05", "key": "thuoc"}], "tags": ["them-0612", "so-le"]}

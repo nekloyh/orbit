@@ -18,6 +18,7 @@ import {
   habitTipsRequest,
   hashText,
   mentionsDebt,
+  mentionsPerson,
   monthReviewLines,
   numbersIn,
   parseRequest,
@@ -56,7 +57,27 @@ describe('A-03 tách câu bằng AI', () => {
     expect(items).toEqual([
       { note: 'phở', amount: 45_000, kind: 'expense', categoryId: 'an-uong', date: TODAY },
       { note: 'grab', amount: 60_000, kind: 'expense', categoryId: 'khac-chi', date: '2026-11-30' },
-      { note: 'thưởng', amount: 2_000_000, kind: 'income', categoryId: 'thuong', date: TODAY },
+      // Ngày tới (dayOffset 3) thì về hôm nay và gắn chưa chắc, không lặng lẽ đổi ngày.
+      { note: 'thưởng', amount: 2_000_000, kind: 'income', categoryId: 'thuong', date: TODAY, unsure: true },
+    ]);
+  });
+
+  it('ngày AI đọc ra ngoài 31 ngày qua ("hôm 2/11…" thành −40): dùng hôm nay và gắn chưa chắc', () => {
+    const items = acceptParse(
+      {
+        items: [
+          { note: 'sửa xe', amount: 300000, kind: 'expense', category: 'Đi lại', dayOffset: -40 },
+          { note: 'phở', amount: 45000, kind: 'expense', category: 'Ăn uống', dayOffset: -31 },
+          { note: 'cơm', amount: 35000, kind: 'expense', category: 'Ăn uống', dayOffset: 1.5 },
+        ],
+      },
+      cats,
+      TODAY,
+    )!;
+    expect(items.map((i) => [i.date, i.unsure])).toEqual([
+      [TODAY, true],
+      ['2026-10-31', undefined],
+      [TODAY, true],
     ]);
   });
 
@@ -107,6 +128,13 @@ describe('A-03 tách câu bằng AI', () => {
     expect(mentionsDebt('Tháng này Hùng trả bao nhiêu rồi?', ['Nguyễn Văn Hùng'])).toBe(true);
     expect(mentionsDebt('thang nay hung tra bao nhieu', ['Nguyễn Văn Hùng'])).toBe(true);
     expect(mentionsDebt('Tháng này chi bao nhiêu?', ['Chị Lan'])).toBe(false);
+  });
+
+  it('v0.16.3: "có tên người" chỉ khi câu thật sự có tên người trong sổ, không phải chữ vay nợ hay "chia"', () => {
+    expect(mentionsPerson('chia tiền lẩu bao nhiêu', ['Hùng', 'Nam'])).toBe(false);
+    expect(mentionsPerson('trả nợ bao nhiêu', ['Hùng'])).toBe(false);
+    expect(mentionsPerson('Hùng còn nợ bao nhiêu', ['Hùng'])).toBe(true);
+    expect(mentionsPerson('lan con no bao nhieu', ['Chị Lan'])).toBe(true);
   });
 });
 
@@ -172,6 +200,21 @@ describe('A-05 nhận xét tổng kết', () => {
     expect(acceptReview({ title: '', points: ['a'], suggestion: '' })).toBeNull();
     expect(acceptReview({ title: 't', points: [], suggestion: '' })).toBeNull();
     expect(acceptReview({ title: 'x'.repeat(200), points: ['a'], suggestion: '' })?.title).toHaveLength(90);
+  });
+
+  it('v0.16.3: mọi số trong nhận xét phải có trong số liệu đã gửi; số viết gọn được làm tròn; số của lời khuyên bỏ qua', () => {
+    const r = reviewRequest('month', month);
+    const ok = { title: 'Chi tăng 13%', points: ['Tổng chi 9.000.000 ₫, tháng trước 8.000.000 ₫.', 'Ăn uống 4 triệu.'], suggestion: 'Đi bộ 15 phút thay vì đi Grab.' };
+    expect(r.accept(ok)).toEqual(ok);
+    expect(acceptReview(ok, month)).toEqual(ok);
+    // Bịa số tiền gợi ý, đổi phần trăm: không dùng.
+    expect(r.accept({ ...ok, suggestion: 'Đặt hạn mức 3.500.000 ₫ cho Ăn uống.' })).toBeNull();
+    expect(r.accept({ ...ok, title: 'Chi tăng 20%' })).toBeNull();
+    // Làm tròn đúng chữ số cuối thì được, lệch hơn thì không.
+    const lines = [{ label: 'Tổng chi', value: '1.253.000 ₫' }];
+    expect(acceptReview({ title: 'Tháng chi 1,25 triệu', points: ['a'], suggestion: '' }, lines)).not.toBeNull();
+    expect(acceptReview({ title: 'Tháng chi 1,3 triệu', points: ['a'], suggestion: '' }, lines)).not.toBeNull();
+    expect(acceptReview({ title: 'Tháng chi 1,5 triệu', points: ['a'], suggestion: '' }, lines)).toBeNull();
   });
 
   it('băm ổn định', () => {
@@ -277,6 +320,31 @@ describe('Q-04 hỏi đáp: AI chọn hàm, app tính, AI diễn đạt', () => 
     const nov = runQuery({ fn: 'total_expense', period: 'month', month: 11 }, { ...ctx, txs: [tx({ amount: 400_000, date: '2026-11-02' })] });
     expect(acceptAnswer({ answer: 'Tháng 11 bạn chi tiêu ở mức vừa phải.' }, 'tháng 11 chi bao nhiêu', nov)).toBeNull();
   });
+
+  it('v0.16.3: số chính phải đi với đúng danh mục; "bớt", "đỡ tốn" là chiều giảm; số của kỳ không dùng làm số đếm', () => {
+    const ctx = { categories: cats, today: '2026-12-10' };
+    const food = runQuery({ fn: 'total_expense', period: 'this_month', categoryId: 'an-uong' }, { ...ctx, txs: [tx({ amount: 1_405_000, date: '2026-12-02', categoryId: 'an-uong' })] });
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi cho Cà phê 1.405.000 ₫.' }, 'ăn uống', food, cats)).toBeNull();
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi cho ăn uống 1.405.000 ₫.' }, 'ăn uống', food, cats)).not.toBeNull();
+
+    const top = runQuery({ fn: 'top_category', period: 'this_month' }, {
+      ...ctx,
+      txs: [tx({ amount: 900_000, date: '2026-12-02', categoryId: 'mua-sam' }), tx({ amount: 300_000, date: '2026-12-03', categoryId: 'an-uong' })],
+    });
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi nhiều nhất cho Ăn uống: 900.000 ₫.' }, 'chi gì nhiều nhất', top, cats)).toBeNull();
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi nhiều nhất cho Mua sắm: 900.000 ₫.' }, 'chi gì nhiều nhất', top, cats)).not.toBeNull();
+
+    const cmp = runQuery({ fn: 'compare', period: 'this_month' }, {
+      ...ctx,
+      txs: [tx({ amount: 1_405_000, date: '2026-12-02' }), tx({ amount: 400_000, date: '2026-11-02' })],
+    });
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi 1.405.000 ₫, bớt so với tháng trước.' }, 'so với tháng trước', cmp)).toBeNull();
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi 1.405.000 ₫, đỡ tốn hơn tháng trước.' }, 'so với tháng trước', cmp)).toBeNull();
+
+    // Kỳ là tháng 12: "tháng 12" được, "12 khoản" là bịa số đếm.
+    expect(acceptAnswer({ answer: 'Tháng 12 bạn chi cho Ăn uống 1.405.000 ₫.' }, 'ăn uống', food, cats)).not.toBeNull();
+    expect(acceptAnswer({ answer: 'Tháng này bạn chi cho Ăn uống 1.405.000 ₫ qua 12 khoản.' }, 'ăn uống', food, cats)).toBeNull();
+  });
 });
 
 describe('H-07 gợi ý thói quen bằng AI', () => {
@@ -307,6 +375,13 @@ describe('H-07 gợi ý thói quen bằng AI', () => {
     expect(acceptTips({ tips: [' Đọc 5 phút trước khi ngủ. ', '', 'b', 'c', 'd'] })).toEqual(['Đọc 5 phút trước khi ngủ.', 'b', 'c']);
     expect(acceptTips({ tips: [] })).toBeNull();
     expect(acceptTips({})).toBeNull();
+  });
+
+  it('v0.16.3: số lần, số ngày trong gợi ý phải đúng số liệu đã gửi', () => {
+    const r = habitTipsRequest(rows, '2026-11-30');
+    expect(r.accept({ tips: ['Đọc sách tụt từ 6 xuống 2 lần, thử đọc 5 trang trước khi ngủ.'] })).not.toBeNull();
+    expect(r.accept({ tips: ['Bạn đã bỏ đọc sách 5 ngày liền.'] })).toBeNull();
+    expect(acceptTips({ tips: ['Gym đã 4 tuần liên tục.'] }, habitTipLines(rows))).toBeNull();
   });
 });
 
@@ -345,6 +420,18 @@ describe('D-77 đọc ảnh', () => {
     expect(acceptPhoto({ ...ok, amount: 1.5 }, DEFAULT_CATEGORIES, today)).toBeNull();
     expect(acceptPhoto({ ...ok, kind: 'x' }, DEFAULT_CATEGORIES, today)).toBeNull();
     expect(acceptPhoto(null, DEFAULT_CATEGORIES, today)).toBeNull();
+  });
+
+  it('v0.16.3: loại thu/chi của model lệch với chữ trên ảnh thì gắn chưa chắc, không tự đổi', () => {
+    const unsure = (over: Record<string, unknown>) => {
+      const r = acceptPhoto({ ...ok, ...over }, DEFAULT_CATEGORIES, today);
+      return r?.kind === 'item' ? [r.item.kind, r.item.unsure === true] : null;
+    };
+    expect(unsure({ type: 'receipt', kind: 'income', category: 'Khác' })).toEqual(['income', true]);
+    expect(unsure({ kind: 'expense', note: 'hoàn tiền shopee' })).toEqual(['expense', true]);
+    expect(unsure({ kind: 'income', note: 'thanh toán tiền điện', category: 'Khác' })).toEqual(['income', true]);
+    expect(unsure({})).toEqual(['expense', false]);
+    expect(unsure({ kind: 'income', note: 'nhận lương tháng 11', category: 'Lương' })).toEqual(['income', false]);
   });
 });
 

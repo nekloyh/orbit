@@ -1,15 +1,16 @@
 /**
  * Quỹ đạo cuối tháng và Ghi là thử (SPEC-v0.10, D-76): với nhịp tiêu gần đây thì cuối tháng dư hay thiếu bao nhiêu.
- * Chỉ tính tiền để tiêu (như `flexSpentOf`): khoản cố định của kế hoạch và chi từ quỹ nằm ngoài.
+ * Chỉ tính tiền để tiêu (isFlexSpend, như `flexSpentOf`): khoản cố định của kế hoạch và chi từ quỹ nằm ngoài.
  *
  * Nhịp một ngày = trung bình tiền tiêu của tối đa 14 ngày ngay trước hôm nay (lấy cả ngày của tháng trước, không lấy ngày
  * trước khi bắt đầu dùng Orbit). Ngày tiêu hơn 3 lần ngày thường (trung vị các ngày có tiêu) chỉ tính bằng 3 lần, để một
  * khoản lớn hiếm gặp không bị nhân lên cho mọi ngày còn lại. Hôm nay không vào nhịp vì chưa hết ngày.
  * Dự báo = đã tiêu tới hết hôm qua + max(đã tiêu hôm nay, nhịp) + nhịp × số ngày sau hôm nay.
  */
-import type { Budget } from './budget';
+import { type Budget, type FixedIdsOf, flexAmount, todayLeft } from './budget';
 import { addDays, dateInMonth, dayOf, daysInMonth, formatDM, monthOf } from './dates';
 import { floorTo, formatCompact } from './money';
+import { median } from './text';
 import type { Transaction } from './types';
 
 export const FORECAST_WINDOW = 14;
@@ -30,17 +31,12 @@ export interface Forecast {
   runOut: string | null;
 }
 
-function median(sorted: number[]): number {
-  const m = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
-}
-
 /**
- * Nhịp một ngày. `fixedIds`: khoản cố định của kế hoạch tháng này. Giao dịch của tháng khác mà gắn khoản cố định thì
- * cũng bỏ, vì đó là hóa đơn của kế hoạch tháng ấy. null khi chưa đủ `FORECAST_MIN_DAYS` ngày có ghi.
+ * Nhịp một ngày. `fixedIds`: khoản cố định theo kế hoạch của từng tháng (isFlexSpend). Tháng không có kế hoạch trong tay
+ * (thường là tháng trước) thì tin dấu gắn: khoản gắn khoản cố định là hóa đơn của kế hoạch tháng ấy, không phải tiền tiêu.
+ * null khi chưa đủ `FORECAST_MIN_DAYS` ngày có ghi.
  */
-export function dailyRate(txs: Transaction[], today: string, fixedIds: ReadonlySet<string>, start?: string): number | null {
-  const month = monthOf(today);
+export function dailyRate(txs: Transaction[], today: string, fixedIds: FixedIdsOf, start?: string): number | null {
   let from = addDays(today, -FORECAST_WINDOW);
   if (start && start > from) from = start;
   const flex = new Map<string, number>();
@@ -48,9 +44,7 @@ export function dailyRate(txs: Transaction[], today: string, fixedIds: ReadonlyS
   for (const t of txs) {
     if (t.date < from || t.date >= today) continue;
     logged.add(t.date);
-    if ((t.kind !== 'expense' && t.kind !== 'refund') || t.goalId) continue;
-    if (t.fixedItemId && (fixedIds.has(t.fixedItemId) || monthOf(t.date) !== month)) continue;
-    flex.set(t.date, (flex.get(t.date) ?? 0) + (t.kind === 'expense' ? t.amount : -t.amount));
+    flex.set(t.date, (flex.get(t.date) ?? 0) + flexAmount(t, fixedIds(monthOf(t.date))));
   }
   if (logged.size < FORECAST_MIN_DAYS) return null;
   const days: number[] = [];
@@ -77,7 +71,7 @@ export function forecastFrom(b: Budget, rate: number, today: string, extraToday 
 }
 
 /** null khi tháng của kế hoạch không chứa hôm nay, chưa có tiền để tiêu, hoặc chưa đủ ngày có ghi. */
-export function forecastOf(b: Budget, txs: Transaction[], today: string, fixedIds: ReadonlySet<string>, start?: string): Forecast | null {
+export function forecastOf(b: Budget, txs: Transaction[], today: string, fixedIds: FixedIdsOf, start?: string): Forecast | null {
   if (b.flexMonth <= 0 || b.month !== monthOf(today)) return null;
   const rate = dailyRate(txs, today, fixedIds, start);
   return rate === null ? null : forecastFrom(b, rate, today);
@@ -117,20 +111,20 @@ function dayCount(n: number): string {
 
 /**
  * Dòng thử ở màn Ghi: một khoản chi thường `amount` ghi cho hôm nay thì sao. Trả về các vế, nối bằng " · ".
- * Khoản nằm trong phần của hôm nay: chỉ nói hôm nay còn bao nhiêu. Lớn hơn: quy ra ngày tiêu (từ 1,5 ngày) hoặc nói phần quá,
- * rồi nói cuối tháng dư hay thiếu (khi đã có nhịp). null khi không có gì đáng nói (chưa gõ số, tháng đã vượt từ trước).
+ * Còn, hết hay quá phần hôm nay: đúng điều dòng "hôm nay" ở Tổng quan sẽ nói sau khi lưu (todayLeft). Quá phần thì quy ra
+ * ngày tiêu (từ 1,5 ngày) hoặc nói phần quá, rồi nói cuối tháng dư hay thiếu (khi đã có nhịp).
+ * null khi không có gì đáng nói (chưa gõ số, tháng đã vượt từ trước).
  */
 export function tryWords(b: Budget, rate: number | null, today: string, amount: number): Words[] | null {
   if (amount <= 0 || b.flexMonth <= 0 || b.month !== monthOf(today) || !b.daily) return null;
-  const rest = b.daily.upper - Math.max(0, b.todayFlexSpent);
-  if (amount <= rest) {
-    const left = floorTo(rest - amount, 10_000);
-    return [left > 0 ? { text: 'Lưu xong, hôm nay còn', value: formatCompact(left) } : { text: 'Lưu xong là hết phần của hôm nay' }];
-  }
+  const after = todayLeft({ ...b, flexSpent: b.flexSpent + amount, flexLeft: b.flexLeft - amount, todayFlexSpent: b.todayFlexSpent + amount });
+  if (!after) return null;
+  if (after.kind === 'left') return [{ text: 'Lưu xong, hôm nay còn', value: after.label }];
+  if (after.kind === 'done') return [{ text: 'Lưu xong là hết phần của hôm nay' }];
   const out: Words[] = [];
   const days = amount / (b.flexMonth / daysInMonth(b.month));
   if (days >= 1.5) out.push({ text: `Bằng ${dayCount(days)} ngày tiêu` });
-  else out.push({ text: 'Quá phần hôm nay', value: formatCompact(Math.ceil((amount - Math.max(0, rest)) / 10_000) * 10_000) });
+  else out.push({ text: 'Quá phần hôm nay', value: after.label });
   if (amount > b.flexLeft) out.push({ text: 'vượt tiền để tiêu của tháng', value: about(amount - b.flexLeft, true), bad: true });
   else if (rate !== null) {
     const f = forecastFrom(b, rate, today, amount);

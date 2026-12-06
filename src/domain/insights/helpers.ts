@@ -15,11 +15,15 @@ export function installDate(ctx: InsightContext): string {
 }
 
 /**
- * Số ngày đã có lịch sử: từ ngày cài hoặc giao dịch sớm nhất (lấy mốc sớm hơn). Giao dịch sớm nhất lấy từ ctx.firstDate
- * (cả cơ sở dữ liệu), không từ ctx.txs vì ctx.txs chỉ gồm khoảng ngày gần đây (v0.15).
+ * Ngày bắt đầu dùng: ngày cài hoặc giao dịch sớm nhất (lấy mốc sớm hơn), như trang Tuần, trang Tháng. Giao dịch sớm nhất
+ * lấy từ ctx.firstDate (cả cơ sở dữ liệu), không từ ctx.txs vì ctx.txs chỉ gồm khoảng ngày gần đây (v0.15).
  */
-export function historyDays(ctx: InsightContext): number {
+export function startDate(ctx: InsightContext): string {
   const install = installDate(ctx);
-  const first = ctx.firstDate !== null && ctx.firstDate < install ? ctx.firstDate : install;
-  return diffDays(ctx.today, first);
+  return ctx.firstDate !== null && ctx.firstDate < install ? ctx.firstDate : install;
+}
+
+/** Số ngày đã có lịch sử, tính từ ngày bắt đầu dùng tới hôm nay. */
+export function historyDays(ctx: InsightContext): number {
+  return diffDays(ctx.today, startDate(ctx));
 }

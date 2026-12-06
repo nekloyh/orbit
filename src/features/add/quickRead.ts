@@ -3,7 +3,7 @@
  * AI luôn tách câu khi dùng được; bộ tách trên máy cho bản nháp hiện mờ lúc chờ và kết quả khi không dùng được AI.
  * Câu có chia tiền, vay nợ hoặc tên người trong sổ chỉ tách trên máy (D-23, D-48). Ảnh, ghi âm không lưu (D-77).
  */
-import { shrinkImage, type Clip } from '../../app/media';
+import type { Clip } from '../../app/media';
 import { askAI, transcribe } from '../../ai/client';
 import { acceptParse, acceptPhoto, mentionsDebt, mentionsSplit, parseRequest, photoRequest } from '../../ai/features';
 import { type AiFailReason, FAIL_TEXT } from '../../ai/openai';
@@ -11,11 +11,11 @@ import { addDays } from '../../domain/dates';
 import { formatNumber } from '../../domain/money';
 import { otherCategoryId, parseSentence } from '../../domain/parseSentence';
 import { markUnsure, type QuickItem } from '../../domain/quick';
+import { type SplitDraft, draftFromSentence } from '../../domain/splitDraft';
 import { extractSplits } from '../../domain/splitSentence';
 import { normalizeSpokenAmounts } from '../../domain/spokenAmount';
 import type { History } from '../../domain/parseLine';
 import type { Category } from '../../domain/types';
-import { type SplitDraft, draftFromSentence } from '../split/SplitSheet';
 
 export interface QuickBill {
   id: string;
@@ -123,6 +123,8 @@ const FAIL_WHAT: Partial<Record<AiFailReason, string>> = {
   timeout: 'AI trả lời quá 20 giây, chưa đọc được',
   auth: 'Key AI không hợp lệ, chưa đọc được',
   rate: 'OpenAI đang giới hạn lượt gọi, chưa đọc được',
+  quota: 'Tài khoản OpenAI hết tiền hoặc đã chạm hạn mức chi tiêu, chưa đọc được',
+  model: 'Model đang chọn không dùng được với key này, chưa đọc được',
 };
 const failText = (what: 'ảnh' | 'giọng nói', reason: AiFailReason) => `${FAIL_WHAT[reason] ?? 'Chưa đọc được'} ${what}. Gõ câu ở đây cũng được.`;
 
@@ -133,6 +135,32 @@ export async function hear(clip: Clip): Promise<{ ok: true; text: string } | { o
   if (!r.ok) return { ok: false, note: r.reason === 'invalid' ? 'Chưa nghe rõ. Nói lại, hoặc gõ câu ở đây.' : failText('giọng nói', r.reason) };
   const text = normalizeSpokenAmounts(r.text).trim();
   return text ? { ok: true, text } : { ok: false, note: 'Chưa nghe rõ. Nói lại, hoặc gõ câu ở đây.' };
+}
+
+/** Cạnh dài tối đa của ảnh gửi đi: đo 04/12/2026, ảnh 1.024 điểm đọc đúng tổng tiền với 1.100–1.300 token. */
+export const IMAGE_EDGE = 1_024;
+
+/** Ảnh người dùng chọn → data URL JPEG, cạnh dài tối đa IMAGE_EDGE. Trình duyệt tự xoay theo EXIF khi vẽ. */
+export async function shrinkImage(file: Blob, edge = IMAGE_EDGE): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas');
+    ctx.fillStyle = '#fff'; // ảnh PNG trong suốt: nền trắng thay vì đen khi đổi sang JPEG
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** Nhiều nhất 5 ảnh một lượt: mỗi ảnh khoảng 1.400 token. */

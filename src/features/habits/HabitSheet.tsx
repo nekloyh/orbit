@@ -7,6 +7,7 @@ import { db } from '../../db/schema';
 import type { Habit } from '../../domain/types';
 import { Button, Chip, Segmented, TextField } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
+import { useChanged } from '../../ui/useChanged';
 
 export function HabitSheet({ id, onClose }: { id?: string; onClose: () => void }) {
   const existing = useLiveQuery<Habit | null>(async () => (id ? ((await db.habits.get(id)) ?? null) : null), [id]);
@@ -19,6 +20,7 @@ function HabitForm({ habit, onClose }: { habit?: Habit; onClose: () => void }) {
   const [name, setName] = useState(habit?.name ?? '');
   const [mode, setMode] = useState<'daily' | 'weekly'>(habit && habit.perWeek < 7 ? 'weekly' : 'daily');
   const [perWeek, setPerWeek] = useState(habit && habit.perWeek < 7 ? habit.perWeek : 3);
+  const dirty = useChanged({ name, mode, perWeek });
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const error = tried && !name.trim() ? 'Nhập tên thói quen.' : undefined;
@@ -49,6 +51,7 @@ function HabitForm({ habit, onClose }: { habit?: Habit; onClose: () => void }) {
     <Sheet
       title={habit ? 'Sửa thói quen' : 'Thói quen mới'}
       onClose={onClose}
+      dirty={dirty}
       footer={
         <Button block disabled={saving} onClick={() => void save()} data-testid="habit-save">
           {habit ? 'Lưu' : 'Thêm thói quen'}

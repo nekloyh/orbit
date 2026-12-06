@@ -137,11 +137,14 @@ describe('Tiếng lóng và số lượng nhân đơn giá', () => {
     expect(amounts('bút bi 10 cái x 5k')).toEqual([50_000]);
   });
   it('chưa đọc được thì báo lại, không đoán', () => {
-    for (const text of ['trà sữa băm lăm', 'đi chợ hai lít', 'đổ xăng trăm rưởi']) {
+    for (const text of ['trà sữa băm lăm']) {
       const r = read(text);
       expect(r.items, text).toEqual([]);
       expect(r.skipped, text).toHaveLength(1);
     }
+    // v0.16.3: "trăm rưởi" (gõ sai của "rưỡi") đã đọc được; "hai lít" ở cuối vế là 200 nghìn như "2 xị" (bo-7).
+    expect(amounts('đổ xăng trăm rưởi')).toEqual([150_000]);
+    expect(amounts('đi chợ hai lít')).toEqual([200_000]);
   });
 });
 
@@ -367,5 +370,255 @@ describe('Vòng 2: số nói bằng chữ không dấu', () => {
     expect(normalizeSpokenAmounts('ba tram nghin')).toBe('300.000');
     // Câu có dấu: chữ không dấu lẫn vào không đổi.
     expect(normalizeSpokenAmounts('đi tram xang hai nghin')).toBe('đi tram xang hai nghin');
+  });
+});
+
+/** Một dòng đọc ra: [số tiền, loại, ngày (MM-DD), chưa chắc]. */
+const items = (text: string, today = TODAY) =>
+  parseSentence(normalizeSpokenAmounts(text), cats, [], today).items.map((i) => [i.amount, i.kind[0], i.date.slice(5), i.unsure === true]);
+
+describe('v0.16.3: đọc đúng hoặc gắn chưa chắc, không đoán ngầm (bo-5)', () => {
+  it('"N chục" trước món là số lượng, không phải 10 nghìn; "chục" ở chỗ số tiền vẫn là tiền', () => {
+    expect(amounts('1 chục bánh bao 60k')).toEqual([60_000]);
+    expect(amounts('1 chục trứng 35k')).toEqual([35_000]);
+    expect(amounts('2 chục cam 100k')).toEqual([100_000]);
+    expect(amounts('mua 1 chục bánh bao 60k')).toEqual([60_000]);
+    expect(amounts('trứng 1 chục 35k')).toEqual([35_000]);
+    expect(amounts('rau 2 chục thịt 5 chục')).toEqual([20_000, 50_000]);
+    expect(amounts('mua 2 chục rau')).toEqual([20_000]);
+    expect(amounts('cắt tóc 8 chục')).toEqual([80_000]);
+  });
+
+  it('nhân viết sau số tiền: "x 2", "x2", "nhân hai"; bỏ phép nhân khỏi ghi chú', () => {
+    expect(rows('cafe 30k x 2')).toEqual([[60_000, 'cafe', false]]);
+    expect(amounts('mua sách 100k x 3')).toEqual([300_000]);
+    expect(amounts('trà sữa 45k x2')).toEqual([90_000]);
+    expect(amounts('cà phê ba mươi nghìn nhân hai')).toEqual([60_000]);
+    expect(rows('cafe 30k nhân viên')).toEqual([[30_000, 'cafe nhân viên', false]]);
+  });
+
+  it('đơn giá sau số tiền: "45k/tô", "1 cái", "1 chai … 3 chai"; nói đơn giá mà không có số lượng thì chưa chắc', () => {
+    expect(rows('phở 2 tô 45k/tô')).toEqual([[90_000, 'phở 2 tô', false]]);
+    expect(amounts('cafe 25k/ly 2 ly')).toEqual([50_000]);
+    expect(amounts('nước 10k 1 chai mua 3 chai')).toEqual([30_000]);
+    expect(amounts('mua 4 bánh 10k 1 cái')).toEqual([40_000]);
+    expect(rows('cafe 25k mỗi ly')).toEqual([[25_000, 'cafe mỗi ly', true]]);
+    expect(rows('cafe 25k/ly')).toEqual([[25_000, 'cafe', true]]);
+    expect(rows('bánh 10k 1 cái')).toEqual([[10_000, 'bánh 1 cái', false]]);
+  });
+
+  it('số trơn hay số lượng đứng ngay sau số tiền: tổng hay đơn giá chưa rõ, gắn chưa chắc', () => {
+    expect(rows('phở 45k 2')).toEqual([[45_000, 'phở 2', true]]);
+    expect(rows('thẻ cào 100k 2 cái')).toEqual([[100_000, 'thẻ cào 2 cái', true]]);
+    expect(rows('trà sữa 2 ly 60k')).toEqual([[60_000, 'trà sữa 2 ly', false]]);
+  });
+
+  it('"85 nghìn 500" là 85.500 ₫', () => {
+    expect(rows('Mua thuốc 85 nghìn 500')).toEqual([[85_500, 'Mua thuốc', false]]);
+    expect(amounts('mua thuốc 85 nghìn 500 đồng')).toEqual([85_500]);
+    expect(amounts('cơm 35 nghìn 100 nghìn')).not.toContain(35_100);
+  });
+
+  it('chữ chỉ một khoảng ở đầu vế đổi ngày theo quy ước và gắn chưa chắc', () => {
+    // Hôm nay thứ Bảy 05/12.
+    expect(items('tuần trước mua giày 900k')).toEqual([[900_000, 'e', '11-28', true]]);
+    expect(items('tuần trước nữa mua áo 500k')).toEqual([[500_000, 'e', '11-21', true]]);
+    expect(items('tháng trước tiền điện 500k')).toEqual([[500_000, 'e', '11-05', true]]);
+    expect(items('đầu tháng đóng học 2tr')).toEqual([[2_000_000, 'e', '12-01', true]]);
+    expect(items('đầu tuần mua đồ 300k')).toEqual([[300_000, 'e', '11-30', true]]);
+    expect(items('cuối tuần đi chơi 1tr')).toEqual([[1_000_000, 'e', '12-05', true]]);
+    expect(items('cuối tháng trước đóng tiền nhà 5tr')).toEqual([[5_000_000, 'e', '11-30', true]]);
+    expect(items('tuần này mua giày 900k')).toEqual([[900_000, 'e', '12-05', true]]);
+    expect(items('tuan truoc mua giay 900k')).toEqual([[900_000, 'e', '11-28', true]]);
+    // Thứ Tư 02/12: "cuối tuần" là Chủ nhật vừa qua; "cuối tháng" trước ngày 21 là ngày cuối tháng trước.
+    expect(items('cuối tuần đi chơi 1tr', WED)).toEqual([[1_000_000, 'e', '11-29', true]]);
+    expect(items('cuối tháng đóng tiền nhà 5tr', WED)).toEqual([[5_000_000, 'e', '11-30', true]]);
+    // Giữa vế: khoảng theo tuần đổi ngày; "tiền điện tháng trước" là tên kỳ hóa đơn, giữ hôm nay.
+    expect(items('mua giày tuần trước 900k')).toEqual([[900_000, 'e', '11-28', true]]);
+    expect(items('tiền điện tháng trước 500k')).toEqual([[500_000, 'e', '12-05', false]]);
+    expect(rows('tuần trước mua giày 900k')[0]![1]).toBe('mua giày');
+    // Giữ nguyên: "tháng 11", "hai hôm trước", "tuần trước thứ 7".
+    expect(items('tháng 11 tiền điện 500k')).toEqual([[500_000, 'e', '12-05', false]]);
+    expect(items('hai hôm trước mua giày 1 triệu 5')).toEqual([[1_500_000, 'e', '12-03', false]]);
+    expect(items('tuần trước thứ 7 ăn nhậu 500k')).toEqual([[500_000, 'e', '11-28', false]]);
+  });
+
+  it('chiều thu: nơi bán hoàn tiền, người khác trả mình, trúng số, thu hồi, tăng ca', () => {
+    expect(kinds('lazada hoàn 89k')).toEqual(['income']);
+    expect(kinds('shopee hoàn lại 50k')).toEqual(['income']);
+    expect(items('bạn trả tiền ăn hôm trước 200k')).toEqual([[200_000, 'i', '12-05', true]]);
+    expect(kinds('chị Lan trả lại tiền 200k')).toEqual(['income']);
+    expect(kinds('mua vé số trúng 500k')).toEqual(['income']);
+    expect(kinds('trúng số 200k')).toEqual(['income']);
+    expect(kinds('thu hồi tiền cọc 5tr')).toEqual(['income']);
+    expect(kinds('tiền tăng ca 1tr2')).toEqual(['income']);
+    expect(kinds('cashback momo 15k')).toEqual(['income']);
+    // Giữ là khoản chi.
+    expect(kinds('mẹ trả hộ tiền điện 500k')).toEqual(['expense']);
+    expect(kinds('trả bạn 200k')).toEqual(['expense']);
+    expect(kinds('hoàn tiền cho khách 200k')).toEqual(['expense']);
+    expect(kinds('đi khám trúng thực 300k')).toEqual(['expense']);
+    expect(kinds('mua vé số 10k')).toEqual(['expense']);
+    // Thu mà chưa biết danh mục: không gán danh mục, để rơi vào Khác (có viền cam).
+    expect(incomeCue('mua vé số trúng')).toBe('khac');
+    expect(parseLine('bạn trả tiền ăn 200k', cats, [])?.categoryId).toBeNull();
+  });
+
+  it('số nói bằng chữ: "nửa triệu", "trăm rưỡi", "trăm hai"; "trăm năm" không phải số tiền', () => {
+    expect(amounts('nửa triệu tiền quà')).toEqual([500_000]);
+    expect(amounts('trăm rưỡi tiền ăn')).toEqual([150_000]);
+    expect(amounts('áo sơ mi trăm hai')).toEqual([120_000]);
+    expect(amounts('sạc dự phòng 3 trăm rưỡi')).toEqual([350_000]);
+    expect(normalizeSpokenAmounts('kỷ niệm trăm năm')).toBe('kỷ niệm trăm năm');
+  });
+});
+
+describe('v0.16.3 (bo-6): chiều thu/chi theo ai đưa tiền cho ai', () => {
+  const flagged = (text: string) => markUnsure(read(text).items, null, cats).map((i) => [i.kind, i.unsure]);
+
+  it('mình đưa tiền cho người khác là khoản chi, kể cả khi ghi chú có chữ của danh mục thu', () => {
+    for (const text of [
+      'mua thuốc bổ cho mẹ 480k',
+      'thuốc bổ cho bà 350k',
+      'trả lương giúp việc 4tr',
+      'trả lương thợ sửa nhà 3tr',
+      'phát lương bảo mẫu 5tr',
+      'thưởng cho con 200k vì được điểm 10',
+      'thưởng cho nhân viên 1tr',
+      'thuong cho be 100k',
+      'mua ban do cho con 60k',
+      'biếu bố mẹ 3 triệu',
+      'lì xì cháu 200k',
+      'li xi cho may dua chau 500k',
+      'mừng tân gia anh Nam 1 triệu',
+      'chuyển cho em gái 500k',
+      'gửi tiền cho mẹ 2tr',
+      'mua quà cho bố 300k',
+    ]) {
+      expect(kinds(text), text).toEqual(['expense']);
+    }
+  });
+
+  it('khoản chi vừa đổi chiều lấy danh mục chi theo từ khóa, không giữ danh mục thu', () => {
+    expect(read('mua thuốc bổ cho mẹ 480k').items[0]).toMatchObject({ kind: 'expense', categoryId: 'suc-khoe' });
+    expect(read('trả lương thợ sửa nhà 3tr').items[0]).toMatchObject({ kind: 'expense', categoryId: 'hoa-don' });
+  });
+
+  it('người khác đưa tiền cho mình, hoặc "được …", vẫn là khoản thu', () => {
+    for (const text of [
+      'mẹ cho 500k',
+      'anh trai cho em 1 triệu',
+      'mẹ cho con 200k',
+      'bố mẹ cho tiền mua xe 5 triệu',
+      'được bà ngoại cho 500k',
+      'sếp thưởng nóng 2tr',
+      'được thưởng tết 8 triệu',
+      'lì xì được 1tr2',
+      'chị gái tặng 300k',
+      'nhận lương tháng 11 15tr',
+      'được thưởng cho thành tích 1tr',
+    ]) {
+      expect(kinds(text), text).toEqual(['income']);
+    }
+  });
+
+  it('câu gõ không dấu "ban … duoc" là bán được tiền: khoản thu, có viền cam', () => {
+    expect(flagged('ban xe dap cu duoc 1tr2')).toEqual([['income', true]]);
+    // "ra chợ" gõ không dấu không phải "cho" + người nhận.
+    expect(kinds('ra cho ban do cu duoc 300k')).toEqual(['income']);
+  });
+
+  it('câu có vay, mượn, nợ: khoản có viền cam (Nhập nhanh không ghi vay nợ theo cách thường, D-48)', () => {
+    expect(flagged('Tuấn trả nợ 500k')[0]![1]).toBe(true);
+    expect(flagged('Lan trả nợ 1tr')[0]![1]).toBe(true);
+    expect(flagged('tuan tra no 500k')[0]![1]).toBe(true);
+    expect(flagged('trả nợ thẻ tín dụng 2tr')).toEqual([['expense', true]]);
+    // Chữ trông giống mà không phải vay nợ ("váy") thì không gắn cờ.
+    expect(flagged('mua váy 300k')).toEqual([['expense', false]]);
+  });
+});
+
+describe('v0.16.3 (bo-7): tiếng lóng "lít", số nói không dấu, đơn giá, chiều thu/chi', () => {
+  const flagged = (text: string) => markUnsure(read(text).items, null, cats).map((i) => [i.amount, i.kind, i.unsure]);
+
+  it('"lít" ở cuối vế là 100 nghìn, như "xị"; có danh từ hay số tiền theo sau thì là thể tích', () => {
+    expect(amounts('karaoke 1 lít')).toEqual([100_000]);
+    expect(amounts('thuê sân bóng 2 lít')).toEqual([200_000]);
+    expect(amounts('an lau 2 lit')).toEqual([200_000]);
+    expect(amounts('nhậu 3 lít, taxi 80k')).toEqual([300_000, 80_000]);
+    expect(amounts('sữa 1 lít 35k')).toEqual([35_000]);
+    expect(amounts('mua 2 lít dầu ăn 90k')).toEqual([90_000]);
+    // "xăng 2 lít" không có số tiền: đọc theo tiếng lóng nhưng chất lỏng thì có thể là thể tích, nên gắn chưa chắc.
+    expect(flagged('đổ xăng 2 lít')).toEqual([[200_000, 'expense', true]]);
+    expect(flagged('karaoke 1 lít')).toEqual([[100_000, 'expense', false]]);
+  });
+
+  it('chữ số đứng ngay trước "lít", "xị" được đọc: "hai lít", "ba xị"', () => {
+    expect(amounts('đi chợ hai lít')).toEqual([200_000]);
+    expect(amounts('nhậu ba xị')).toEqual([300_000]);
+    expect(amounts('mua hai lít sữa 70k')).toEqual([70_000]);
+  });
+
+  it('câu không dấu: cụm số kết bằng "chuc", "tram", "tram ruoi" ở cuối vế được đọc', () => {
+    expect(amounts('mi cay hai chuc')).toEqual([20_000]);
+    expect(amounts('son moi hai tram ruoi')).toEqual([250_000]);
+    expect(amounts('cat toc tam chuc, gui xe nam nghin')).toEqual([80_000, 5_000]);
+    expect(amounts('ao khoac ba tram')).toEqual([300_000]);
+    // Không ở cuối vế ("hai chuc trung" là hai chục quả trứng) hay không có chữ số đứng đầu ("tram xang") thì không đọc.
+    expect(amounts('mua hai chuc trung 35k')).toEqual([35_000]);
+    expect(amounts('do xang o tram xang 50k')).toEqual([50_000]);
+  });
+
+  it('"mỗi cái", "mỗi chiếc" sau số tiền: nhân với số lượng của món đứng trước', () => {
+    expect(amounts('mua 2 áo thun mỗi cái 120k và 1 quần short 150k')).toEqual([240_000, 150_000]);
+    expect(amounts('lấy 4 ổ bánh mì mỗi cái 15k')).toEqual([60_000]);
+    expect(amounts('mua 3 áo mỗi chiếc 100k')).toEqual([300_000]);
+    // Không có số lượng thì không nhân.
+    expect(amounts('áo thun mỗi cái 120k')).toEqual([120_000]);
+  });
+
+  it('vế "mỗi …" sau dấu phẩy là đơn giá của vế trước', () => {
+    expect(amounts('mua 5 cái bánh bao, mỗi cái 12k')).toEqual([60_000]);
+    expect(amounts('mua 3 ly trà sữa, mỗi ly 30k')).toEqual([90_000]);
+    expect(amounts('đặt 4 suất cơm, mỗi suất 35k, ship 15k')).toEqual([140_000, 15_000]);
+    expect(read('mua 5 cái bánh bao, mỗi cái 12k').skipped).toEqual([]);
+  });
+
+  it('số lượng viết liền đơn vị trước dấu nhân: "3kg x 60k"', () => {
+    expect(amounts('táo 3kg x 60k')).toEqual([180_000]);
+    expect(amounts('thịt bò 2kg x 250k')).toEqual([500_000]);
+  });
+
+  it('người cho đứng đầu + "gửi tiền", "chuyển tiền" là khoản thu', () => {
+    expect(kinds('bố gửi tiền 2 triệu')).toEqual(['income']);
+    expect(kinds('mẹ chuyển tiền 1tr')).toEqual(['income']);
+    expect(kinds('ông bà gửi tiền cho con 500k')).toEqual(['income']);
+    expect(kinds('gửi tiền cho mẹ 2tr')).toEqual(['expense']);
+  });
+
+  it('chữ của danh mục thu phải đúng dấu khi ghi chú có dấu; "lương khô", "mua …" là khoản chi', () => {
+    for (const text of [
+      'ship hàng tới 25 Lý Thường Kiệt 30k',
+      'bánh mì cô Thường 20k',
+      'nước tăng lực năng lượng 20k',
+      'mua lương khô 40k',
+      'lương khô 40k',
+      'mua quà thưởng cho lớp 200k',
+    ]) {
+      expect(kinds(text), text).toEqual(['expense']);
+    }
+    expect(kinds('lương tháng 11 15tr')).toEqual(['income']);
+    expect(kinds('thưởng tết 5tr')).toEqual(['income']);
+    expect(kinds('luong thang 11 15tr')).toEqual(['income']);
+    expect(kinds('tien thuong 2tr')).toEqual(['income']);
+  });
+
+  it('khoản chi ghi "ban …" không dấu ở đầu (bán, bàn hay bạn) luôn có viền cam, kể cả khi đoán được danh mục chi', () => {
+    expect(flagged('ban xe dap cu 1tr5')).toEqual([[1_500_000, 'expense', true]]);
+    expect(flagged('ban dien thoai cu 2tr')).toEqual([[2_000_000, 'expense', true]]);
+    expect(flagged('ban an 2tr')).toEqual([[2_000_000, 'expense', true]]);
+    // Đã rõ là bán: "ban hang" là từ khóa thu; câu có dấu thì không lẫn.
+    expect(flagged('ban hang online 500k')).toEqual([[500_000, 'income', false]]);
+    expect(flagged('bàn ăn 2tr')[0]![2]).toBe(false);
   });
 });

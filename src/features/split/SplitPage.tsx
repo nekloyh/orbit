@@ -28,6 +28,7 @@ import { Button, Chip, EmptyState, SectionTitle, TextAction } from '../../ui/con
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
+import { useChanged } from '../../ui/useChanged';
 
 export function SplitPage({ onBack }: { onBack: () => void }) {
   const debts = useDebts();
@@ -60,7 +61,12 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
       <p className="chu-thich mt-2 mb-4 text-chu-phu">Đã bù trừ hai chiều.</p>
 
       {nets.length === 0 ? (
-        <EmptyState title="Không ai nợ ai" text={splits.length ? 'Các khoản chia đã trả đủ.' : 'Chưa có lần chia nào.'} />
+        // Chưa chia lần nào (trang Vay nợ luôn có lối vào đây, v0.16.3): nói cách chia, cùng lời với hàng "Chia tiền".
+        splits.length ? (
+          <EmptyState title="Không ai nợ ai" text="Các khoản chia đã trả đủ." />
+        ) : (
+          <EmptyState title="Chưa có lần chia nào" text="Ghi khoản chung rồi bấm Chia ở màn Ghi. Số ròng theo từng người hiện ở đây." />
+        )
       ) : (
         nets.map((p) => <PersonBlock key={p.person} p={p} onSettle={() => setSettling(p)} onRemind={() => setReminding(p)} />)
       )}
@@ -282,6 +288,7 @@ function GroupSheet({ group, onClose }: { group: SplitGroup | { members: string[
   const [busy, setBusy] = useState(false); // chạm hai lần không lưu hai nhóm, không xóa hai lần
   const [name, setName] = useState(saved?.name ?? defaultGroupName(group.members));
   const [members, setMembers] = useState<string[]>(group.members.length ? [...group.members, ''] : ['', '']);
+  const dirty = useChanged({ name, members });
   const filled = members.map((m) => m.trim()).filter(Boolean);
   const setAt = (i: number, v: string) => {
     const next = members.map((m, j) => (j === i ? v : m));
@@ -292,6 +299,7 @@ function GroupSheet({ group, onClose }: { group: SplitGroup | { members: string[
     <Sheet
       title={saved ? 'Sửa nhóm' : 'Lưu nhóm'}
       onClose={onClose}
+      dirty={dirty}
       footer={
         <Button
           block

@@ -1,8 +1,9 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react';
 import { ensureSeed, setActiveTracker } from '../db/repo';
+import { db } from '../db/schema';
+import { Button } from '../ui/controls';
 import { computeBudget, limitStatuses } from '../domain/budget';
 import { monthOf } from '../domain/dates';
-import { BudgetScreen } from '../features/budget/BudgetScreen';
 import { OverviewScreen } from '../features/overview/OverviewScreen';
 import { BottomNav, type NavTab } from '../ui/BottomNav';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
@@ -12,7 +13,7 @@ import { useMonthTxs, usePlan, useSettings, useThemeColor, useWallets } from './
 import { useBackClose } from './backStack';
 import { useAppLifecycle } from './lifecycle';
 import { Overlays } from './Overlays';
-import { PwaProvider } from './pwa';
+import { PwaProvider, usePwa } from './pwa';
 import { type Tab, UIProvider, useUI } from './ui';
 import type { TrackerId } from '../domain/types';
 
@@ -45,7 +46,31 @@ export function App() {
   );
 }
 
+/** Mở kho dữ liệu. Màn "tải lại" không đọc gì từ kho: kho đã đóng thì truy vấn sống ném lỗi ngay trong lúc vẽ. */
 function Shell() {
+  const access = useSyncExternalStore(db.onAccessChange, () => db.access);
+  const { reloadReady } = usePwa();
+  const { showToast } = useUI();
+  // Bản mới nắm quyền vì cửa sổ khác bấm Cập nhật: cửa sổ này không tự tải lại để giữ việc đang làm dở.
+  useEffect(() => {
+    if (reloadReady) showToast({ text: 'Đã có bản mới, tải lại khi xong việc.' });
+  }, [reloadReady, showToast]);
+  // Cửa sổ khác mở bản mới hơn: kho ở đây đã đóng (src/db/schema.ts), mọi lần ghi đều hỏng nên chỉ còn tải lại.
+  if (access === 'stale') {
+    return (
+      <div className="pt-safe flex h-full flex-col justify-center gap-2 bg-giay px-4" role="alert" data-testid="db-stale">
+        <h1 className="ten-man m-0">Orbit vừa cập nhật ở cửa sổ khác</h1>
+        <p className="chu m-0 text-chu-phu">Tải lại để dùng tiếp. Dữ liệu đã lưu không mất.</p>
+        <Button className="mt-2 self-start" onClick={() => location.reload()}>
+          Tải lại
+        </Button>
+      </div>
+    );
+  }
+  return <OpenedShell blocked={access === 'blocked'} />;
+}
+
+function OpenedShell({ blocked }: { blocked: boolean }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -56,6 +81,15 @@ function Shell() {
   }, []);
   const settings = useSettings();
 
+  // Cửa sổ khác (thẻ đang ngủ) giữ bản cũ và chưa nhường: bước nâng cấp chờ, tự mở tiếp khi cửa sổ đó đóng.
+  if (!ready && blocked) {
+    return (
+      <div className="pt-safe flex h-full flex-col justify-center gap-2 bg-giay px-4" role="alert" data-testid="db-blocked">
+        <h1 className="ten-man m-0">Đang có cửa sổ Orbit khác mở</h1>
+        <p className="chu m-0 text-chu-phu">Đóng cửa sổ đó (thẻ trình duyệt hoặc app đã cài) rồi mở lại.</p>
+      </div>
+    );
+  }
   if (error) {
     return (
       <div className="pt-safe flex h-full flex-col justify-center gap-2 bg-giay px-4">
@@ -96,6 +130,10 @@ const InstallGuide = lazy(() => import('./Onboarding').then((m) => ({ default: m
 // lần đầu; hai gói vẫn nằm trong bộ nhớ offline của service worker nên mở được khi mất mạng.
 const TransactionsScreen = lazy(() => import('../features/transactions/TransactionsScreen').then((m) => ({ default: m.TransactionsScreen })));
 const StatsScreen = lazy(() => import('../features/stats/StatsScreen').then((m) => ({ default: m.StatsScreen })));
+// v0.16.3: tab Ngân sách cũng tải riêng và chỉ dựng khi mở lần đầu, như Giao dịch và Thống kê: gói chính lại chạm trần B-05
+// sau đợt làm vững, và dựng sẵn lúc khởi động là đọc kế hoạch, ví, quỹ, vay nợ cho tab chưa xem. Chấm báo trên tab tính riêng
+// ở useBudgetAlert nên vẫn hiện khi tab chưa dựng.
+const BudgetScreen = lazy(() => import('../features/budget/BudgetScreen').then((m) => ({ default: m.BudgetScreen })));
 const HabitShell = lazy(() => import('../features/habits/HabitShell').then((m) => ({ default: m.HabitShell })));
 
 /** Chấm báo ở tab Ngân sách: có mục "Lưu ý", hoặc tháng này có danh mục vượt hạn mức / vượt kế hoạch. */
@@ -136,7 +174,7 @@ function FinanceShell() {
   const ui = useUI();
   const { tab, setTab } = ui;
   const alert = useBudgetAlert();
-  // Giao dịch và Thống kê chỉ dựng khi mở lần đầu (v0.14, D-84): dựng sẵn lúc khởi động là đọc cả lịch sử cho tab chưa xem.
+  // Giao dịch, Thống kê (v0.14, D-84) và Ngân sách (v0.16.3) chỉ dựng khi mở lần đầu: dựng sẵn lúc khởi động là đọc cả lịch sử cho tab chưa xem.
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set([tab]));
   if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
   const [staleLedgerSeq] = useState(() => ui.ledger?.seq ?? 0);
@@ -168,7 +206,11 @@ function FinanceShell() {
           </ChunkBoundary>
         </div>
         <div className={tab === 'budget' ? 'h-full' : 'hidden'}>
-          <BudgetScreen />
+          <ChunkBoundary onClose={() => setTab('overview')}>
+            <Suspense fallback={<div className="h-full" aria-busy="true" />}>
+              {seen.has('budget') && <BudgetScreen />}
+            </Suspense>
+          </ChunkBoundary>
         </div>
       </div>
       <BottomNav tabs={tabs} active={tab} onTab={setTab} fab={{ label: 'Thêm giao dịch', onClick: () => ui.openAdd(), testId: 'fab-add' }} />

@@ -4,9 +4,11 @@ import { debugEnabled, setDebug } from '../../app/debug';
 import { APP_VERSION } from '../../app/env';
 import { shareOrDownload } from '../../app/files';
 import { useCategories, useSettings } from '../../app/hooks';
+import { useOnce } from '../../app/once';
 import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
+import { WIPE_PHRASE, isWipePhrase } from '../../domain/wipe';
 import { ensureSeed, wipeAllData } from '../../db/repo';
 import { db } from '../../db/schema';
 import { Avatar, Button, LinkRow, Row, SectionTitle, Toggle } from '../../ui/controls';
@@ -27,6 +29,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   const [debug, setDebugState] = useState(debugEnabled());
   const [wipe, setWipe] = useState(false);
   const [confirmText, setConfirmText] = useState('');
+  const wiping = useOnce();
 
   const calendarReminder = async () => {
     const ics = dailyReminderICS({ startDate: ui.today, url: appUrl(), now: new Date() });
@@ -68,7 +71,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           <span className="text-[13px] text-chu-phu">{settings?.activeTracker === 'habits' ? 'Thói quen' : 'Tài chính'}</span>
           <Icon name="forward" size={18} className="text-muc" />
         </Row>
-        <LinkRow label="Nhắc ghi chép" value="21:00 mỗi ngày" onClick={calendarReminder} />
+        <LinkRow label="Nhắc ghi chép" value="thêm vào Lịch, 21:00" icon="share" onClick={calendarReminder} />
         <LinkRow label="Danh mục" value={`${catCount} danh mục`} onClick={() => ui.push({ name: 'categories' })} />
         <LinkRow label="Sao lưu và khôi phục" value={settings?.lastBackupAt ? undefined : 'chưa sao lưu'} onClick={() => ui.push({ name: 'backup' })} />
       </section>
@@ -81,7 +84,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
       <section className="mt-5">
         <SectionTitle>Ghi chép</SectionTitle>
         <LinkRow label="Nút ghi nhanh" onClick={() => ui.push({ name: 'quickadds' })} />
-        <LinkRow label="Giao dịch định kỳ" onClick={() => ui.push({ name: 'recurrings' })} />
+        <LinkRow label="Khoản định kỳ" onClick={() => ui.push({ name: 'recurrings' })} />
         <LinkRow label="Vay nợ" onClick={() => ui.push({ name: 'debts' })} />
         <LinkRow label="Cảnh báo và gợi ý" value={`${settings?.mutedRules.length ?? 0} đã tắt`} onClick={() => ui.push({ name: 'rules' })} />
       </section>
@@ -117,16 +120,19 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             <Button
               block
               variant="danger"
-              disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
+              disabled={!isWipePhrase(confirmText) || wiping.busy}
               data-testid="wipe-confirm"
-              onClick={async () => {
-                await wipeAllData();
-                await ensureSeed();
-                setWipe(false);
-                ui.setCard(null);
-                ui.showToast({ text: 'Đã xóa toàn bộ dữ liệu' });
-                onBack();
-              }}
+              // Chạm hai lần không xóa hai lần và không đóng luôn trang nằm dưới Cài đặt (v0.16.3).
+              onClick={() =>
+                void wiping.run(async () => {
+                  await wipeAllData();
+                  await ensureSeed();
+                  setWipe(false);
+                  ui.setCard(null);
+                  ui.showToast({ text: 'Đã xóa toàn bộ dữ liệu' });
+                  onBack();
+                })
+              }
             >
               Xóa vĩnh viễn
             </Button>
@@ -134,16 +140,16 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         >
           <p className="m-0 text-[15px] leading-[22px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
           <label className="mt-4 flex flex-col gap-0.5">
-            <span className="text-[13px] leading-[18px] font-semibold">Gõ DELETE để xác nhận</span>
+            <span className="text-[13px] leading-[18px] font-semibold">Gõ “{WIPE_PHRASE}” để xác nhận</span>
             <input
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
-              autoCapitalize="characters"
+              autoCapitalize="none"
               autoCorrect="off"
               autoComplete="off"
               spellCheck={false}
-              placeholder="DELETE"
-              aria-label="Gõ DELETE để xác nhận"
+              placeholder={WIPE_PHRASE}
+              aria-label={`Gõ “${WIPE_PHRASE}” để xác nhận`}
               className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] outline-none focus:border-b-2"
             />
           </label>

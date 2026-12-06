@@ -13,6 +13,7 @@ import { Balance, Button, SectionTitle, TextField } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
+import { useChanged } from '../../ui/useChanged';
 
 /**
  * Thêm hoặc sửa một ví (D-59): tên, số tiền đang có (khi thêm), ẩn/hiện lại. Ví đã có giao dịch chỉ ẩn được khi số dư bằng 0,
@@ -22,6 +23,7 @@ function WalletSheet({ wallet, balance, list, onClose }: { wallet: Wallet | null
   const ui = useUI();
   const [name, setName] = useState(wallet?.name ?? '');
   const [actual, setActual] = useState(0);
+  const dirty = useChanged({ name, actual });
   const [busy, setBusy] = useState(false);
   const problem = name.trim() === '' ? null : walletNameProblem(name, list, wallet?.id);
   const canHide = !!wallet && wallet.id !== 'cash' && !wallet.archived && balance === 0;
@@ -47,6 +49,7 @@ function WalletSheet({ wallet, balance, list, onClose }: { wallet: Wallet | null
     <Sheet
       title={wallet ? 'Sửa ví' : 'Thêm ví'}
       onClose={onClose}
+      dirty={dirty}
       footer={
         <Button block disabled={busy || !name.trim() || !!problem} onClick={() => void save()}>
           {wallet ? 'Lưu' : 'Thêm ví'}

@@ -57,6 +57,11 @@ export interface MonthPlan {
   savingTarget: number;
   categoryLimits: Record<string, number>;
   carryOver: number; // tiền dư dời từ tháng trước (S-09)
+  /**
+   * Khoản cố định đã chốt "Đủ rồi" trong riêng tháng này (quyết định 1, v0.16.3): hóa đơn tháng này thấp hơn kế hoạch,
+   * phần đã trả là đủ. Không chép sang tháng sau. Không có = chưa chốt khoản nào.
+   */
+  settledFixedIds?: string[];
 }
 
 export interface DayMark {

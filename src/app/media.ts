@@ -1,35 +1,9 @@
 /**
- * Nhập nhanh (D-77, D-81): thu nhỏ ảnh trước khi gửi, ghi âm một câu. Màn Ghi dùng phần ghi âm (nút Nói phải bắt đầu
- * ghi ngay trong lần chạm); phần đọc ảnh nằm trong gói tải sau.
+ * Nhập nhanh (D-81): ghi âm một câu. Màn Ghi dùng phần này ngay trong lần chạm nút Nói (phải bắt đầu ghi trong lần chạm),
+ * nên nó nằm trong gói khởi đầu; phần thu nhỏ ảnh (D-77) nằm trong gói tải sau (features/add/quickRead.ts).
  * Ảnh và ghi âm chỉ nằm trong bộ nhớ lúc đang dùng, không ghi vào IndexedDB.
  */
-import { useEffect, useRef, useState } from 'react';
-
-/** Cạnh dài tối đa của ảnh gửi đi: đo 04/12/2026, ảnh 1.024 điểm đọc đúng tổng tiền với 1.100–1.300 token. */
-export const IMAGE_EDGE = 1_024;
-
-/** Ảnh người dùng chọn → data URL JPEG, cạnh dài tối đa IMAGE_EDGE. Trình duyệt tự xoay theo EXIF khi vẽ. */
-export async function shrinkImage(file: Blob, edge = IMAGE_EDGE): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('canvas');
-    ctx.fillStyle = '#fff'; // ảnh PNG trong suốt: nền trắng thay vì đen khi đổi sang JPEG
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.82);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** Ghi âm dài nhất: một câu ghi chép không cần hơn; tránh quên bấm Dừng làm tốn token. */
 export const MAX_RECORD_MS = 30_000;
@@ -65,25 +39,27 @@ export function useVoiceClip(onClip: (clip: Clip) => void, onError: (e: RecordEr
   const cb = useRef({ onClip, onError });
   cb.current = { onClip, onError };
 
-  const release = () => {
+  // Chỉ đụng ref và setElapsed (đều cố định), nên hai hàm này cố định suốt đời hook: hiệu ứng dưới chạy một lần.
+  const release = useCallback(() => {
     window.clearInterval(timer.current);
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
     rec.current = null;
     setElapsed(null);
-  };
+  }, []);
 
   /** Dừng và bỏ đoạn đã ghi (nút ✕, Quay lại, đóng màn). */
-  const cancel = () => {
+  const cancel = useCallback(() => {
     if (rec.current?.state === 'recording') {
       rec.current.ondataavailable = null;
       rec.current.onstop = null;
       rec.current.stop();
     }
     release();
-  };
+  }, [release]);
 
-  useEffect(() => cancel, []);
+  // Đóng màn đang ghi thì trả micro.
+  useEffect(() => cancel, [cancel]);
 
   const stop = () => {
     if (rec.current?.state === 'recording') rec.current.stop();

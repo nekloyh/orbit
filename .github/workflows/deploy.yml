@@ -1,5 +1,7 @@
-# Push lên main và pull request: kiểm tra kiểu, unit test, build, test giao diện trên WebKit (iPhone 12 mini) và Chromium (Galaxy S9+).
-# Chỉ khi đẩy tag vX.Y.Z mới phát hành lên GitHub Pages (D-94). Test hỏng thì bản đang chạy giữ nguyên.
+# Push lên main và pull request: lint, kiểm tra kiểu, unit test, build, test giao diện trên WebKit (iPhone 12 mini) và Chromium (Galaxy S9+),
+# so ảnh chụp các màn chính với ảnh mẫu trong container Playwright.
+# Chỉ khi đẩy tag vX.Y.Z có chú thích mới phát hành lên GitHub Pages (D-94). Test hỏng thì bản đang chạy giữ nguyên.
+# Action gắn theo mã SHA của commit (tag có thể bị dời), chú thích là phiên bản tag trỏ tới lúc gắn.
 name: Kiểm tra và phát hành
 
 on:
@@ -9,61 +11,124 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Mặc định chỉ đọc mã; quyền ghi Pages chỉ cấp cho job deploy.
 permissions:
   contents: read
-  pages: write
-  id-token: write
+
+# Lượt mới của cùng nhánh hay cùng PR hủy lượt cũ đang chạy. Lượt theo tag là lượt phát hành: không hủy.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     # Bình thường 7–8 phút; kho gói Ubuntu có lúc chậm làm bước cài trình duyệt mất 16 phút (03/12/2026), nên chừa rộng.
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # Lượt theo tag lấy đủ lịch sử để có cả đối tượng tag có chú thích; lấy nông (độ sâu 1) thì tag chỉ còn là tag nhẹ trỏ vào commit.
+          fetch-depth: ${{ startsWith(github.ref, 'refs/tags/') && '0' || '1' }}
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Tag phải khớp phiên bản trong package.json
+      - name: Tag phải có chú thích và khớp phiên bản trong package.json
         if: startsWith(github.ref, 'refs/tags/v')
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+        run: |
+          kind=$(git cat-file -t "$GITHUB_REF")
+          if [ "$kind" != tag ]; then
+            echo "::error::$GITHUB_REF_NAME là tag nhẹ ($kind). Gắn lại bằng: git tag -a $GITHUB_REF_NAME -m '...'"
+            exit 1
+          fi
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME không khớp phiên bản $version trong package.json"
+            exit 1
+          fi
+      - name: Kiểm lỗ hổng thư viện (mức cao trở lên)
+        run: pnpm audit --audit-level high
+      - name: Lint (ESLint, có quy tắc của hook React)
+        run: pnpm lint
       - name: Unit test
         run: pnpm test
       - name: Build (kèm kiểm tra kiểu)
         run: pnpm build
+      - name: Phiên bản Playwright trong lockfile
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Lưu đệm trình duyệt Playwright
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Có đệm thì bước này bỏ qua phần tải trình duyệt, vẫn cài thư viện hệ thống (--with-deps).
       - name: Cài WebKit và Chromium cho Playwright
         run: pnpm exec playwright install --with-deps webkit chromium
       - name: Test giao diện
         run: pnpm e2e
       - name: Lưu báo cáo test khi hỏng
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report
           path: |
             playwright-report
             test-results
           retention-days: 7
-      - uses: actions/configure-pages@v5
-        if: startsWith(github.ref, 'refs/tags/v')
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           path: dist
 
+  # So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/. Chạy trong container Playwright chính thức (cùng lệnh với máy dev:
+  # scripts/e2e-docker.sh) để font và cách vẽ chữ giống hệt lúc tạo ảnh mẫu.
+  screens:
+    name: So ảnh chụp
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: So ảnh chụp trong container Playwright
+        run: pnpm e2e:screens
+      - name: Lưu ảnh khác biệt khi hỏng
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: anh-chup-khac-biet
+          path: test-results
+          retention-days: 7
+
   deploy:
-    needs: build
+    needs: [build, screens]
     if: startsWith(github.ref, 'refs/tags/v')
     concurrency:
       group: pages
       cancel-in-progress: false
     runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Đọc cấu hình Pages cần quyền pages, nên nằm ở job này thay vì job build (job build chỉ đọc mã).
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

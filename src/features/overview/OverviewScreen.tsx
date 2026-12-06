@@ -9,7 +9,7 @@ import { useId, useMemo, useState } from 'react';
 import { useDayMark, useDebts, useLinkedSums, useMonthTxs, usePlan, useSettings, useTxLookup, useTxsSince } from '../../app/hooks';
 import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
-import { billsOf, computeBudget, flexMonthOf, monthTotals, todayLeft } from '../../domain/budget';
+import { billsOf, computeBudget, fixedIdsOf, flexMonthOf, monthTotals, todayLeft } from '../../domain/budget';
 import { type CalendarCell, calendarMonth, dayNet, defaultDay } from '../../domain/calendar';
 import { addDays, addMonths, dayHeadingParts, formatDMShort, monthOf, toISODate, WEEKDAYS_VI, weekday } from '../../domain/dates';
 import { forecastOf, forecastWords } from '../../domain/forecast';
@@ -19,7 +19,7 @@ import { paceOf, paceWords } from '../../domain/orbit';
 import { type Todo, dueTodos } from '../../domain/todo';
 import type { Transaction } from '../../domain/types';
 import { markNoSpend, unmarkNoSpend } from '../../db/repo';
-import { amountSize } from '../../ui/AmountField';
+import { amountSize } from '../../ui/AmountParts';
 import { Button } from '../../ui/controls';
 import { HeroOrbit } from '../../ui/HeroOrbit';
 import { Icon } from '../../ui/Icon';
@@ -64,7 +64,8 @@ export function OverviewScreen() {
         ? {
             flexMonth: flexMonthOf(plan),
             fixedIds: new Set(plan.fixedItems.map((f) => f.id)),
-            billDates: new Set(billsOf(plan, monthTxs, today).filter((b) => b.paidAmount === null).map((b) => b.dueDate)),
+            // Hóa đơn chưa trả xong (cả trả một phần, quyết định 1) giữ dấu trên lịch.
+            billDates: new Set(billsOf(plan, monthTxs, today).filter((b) => b.status !== 'paid').map((b) => b.dueDate)),
           }
         : undefined,
     [plan, monthTxs, today],
@@ -84,7 +85,7 @@ export function OverviewScreen() {
           budget,
           recent,
           today,
-          new Set(plan.fixedItems.map((f) => f.id)),
+          fixedIdsOf([plan]),
           recent.reduce((min, t) => (t.date < min ? t.date : min), toISODate(new Date(settings.installedAt))),
         )
       : null;
@@ -347,7 +348,9 @@ function TodoSection() {
   const [all, setAll] = useState(false);
   if (todos.length === 0) return null;
   const open = (t: Todo) =>
-    ui.openAdd(t.type === 'income' ? { income: t.month } : t.type === 'bill' ? { bill: { month: t.month, fixedItemId: t.fixedItemId } } : { debtId: t.debtId });
+    ui.openAdd(
+      t.type === 'income' ? { income: t.month } : t.type === 'bill' ? { bill: { month: t.month, fixedItemId: t.fixedItemId, amount: t.amount } } : { debtId: t.debtId },
+    );
   const due = (d: string) => (d < today ? `quá hạn ${formatDMShort(d)}` : d === today ? 'hôm nay' : formatDMShort(d));
   return (
     <section className="flex flex-col" data-testid="todo-section" aria-label="Cần làm">
@@ -357,7 +360,13 @@ function TodoSection() {
           <ListRow
             key={t.key}
             glyph={{ char: TODO_GLYPH[t.type] }}
-            title={t.type === 'income' ? `Nhận thu nhập tháng ${Number(t.month.slice(5, 7))}` : t.type === 'bill' ? `Trả ${t.name}` : `${t.direction === 'lent' ? 'Thu nợ' : 'Trả nợ'} ${t.person}`}
+            title={
+              t.type === 'income'
+                ? `Nhận thu nhập tháng ${Number(t.month.slice(5, 7))}`
+                : t.type === 'bill'
+                  ? `${t.paid > 0 ? 'Trả tiếp' : 'Trả'} ${t.name}`
+                  : `${t.direction === 'lent' ? 'Thu nợ' : 'Trả nợ'} ${t.person}`
+            }
             sub={<span className={t.date < today ? 'font-semibold text-vuot' : ''}>{due(t.date)}</span>}
             value={formatCompact(t.amount)}
             onClick={() => open(t)}

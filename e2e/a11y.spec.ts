@@ -67,7 +67,7 @@ test('U-13: Hết vòng có lớp Quay lại — Quay lại đi tiếp sang thá
   await openTab(page, 'Ngân sách');
   await page.getByRole('button', { name: /^Chọn tháng/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Tháng 11\/2026/ }).click();
-  await page.getByRole('button', { name: 'Lập ngân sách tháng 11' }).click();
+  await page.getByRole('button', { name: 'Lập kế hoạch tháng 11' }).click();
   await fillAmount(page, page.getByTestId('plan-income'), '4200');
   await page.getByTestId('plan-save').click();
   const add = await openAdd(page);

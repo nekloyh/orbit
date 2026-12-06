@@ -1,22 +1,25 @@
 /**
  * Trang Kiểm tra N khoản (D-81): kết quả Nhập nhanh từ hai khoản trở lên. Thay cho bảng Nhập nhanh cũ.
- * Chia theo ngày, tổng ở trên. Chạm núm để đổi danh mục, chạm dòng để sửa khoản đó bằng chính màn Ghi, vuốt trái để xóa.
+ * Chia theo ngày, tổng ở trên. Chạm núm để đổi danh mục, chạm dòng để sửa khoản đó bằng chính màn Ghi, vuốt trái để xóa
+ * (có Hoàn tác, khoản về đúng chỗ cũ). Còn khoản chưa lưu thì Quay lại hỏi "Bỏ N khoản chưa lưu?" (v0.16.3).
  * Khoản chưa chắc có viền cam. Lúc AI còn đang tách thì bản nháp trên máy hiện mờ, chưa lưu được.
  * Dòng chia tiền (G-10) mở bảng Chia như trước; còn dòng chưa chia thì lưu xong vẫn giữ trang để không mất dòng đó.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Suspense, lazy, useRef, useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useBackClose } from '../../app/backStack';
+import { useOnce } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { formatDayShort } from '../../domain/dates';
 import { formatNumber, formatVND } from '../../domain/money';
 import { groupByDay, type QuickItem, quickTotals } from '../../domain/quick';
 import type { History } from '../../domain/parseLine';
-import type { Category, Transaction } from '../../domain/types';
+import type { Category } from '../../domain/types';
 import { addTransactions, deleteTransactions } from '../../db/repo';
 import { db } from '../../db/schema';
 import { Button } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
+import { useAskClose } from '../../ui/Sheet';
 import { GlyphMark } from '../../ui/List';
 import { SwipeRow } from '../../ui/SwipeRow';
 import { glyphOf } from '../ledger/txDisplay';
@@ -37,7 +40,7 @@ export interface ReviewState {
 }
 
 
-export function ReviewPage({
+export function QuickReviewPage({
   state,
   setState,
   categories,
@@ -66,53 +69,54 @@ export function ReviewPage({
 }) {
   const ui = useUI();
   const { today } = ui;
-  useBackClose(onBack);
   const { items, splits, pending } = state;
   const [open, setOpen] = useState<string | null>(null); // dòng đang vuốt mở
   const [picking, setPicking] = useState<number | null>(null);
   const [splitting, setSplitting] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
+  // Chạm hai lần không lưu trùng; lỗi thì trang giữ nguyên, báo như màn Ghi (useOnce). Lưu xong mà còn dòng chia tiền thì
+  // trang ở lại nhưng không còn khoản nào để lưu nữa (danh sách rỗng, "Thêm khoản" ẩn), nên khóa giữ nguyên cũng không sao.
+  const saving = useOnce();
   const [savedItems, setSavedItems] = useState(false);
-  const savingRef = useRef(false);
   const savedIds = splits.flatMap((x) => (x.splitId ? [x.splitId] : []));
   const existing = useLiveQuery(async () => new Set((await db.splits.bulkGet(savedIds)).flatMap((x) => (x ? [x.id] : []))), [savedIds.join(',')]);
   const isDone = (x: SplitLine) => !!x.splitId && !!existing?.has(x.splitId);
   const pendingSplits = splits.filter((x) => !isDone(x)).length;
+  const unsaved = items.length + pendingSplits;
+  const [back, ask] = useAskClose(unsaved > 0, onBack, `Bỏ ${unsaved} khoản chưa lưu?`);
+  useBackClose(back);
   const locked = savedItems || splits.some((x) => x.splitId);
   const valid = items.length > 0 && items.every((x) => x.amount > 0 && x.categoryId);
   const totals = quickTotals(items);
   const catOf = (id: string | null) => categories.find((c) => c.id === id);
   const update = (i: number, patch: Partial<QuickItem>) => setState((s) => ({ ...s, items: s.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
-  const remove = (i: number) => setState((s) => ({ ...s, items: s.items.filter((_, j) => j !== i) }));
+  const remove = (i: number) => {
+    const item = items[i]!;
+    setState((s) => ({ ...s, items: s.items.filter((_, j) => j !== i) }));
+    ui.showToast({
+      text: `Đã xóa ${item.note || 'khoản'} ${formatVND(item.amount)}`,
+      keep: true,
+      undo: () => setState((s) => ({ ...s, items: [...s.items.slice(0, i), item, ...s.items.slice(i)] })),
+    });
+  };
   const title = pending ? 'Đang tách…' : items.length ? `Kiểm tra ${items.length} khoản` : 'Kiểm tra';
 
-  const save = async () => {
-    if (!valid || pending || savingRef.current) return;
-    savingRef.current = true; // chạm hai lần liền không lưu trùng
-    setSaving(true);
-    let saved: Transaction[];
-    try {
-      saved = await addTransactions(
+  const save = () => {
+    if (!valid || pending) return;
+    void saving.run(async () => {
+      const saved = await addTransactions(
         items.map((x) => ({ kind: x.kind, amount: x.amount, categoryId: x.categoryId, note: x.note, date: x.date, walletId: x.walletId ?? walletId, fixedItemId: x.fixedItemId })),
       );
-    } catch {
-      savingRef.current = false;
-      setSaving(false);
-      ui.showToast({ text: 'Chưa lưu được, thử lại.', keep: true });
-      return;
-    }
-    const spent = saved.reduce((s, t) => s + (t.kind === 'income' ? 0 : t.amount), 0);
-    if (pendingSplits > 0) {
-      // Còn dòng chia tiền chưa chia: giữ trang để không mất các dòng đó.
-      setState((s) => ({ ...s, items: [] }));
-      setSavedItems(true);
-      savingRef.current = false;
-      setSaving(false);
-    } else onSaved();
-    ui.showToast({
-      text: `Đã lưu ${saved.length} khoản${spent ? `, chi ${formatVND(spent)}` : ''}`,
-      undo: () => deleteTransactions(saved.map((t) => t.id)),
-      keep: pendingSplits > 0,
+      const spent = saved.reduce((s, t) => s + (t.kind === 'income' ? 0 : t.amount), 0);
+      if (pendingSplits > 0) {
+        // Còn dòng chia tiền chưa chia: giữ trang để không mất các dòng đó.
+        setState((s) => ({ ...s, items: [] }));
+        setSavedItems(true);
+      } else onSaved();
+      ui.showToast({
+        text: `Đã lưu ${saved.length} khoản${spent ? `, chi ${formatVND(spent)}` : ''}`,
+        undo: () => deleteTransactions(saved.map((t) => t.id)),
+        keep: pendingSplits > 0,
+      });
     });
   };
 
@@ -121,7 +125,7 @@ export function ReviewPage({
     <div className="anim-sheet-in fixed inset-0 z-[36] flex flex-col bg-nen" role="dialog" aria-modal="true" aria-label={title} data-testid="review">
       <section className="hero pt-safe relative z-[2] shrink-0 px-4 pb-4">
         <header className="flex h-11 items-center gap-1">
-          <button type="button" aria-label="Quay lại màn Ghi" onClick={onBack} className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
+          <button type="button" aria-label="Quay lại màn Ghi" onClick={back} className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
             <Icon name="back" size={24} />
           </button>
           <h1 className="m-0 min-w-0 truncate text-[15px] leading-5 font-semibold" data-testid="review-title">
@@ -252,7 +256,7 @@ export function ReviewPage({
               {pendingSplits > 0 ? `Còn ${pendingSplits} dòng chia tiền chưa chia` : 'Xong'}
             </Button>
           ) : (
-            <Button block disabled={!valid || pending || saving} onClick={() => void save()} data-testid="review-save">
+            <Button block disabled={!valid || pending || saving.busy} onClick={save} data-testid="review-save">
               {items.length > 0 ? `Lưu ${items.length} khoản` : 'Lưu'}
             </Button>
           )}
@@ -296,6 +300,7 @@ export function ReviewPage({
           />
         </Suspense>
       )}
+      {ask}
     </div>
   );
 }

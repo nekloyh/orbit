@@ -7,7 +7,7 @@
  */
 import { formatDM } from './dates';
 import { personKey } from './ledgers';
-import { formatVND } from './money';
+import { formatCompact, formatVND } from './money';
 import type { Debt, DebtDirection, Split, SplitGroup, SplitMode, Transaction } from './types';
 
 export { personKey };
@@ -229,6 +229,22 @@ export function splitTotals(nets: PersonNet[]): { owedToMe: number; iOwe: number
     else iOwe -= p.net;
   }
   return { owedToMe, iOwe };
+}
+
+/**
+ * Dòng phụ của hàng "Chia tiền" ở đầu trang Vay nợ (v0.16.3). Số người là số người còn khoản chia chưa xong; hai số là
+ * hai số đầu trang Chia tiền (splitTotals của splitNets), không tính lại cách khác. `everSplit`: đã có lần chia nào chưa.
+ */
+export function splitRowText(everSplit: boolean, nets: PersonNet[]): string {
+  if (!everSplit) return 'Ghi khoản chung rồi bấm Chia ở màn Ghi';
+  if (nets.length === 0) return 'Đã xong';
+  const t = splitTotals(nets);
+  const parts = [`${nets.length} người`];
+  if (t.owedToMe > 0) parts.push(`người khác nợ mình ${formatCompact(t.owedToMe)}`);
+  if (t.iOwe > 0) parts.push(`mình nợ ${formatCompact(t.iOwe)}`);
+  // Còn khoản hai chiều bằng nhau: trang Chia tiền vẫn hiện người đó với nút "Ghi bù trừ".
+  if (parts.length === 1) parts.push('bù trừ hết');
+  return parts.join(' · ');
 }
 
 // ---------- Nhóm, người quen ----------

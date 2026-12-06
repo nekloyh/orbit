@@ -7,6 +7,7 @@ import {
   amountFromInput,
   formatCompact,
   formatInput,
+  formatNumber,
   formatVND,
   inputFromAmount,
   pressFresh,
@@ -82,6 +83,20 @@ describe('F-04 hiển thị', () => {
     expect(formatCompact(999_999)).toBe('1tr');
     expect(formatCompact(7_920_000, { long: true })).toBe('7,9 triệu');
     expect(formatCompact(2_500_000_000)).toBe('2,5 tỷ');
+  });
+
+  it('không có "−0" hay "NaN": số làm tròn về 0 thì không dấu trừ; số không hữu hạn hiện "—"', () => {
+    expect(formatNumber(-0.4)).toBe('0');
+    expect(formatNumber(-0)).toBe('0');
+    expect(formatNumber(-0.6)).toBe('−1');
+    expect(formatCompact(-0.4)).toBe('0 ₫');
+    expect(formatCompact(-0.4, { long: true })).toBe('0 ₫');
+    expect(formatCompact(-1_500)).toBe('−1,5k');
+    for (const n of [NaN, Infinity, -Infinity]) {
+      expect(formatNumber(n)).toBe('—');
+      expect(formatCompact(n)).toBe('—');
+    }
+    expect(formatVND(NaN)).toBe('—');
   });
 });
 

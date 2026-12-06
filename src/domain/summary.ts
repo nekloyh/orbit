@@ -1,6 +1,6 @@
 /** Tổng kết tháng (F-66) và xem lại tuần (N-13). */
-import { computeBudget, monthTotals } from './budget';
-import { addDays, addMonths, daysInMonth, monthOf } from './dates';
+import { computeBudget, type FixedIdsOf, fixedIdsOf, flexAmount, flexMonthOf, monthTotals } from './budget';
+import { addDays, addMonths, daysInMonth, diffDays, monthOf } from './dates';
 import type { DayMark, MonthPlan, Transaction } from './types';
 
 export interface CategoryAmount {
@@ -61,8 +61,13 @@ export interface WeeklyReview {
   daysLogged: number;
   /** Chi linh hoạt của tuần (flexSpendIn): cùng loại với planWeekly, dùng khi so với kế hoạch. */
   flexExpense: number;
-  /** Phần tiền linh hoạt của 7 ngày theo kế hoạch — dùng khi lịch sử chưa đủ 3 tuần (E-01 quy tắc 6). */
+  /**
+   * Phần tiền linh hoạt của 7 ngày theo kế hoạch (planWeeklyOf). Chỉ có khi lịch sử chưa đủ 3 tuần tính tới hết tuần
+   * (weekUsesPlan, E-01 quy tắc 6) và mọi ngày của tuần có kế hoạch với tiền để tiêu dương.
+   */
   planWeekly: number | null;
+  /** Tuần trước dùng được để so (prevPeriodUsable). */
+  prevOk: boolean;
 }
 
 function rangeExpense(txs: Transaction[], from: string, to: string): { total: number; byCategory: Map<string, number> } {
@@ -78,16 +83,39 @@ function rangeExpense(txs: Transaction[], from: string, to: string): { total: nu
 }
 
 /**
- * Chi linh hoạt trong [from, to]: chi trừ hoàn tiền, bỏ khoản trả cho khoản cố định (tiền nhà, hóa đơn) và chi từ
- * quỹ. Đây là loại tiền kế hoạch tuần đo, nên mọi chỗ so với kế hoạch tuần (trang Tuần, nhận xét) dùng hàm này (D-107).
+ * Chi linh hoạt trong [from, to] (isFlexSpend, theo kế hoạch của tháng chứa từng giao dịch): chi trừ hoàn tiền, bỏ khoản
+ * trả cho khoản cố định (tiền nhà, hóa đơn) và chi từ quỹ. Đây là loại tiền kế hoạch tuần đo, nên mọi chỗ so với kế hoạch
+ * tuần (trang Tuần, nhận xét) dùng hàm này (D-107). Phần trả vượt khoản cố định, góp quỹ vượt mục tiêu chỉ tính vào tháng.
  */
-export function flexSpendIn(txs: Transaction[], from: string, to: string): number {
+export function flexSpendIn(txs: Transaction[], from: string, to: string, fixedIds: FixedIdsOf): number {
   let total = 0;
-  for (const t of txs) {
-    if (t.date < from || t.date > to || t.fixedItemId || t.goalId || (t.kind !== 'expense' && t.kind !== 'refund')) continue;
-    total += t.kind === 'expense' ? t.amount : -t.amount;
-  }
+  for (const t of txs) if (t.date >= from && t.date <= to) total += flexAmount(t, fixedIds(monthOf(t.date)));
   return total;
+}
+
+/**
+ * Tuần so với kế hoạch thay vì với tuần trước khi lịch sử chưa đủ 3 tuần, tính từ ngày bắt đầu dùng tới HẾT tuần (không
+ * tới hôm nay): thẻ N-13 mở muộn vài ngày và trang Tuần cùng một kết luận (v0.16.3).
+ */
+export function weekUsesPlan(weekEnd: string, start: string): boolean {
+  return diffDays(weekEnd, start) < 21;
+}
+
+/**
+ * Kế hoạch 7 ngày = tổng phần mỗi ngày (tiền để tiêu ÷ số ngày của tháng) theo kế hoạch của tháng chứa ngày đó, nên tuần
+ * vắt hai tháng lấy đúng kế hoạch của mỗi tháng. Một ngày mà tháng chưa có kế hoạch hoặc tiền để tiêu ≤ 0 thì null (như
+ * khi không có kế hoạch).
+ */
+export function planWeeklyOf(weekStart: string, plans: readonly MonthPlan[]): number | null {
+  let sum = 0;
+  for (let i = 0; i < 7; i++) {
+    const month = monthOf(addDays(weekStart, i));
+    const plan = plans.find((p) => p.month === month);
+    const flexMonth = plan ? flexMonthOf(plan) : 0;
+    if (flexMonth <= 0) return null;
+    sum += flexMonth / daysInMonth(month);
+  }
+  return Math.round(sum);
 }
 
 /**
@@ -98,13 +126,11 @@ export function prevPeriodUsable(prevExpense: number, prevFrom: string, startDat
   return prevExpense > 0 && startDate <= prevFrom;
 }
 
-export function weeklyReview(
-  weekStart: string,
-  txs: Transaction[],
-  dayMarks: DayMark[],
-  plan: MonthPlan | undefined,
-  useplan: boolean,
-): WeeklyReview {
+/**
+ * Tuần bắt đầu `weekStart`. `plans`: kế hoạch của các tháng có trong tuần (thừa không sao). `start`: ngày bắt đầu dùng
+ * (ngày cài hoặc khoản sớm nhất), quyết định so với kế hoạch hay với tuần trước, và tuần trước có dùng được không.
+ */
+export function weeklyReview(weekStart: string, txs: Transaction[], dayMarks: DayMark[], plans: readonly MonthPlan[], start: string): WeeklyReview {
   const weekEnd = addDays(weekStart, 6);
   const cur = rangeExpense(txs, weekStart, weekEnd);
   const prev = rangeExpense(txs, addDays(weekStart, -7), addDays(weekStart, -1));
@@ -116,20 +142,32 @@ export function weeklyReview(
   const logged = new Set<string>();
   for (const t of txs) if (t.date >= weekStart && t.date <= weekEnd) logged.add(t.date);
   for (const m of dayMarks) if (m.date >= weekStart && m.date <= weekEnd) logged.add(m.date);
-  let planWeekly: number | null = null;
-  if (useplan && plan) {
-    const flexMonth = computeBudget(plan, [], `${plan.month}-01`).flexMonth;
-    planWeekly = flexMonth > 0 ? Math.round((flexMonth * 7) / daysInMonth(monthOf(weekStart))) : null;
-  }
   return {
     weekStart,
     weekEnd,
     expense: cur.total,
-    flexExpense: flexSpendIn(txs, weekStart, weekEnd),
+    flexExpense: flexSpendIn(txs, weekStart, weekEnd, fixedIdsOf(plans)),
     prevExpense: prev.total,
     change: prev.total > 0 ? (cur.total - prev.total) / prev.total : null,
     topIncrease,
     daysLogged: logged.size,
-    planWeekly,
+    planWeekly: weekUsesPlan(weekEnd, start) ? planWeeklyOf(weekStart, plans) : null,
+    prevOk: prevPeriodUsable(prev.total, addDays(weekStart, -7), start),
   };
+}
+
+/** Tuần được so với gì: kết luận chung của trang Tuần và thẻ N-13 (v0.16.3). */
+export type WeekCompare =
+  /** Chi linh hoạt so với kế hoạch 7 ngày. */
+  | { by: 'plan'; plan: number; over: boolean }
+  /** Tổng chi so với tuần trước: (tuần này − tuần trước) ÷ tuần trước. */
+  | { by: 'prev'; change: number }
+  /** Không so: tuần trước chưa có chi, hoặc chưa ghi trọn (bị cắt bởi ngày bắt đầu dùng). */
+  | { by: 'none'; reason: 'empty' | 'cut' };
+
+export function weekCompare(r: WeeklyReview): WeekCompare {
+  if (r.planWeekly) return { by: 'plan', plan: r.planWeekly, over: r.flexExpense > r.planWeekly };
+  if (r.change === null) return { by: 'none', reason: 'empty' };
+  if (!r.prevOk) return { by: 'none', reason: 'cut' };
+  return { by: 'prev', change: r.change };
 }

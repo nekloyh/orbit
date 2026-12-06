@@ -89,6 +89,38 @@ export function inputFromAmount(amount: number): AmountInput {
   return { digits: String(Math.round(amount) / 1000).replace('.', ','), unit: '' };
 }
 
+/**
+ * Ô số đang gõ (màn Ghi, bảng số tiền): phần đã gõ; `fresh`: số điền sẵn còn đang được chọn (D-54); `toggled`: vừa đổi
+ * sang cách hiểu còn lại của B-01, nên nút đổi ngược còn hiện tới khi gõ tiếp.
+ */
+export interface AmountEntry {
+  input: AmountInput;
+  fresh: boolean;
+  toggled: boolean;
+}
+
+/** Điền sẵn một số (từ ghi chú, kế hoạch, khoản còn nợ): đang được chọn, gõ là thay. 0 là ô trống. */
+export function entryOf(amount: number): AmountEntry {
+  return { input: inputFromAmount(amount), fresh: amount > 0, toggled: false };
+}
+
+/** Bấm một phím: bỏ chọn số điền sẵn, bỏ nút đổi ngược. */
+export function pressEntry(e: AmountEntry, key: KeypadKey): AmountEntry {
+  return { input: pressFresh(e.input, key, e.fresh), fresh: false, toggled: false };
+}
+
+/** B-01: cách hiểu còn lại để mời đổi ("Hay là 2.500 ₫?"): khi gõ 4 chữ số không bấm 000, hoặc ngay sau khi đã đổi. */
+export function entryAlt(e: AmountEntry): AmountInput | null {
+  const other = altInput(e.input);
+  return other && (e.input.unit === '' || e.toggled) ? other : null;
+}
+
+/** Đổi sang cách hiểu còn lại (nếu có). */
+export function altEntry(e: AmountEntry): AmountEntry {
+  const other = entryAlt(e);
+  return other ? { input: other, fresh: false, toggled: true } : e;
+}
+
 /** Chuỗi người dùng đã gõ, ví dụ "1,5 tr". */
 export function formatInput(input: AmountInput): string {
   if (!input.digits) return '';
@@ -98,14 +130,19 @@ export function formatInput(input: AmountInput): string {
   return input.unit && input.unit !== 'd' ? `${body} ${input.unit}` : body;
 }
 
+/** Chỗ của một số không hữu hạn (NaN, vô cực): không bịa số, cũng không hiện "NaN". */
+const NOT_A_NUMBER = '—';
+
+/** 1500000 → "1.500.000". Dấu trừ theo số đã làm tròn, nên −0,4 là "0" chứ không phải "−0". */
 export function formatNumber(n: number): string {
-  const sign = n < 0 ? '−' : '';
-  return sign + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  if (!Number.isFinite(n)) return NOT_A_NUMBER;
+  const r = Math.round(n);
+  return (r < 0 ? '−' : '') + String(Math.abs(r)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 /** 1500000 → "1.500.000 ₫" (thiết kế: ký hiệu ₫ cách số một khoảng). */
 export function formatVND(n: number): string {
-  return `${formatNumber(n)} ₫`;
+  return Number.isFinite(n) ? `${formatNumber(n)} ₫` : NOT_A_NUMBER;
 }
 
 function oneDecimal(x: number): string {
@@ -115,9 +152,11 @@ function oneDecimal(x: number): string {
 
 /** Dạng gọn: 35000 → "35k", 1500000 → "1,5tr" (long: "1,5 triệu"). Có làm tròn 1 chữ số thập phân. */
 export function formatCompact(n: number, opts: { long?: boolean } = {}): string {
+  if (!Number.isFinite(n)) return NOT_A_NUMBER;
   const sign = n < 0 ? '−' : '';
   const a = Math.abs(n);
-  if (a < 1_000) return `${sign}${formatNumber(a)} ₫`;
+  // Dưới 1.000: formatNumber lo dấu theo số đã làm tròn (−0,4 → "0 ₫").
+  if (a < 1_000) return `${formatNumber(n)} ₫`;
   if (a < 1_000_000) {
     const k = oneDecimal(a / 1_000);
     if (k !== '1000') return `${sign}${k}${opts.long ? ' nghìn' : 'k'}`;

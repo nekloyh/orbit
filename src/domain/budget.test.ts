@@ -9,6 +9,9 @@ import {
   flexSpentOf,
   incomeStatus,
   keptIncomeMonth,
+  fixedIdsOf,
+  flexAmount,
+  isFlexSpend,
   leftoverOf,
   monthTotals,
   planFromPrevious,
@@ -52,8 +55,10 @@ describe('F-21 tiền linh hoạt', () => {
     expect(flexSpentOf(dec, exact)).toBe(0);
     const over = [tx({ amount: 720_000, date: '2026-12-10', fixedItemId: 'power', categoryId: 'hoa-don' })];
     expect(flexSpentOf(dec, over)).toBe(120_000);
+    // Trả thiếu: tháng chưa hết thì phần chưa trả vẫn giữ chỗ; tháng đã qua thì phần thiếu được trả lại (quyết định 1).
     const under = [tx({ amount: 450_000, date: '2026-12-10', fixedItemId: 'power', categoryId: 'hoa-don' })];
-    expect(flexSpentOf(dec, under)).toBe(-150_000);
+    expect(flexSpentOf(dec, under)).toBe(0);
+    expect(flexSpentOf(dec, under, true)).toBe(-150_000);
   });
 
   it('khoản cố định chưa trả không làm tiền linh hoạt trông nhiều hơn', () => {
@@ -76,6 +81,84 @@ describe('F-21 tiền linh hoạt', () => {
       tx({ kind: 'save', amount: 1_000_000, date: '2026-12-20', goalId: 'g2' }),
     ];
     expect(flexSpentOf(dec, txs)).toBe(500_000);
+  });
+});
+
+describe('v0.16.3: một luật "chi linh hoạt" (isFlexSpend)', () => {
+  const ids = new Set(['rent']);
+  it('chi và hoàn tiền; không tính thu, vay nợ, góp quỹ, chi từ quỹ, khoản trả khoản cố định còn trong kế hoạch', () => {
+    expect(flexAmount(tx({ amount: 50_000, date: '2026-12-01' }), ids)).toBe(50_000);
+    expect(flexAmount(tx({ kind: 'refund', amount: 20_000, date: '2026-12-01' }), ids)).toBe(-20_000);
+    for (const t of [
+      tx({ kind: 'income', amount: 1, date: '2026-12-01' }),
+      tx({ kind: 'lend', amount: 1, date: '2026-12-01' }),
+      tx({ kind: 'save', amount: 1, date: '2026-12-01', goalId: 'g' }),
+      tx({ amount: 1, date: '2026-12-01', goalId: 'g' }),
+      tx({ amount: 1, date: '2026-12-01', fixedItemId: 'rent' }),
+    ])
+      expect(isFlexSpend(t, ids)).toBe(false);
+  });
+  it('khoản gắn khoản cố định không còn trong kế hoạch là chi linh hoạt; không biết kế hoạch thì tin dấu gắn', () => {
+    const gym = tx({ amount: 200_000, date: '2026-12-05', fixedItemId: 'gym' });
+    expect(isFlexSpend(gym, ids)).toBe(true);
+    expect(isFlexSpend(gym, null)).toBe(false);
+    const by = fixedIdsOf([dec, undefined]);
+    expect([by('2026-12')?.has('rent'), by('2026-11')]).toEqual([true, null]);
+  });
+});
+
+describe('Quyết định 1 (v0.16.3): trả một phần khoản cố định', () => {
+  // Kế hoạch thu 10tr, tiền nhà 5tr: tiền để tiêu 5tr.
+  const p10 = plan({ month: '2026-12', expectedIncome: 10_000_000, fixedItems: [rent] });
+  const pay = (amount: number, date = '2026-12-05') => tx({ amount, date, fixedItemId: 'rent', categoryId: 'hoa-don' });
+
+  it('trả trước 1tr tiền nhà 5tr không làm Còn để tiêu tăng lên', () => {
+    expect(computeBudget(p10, [], '2026-12-05').flexLeft).toBe(5_000_000);
+    expect(computeBudget(p10, [pay(1_000_000)], '2026-12-05').flexLeft).toBe(5_000_000);
+  });
+
+  it('trả đủ rồi hoàn lại cả khoản: tiền nhà về lại chưa trả, Còn để tiêu không lên 10tr', () => {
+    const txs = [pay(5_000_000), tx({ kind: 'refund', amount: 5_000_000, date: '2026-12-06', fixedItemId: 'rent', categoryId: 'hoa-don' })];
+    expect(computeBudget(p10, txs, '2026-12-06').flexLeft).toBe(5_000_000);
+    expect(billsOf(p10, txs, '2026-12-06')[0]).toMatchObject({ status: 'unpaid', remaining: 5_000_000 });
+  });
+
+  it('trả vượt vẫn tính phần vượt vào chi linh hoạt ngay trong tháng', () => {
+    expect(computeBudget(p10, [pay(5_400_000)], '2026-12-05').flexLeft).toBe(4_600_000);
+  });
+
+  it('trả 4tr rồi "Đủ rồi": phần thiếu 1tr trở về tiền để tiêu, hóa đơn thành đã trả', () => {
+    const settled = { ...p10, settledFixedIds: ['rent'] };
+    expect(computeBudget(p10, [pay(4_000_000)], '2026-12-08').flexLeft).toBe(5_000_000);
+    expect(computeBudget(settled, [pay(4_000_000)], '2026-12-08').flexLeft).toBe(6_000_000);
+    expect(billsOf(settled, [pay(4_000_000)], '2026-12-08')[0]).toMatchObject({ status: 'paid', paidAmount: 4_000_000, remaining: 0 });
+  });
+
+  it('"Đủ rồi" mà chưa có khoản trả nào thì chưa có hiệu lực: tiền nhà vẫn giữ chỗ, vẫn là chưa trả', () => {
+    const settled = { ...p10, settledFixedIds: ['rent'] };
+    expect(computeBudget(settled, [], '2026-12-08').flexLeft).toBe(5_000_000);
+    expect(billsOf(settled, [], '2026-12-08')[0]).toMatchObject({ status: 'unpaid', remaining: 5_000_000 });
+  });
+
+  it('hết tháng mà mới trả 4tr: tiền dư dời sang tháng sau tính cả phần thiếu 1tr', () => {
+    expect(leftoverOf(p10, [pay(4_000_000)])).toBe(6_000_000);
+    // Xem lại tháng cũ (Tổng kết, S-05) cùng một số.
+    expect(computeBudget(p10, [pay(4_000_000)], '2027-01-02').flexLeft).toBe(6_000_000);
+    // Khoản chưa có giao dịch nào vẫn giữ chỗ (có thể đã trả trước khi dùng Orbit).
+    expect(leftoverOf(p10, [])).toBe(5_000_000);
+  });
+
+  it('trạng thái hóa đơn: chưa trả, trả một phần (kèm số còn lại), đã trả', () => {
+    const bill = (txs: ReturnType<typeof pay>[]) => billsOf(p10, txs, '2026-12-05')[0];
+    expect(bill([])).toMatchObject({ status: 'unpaid', paidAmount: null, remaining: 5_000_000 });
+    expect(bill([pay(1_000_000)])).toMatchObject({ status: 'partial', paidAmount: 1_000_000, remaining: 4_000_000 });
+    expect(bill([pay(1_000_000), pay(4_000_000, '2026-12-06')])).toMatchObject({ status: 'paid', paidAmount: 5_000_000, remaining: 0 });
+    expect(bill([pay(5_400_000)])).toMatchObject({ status: 'paid', remaining: 0 });
+  });
+
+  it('"Đủ rồi" là của riêng tháng đó: kế hoạch tháng sau không chép theo', () => {
+    const jan = planFromPrevious({ ...p10, settledFixedIds: ['rent'] }, '2027-01', 0);
+    expect('settledFixedIds' in jan).toBe(false);
   });
 });
 
@@ -309,6 +392,13 @@ describe('todayLeft: dòng "hôm nay" ở Tổng quan (D-70)', () => {
     expect(todayLeft(small(5_000))).toEqual({ kind: 'left', label: 'dưới 10k' });
     expect(todayLeft(small(9_000))).toEqual({ kind: 'done' });
     expect(todayLeft(small(15_000))).toEqual({ kind: 'over', label: '6k' });
+  });
+  it('phần chia lẻ (9.000,2 ₫): tiêu 9.000 ₫ là hết phần của hôm nay, so sau khi làm tròn về đồng', () => {
+    const odd = (todayFlexSpent: number) =>
+      ({ daily: { lower: 0, upper: 0 }, overspent: false, flexMonth: 1_000_000, flexSpent: 909_998 + todayFlexSpent, todayFlexSpent, daysLeft: 10 }) as unknown as Budget;
+    expect(todayLeft(odd(8_999))).toEqual({ kind: 'left', label: 'dưới 10k' });
+    expect(todayLeft(odd(9_000))).toEqual({ kind: 'done' });
+    expect(todayLeft(odd(9_001))).toEqual({ kind: 'over', label: '1 ₫' });
   });
   it('không có hạn mức hôm nay (tháng khác, đã vượt kế hoạch): không có dòng này', () =>
     expect(todayLeft({ daily: null, overspent: true, todayFlexSpent: 0 } as unknown as Budget)).toBeNull());

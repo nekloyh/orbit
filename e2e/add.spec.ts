@@ -138,7 +138,7 @@ test('Cho vay người mới từ màn thêm: gõ tên ngay trong hàng chip, kh
   await add.getByRole('button', { name: 'Lưu khoản cho vay' }).click();
   await expect(page.getByTestId('toast')).toContainText('Cho vay Minh');
   await expect(addScreen(page)).toHaveCount(0);
-  // D-74: khoản vay nằm ở trang Vay nợ, mở bằng núm Đang nợ trên khối Trăng của Ngân sách.
+  // D-74: khoản vay nằm ở trang Vay nợ, mở bằng núm Vay nợ trên khối Trăng của Ngân sách.
   await openTab(page, 'Ngân sách');
   await page.getByTestId('tile-debts').click();
   await expect(page.getByRole('region', { name: 'Vay nợ' })).toContainText('Minh');

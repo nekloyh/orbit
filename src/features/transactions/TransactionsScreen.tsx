@@ -6,8 +6,10 @@
  */
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBackClose } from '../../app/backStack';
 import { useCategories, useTxLookup } from '../../app/hooks';
+import { useSaveFailed } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { dayNet } from '../../domain/calendar';
 import { addDays, dayHeadingParts, formatMonthLabel, monthOf } from '../../domain/dates';
@@ -16,9 +18,11 @@ import { formatNumber, formatSigned, formatVND } from '../../domain/money';
 import { categoriesByUsage } from '../../domain/suggest';
 import { normalizeText } from '../../domain/text';
 import { createTextSearch } from '../../domain/textSearch';
+import { canDuplicate, mayDeleteMore } from '../../domain/txLinks';
 import type { Transaction } from '../../domain/types';
 import { deleteTransaction, duplicateTransaction, restoreTransaction } from '../../db/repo';
 import { db } from '../../db/schema';
+import { ChunkBoundary } from '../../ui/ChunkBoundary';
 import { Button, Chip, IconButton } from '../../ui/controls';
 import { NavSpacer } from '../../ui/BottomNav';
 import { Icon } from '../../ui/Icon';
@@ -26,6 +30,8 @@ import { GroupHeader, Paper, RowBody } from '../../ui/List';
 import { SwipeRow } from '../../ui/SwipeRow';
 import { Sheet } from '../../ui/Sheet';
 import { GAIN_KINDS, type TxLookup, txGlyph, txHiddenLabel, txName, txSign, txSub } from '../ledger/txDisplay';
+
+const DeleteLinkedSheet = lazy(() => import('./DeleteLinkedSheet').then((m) => ({ default: m.DeleteLinkedSheet })));
 
 type Row = { type: 'day'; date: string; net: number; noSpend: boolean } | { type: 'tx'; tx: Transaction; first: boolean };
 type Filter = 'all' | 'expense' | 'income' | string;
@@ -65,6 +71,13 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
   const [filterSheet, setFilterSheet] = useState(false);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
+  const closeSearch = () => {
+    setSearching(false);
+    setQuery('');
+  };
+  // v0.16.3: ô tìm đang mở là một lớp: Quay lại của Android đóng ô tìm trước, lần sau mới về Tổng quan. Chỉ khi đang ở tab
+  // này (tab giữ nguyên khi chuyển đi, ô tìm còn mở ở tab khác thì Quay lại không được đóng nó ngầm).
+  useBackClose(closeSearch, searching && ui.tab === 'transactions');
 
   // B-04: Thống kê yêu cầu mở danh sách đã lọc danh mục và tháng. Tab này chỉ dựng khi mở lần đầu (v0.14), có khi chính
   // là do một yêu cầu lọc, nên yêu cầu có sẵn lúc dựng cũng áp dụng. Yêu cầu có từ trước khi khung app gắn lại
@@ -109,13 +122,14 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
           ? db.dayMarks.where('date').between(lq.from, lq.to, true, true).primaryKeys()
           : [];
     return { key, txs: await txs, marks: (await marks) as string[] };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // `key` mã hóa đủ truy vấn `lq` (ledgerQueryKey): cùng khóa là cùng truy vấn.
   }, [key]);
   /** Dữ liệu đang có đúng là của truy vấn hiện tại (lúc vừa đổi lọc, dữ liệu cũ vẫn hiện, lọc lại trong bộ nhớ). */
   const ready = data?.key === key;
+  /** Đầu khoảng ngày đang nạp; null khi truy vấn không theo khoảng ngày (theo tháng, danh mục, thu nhập, cả bảng). */
+  const sinceFrom = lq.kind === 'since' ? lq.from : null;
   // Mục mới nhất còn cũ hơn đầu khoảng (giao dịch hoặc ngày không tiêu), chỉ đọc khóa chỉ mục: biết còn gì để nạp
   // thêm và nạp thêm tới đâu. Chỉ cần khi đang nạp theo khoảng ngày.
-  const sinceFrom = lq.kind === 'since' ? lq.from : null;
   const older = useLiveQuery(async () => {
     if (sinceFrom === null) return { from: null, date: null };
     const [t, m] = await Promise.all([
@@ -143,23 +157,24 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
       live = false;
     };
   }, [categories, today]);
+  // `recent` đọc lại mỗi khi danh mục hay ngày đổi, nên thứ tự chỉ đổi theo các lần đó, không theo từng khoản vừa lưu.
   const chipCats = useMemo(
     () => [...categoriesByUsage(categories, recent, 'expense', today), ...categoriesByUsage(categories, recent, 'income', today)],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [recent],
+    [categories, recent, today],
   );
 
   // Ô tìm: chuẩn hóa "ghi chú + tên hiển thị" một lần cho mỗi lần nạp; mỗi phím chỉ so trên các chuỗi khác nhau.
+  // Dựng lại khi bật/tắt tìm hay khi nạp lại, không theo từng chữ gõ thêm.
+  const hasQuery = q !== '';
   const searchIndex = useMemo(
-    () => (q !== '' && data ? createTextSearch(data.txs, (t) => `${t.note} ${txName(t, lookup)}`) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, lookup, q !== ''],
+    () => (hasQuery && data ? createTextSearch(data.txs, (t) => `${t.note} ${txName(t, lookup)}`) : null),
+    [data, lookup, hasQuery],
   );
   const txs = useMemo(() => {
     const all = data?.txs ?? [];
     const hit = q && searchIndex ? searchIndex.match(q) : null;
     return all.filter((t, i) => {
-      if (lq.kind === 'since' && t.date < lq.from) return false;
+      if (sinceFrom !== null && t.date < sinceFrom) return false;
       if (month && monthOf(t.date) !== month) return false;
       if (filter === 'expense' && t.kind !== 'expense' && t.kind !== 'refund') return false;
       if (filter === 'income' && t.kind !== 'income') return false;
@@ -167,15 +182,13 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
       if (hit && !hit(i)) return false;
       return true;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, filter, q, month, searchIndex, key]);
+  }, [data, filter, q, month, searchIndex, sinceFrom]);
   const marks = useMemo(
     () =>
       (narrowed && filter !== 'all') || q
         ? []
-        : (data?.marks ?? []).filter((d) => (!month || monthOf(d) === month) && (lq.kind !== 'since' || d >= lq.from)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, narrowed, filter, q, month, key],
+        : (data?.marks ?? []).filter((d) => (!month || monthOf(d) === month) && (sinceFrom === null || d >= sinceFrom)),
+    [data, narrowed, filter, q, month, sinceFrom],
   );
   const rows = useMemo(() => buildRows(txs, marks), [txs, marks]);
   // Bảng chọn tháng: lấy các ngày có giao dịch từ khóa chỉ mục `date` (không đọc dòng), chỉ khi bảng đang mở.
@@ -210,13 +223,25 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
     parentRef.current?.scrollTo({ top: 0 });
   }, [filter, q, month]);
 
+  // Khoản của lần chia, khoản gốc của khoản vay: xóa kéo theo giao dịch khác nên hỏi lại trước (v0.16.3).
+  const [confirmDelete, setConfirmDelete] = useState<Transaction | null>(null);
+  const failed = useSaveFailed();
   const remove = async (t: Transaction) => {
-    await deleteTransaction(t.id);
-    ui.showToast({ text: `Đã xóa ${formatVND(t.amount)}`, undo: () => restoreTransaction(t) });
+    if (mayDeleteMore(t)) return setConfirmDelete(t);
+    try {
+      const removed = await deleteTransaction(t.id);
+      if (removed) ui.showToast({ text: `Đã xóa ${formatVND(removed.amount)}`, undo: () => restoreTransaction(removed) });
+    } catch (e) {
+      failed(e);
+    }
   };
   const duplicate = async (t: Transaction) => {
-    const copy = await duplicateTransaction(t.id, today);
-    if (copy) ui.showToast({ text: `Đã nhân bản ${formatVND(copy.amount)} sang hôm nay`, undo: () => deleteTransaction(copy.id) });
+    try {
+      const copy = await duplicateTransaction(t.id, today);
+      if (copy) ui.showToast({ text: `Đã nhân bản ${formatVND(copy.amount)} sang hôm nay`, undo: () => deleteTransaction(copy.id) });
+    } catch (e) {
+      failed(e);
+    }
   };
 
   return (
@@ -240,10 +265,7 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
                 type="button"
                 // Vùng chạm 48 × 48 (D-108): bên trái chỉ nới 6px vì sát ô tìm, phần còn lại nới sang mép phải.
                 className="press relative h-11 text-[15px] font-semibold before:absolute before:-inset-y-0.5 before:-right-[13px] before:-left-1.5"
-                onClick={() => {
-                  setSearching(false);
-                  setQuery('');
-                }}
+                onClick={closeSearch}
               >
                 Hủy
               </button>
@@ -319,13 +341,14 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
                   ) : (
                     <SwipeRow
                       id={row.tx.id}
-                      width={168}
+                      // F-42: khoản gắn khoản vay hay lần chia không nhân bản được, chỉ còn nút Xóa.
+                      width={canDuplicate(row.tx) ? 168 : 84}
                       first={row.first}
                       openId={openRow}
                       setOpenId={setOpenRow}
                       onTap={() => ui.openAdd({ edit: row.tx.id })}
                       actions={[
-                        { label: 'Nhân bản', tone: 'ink', run: () => void duplicate(row.tx) },
+                        ...(canDuplicate(row.tx) ? [{ label: 'Nhân bản', tone: 'ink' as const, run: () => void duplicate(row.tx) }] : []),
                         { label: 'Xóa', tone: 'bad', run: () => void remove(row.tx) },
                       ]}
                     >
@@ -339,6 +362,14 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
           <NavSpacer />
         </div>
       </Paper>
+
+      {confirmDelete && (
+        <ChunkBoundary onClose={() => setConfirmDelete(null)}>
+          <Suspense fallback={null}>
+            <DeleteLinkedSheet tx={confirmDelete} onClose={() => setConfirmDelete(null)} onDeleted={() => setConfirmDelete(null)} />
+          </Suspense>
+        </ChunkBoundary>
+      )}
 
       {filterSheet && dateKeys && (
         <Sheet title="Bộ lọc" onClose={() => setFilterSheet(false)}>

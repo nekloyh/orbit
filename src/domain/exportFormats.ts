@@ -1,18 +1,10 @@
 /** CSV giao dịch (F-31) và file nhắc ghi hằng ngày .ics (N-10). */
-import type { Category, Debt, Goal, Transaction, TxKind } from './types';
+import { KIND_LABELS } from './kindLabels';
+import type { Category, Debt, Goal, Transaction } from './types';
 import { walletName } from './wallets';
 
-export const KIND_LABELS: Record<TxKind, string> = {
-  expense: 'Chi',
-  income: 'Thu',
-  refund: 'Hoàn tiền',
-  save: 'Góp quỹ',
-  lend: 'Cho vay',
-  borrow: 'Đi vay',
-  repay: 'Trả nợ',
-  collect: 'Thu nợ',
-  transfer: 'Chuyển ví',
-};
+export { KIND_LABELS };
+
 
 function csvCell(v: string | number): string {
   const s = String(v);

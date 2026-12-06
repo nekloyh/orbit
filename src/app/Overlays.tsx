@@ -28,7 +28,6 @@ const LOADERS = {
   split: () => import('../features/split/SplitPage'),
   // Bảng ít dùng tải sau để gói chính còn chỗ (B-05, D-55).
   newGoal: () => import('../features/goals/NewGoalSheet'),
-  newDebt: () => import('../features/debts/NewDebtSheet'),
   profile: () => import('../features/settings/ProfileSheets'),
   // Bảng Chia của màn Thêm (G-10), tải sẵn như phần AI.
   splitSheet: () => import('../features/split/SplitSheet'),
@@ -36,6 +35,8 @@ const LOADERS = {
   // bảng "Tất cả danh mục" của màn Ghi. Cả hai tải sẵn khi app rảnh.
   month: () => import('../features/common/MonthSheet'),
   categorySheet: () => import('../features/add/CategorySheet'),
+  // Phần chọn của Chuyển ví, Quỹ, Vay nợ trên màn Ghi (đợt 6, v0.16.3): tải sẵn để lúc đổi loại không phải chờ.
+  kindPanels: () => import('../features/add/KindPanels'),
   // Không phải trang: phần AI và Nhập nhanh của màn Ghi (D-81), tải sẵn để Nói, Ảnh, Gõ câu không phải chờ tải gói,
   // và dùng được cả khi mất mạng (tách trên máy).
   aiCore: () =>
@@ -43,15 +44,16 @@ const LOADERS = {
       import('../ai/client'),
       import('../ai/features'),
       import('../features/add/quickRead'),
-      import('../features/add/ReviewPage'),
+      import('../features/add/QuickReviewPage'),
       import('../features/add/TypePage'),
+      import('../features/add/QuickParts'),
+      import('../features/add/noteAI'),
     ]),
 };
 
 /** React.lazy cho một export có tên trong module. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function named<M extends Record<string, any>, K extends keyof M>(load: () => Promise<M>, key: K): M[K] {
-  return lazy(() => load().then((m) => ({ default: m[key] as ComponentType<unknown> }))) as unknown as M[K];
+function named<M, K extends keyof M>(load: () => Promise<M>, key: K): M[K] {
+  return lazy(() => load().then((m) => ({ default: m[key] as ComponentType<unknown> }))) as M[K];
 }
 
 const SettingsPage = named(LOADERS.settings, 'SettingsPage');
@@ -66,7 +68,7 @@ const RecurringsPage = named(LOADERS.manage, 'RecurringsPage');
 const RulesPage = named(LOADERS.manage, 'RulesPage');
 const PlanPage = named(LOADERS.plan, 'PlanPage');
 const SummaryPage = named(LOADERS.reports, 'SummaryPage');
-const ReviewPage = named(LOADERS.reports, 'ReviewPage');
+const WeekReviewPage = named(LOADERS.reports, 'WeekReviewPage');
 const DebtsPage = named(LOADERS.debts, 'DebtsPage');
 const DebtPage = named(LOADERS.debts, 'DebtPage');
 const GoalPage = named(LOADERS.goal, 'GoalPage');
@@ -78,7 +80,6 @@ const HabitSheet = named(LOADERS.habits, 'HabitSheet');
 const AskPage = named(LOADERS.ask, 'AskPage');
 const SplitPage = named(LOADERS.split, 'SplitPage');
 const NewGoalSheet = named(LOADERS.newGoal, 'NewGoalSheet');
-const NewDebtSheet = named(LOADERS.newDebt, 'NewDebtSheet');
 const ProfileSheet = named(LOADERS.profile, 'ProfileSheet');
 const TrackerSheet = named(LOADERS.profile, 'TrackerSheet');
 const MonthSheet = named(LOADERS.month, 'MonthSheet');
@@ -132,7 +133,7 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
     case 'summary':
       return <SummaryPage month={route.month} onBack={onBack} />;
     case 'review':
-      return <ReviewPage weekStart={route.weekStart} onBack={onBack} />;
+      return <WeekReviewPage weekStart={route.weekStart} onBack={onBack} />;
     case 'ask':
       return <AskPage onBack={onBack} />;
     case 'splits':
@@ -144,12 +145,10 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
   switch (route.name) {
     case 'new-goal':
       return <NewGoalSheet template={route.template} target={route.target} initialSave={route.initialSave} onClose={onClose} />;
-    case 'new-debt':
-      return <NewDebtSheet direction={route.direction} amount={route.amount} date={route.date} person={route.person} onClose={onClose} />;
     case 'recurring-edit':
       return <RecurringEditSheet id={route.id} onClose={onClose} />;
     case 'category-edit':
-      return <CategoryEditSheet id={route.id} type={route.type} onClose={onClose} />;
+      return <CategoryEditSheet id={route.id} type={route.type} onAdded={route.onAdded} onClose={onClose} />;
     case 'quickadd-edit':
       return <QuickAddEditSheet id={route.id} onClose={onClose} />;
     case 'month':
@@ -173,7 +172,7 @@ function ToastView() {
   const { toast, hideToast, showToast, add, card } = useUI();
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(hideToast, 5_000);
+    const t = window.setTimeout(hideToast, toast.long ? 9_000 : 5_000);
     return () => window.clearTimeout(t);
   }, [toast, hideToast]);
   // D-55: mở màn Thêm để ghi khoản tiếp theo thì thông báo cũ đóng lại, không che bàn phím số.

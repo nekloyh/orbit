@@ -12,6 +12,7 @@ import { AmountField } from '../../ui/AmountField';
 import { Button, Card, ProgressBar, SectionTitle, TextField } from '../../ui/controls';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
+import { useChanged } from '../../ui/useChanged';
 
 export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => void }) {
   const ui = useUI();
@@ -129,8 +130,9 @@ function EditGoal({
   onClose: () => void;
   onSave: () => void;
 }) {
+  const dirty = useChanged(value);
   return (
-    <FormSheet title="Sửa quỹ" onClose={onClose} onSave={onSave}>
+    <FormSheet title="Sửa quỹ" onClose={onClose} onSave={onSave} dirty={dirty}>
       <TextField label="Tên quỹ" value={value.name} onChange={(name) => onChange({ ...value, name })} />
       <AmountField label="Số mục tiêu" value={value.target} onChange={(target) => onChange({ ...value, target })} />
       <TextField label="Hạn" type="date" value={value.deadline} onChange={(deadline) => onChange({ ...value, deadline })} />
@@ -138,9 +140,9 @@ function EditGoal({
   );
 }
 
-function FormSheet({ title, onClose, onSave, children }: { title: string; onClose: () => void; onSave: () => void; children: ReactNode }) {
+function FormSheet({ title, onClose, onSave, children, dirty }: { title: string; onClose: () => void; onSave: () => void; children: ReactNode; dirty?: boolean }) {
   return (
-    <Sheet title={title} onClose={onClose} footer={<Button block onClick={onSave}>Lưu</Button>}>
+    <Sheet title={title} onClose={onClose} dirty={dirty} footer={<Button block onClick={onSave}>Lưu</Button>}>
       <div className="space-y-3">{children}</div>
     </Sheet>
   );

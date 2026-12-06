@@ -57,10 +57,6 @@ export function useWallets(): { all: Wallet[]; active: Wallet[] } {
   return { all, active: activeWallets(all) };
 }
 
-export function useAllTxs(): Transaction[] | undefined {
-  return useLiveQuery(() => db.transactions.toArray());
-}
-
 const NO_LINKED: LinkedSums = emptyLinkedSums();
 
 /**

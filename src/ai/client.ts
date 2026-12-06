@@ -18,7 +18,7 @@ import {
   TRANSCRIBE_MODEL,
   chatBody,
   estimateTokens,
-  failFromStatus,
+  failFromResponse,
   readChat,
   withinLimit,
 } from './openai';
@@ -57,6 +57,13 @@ export interface AiRequest<T> {
   refresh?: boolean;
   /** Ảnh gửi kèm (data URL JPEG). Không lưu đệm, không ghi vào kết quả. */
   image?: string;
+  /** Người dùng bấm Hủy: dừng lời gọi, trả { ok: false, reason: 'cancelled' }. */
+  signal?: AbortSignal;
+}
+
+/** Thân lỗi của OpenAI (`{ error: { code, type } }`), để phân biệt hết tiền, model không dùng được, key sai. */
+async function errorBody(res: Response): Promise<unknown> {
+  return res.json().catch(() => null);
 }
 
 // ---------- Key ----------
@@ -82,7 +89,7 @@ export async function checkKey(key?: string): Promise<{ ok: true; models: string
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(`${ENDPOINT}/models`, { headers: authHeaders(k), signal: ctrl.signal });
-    if (!res.ok) return { ok: false, reason: failFromStatus(res.status) };
+    if (!res.ok) return { ok: false, reason: failFromResponse(res.status, await errorBody(res)) };
     const j = (await res.json()) as { data?: { id?: unknown }[] };
     return { ok: true, models: (j.data ?? []).map((m) => String(m.id)).sort() };
   } catch {
@@ -134,6 +141,7 @@ export async function cachedAI<T>(feature: AiFeature, cacheKey: string, accept: 
 // ---------- Gọi ----------
 
 export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
+  if (req.signal?.aborted) return { ok: false, reason: 'cancelled' };
   try {
     const [key, s] = await Promise.all([getKey(), getAiSettings()]);
     if (!key) return { ok: false, reason: 'no-key' };
@@ -156,9 +164,11 @@ export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
     const estimate = estimateTokens(req.system + req.user, maxTokens) + (req.image ? IMAGE_TOKENS : 0);
     if (!withinLimit(await usageToday(tier, today), estimate, limit)) return { ok: false, reason: 'limit' };
 
-    // Hạn 20 giây tính cho cả lúc chờ phản hồi lẫn lúc đọc phần thân.
+    // Hạn 20 giây tính cho cả lúc chờ phản hồi lẫn lúc đọc phần thân. Nút Hủy của màn hình dừng cùng lời gọi đó.
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    const stop = () => ctrl.abort();
+    req.signal?.addEventListener('abort', stop, { once: true });
     let status = 0;
     let json: unknown = null;
     try {
@@ -169,17 +179,19 @@ export async function askAI<T>(req: AiRequest<T>): Promise<AiResult<T>> {
         signal: ctrl.signal,
       });
       status = res.status;
-      if (res.ok) json = await res.json();
+      json = res.ok ? await res.json() : await errorBody(res);
     } catch (e) {
+      const cancelled = req.signal?.aborted === true;
       if (status === 0 && !ctrl.signal.aborted) return { ok: false, reason: 'offline' };
       // Yêu cầu đã tới OpenAI (đã có phản hồi hoặc bị hủy vì quá giờ): OpenAI vẫn tính token, nên cộng phần ước lượng.
       await addUsage(tier, estimate, today);
-      if (ctrl.signal.aborted) return { ok: false, reason: 'timeout' };
+      if (ctrl.signal.aborted) return { ok: false, reason: cancelled ? 'cancelled' : 'timeout' };
       return { ok: false, reason: e instanceof SyntaxError ? 'invalid' : 'offline' };
     } finally {
       clearTimeout(timer);
+      req.signal?.removeEventListener('abort', stop);
     }
-    if (status < 200 || status >= 300) return { ok: false, reason: failFromStatus(status) };
+    if (status < 200 || status >= 300) return { ok: false, reason: failFromResponse(status, json) };
     const parsed = readChat(json);
     if (parsed.tokens > 0) await addUsage(tier, parsed.tokens, today);
     if (!parsed.ok) return { ok: false, reason: 'invalid', tokens: parsed.tokens };
@@ -217,21 +229,27 @@ export async function transcribe(audio: Blob, filename: string): Promise<{ ok: t
     form.append('model', TRANSCRIBE_MODEL);
     form.append('language', 'vi');
     form.append('prompt', 'Ghi chép chi tiêu bằng tiếng Việt: tên món, số tiền như 45 nghìn, 1 triệu 2.');
+    // Hạn 20 giây tính cho cả lúc chờ phản hồi lẫn lúc đọc phần thân (đọc thân sau khi đã hủy hẹn giờ thì có thể treo).
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-    let res: Response;
+    let status = 0;
+    let j: { text?: unknown; usage?: { total_tokens?: number } } | null;
     try {
       // Không đặt Content-Type: trình duyệt tự đặt kèm ranh giới của multipart.
-      res = await fetch(`${ENDPOINT}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal: ctrl.signal });
+      const res = await fetch(`${ENDPOINT}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal: ctrl.signal });
+      status = res.status;
+      j = (await res.json().catch((e: unknown) => {
+        if (ctrl.signal.aborted) throw e;
+        return null;
+      })) as typeof j;
     } catch {
-      if (!ctrl.signal.aborted) return { ok: false, reason: 'offline' };
+      if (status === 0 && !ctrl.signal.aborted) return { ok: false, reason: 'offline' };
       await addUsage('small', TRANSCRIBE_ESTIMATE, today);
-      return { ok: false, reason: 'timeout' };
+      return { ok: false, reason: ctrl.signal.aborted ? 'timeout' : 'offline' };
     } finally {
       clearTimeout(timer);
     }
-    if (!res.ok) return { ok: false, reason: failFromStatus(res.status) };
-    const j = (await res.json().catch(() => null)) as { text?: unknown; usage?: { total_tokens?: number } } | null;
+    if (status < 200 || status >= 300) return { ok: false, reason: failFromResponse(status, j) };
     const tokens = j?.usage?.total_tokens ?? TRANSCRIBE_ESTIMATE;
     await addUsage('small', tokens, today);
     const text = typeof j?.text === 'string' ? j.text.trim() : '';

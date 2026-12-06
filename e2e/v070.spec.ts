@@ -283,7 +283,7 @@ async function novemberRound(page: Page) {
   await openTab(page, 'Ngân sách');
   await page.getByRole('button', { name: /^Chọn tháng/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Tháng 11\/2026/ }).click();
-  await page.getByRole('button', { name: 'Lập ngân sách tháng 11' }).click();
+  await page.getByRole('button', { name: 'Lập kế hoạch tháng 11' }).click();
   await fillAmount(page, page.getByTestId('plan-income'), '4200');
   await page.getByTestId('plan-save').click();
   for (const [k, c] of [['420', 'Ăn uống'], ['2900', 'Mua sắm'], ['240', 'Đi lại']] as const) {
@@ -359,7 +359,7 @@ test('D-67/D-72: lần mở đầu — vòng là bốn bước, bước 1 xong, 
   // "Để sau": chấm trượt sang bước 3; bước 2 chưa xong nên vẫn là điểm kem.
   await page.getByTestId('onboarding-later').click();
   await expect(orbit).toHaveAttribute('data-step', '3');
-  await expect(page.getByTestId('onboarding-plan')).toHaveText('Ngân sách tháng 12');
+  await expect(page.getByTestId('onboarding-plan')).toHaveText('Kế hoạch tháng 12');
   await expect(orbit.locator('[data-node="todo"]')).toHaveCount(2);
   await page.getByTestId('onboarding-later').click();
   await expect(page.getByTestId('onboarding-later')).toHaveCount(0);
