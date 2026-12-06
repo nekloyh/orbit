@@ -1,6 +1,6 @@
-# Orbit — sản phẩm hiện tại (v0.16.1)
+# Orbit — sản phẩm hiện tại (v0.16.3)
 
-App làm gì và theo quy tắc nào, tính tới bản 0.16.1. Hướng đi tiếp theo: [SPEC-v0.14.md](SPEC-v0.14.md). Lý do của từng lựa chọn: [DECISIONS-v0.2-v0.13.md](DECISIONS-v0.2-v0.13.md).
+App làm gì và theo quy tắc nào, tính tới bản 0.16.3. Hướng đi tiếp theo: [SPEC-v0.14.md](SPEC-v0.14.md). Lý do của từng lựa chọn: [DECISIONS-v0.2-v0.13.md](DECISIONS-v0.2-v0.13.md).
 
 Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. Chú thích mã còn ghi `SPEC-v0.x §n` là chỉ các file đó; đọc bản gốc bằng `git show v0.13.0:docs/SPEC-v0.x.md`. Mã nguồn và test là nguồn đúng nhất; chỗ nào tài liệu này lệch với mã thì sửa tài liệu.
 
@@ -213,6 +213,7 @@ Token màu, cỡ chữ và lớp dùng chung ở `src/index.css`; màu dải tr�
 - Bộ câu hỏi Hỏi Orbit ở `bench/hoi-dap`, chạy cùng `pnpm test`: mỗi file `<tên>.json` có dữ liệu sao lưu, ngày hôm nay và câu hỏi có đáp án; bộ chấm nạp dữ liệu như trang Hỏi Orbit, trả lời trên máy, xếp mỗi câu vào đúng, chưa hiểu, sai chắc nịch. Cổng: không có câu sai chắc nịch ở mọi bộ; `bo-1` (211 câu trên 3 tháng dữ liệu, đáp án tính bằng script Python độc lập `tao-bo-1.py`) đúng từ 92,8%; `bo-2` (155 câu, bộ niêm phong cũ do người không đọc mã viết, mở thành bộ chỉnh ở v0.16.3) đúng 100%; `bo-3` (165 câu: 150 câu của bộ niêm phong vòng 2, đo lần đầu đúng 94,7%, sai chắc nịch 2,7%, cộng 15 câu cùng các lớp lỗi đã sửa) đúng 100%. Không bộ nào được trả số 0 của một danh mục mà câu không nêu rõ (`zeroForUnnamedCategory`). File có `niem-phong` trong tên chỉ in số câu.
 - Cổng hiệu năng (D-103): `e2e/perf.spec.ts` đếm số dòng đọc từ IndexedDB lúc mở và lúc lưu ở hai lịch sử dài ngắn khác nhau; `pnpm build` hỏng khi JavaScript khởi đầu vượt 160 kB gzip; `pnpm perf` in bảng số đo.
 - `pnpm lint` (ESLint: typescript-eslint và quy tắc hook của React, không lỗi, không cảnh báo) chạy đầu `pnpm gate` và trong CI.
+- So ảnh chụp (D-116): `e2e/anh-chup.spec.ts` chụp 10 màn trên iPhone 12 mini và 3 màn trên Galaxy S9+ với dữ liệu và giờ cố định, rồi so với ảnh mẫu ở `e2e/anh-mau/`. Bộ này chạy trong container Playwright chính thức (`pnpm e2e:screens`), vì máy dev khác font. Ngưỡng: lệch màu 0,04, tối đa 0,1% điểm ảnh. Đổi giao diện có chủ ý thì chạy `pnpm e2e:screens:update`, xem từng ảnh đổi rồi mới commit.
 - `pnpm gate` = lint, unit, build, e2e lặp hai lần, so ảnh chụp. Máy đang tải nặng thì các ca e2e dài có thể hết giờ; chạy lại với ít luồng hơn trước khi kết luận là lỗi.
 - Đổi schema: tăng version Dexie, thêm bước nâng cấp file sao lưu, thêm file mẫu của version cũ vào test.
 

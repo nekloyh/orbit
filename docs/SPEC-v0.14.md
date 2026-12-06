@@ -112,6 +112,32 @@ v0.15 đã xong (D-101 – D-103): ở 20.000 khoản, mở app yên trong 311 m
 
 v0.16 đã xong (D-104 – D-106): nhận xét tháng, tuần và mẹo thói quen có bản trên máy theo ba giọng; Hỏi Orbit trả lời thêm bảy loại câu hỏi không cần key; mỗi phím ở 50.000 khoản mất 0,01–0,4 ms (cổng 2 ms). Bản 0.16.1 (D-107) sửa ba lỗi M-21 – M-23: trang Tuần so chi linh hoạt với kế hoạch tuần, trang Tháng và trang Tuần không so với kỳ trước dùng một phần, bảng Chia tiền và nút "Điền" hiện cờ chưa chắc.
 
+Chặng làm vững v0.16.3 (D-109 – D-119), chèn trước v0.17, theo rà soát "đủ và đảm bảo" ngày 06/12/2026. Rà soát trên bản 0.16.2 tìm ra 4 lỗi nghiêm trọng:
+- lưu lỗi thì mất khoản vừa ghi;
+- trả một phần khoản cố định làm "Còn để tiêu" tăng;
+- Hỏi Orbit đọc "con" thành "còn";
+- Hỏi Orbit không thấy ghi chú thì trả tổng cả danh mục.
+
+Chặng làm 6 đợt:
+1. Không mất tiền, không sai tiền.
+2. Một con số, một cách tính.
+3. Chữ và Hỏi Orbit nói đúng.
+4. Sao lưu không làm mất dữ liệu.
+5. Đường đi không vướng.
+6. Máy giữ chất lượng.
+
+Kết quả đo sau chặng:
+- **Hỏi Orbit** có bộ hỏi đáp riêng. Cổng: 0 câu sai chắc nịch.
+- **Hai vòng niêm phong** (D-118), mỗi vòng do một người không đọc mã viết:
+  - tách câu: đúng 90,8% rồi 92,0%; khoản sai ngầm 6,8% rồi 1,6%;
+  - Hỏi Orbit: đúng 83,2% rồi 94,7%; sai chắc nịch 8,4% rồi 2,7%.
+  - Sau mỗi vòng, các lớp lỗi lộ ra đã được sửa.
+- **Unit test:** 857 lên 1073.
+- **e2e:** 122 lên 150 ca, chạy trên hai máy giả lập.
+- **Cổng mới:** lint có quy tắc hook, so ảnh chụp 13 màn trong container, kiểm lỗ hổng thư viện trong CI.
+
+Còn lại của đề xuất: đợt 7 (M-29), thử trên máy thật (M-30), xếp e2e theo tính năng (M-31).
+
 Đợt thử kín trên Google Play mở ngay sau v0.14.
 
 ### 6.1 Sửa luật tách câu trong v0.14
@@ -185,5 +211,10 @@ Chưa chặn việc nào; chủ dự án để sau (05/12/2026).
 | M-18 | Marketing và phân phối | Đã tra (06/12/2026). Tên: không thấy app tài chính nào tên đúng "Orbit" trên Google Play (chưa xem được trang store trực tiếp), nhưng có nhiều app "Orbit …" và vài đơn nhãn hiệu "ORBIT" nhóm phần mềm ở Mỹ, một nhãn tài chính ở Canada; tên app trên Play tối đa 30 ký tự, mô tả ngắn 80, mô tả dài 4.000, 2–8 ảnh chụp mỗi cạnh 960–3.840 px. Đối thủ chính: Money Lover và Sổ Thu Chi MISA, đều có quảng cáo hoặc gói trả phí (khoảng 49.000 ₫ mỗi tháng, 599.000 ₫ trọn đời), đồng bộ qua tài khoản, nhập bằng giọng nói và ảnh hóa đơn. Orbit khác ở: miễn phí, không tài khoản, không quảng cáo, dữ liệu trên máy, gõ một câu tiếng Việt khi không có mạng; kém ở: không nối ngân hàng, không đồng bộ nhiều máy, chưa có người dùng. Chưa xem được số lượt cài và đánh giá gần đây trên Play | Chủ dự án quyết tên (đề xuất thêm mô tả, ví dụ "Orbit: Sổ thu chi", và tra nhãn hiệu trước) và câu định vị (đề xuất: "Sổ thu chi miễn phí, không cần tài khoản, không quảng cáo: dữ liệu nằm hết trên máy bạn"). Còn lại: nội dung trang store, ảnh chụp, bài viết kỹ thuật |
 | M-19 | Nghiên cứu người dùng | Mới có một người dùng | Dùng nhóm thử kín: hỏi 5 người sau tuần đầu |
 | M-24 | Chữ lớn từ 175% | Ở 130% vẫn ổn. Từ khoảng 175%, số lớn "Còn để tiêu" tràn khổ 412; ở 200%, "Thực có" của Ngân sách bị cắt, tiêu đề chồng nhau, dòng giao dịch cao cố định mất dòng danh mục | Đo `textZoom` thật trên máy trước, rồi chọn giữa làm bố cục co giãn và giới hạn cỡ chữ trong vỏ app |
-| M-25 | Màn đầu và Cài đặt cho người lạ | Lần mở đầu bắt đầu ở "Bước 2 trên 4" mà chưa nói Orbit là gì; Cài đặt để "Tracker", "token", "sk-", bảng eruda và "Xóa toàn bộ dữ liệu" ngang hàng nhau; "Nhắc ghi chép" trông như trang con nhưng tải về file `.ics`; thông báo hoàn tác tắt sau 5 giây; rãnh công tắc lúc tắt tương phản 1,28:1 | Chủ dự án quyết |
+| M-25 | Màn đầu và Cài đặt cho người lạ | Lần mở đầu bắt đầu ở "Bước 2 trên 4" mà chưa nói Orbit là gì; Cài đặt để "Tracker", "token", "sk-", bảng eruda và "Xóa toàn bộ dữ liệu" ngang hàng nhau; "Nhắc ghi chép" trông như trang con nhưng tải về file `.ics`; thông báo hoàn tác tắt sau 5 giây; rãnh công tắc lúc tắt tương phản 1,28:1 | Chủ dự án quyết. Bản 0.16.3 đã sửa: ô xác nhận gõ "xóa dữ liệu" thay cho "DELETE", công tắc lúc tắt có viền đạt 3:1, dòng "Nhắc ghi chép" ghi "thêm vào Lịch" và có icon chia sẻ. Còn chờ chủ dự án: màn đầu, cách nhóm Cài đặt, chữ "Tracker" và "token", thời gian giữ thông báo hoàn tác (F-06 ghi 5 giây; đề xuất 10 giây cho thông báo có Hoàn tác) |
 | M-26 | Tiêu điểm và trình đọc màn hình cho lớp chồng | Mở bảng hay trang không chuyển tiêu điểm, phần nền vẫn bị trình đọc màn hình đọc | Bản sửa nằm ở nhánh `feat/a11y-tieu-diem`, chờ thử trên iPhone (bàn phím khi mở bảng lúc đang gõ ghi chú) và TalkBack trước khi gộp |
+| M-27 | Bốn lỗ hổng mức trung bình trong lúc build | `pnpm audit`: glob 11.1.0 và minimatch 10.2.6 qua `vite-plugin-pwa > workbox-build`, chỉ dùng lúc build. CI chặn từ mức cao nên vẫn xanh. Lệnh thêm `pnpm.overrides` trên máy phụ bị hệ thống quyền chặn (06/12/2026) | Máy chính: overrides `glob@<14.0.6: ^14.0.7`, `minimatch@>=7.0.0 <11.0.8: ^11.0.10` (pnpm 12 có thể cần đặt trong `pnpm-workspace.yaml`), build lại và kiểm `dist/sw.js` |
+| M-28 | Test tự động cho cập nhật app | D-112(7): chỉ cửa sổ bấm Cập nhật tự tải lại, cửa sổ khác hiện lời nhắc. Playwright không chặn được lượt tải `sw.js` khi kiểm bản mới, nên chưa có e2e | Dựng hai bản build khác version trong e2e, hoặc thử tay trên máy thật theo M-30 |
+| M-29 | Đợt 7: bù tính năng còn thiếu | Rà soát 06/12/2026: còn thiếu lọc Giao dịch theo ví và theo khoảng ngày, báo cáo cả năm, nhập CSV từ app khác (Money Lover, MISA); khóa app và thông báo nhắc ghi cần vỏ app | Chủ dự án chọn. Đề xuất: ba việc đầu làm trước v0.17; khóa app và thông báo làm cùng v0.17 |
+| M-30 | Thử trên hai máy thật theo danh sách | Điều kiện "xong" thứ tư của chặng làm vững: mỗi luồng chính chạy hết trên iPhone 12 mini và Galaxy S9+, gồm mất mạng, đầy bộ nhớ, app vào nền giữa lúc lưu. Chưa làm: mọi kiểm thử của v0.16.3 chạy trên máy giả lập | Chủ dự án thử theo danh sách trước khi gắn tag 0.16.3 |
+| M-31 | e2e xếp theo tính năng | Đợt 6 của chặng làm vững có việc này nhưng chưa làm. 17 trong 35 file e2e đặt tên theo phiên bản (`v051`, `v0130`, `v0163-…`), muốn biết tính năng nào có test thì phải đọc từng file. Brief đã viết sẵn ở `.claude/lam-vung/brief-E2E.md` (thư mục git bỏ qua, chỉ có trên máy phụ) | Chuyển nguyên văn từng ca sang khoảng 15–20 file theo tính năng; số ca theo từng project trước và sau phải bằng nhau. Ca mới từ nay vào file của tính năng |

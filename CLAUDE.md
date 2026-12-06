@@ -21,17 +21,19 @@ Không viết nhật ký sprint hay file kế hoạch riêng: việc đã làm n
 ```sh
 pnpm install
 pnpm dev          # http://localhost:5173/orbit/
+pnpm lint         # ESLint, có quy tắc hook của React; không lỗi, không cảnh báo
 pnpm test         # unit test
 pnpm build        # kiểm tra kiểu + build + trần 160 kB gzip của gói khởi đầu
 pnpm e2e          # test giao diện, cần build trước
 pnpm e2e:docker   # e2e trong container Playwright; thêm `--repeat-each 2` để thay cho bước e2e của gate
-pnpm gate         # unit + build + e2e chạy hai lần; chạy trước khi gắn tag
+pnpm e2e:screens  # so ảnh chụp 13 màn với ảnh mẫu, trong container (cần Docker); `:update` để cập nhật ảnh mẫu
+pnpm gate         # lint + unit + build + e2e chạy hai lần + so ảnh chụp; chạy trước khi gắn tag
 pnpm perf         # đo Lưu, khởi động, số dòng đọc ở 0 / 2.000 / 20.000 khoản (Chromium)
 ```
 
-Máy chính (CachyOS) không chạy được WebKit của Playwright vì thiếu `libicu74` và `libxml2` bản cũ: dùng `pnpm e2e:docker` thay cho `pnpm e2e`. `pnpm test` chạy cả benchmark tách câu ở `bench/`.
+Máy chính (CachyOS) không chạy được WebKit của Playwright vì thiếu `libicu74` và `libxml2` bản cũ: dùng `pnpm e2e:docker` thay cho `pnpm e2e`. `pnpm test` chạy cả hai benchmark ở `bench/`: tách câu và Hỏi Orbit. Đổi giao diện có chủ ý thì chạy `pnpm e2e:screens:update`, xem từng ảnh đổi rồi mới commit.
 
-Chạy `pnpm test` và `pnpm build` trước mỗi lần đẩy lên.
+Chạy `pnpm lint`, `pnpm test` và `pnpm build` trước mỗi lần đẩy lên.
 
 ## Hai máy (đề xuất ngày 05/12/2026)
 
