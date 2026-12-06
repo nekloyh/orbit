@@ -16,7 +16,9 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "e2e:docker": "bash scripts/e2e-docker.sh",
-    "gate": "vitest run && pnpm build && playwright test --repeat-each 2",
+    "e2e:screens": "E2E_SCREENS=1 bash scripts/e2e-docker.sh",
+    "e2e:screens:update": "E2E_SCREENS=1 bash scripts/e2e-docker.sh --update-snapshots",
+    "gate": "vitest run && pnpm build && playwright test --repeat-each 2 && pnpm e2e:screens",
     "icons": "python3 scripts/gen-icons.py",
     "ai:smoke": "node scripts/ai-smoke.ts",
     "perf": "pnpm build && playwright test -c bench/hieu-nang/playwright.config.ts"
