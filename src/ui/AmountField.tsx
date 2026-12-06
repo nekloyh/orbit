@@ -1,80 +1,21 @@
 import { type ReactNode, useCallback, useState } from 'react';
-import { type AmountInput, type KeypadKey, altInput, amountFromInput, formatNumber, inputFromAmount, pressFresh } from '../domain/money';
+import { type KeypadKey, altEntry, entryOf, formatNumber, pressEntry } from '../domain/money';
+import { AltAmountButton, amountSize, entryView, FRESH_TINT, FreshCaption } from './AmountParts';
 import { Button } from './controls';
 import { Keypad } from './Keypad';
 import { Sheet } from './Sheet';
 
-/** Cỡ số chính của mọi màn (D-61, D-69): so-lon 64; số dài thì nhỏ lại để vừa một dòng trên màn 375. */
-export const HERO = 64;
-
-export function amountSize(text: string, base = HERO): number {
-  const len = text.length;
-  if (len <= 9) return base;
-  if (len <= 11) return Math.round(base * 0.82);
-  return Math.round(base * 0.68);
-}
+export { AltAmountButton, amountSize, entryView, FRESH_TINT, FreshCaption, HERO } from './AmountParts';
 
 /**
- * Trạng thái bàn phím số dùng chung (màn Thêm, bảng số tiền) kèm nút đổi cách hiểu của B-01.
+ * Trạng thái bàn phím số của bảng số tiền kèm nút đổi cách hiểu của B-01 (luật ở domain/money.ts, chung với màn Ghi).
  * Nút "Hay là 2.500 ₫?" hiện khi gõ 4 chữ số không bấm 000; đã đổi thì hiện nút đổi ngược cho tới khi gõ tiếp.
- * D-54: số điền sẵn (initial, prefill) đang được chọn (`fresh`): phím đầu tiên thay số đó thay vì gõ nối vào.
+ * D-54: số điền sẵn (`initial`) đang được chọn (`fresh`): phím đầu tiên thay số đó thay vì gõ nối vào.
  */
 export function useAmountInput(initial = 0) {
-  const [state, setState] = useState<{ input: AmountInput; fresh: boolean }>(() => ({ input: inputFromAmount(initial), fresh: initial > 0 }));
-  const [toggled, setToggled] = useState(false);
-  const { input, fresh } = state;
-  const setInput = useCallback((next: AmountInput) => {
-    setState({ input: next, fresh: false });
-    setToggled(false);
-  }, []);
-  /** Điền sẵn một số (từ ghi chú, kế hoạch, khoản còn nợ): đang được chọn, gõ là thay. */
-  const prefill = useCallback((amount: number) => {
-    setState({ input: inputFromAmount(amount), fresh: amount > 0 });
-    setToggled(false);
-  }, []);
-  const press = useCallback((k: KeypadKey) => {
-    setState((s) => ({ input: pressFresh(s.input, k, s.fresh), fresh: false }));
-    setToggled(false);
-  }, []);
-  const other = altInput(input);
-  const option = other && (input.unit === '' || toggled) ? other : null;
-  return {
-    input,
-    amount: amountFromInput(input),
-    fresh: fresh && amountFromInput(input) > 0,
-    setInput,
-    prefill,
-    press,
-    alt: option
-      ? {
-          amount: amountFromInput(option),
-          apply: () => {
-            setState({ input: option, fresh: false });
-            setToggled(true);
-          },
-        }
-      : null,
-  };
-}
-
-/** Nền mờ sau số đang được chọn (D-54), như chữ được bôi đen trên iOS. */
-export const FRESH_TINT = 'rounded-md bg-muc/10 px-1';
-
-/** Dòng giải thích dưới số đang được chọn (D-54). */
-export function FreshCaption() {
-  return <p className="chu-thich m-0 mt-1 text-center text-chu-phu">Gõ số mới để thay, ⌫ để xóa</p>;
-}
-
-/** Nút nhỏ dưới số tiền: "Hay là 2.500 ₫?". Vùng chạm cao 44, phần nhìn thấy cao 32. */
-export function AltAmountButton({ alt }: { alt: { amount: number; apply: () => void } | null }) {
-  if (!alt) return null;
-  return (
-    <button type="button" onClick={alt.apply} className="press -mb-1.5 flex h-11 items-center self-center" data-testid="amount-alt">
-      <span className="flex h-8 items-center rounded-full bg-muc/[0.06] px-3 text-[13px] font-semibold tabular">
-        Hay là {formatNumber(alt.amount)} ₫?
-      </span>
-    </button>
-  );
+  const [entry, setEntry] = useState(() => entryOf(initial));
+  const press = useCallback((k: KeypadKey) => setEntry((e) => pressEntry(e, k)), []);
+  return { ...entryView(entry, () => setEntry(altEntry)), press };
 }
 
 /** Nhập số tiền bằng bàn phím trong app, luôn xem trước số đầy đủ (F-03, F-04). */

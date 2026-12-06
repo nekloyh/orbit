@@ -10,6 +10,7 @@
 import { type Budget, type FixedIdsOf, flexAmount, todayLeft } from './budget';
 import { addDays, dateInMonth, dayOf, daysInMonth, formatDM, monthOf } from './dates';
 import { floorTo, formatCompact } from './money';
+import { median } from './text';
 import type { Transaction } from './types';
 
 export const FORECAST_WINDOW = 14;
@@ -28,11 +29,6 @@ export interface Forecast {
   left: number;
   /** Ngày dự báo tiêu hết tiền để tiêu; null khi không hết trong tháng hoặc đã vượt từ trước. */
   runOut: string | null;
-}
-
-function median(sorted: number[]): number {
-  const m = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
 }
 
 /**

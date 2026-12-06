@@ -200,11 +200,12 @@ export function AskPage({ onBack }: { onBack: () => void }) {
         if (r.reason !== 'no-key' && r.reason !== 'off') note = FAIL_TEXT[r.reason];
       }
     }
-    const use = (): AiUse | null => (sent.length ? { model: model ?? '', tokens, cached: !fresh, sent, routed } : null);
+    // Tên không bắt đầu bằng "use": ESLint (rules-of-hooks) coi hàm "use" là hook của React.
+    const aiUse = (): AiUse | null => (sent.length ? { model: model ?? '', tokens, cached: !fresh, sent, routed } : null);
 
     if (!query) {
       const askedAi = model ? `Đã hỏi AI (${model}) nhưng AI cũng chưa hiểu.` : null;
-      setShown({ question, answer: null, text: NOT_UNDERSTOOD, by: 'device', ai: use(), note: note ?? askedAi });
+      setShown({ question, answer: null, text: NOT_UNDERSTOOD, by: 'device', ai: aiUse(), note: note ?? askedAi });
       return;
     }
     const ctx = await load(query);
@@ -231,7 +232,7 @@ export function AskPage({ onBack }: { onBack: () => void }) {
         else if (r.reason !== 'no-key' && r.reason !== 'off') note = FAIL_TEXT[r.reason];
       }
     }
-    setShown({ question, answer, text: sentence, by, ai: use(), note });
+    setShown({ question, answer, text: sentence, by, ai: aiUse(), note });
   };
 
   const a = shown?.answer ?? null;

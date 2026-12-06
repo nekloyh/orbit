@@ -89,6 +89,38 @@ export function inputFromAmount(amount: number): AmountInput {
   return { digits: String(Math.round(amount) / 1000).replace('.', ','), unit: '' };
 }
 
+/**
+ * Ô số đang gõ (màn Ghi, bảng số tiền): phần đã gõ; `fresh`: số điền sẵn còn đang được chọn (D-54); `toggled`: vừa đổi
+ * sang cách hiểu còn lại của B-01, nên nút đổi ngược còn hiện tới khi gõ tiếp.
+ */
+export interface AmountEntry {
+  input: AmountInput;
+  fresh: boolean;
+  toggled: boolean;
+}
+
+/** Điền sẵn một số (từ ghi chú, kế hoạch, khoản còn nợ): đang được chọn, gõ là thay. 0 là ô trống. */
+export function entryOf(amount: number): AmountEntry {
+  return { input: inputFromAmount(amount), fresh: amount > 0, toggled: false };
+}
+
+/** Bấm một phím: bỏ chọn số điền sẵn, bỏ nút đổi ngược. */
+export function pressEntry(e: AmountEntry, key: KeypadKey): AmountEntry {
+  return { input: pressFresh(e.input, key, e.fresh), fresh: false, toggled: false };
+}
+
+/** B-01: cách hiểu còn lại để mời đổi ("Hay là 2.500 ₫?"): khi gõ 4 chữ số không bấm 000, hoặc ngay sau khi đã đổi. */
+export function entryAlt(e: AmountEntry): AmountInput | null {
+  const other = altInput(e.input);
+  return other && (e.input.unit === '' || e.toggled) ? other : null;
+}
+
+/** Đổi sang cách hiểu còn lại (nếu có). */
+export function altEntry(e: AmountEntry): AmountEntry {
+  const other = entryAlt(e);
+  return other ? { input: other, fresh: false, toggled: true } : e;
+}
+
 /** Chuỗi người dùng đã gõ, ví dụ "1,5 tr". */
 export function formatInput(input: AmountInput): string {
   if (!input.digits) return '';

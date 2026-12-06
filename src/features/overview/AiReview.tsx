@@ -5,7 +5,7 @@
  * dòng báo lỗi. Lưu đệm theo kỳ và số liệu.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useUI } from '../../app/ui';
 import { type AiResult, askAI, cachedAI } from '../../ai/client';
 import { type Review, type ReviewLine, reviewRequest } from '../../ai/features';
@@ -32,12 +32,14 @@ export function AiReview({ kind, lines, local }: { kind: 'month' | 'week'; lines
   const [why, setWhy] = useState(false);
   const run = useRef(0);
 
-  // Đã nhận xét kỳ này với đúng số liệu này thì hiện lại ngay, không gọi mạng.
+  // Đã nhận xét kỳ này với đúng số liệu này thì hiện lại ngay, không gọi mạng. Chạy lại khi khóa (số liệu) đổi; các dòng
+  // và hàm kiểm lấy theo lần vẽ lúc đó, không làm đọc lại.
+  const current = useEffectEvent(() => ({ sent: lines, accept: req.accept }));
   useEffect(() => {
     let alive = true;
     const key = req.cacheKey;
-    const sent = lines;
-    void cachedAI('review', key, req.accept).then((r) => alive && r?.ok && setSaved({ ...r, key, sent }));
+    const { sent, accept } = current();
+    void cachedAI('review', key, accept).then((r) => alive && r?.ok && setSaved({ ...r, key, sent }));
     return () => {
       alive = false;
     };

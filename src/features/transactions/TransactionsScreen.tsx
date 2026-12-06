@@ -122,13 +122,14 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
           ? db.dayMarks.where('date').between(lq.from, lq.to, true, true).primaryKeys()
           : [];
     return { key, txs: await txs, marks: (await marks) as string[] };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // `key` mã hóa đủ truy vấn `lq` (ledgerQueryKey): cùng khóa là cùng truy vấn.
   }, [key]);
   /** Dữ liệu đang có đúng là của truy vấn hiện tại (lúc vừa đổi lọc, dữ liệu cũ vẫn hiện, lọc lại trong bộ nhớ). */
   const ready = data?.key === key;
+  /** Đầu khoảng ngày đang nạp; null khi truy vấn không theo khoảng ngày (theo tháng, danh mục, thu nhập, cả bảng). */
+  const sinceFrom = lq.kind === 'since' ? lq.from : null;
   // Mục mới nhất còn cũ hơn đầu khoảng (giao dịch hoặc ngày không tiêu), chỉ đọc khóa chỉ mục: biết còn gì để nạp
   // thêm và nạp thêm tới đâu. Chỉ cần khi đang nạp theo khoảng ngày.
-  const sinceFrom = lq.kind === 'since' ? lq.from : null;
   const older = useLiveQuery(async () => {
     if (sinceFrom === null) return { from: null, date: null };
     const [t, m] = await Promise.all([
@@ -156,23 +157,24 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
       live = false;
     };
   }, [categories, today]);
+  // `recent` đọc lại mỗi khi danh mục hay ngày đổi, nên thứ tự chỉ đổi theo các lần đó, không theo từng khoản vừa lưu.
   const chipCats = useMemo(
     () => [...categoriesByUsage(categories, recent, 'expense', today), ...categoriesByUsage(categories, recent, 'income', today)],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [recent],
+    [categories, recent, today],
   );
 
   // Ô tìm: chuẩn hóa "ghi chú + tên hiển thị" một lần cho mỗi lần nạp; mỗi phím chỉ so trên các chuỗi khác nhau.
+  // Dựng lại khi bật/tắt tìm hay khi nạp lại, không theo từng chữ gõ thêm.
+  const hasQuery = q !== '';
   const searchIndex = useMemo(
-    () => (q !== '' && data ? createTextSearch(data.txs, (t) => `${t.note} ${txName(t, lookup)}`) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, lookup, q !== ''],
+    () => (hasQuery && data ? createTextSearch(data.txs, (t) => `${t.note} ${txName(t, lookup)}`) : null),
+    [data, lookup, hasQuery],
   );
   const txs = useMemo(() => {
     const all = data?.txs ?? [];
     const hit = q && searchIndex ? searchIndex.match(q) : null;
     return all.filter((t, i) => {
-      if (lq.kind === 'since' && t.date < lq.from) return false;
+      if (sinceFrom !== null && t.date < sinceFrom) return false;
       if (month && monthOf(t.date) !== month) return false;
       if (filter === 'expense' && t.kind !== 'expense' && t.kind !== 'refund') return false;
       if (filter === 'income' && t.kind !== 'income') return false;
@@ -180,15 +182,13 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
       if (hit && !hit(i)) return false;
       return true;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, filter, q, month, searchIndex, key]);
+  }, [data, filter, q, month, searchIndex, sinceFrom]);
   const marks = useMemo(
     () =>
       (narrowed && filter !== 'all') || q
         ? []
-        : (data?.marks ?? []).filter((d) => (!month || monthOf(d) === month) && (lq.kind !== 'since' || d >= lq.from)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, narrowed, filter, q, month, key],
+        : (data?.marks ?? []).filter((d) => (!month || monthOf(d) === month) && (sinceFrom === null || d >= sinceFrom)),
+    [data, narrowed, filter, q, month, sinceFrom],
   );
   const rows = useMemo(() => buildRows(txs, marks), [txs, marks]);
   // Bảng chọn tháng: lấy các ngày có giao dịch từ khóa chỉ mục `date` (không đọc dòng), chỉ khi bảng đang mở.

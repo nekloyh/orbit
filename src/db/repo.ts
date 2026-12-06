@@ -1,6 +1,6 @@
 /** Mọi thao tác đọc/ghi dữ liệu. Giao diện chỉ gọi qua đây. */
 import { checkAmount, checkMoney } from '../domain/amountCheck';
-import { leftoverOf, monthTotals, planFromPrevious } from '../domain/budget';
+import { leftoverOf, planFromPrevious } from '../domain/budget';
 import { addMonths, monthEnd, monthStart, toISODate, todayISO } from '../domain/dates';
 import { DEFAULT_CATEGORIES, SALARY_CATEGORY_ID } from '../domain/defaults';
 import type { Insight, InsightContext } from '../domain/insights/types';
@@ -851,10 +851,6 @@ export async function wipeAllData(): Promise<void> {
     for (const table of db.tables) if (table.name !== LEDGER_SUMS) await table.clear();
   });
   marksClearedBy.clear();
-}
-
-export async function monthIncomeExpense(month: string) {
-  return monthTotals(await transactionsInMonth(month), month);
 }
 
 

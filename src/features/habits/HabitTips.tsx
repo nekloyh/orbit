@@ -4,7 +4,7 @@
  * nên check-in hay sang ngày mới trong tuần không làm mất gợi ý. Không có AI: gợi ý theo quy tắc trên máy.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useUI } from '../../app/ui';
 import { type AiResult, askAI, cachedAI } from '../../ai/client';
 import { type ReviewLine, acceptTips, habitTipsRequest, sentLines } from '../../ai/features';
@@ -34,11 +34,13 @@ export function HabitTips({ rows }: { rows: HabitWeekRow[] }) {
   // G8: đợi cài đặt nạp xong mới vẽ mẹo, để mẹo không hiện giọng Dịu rồi mới đổi sang giọng đã chọn.
   const offline = ready ? offlineHabitTips(rows, ready.tone) : [];
 
+  // Đọc lại gợi ý đã lưu mỗi khi khóa (số liệu tuần) đổi. Dòng gửi kèm và số dòng lấy theo lần vẽ lúc đó, không làm đọc lại.
+  const current = useEffectEvent(() => ({ fallback: req.lines, any: rows.length > 0 }));
   useEffect(() => {
     let alive = true;
     const key = req.cacheKey;
-    const fallback = req.lines;
-    if (rows.length) {
+    const { fallback, any } = current();
+    if (any) {
       // Gợi ý đã lưu được kiểm số lúc nhận, theo số liệu tuần lúc đó; số liệu đổi trong tuần (check-in) thì vẫn giữ.
       void cachedAI('habits', key, (d) => acceptTips(d)).then((r) => alive && r?.ok && setSaved({ ...r, key, sent: r.user ? sentLines(r.user) : fallback }));
     }

@@ -1,4 +1,4 @@
-# Push lên main và pull request: kiểm tra kiểu, unit test, build, test giao diện trên WebKit (iPhone 12 mini) và Chromium (Galaxy S9+),
+# Push lên main và pull request: lint, kiểm tra kiểu, unit test, build, test giao diện trên WebKit (iPhone 12 mini) và Chromium (Galaxy S9+),
 # so ảnh chụp các màn chính với ảnh mẫu trong container Playwright.
 # Chỉ khi đẩy tag vX.Y.Z có chú thích mới phát hành lên GitHub Pages (D-94). Test hỏng thì bản đang chạy giữ nguyên.
 # Action gắn theo mã SHA của commit (tag có thể bị dời), chú thích là phiên bản tag trỏ tới lúc gắn.
@@ -53,6 +53,8 @@ jobs:
           fi
       - name: Kiểm lỗ hổng thư viện (mức cao trở lên)
         run: pnpm audit --audit-level high
+      - name: Lint (ESLint, có quy tắc của hook React)
+        run: pnpm lint
       - name: Unit test
         run: pnpm test
       - name: Build (kèm kiểm tra kiểu)

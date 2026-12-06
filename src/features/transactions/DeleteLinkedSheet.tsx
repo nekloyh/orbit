@@ -4,7 +4,7 @@
  * Đọc kho ra là chỉ xóa riêng giao dịch đó (khoản gốc thừa, khoản tất toán của sổ Chia tiền) thì xóa luôn, không hỏi.
  * Màn Sửa và vuốt Xóa ở tab Giao dịch cùng dùng bảng này.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { useOnce, useSaveFailed } from '../../app/once';
 import { useUI } from '../../app/ui';
 import type { Transaction } from '../../domain/types';
@@ -25,24 +25,25 @@ export function DeleteLinkedSheet({ tx, onClose, onDeleted }: { tx: Transaction;
       onDeleted();
     });
 
+  // Kế hoạch đọc một lần khi mở bảng, cho giao dịch lúc mở. Đọc và xử lý kết quả là Effect Event: lấy `tx`, `confirm`,
+  // `onClose` của lần vẽ mới nhất mà không làm hiệu ứng chạy lại (chạy lại là đọc lại, có khi xóa hai lần).
+  const read = useEffectEvent(() => planDelete(tx));
+  const planned = useEffectEvent((p: DeletePlan) => (p.scope === 'one' ? void confirm(p) : setPlan(p)));
+  const unreadable = useEffectEvent((e: unknown) => {
+    failed(e);
+    onClose();
+  });
   useEffect(() => {
     let live = true;
-    planDelete(tx).then(
+    read().then(
       (p) => {
-        if (!live) return;
-        if (p.scope === 'one') void confirm(p);
-        else setPlan(p);
+        if (live) planned(p);
       },
-      (e: unknown) => {
-        failed(e);
-        onClose();
-      },
+      (e: unknown) => unreadable(e),
     );
     return () => {
       live = false;
     };
-    // Kế hoạch đọc một lần khi mở bảng.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!plan || plan.scope === 'one') return null;

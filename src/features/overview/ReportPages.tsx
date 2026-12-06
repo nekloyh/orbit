@@ -44,7 +44,7 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
     [month],
   );
   const marks = useLiveQuery(() => db.dayMarks.where('date').between(monthStart(month), monthEnd(month), true, true).toArray(), [month]);
-  // Ngày bắt đầu dùng (như ReviewPage): nhận xét không so với tháng trước nếu tháng đó nằm trước hoặc bị cắt bởi ngày này.
+  // Ngày bắt đầu dùng (như WeekReviewPage): nhận xét không so với tháng trước nếu tháng đó nằm trước hoặc bị cắt bởi ngày này.
   const settings = useSettings();
   const first = useLiveQuery(async () => (await db.transactions.orderBy('date').first())?.date ?? null, []);
   const title = `Tổng kết ${formatMonthShort(month)}`;
@@ -132,7 +132,7 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: () => void }) {
+export function WeekReviewPage({ weekStart, onBack }: { weekStart: string; onBack: () => void }) {
   const ui = useUI();
   const cats = useCategoryMap();
   const settings = useSettings();

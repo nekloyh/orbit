@@ -35,6 +35,8 @@ const LOADERS = {
   // bảng "Tất cả danh mục" của màn Ghi. Cả hai tải sẵn khi app rảnh.
   month: () => import('../features/common/MonthSheet'),
   categorySheet: () => import('../features/add/CategorySheet'),
+  // Phần chọn của Chuyển ví, Quỹ, Vay nợ trên màn Ghi (đợt 6, v0.16.3): tải sẵn để lúc đổi loại không phải chờ.
+  kindPanels: () => import('../features/add/KindPanels'),
   // Không phải trang: phần AI và Nhập nhanh của màn Ghi (D-81), tải sẵn để Nói, Ảnh, Gõ câu không phải chờ tải gói,
   // và dùng được cả khi mất mạng (tách trên máy).
   aiCore: () =>
@@ -42,15 +44,16 @@ const LOADERS = {
       import('../ai/client'),
       import('../ai/features'),
       import('../features/add/quickRead'),
-      import('../features/add/ReviewPage'),
+      import('../features/add/QuickReviewPage'),
       import('../features/add/TypePage'),
+      import('../features/add/QuickParts'),
+      import('../features/add/noteAI'),
     ]),
 };
 
 /** React.lazy cho một export có tên trong module. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function named<M extends Record<string, any>, K extends keyof M>(load: () => Promise<M>, key: K): M[K] {
-  return lazy(() => load().then((m) => ({ default: m[key] as ComponentType<unknown> }))) as unknown as M[K];
+function named<M, K extends keyof M>(load: () => Promise<M>, key: K): M[K] {
+  return lazy(() => load().then((m) => ({ default: m[key] as ComponentType<unknown> }))) as M[K];
 }
 
 const SettingsPage = named(LOADERS.settings, 'SettingsPage');
@@ -65,7 +68,7 @@ const RecurringsPage = named(LOADERS.manage, 'RecurringsPage');
 const RulesPage = named(LOADERS.manage, 'RulesPage');
 const PlanPage = named(LOADERS.plan, 'PlanPage');
 const SummaryPage = named(LOADERS.reports, 'SummaryPage');
-const ReviewPage = named(LOADERS.reports, 'ReviewPage');
+const WeekReviewPage = named(LOADERS.reports, 'WeekReviewPage');
 const DebtsPage = named(LOADERS.debts, 'DebtsPage');
 const DebtPage = named(LOADERS.debts, 'DebtPage');
 const GoalPage = named(LOADERS.goal, 'GoalPage');
@@ -130,7 +133,7 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
     case 'summary':
       return <SummaryPage month={route.month} onBack={onBack} />;
     case 'review':
-      return <ReviewPage weekStart={route.weekStart} onBack={onBack} />;
+      return <WeekReviewPage weekStart={route.weekStart} onBack={onBack} />;
     case 'ask':
       return <AskPage onBack={onBack} />;
     case 'splits':

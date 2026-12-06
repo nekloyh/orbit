@@ -40,7 +40,7 @@ export interface ReviewState {
 }
 
 
-export function ReviewPage({
+export function QuickReviewPage({
   state,
   setState,
   categories,

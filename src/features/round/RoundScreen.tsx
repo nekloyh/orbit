@@ -5,7 +5,7 @@
  * (VoiceOver đọc câu đó làm mô tả).
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { useBackClose } from '../../app/backStack';
 import { useMonthTxs, usePlan, useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
@@ -36,11 +36,13 @@ export function RoundScreen({ month, onDone }: { month: string; onDone: () => vo
   // U-13: Quay lại của Android đi tiếp như nút "Sang tháng", không thoát app.
   useBackClose(() => void finish(), r !== null);
 
-  // Tháng không có tiền để tiêu thì không có vòng để khép: ghi là đã xem, không hiện gì.
+  // Tháng không có tiền để tiêu thì không có vòng để khép: ghi là đã xem, không hiện gì. Chạy một lần, khi dữ liệu vừa đọc
+  // xong mà không có vòng; `finish` là Effect Event nên mỗi lần vẽ có hàm mới cũng không làm hiệu ứng chạy lại.
+  const skip = useEffectEvent(() => void finish());
+  const empty = ready && !r;
   useEffect(() => {
-    if (ready && !r) void finish();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, r === null]);
+    if (empty) skip();
+  }, [empty]);
 
   if (!r) return null;
   const m = Number(month.slice(5, 7));

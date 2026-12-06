@@ -1,4 +1,4 @@
-import { KIND_LABELS } from '../../domain/exportFormats';
+import { KIND_LABELS } from '../../domain/kindLabels';
 import type { Category, Debt, Goal, Transaction, TxKind } from '../../domain/types';
 import { walletName } from '../../domain/wallets';
 
@@ -55,11 +55,6 @@ function txLinks(t: Transaction, l: TxLookup): string[] {
   if (t.recurringId) parts.push('định kỳ');
   if (t.splitId) parts.push('chia tiền');
   return parts;
-}
-
-/** Nhãn phụ: tên danh mục/loại khi dòng chính đang là ghi chú, kèm các nhãn liên kết. */
-export function txDetail(t: Transaction, l: TxLookup): string {
-  return [...(t.note.trim() ? [txTitle(t, l)] : []), ...txLinks(t, l)].join(', ');
 }
 
 /** Hình đầu dòng (D-62). `in`: vòng xanh nhạt, chỉ cho tiền kiếm được (GAIN_KINDS). */

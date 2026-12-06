@@ -15,6 +15,7 @@ export function capitalize(s: string): string {
   return t ? t[0]!.toUpperCase() + t.slice(1) : t;
 }
 
+/** Trung vị; mảng rỗng là 0. Không đổi mảng truyền vào. Dùng chung cho nhịp chi (forecast.ts) và khoản lớn bất thường (insights/afterTx.ts). */
 export function median(values: number[]): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);

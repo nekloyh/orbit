@@ -144,13 +144,23 @@ function allowedNumbers(x: LocalReviewInput): Set<string> {
     text.push(formatDM(x.weekStart), formatDM(addDays(x.weekStart, 6)), '7');
     add(x.expense, x.prevExpense, x.expense - x.prevExpense, x.daysLogged, Math.round(x.expense / x.daysPassed));
     if (x.prevExpense > 0) pct.push(Math.abs(x.expense - x.prevExpense) / x.prevExpense);
-    if (x.topIncrease) (text.push(x.topIncrease.name), add(x.topIncrease.delta));
-    if (x.top) (text.push(x.top.name), add(x.top.amount), pct.push(x.top.amount / x.catTotal));
+    if (x.topIncrease) {
+      text.push(x.topIncrease.name);
+      add(x.topIncrease.delta);
+    }
+    if (x.top) {
+      text.push(x.top.name);
+      add(x.top.amount);
+      pct.push(x.top.amount / x.catTotal);
+    }
     // Tuần không nêu mức mỗi ngày: chỉ kế hoạch, chi linh hoạt và chênh lệch giữa hai số.
     if (x.planWeekly !== null) add(x.planWeekly, x.flexExpense, x.planWeekly - x.flexExpense);
   }
   add(x.noSpendDays);
-  if (x.largest) (text.push(x.largest.what, formatDM(x.largest.date)), add(x.largest.amount));
+  if (x.largest) {
+    text.push(x.largest.what, formatDM(x.largest.date));
+    add(x.largest.amount);
+  }
   return new Set(numbersIn([...text, ...money.map(formatNumber), ...pct.map(formatPercent)].join(' ')));
 }
 
@@ -297,7 +307,7 @@ function fromTransactions(seed: number): LocalReviewInput[] {
   const nameOf = (id: string) => names[id] ?? 'Khác';
   const monthInput = monthReviewInput({ month, today, txs, marks, plan: p, income: sum(month, 'income'), expense: sum(month, 'expense'), prevExpense: sum('2026-10', 'expense'), startDate, nameOf });
   const ws = pick(['2026-11-16', '2026-11-23']);
-  // Như ReviewPage: số của weeklyReview, danh mục tăng mạnh nhất kèm id.
+  // Như WeekReviewPage: số của weeklyReview, danh mục tăng mạnh nhất kèm id.
   const plans = p ? [p] : [];
   const r = weeklyReview(ws, txs, marks, plans, startDate);
   const inc = r.topIncrease ? { name: nameOf(r.topIncrease.categoryId), delta: r.topIncrease.delta, categoryId: r.topIncrease.categoryId } : null;
@@ -589,7 +599,7 @@ function monthFrom(m: string, today: string, txs: Transaction[], p: MonthPlan | 
   return monthReviewInput({ month: m, today, txs, marks: [], plan: p, income: s.income, expense: s.expense, prevExpense: s.prevExpense, startDate, nameOf: nameOfDefault });
 }
 
-/** Dựng nhận xét tuần như ReviewPage: so với kế hoạch hay không do weeklyReview quyết theo ngày bắt đầu dùng. */
+/** Dựng nhận xét tuần như WeekReviewPage: so với kế hoạch hay không do weeklyReview quyết theo ngày bắt đầu dùng. */
 function weekFrom(ws: string, today: string, txs: Transaction[], plans: MonthPlan[], startDate: string) {
   const r = weeklyReview(ws, txs, [], plans, startDate);
   const inc = r.topIncrease ? { name: nameOfDefault(r.topIncrease.categoryId), delta: r.topIncrease.delta, categoryId: r.topIncrease.categoryId } : null;

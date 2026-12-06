@@ -19,7 +19,7 @@ import { paceOf, paceWords } from '../../domain/orbit';
 import { type Todo, dueTodos } from '../../domain/todo';
 import type { Transaction } from '../../domain/types';
 import { markNoSpend, unmarkNoSpend } from '../../db/repo';
-import { amountSize } from '../../ui/AmountField';
+import { amountSize } from '../../ui/AmountParts';
 import { Button } from '../../ui/controls';
 import { HeroOrbit } from '../../ui/HeroOrbit';
 import { Icon } from '../../ui/Icon';
