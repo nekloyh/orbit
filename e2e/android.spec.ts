@@ -29,6 +29,8 @@ test('D-75: khổ 412 × 774 — bốn tab và màn Ghi không tràn ngang; than
   await page.screenshot({ path: 'test-results/screens/galaxy-s9plus-tong-quan.png' });
   for (const [tab, shot] of [['Giao dịch', 'giao-dich'], ['Thống kê', 'thong-ke'], ['Ngân sách', 'ngan-sach']] as const) {
     await openTab(page, tab);
+    // Ngân sách tải riêng từ v0.16.3: chờ khối đầu vẽ xong rồi mới đo và chụp.
+    if (tab === 'Ngân sách') await expect(page.getByTestId('tile-wallets')).toBeVisible();
     await noSideScroll(page);
     await page.screenshot({ path: `test-results/screens/galaxy-s9plus-${shot}.png` });
   }

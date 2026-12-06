@@ -4,7 +4,6 @@ import { db } from '../db/schema';
 import { Button } from '../ui/controls';
 import { computeBudget, limitStatuses } from '../domain/budget';
 import { monthOf } from '../domain/dates';
-import { BudgetScreen } from '../features/budget/BudgetScreen';
 import { OverviewScreen } from '../features/overview/OverviewScreen';
 import { BottomNav, type NavTab } from '../ui/BottomNav';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
@@ -131,6 +130,10 @@ const InstallGuide = lazy(() => import('./Onboarding').then((m) => ({ default: m
 // lần đầu; hai gói vẫn nằm trong bộ nhớ offline của service worker nên mở được khi mất mạng.
 const TransactionsScreen = lazy(() => import('../features/transactions/TransactionsScreen').then((m) => ({ default: m.TransactionsScreen })));
 const StatsScreen = lazy(() => import('../features/stats/StatsScreen').then((m) => ({ default: m.StatsScreen })));
+// v0.16.3: tab Ngân sách cũng tải riêng và chỉ dựng khi mở lần đầu, như Giao dịch và Thống kê: gói chính lại chạm trần B-05
+// sau đợt làm vững, và dựng sẵn lúc khởi động là đọc kế hoạch, ví, quỹ, vay nợ cho tab chưa xem. Chấm báo trên tab tính riêng
+// ở useBudgetAlert nên vẫn hiện khi tab chưa dựng.
+const BudgetScreen = lazy(() => import('../features/budget/BudgetScreen').then((m) => ({ default: m.BudgetScreen })));
 const HabitShell = lazy(() => import('../features/habits/HabitShell').then((m) => ({ default: m.HabitShell })));
 
 /** Chấm báo ở tab Ngân sách: có mục "Lưu ý", hoặc tháng này có danh mục vượt hạn mức / vượt kế hoạch. */
@@ -171,7 +174,7 @@ function FinanceShell() {
   const ui = useUI();
   const { tab, setTab } = ui;
   const alert = useBudgetAlert();
-  // Giao dịch và Thống kê chỉ dựng khi mở lần đầu (v0.14, D-84): dựng sẵn lúc khởi động là đọc cả lịch sử cho tab chưa xem.
+  // Giao dịch, Thống kê (v0.14, D-84) và Ngân sách (v0.16.3) chỉ dựng khi mở lần đầu: dựng sẵn lúc khởi động là đọc cả lịch sử cho tab chưa xem.
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set([tab]));
   if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
   const [staleLedgerSeq] = useState(() => ui.ledger?.seq ?? 0);
@@ -203,7 +206,11 @@ function FinanceShell() {
           </ChunkBoundary>
         </div>
         <div className={tab === 'budget' ? 'h-full' : 'hidden'}>
-          <BudgetScreen />
+          <ChunkBoundary onClose={() => setTab('overview')}>
+            <Suspense fallback={<div className="h-full" aria-busy="true" />}>
+              {seen.has('budget') && <BudgetScreen />}
+            </Suspense>
+          </ChunkBoundary>
         </div>
       </div>
       <BottomNav tabs={tabs} active={tab} onTab={setTab} fab={{ label: 'Thêm giao dịch', onClick: () => ui.openAdd(), testId: 'fab-add' }} />
