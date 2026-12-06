@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailyReminderICS, transactionsToCSV } from './exportFormats';
-import { monthSummary, weeklyReview } from './summary';
+import { flexSpendIn, monthSummary, prevPeriodUsable, weeklyReview } from './summary';
 import { plan, tx } from './testing';
 
 describe('F-66 tổng kết tháng', () => {
@@ -50,6 +50,32 @@ describe('N-13 xem lại tuần', () => {
   it('chưa đủ lịch sử: so với phần kế hoạch của tuần', () => {
     const p = plan({ month: '2026-11', expectedIncome: 6_000_000 });
     expect(weeklyReview('2026-11-23', [], [], p, true).planWeekly).toBe(1_400_000);
+  });
+});
+
+describe('M-21 chi linh hoạt của tuần', () => {
+  it('tiền nhà (khoản cố định) và chi từ quỹ không tính vào chi linh hoạt; hoàn tiền trừ ra', () => {
+    const txs = [
+      tx({ amount: 5_000_000, date: '2026-11-23', categoryId: 'hoa-don', fixedItemId: 'nha' }),
+      tx({ amount: 1_000_000, date: '2026-11-24', categoryId: 'an-uong' }),
+      tx({ amount: 300_000, date: '2026-11-25', categoryId: 'mua-sam' }),
+      tx({ kind: 'refund', amount: 100_000, date: '2026-11-26', categoryId: 'mua-sam' }),
+      tx({ amount: 800_000, date: '2026-11-27', categoryId: 'mua-sam', goalId: 'quy' }),
+    ];
+    const r = weeklyReview('2026-11-23', txs, [], plan({ month: '2026-11', expectedIncome: 6_000_000 }), true);
+    expect(r.expense).toBe(7_000_000);
+    expect(r.flexExpense).toBe(1_200_000);
+    expect(r.planWeekly).toBe(1_400_000);
+    expect(flexSpendIn(txs, '2026-11-23', '2026-11-29')).toBe(1_200_000);
+  });
+});
+
+describe('M-22 kỳ trước dùng được để so', () => {
+  it('cần có chi và ngày bắt đầu dùng không sau ngày đầu kỳ trước', () => {
+    expect(prevPeriodUsable(400_000, '2026-10-01', '2026-10-01')).toBe(true);
+    expect(prevPeriodUsable(400_000, '2026-10-01', '2026-09-15')).toBe(true);
+    expect(prevPeriodUsable(400_000, '2026-10-01', '2026-10-20')).toBe(false);
+    expect(prevPeriodUsable(0, '2026-10-01', '2026-01-01')).toBe(false);
   });
 });
 

@@ -407,7 +407,8 @@ describe('Chữ "với" trong câu chia tiền (bản soát v0.14)', () => {
     expect(extractSplits('cơm 35 với canh 10, lẩu 600 chia 3')).toEqual({ rest: 'cơm 35 với canh 10', clauses: [{ text: 'lẩu 600 chia 3', dayOffset: 0 }], skipped: [] });
     expect(extractSplits('cơm 35 còn nước 8, grab 90 chia đôi')).toMatchObject({ rest: 'cơm 35 còn nước 8' });
   });
-  it('"lẩu 1.200 chia 4": tổng là 1.200 ₫ như bộ tách câu (cờ chưa chắc chưa có chỗ hiện ở trang Chia)', () => {
-    expect(parseSplitSentence('lẩu 1.200 chia 4')).toMatchObject({ total: 1_200, count: 4 });
+  it('"lẩu 1.200 chia 4": tổng là 1.200 ₫ như bộ tách câu, kèm cờ chưa chắc (M-23)', () => {
+    expect(parseSplitSentence('lẩu 1.200 chia 4')).toMatchObject({ total: 1_200, count: 4, unsure: true });
+    expect(parseSplitSentence('lẩu 600 chia 4')).not.toHaveProperty('unsure');
   });
 });

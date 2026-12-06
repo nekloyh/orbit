@@ -35,6 +35,8 @@ export interface SplitDraft {
   people?: string[];
   /** null: mình trả. */
   payer?: string | null;
+  /** Tổng đọc từ câu chưa chắc ("lẩu 1.200 chia 4"): hiện viền cam đến khi người dùng sửa tổng (M-23). */
+  unsure?: boolean;
 }
 
 interface PersonRow {
@@ -61,6 +63,7 @@ export function draftFromSentence(
     count: s.count,
     people: s.people,
     payer: s.payer,
+    ...(s.unsure ? { unsure: true } : {}),
   };
 }
 
@@ -107,6 +110,8 @@ export function SplitSheet({
     return {
       ...d,
       total: draft.total || d.total,
+      // Số đã có ở màn Thêm thắng số trong câu, nên cờ chưa chắc chỉ theo khi tổng lấy từ câu.
+      unsure: draft.total ? draft.unsure : d.unsure,
       categoryId: draft.categoryPicked && draft.categoryId ? draft.categoryId : d.categoryId,
       // Ngày chọn ở màn Thêm (khác hôm nay) thắng chữ chỉ ngày trong câu.
       date: draft.date !== today ? draft.date : d.date,
@@ -126,6 +131,7 @@ export function SplitSheet({
   const { start } = first;
 
   const [total, setTotal] = useState(start.total);
+  const [unsure, setUnsure] = useState(!!start.unsure);
   const [note, setNote] = useState(start.note);
   const [categoryId, setCategoryId] = useState(start.categoryId ?? otherCategoryId(categories, 'expense') ?? '');
   const [date, setDate] = useState(start.date);
@@ -152,6 +158,7 @@ export function SplitSheet({
   const apply = (d: SplitDraft) => {
     const r = rowsOf(d);
     setTotal(d.total);
+    setUnsure(!!d.unsure);
     setNote(d.note);
     if (d.categoryId) setCategoryId(d.categoryId);
     setDate(d.date);
@@ -284,9 +291,18 @@ export function SplitSheet({
         </p>
       )}
 
-      <button type="button" onClick={() => setEditingTotal(true)} className="press mt-3 flex w-full flex-col items-center bg-vang py-2" aria-label={`Tổng hóa đơn: ${formatNumber(total)} ₫`}>
-        <span className="text-[13px] leading-4 font-semibold">Tổng hóa đơn</span>
-        <span className="flex items-baseline gap-1">
+      <button
+        type="button"
+        onClick={() => setEditingTotal(true)}
+        className="press mt-3 flex w-full flex-col items-center bg-vang py-2"
+        aria-label={`Tổng hóa đơn: ${formatNumber(total)} ₫${unsure ? ', nên kiểm lại' : ''}`}
+        data-unsure={unsure || undefined}
+      >
+        <span className="text-[13px] leading-4 font-semibold">
+          Tổng hóa đơn
+          {unsure && <b className="font-semibold"> · kiểm lại</b>}
+        </span>
+        <span className={`flex items-baseline gap-1 ${unsure ? 'rounded-md px-1 outline-2 outline-offset-[3px] outline-nhiet-4 outline-solid' : ''}`}>
           <span className={`so-lon tabular ${total ? '' : 'text-muc/35'}`} data-testid="split-total">
             {formatNumber(total)}
           </span>
@@ -489,6 +505,7 @@ export function SplitSheet({
           onClose={() => setEditingTotal(false)}
           onDone={(v) => {
             setTotal(v);
+            setUnsure(false);
             setEditingTotal(false);
           }}
         />

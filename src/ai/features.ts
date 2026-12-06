@@ -270,6 +270,8 @@ export interface WeekReviewInput {
   topIncrease: { name: string; delta: number } | null;
   daysLogged: number;
   planWeekly: number | null;
+  /** Chi linh hoạt của tuần (cùng loại với planWeekly); chỉ ghi khi khác tổng chi. */
+  flexExpense?: number;
 }
 
 const vnd = (n: number) => `${formatNumber(n)} ₫`;
@@ -300,6 +302,7 @@ export function weekReviewLines(w: WeekReviewInput): ReviewLine[] {
     { label: 'Số ngày đã ghi', value: `${w.daysLogged}/7` },
   ];
   if (w.topIncrease) lines.push({ label: 'Tăng mạnh nhất', value: `${w.topIncrease.name} +${vnd(w.topIncrease.delta)}` });
+  if (w.planWeekly && w.flexExpense !== undefined && w.flexExpense !== w.expense) lines.push({ label: 'Chi linh hoạt', value: vnd(w.flexExpense) });
   if (w.planWeekly) lines.push({ label: 'Kế hoạch cho 7 ngày', value: vnd(w.planWeekly) });
   return lines;
 }

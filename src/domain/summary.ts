@@ -59,6 +59,8 @@ export interface WeeklyReview {
   /** Danh mục tăng mạnh nhất so với tuần trước. */
   topIncrease: { categoryId: string; delta: number } | null;
   daysLogged: number;
+  /** Chi linh hoạt của tuần (flexSpendIn): cùng loại với planWeekly, dùng khi so với kế hoạch. */
+  flexExpense: number;
   /** Phần tiền linh hoạt của 7 ngày theo kế hoạch — dùng khi lịch sử chưa đủ 3 tuần (E-01 quy tắc 6). */
   planWeekly: number | null;
 }
@@ -73,6 +75,27 @@ function rangeExpense(txs: Transaction[], from: string, to: string): { total: nu
     if (t.categoryId) byCategory.set(t.categoryId, (byCategory.get(t.categoryId) ?? 0) + v);
   }
   return { total, byCategory };
+}
+
+/**
+ * Chi linh hoạt trong [from, to]: chi trừ hoàn tiền, bỏ khoản trả cho khoản cố định (tiền nhà, hóa đơn) và chi từ
+ * quỹ. Đây là loại tiền kế hoạch tuần đo, nên mọi chỗ so với kế hoạch tuần (trang Tuần, nhận xét) dùng hàm này (D-107).
+ */
+export function flexSpendIn(txs: Transaction[], from: string, to: string): number {
+  let total = 0;
+  for (const t of txs) {
+    if (t.date < from || t.date > to || t.fixedItemId || t.goalId || (t.kind !== 'expense' && t.kind !== 'refund')) continue;
+    total += t.kind === 'expense' ? t.amount : -t.amount;
+  }
+  return total;
+}
+
+/**
+ * Kỳ trước (tháng hay tuần) dùng được để so khi có chi và cả kỳ nằm sau ngày bắt đầu dùng: kỳ bị cắt một phần
+ * (cài app giữa chừng) không phải mốc so sánh thật. Trang báo cáo và nhận xét cùng dùng luật này (D-105, D-107).
+ */
+export function prevPeriodUsable(prevExpense: number, prevFrom: string, startDate: string): boolean {
+  return prevExpense > 0 && startDate <= prevFrom;
 }
 
 export function weeklyReview(
@@ -102,6 +125,7 @@ export function weeklyReview(
     weekStart,
     weekEnd,
     expense: cur.total,
+    flexExpense: flexSpendIn(txs, weekStart, weekEnd),
     prevExpense: prev.total,
     change: prev.total > 0 ? (cur.total - prev.total) / prev.total : null,
     topIncrease,

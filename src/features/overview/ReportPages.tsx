@@ -7,7 +7,7 @@ import { addDays, addMonths, diffDays, formatDM, formatMonthLabel, formatMonthSh
 import { formatCompact, formatNumber, formatPercent } from '../../domain/money';
 import { weekFinding } from '../../domain/findings';
 import { monthReviewInput, weekReviewInput } from '../../domain/localReview';
-import { monthSummary, weeklyReview } from '../../domain/summary';
+import { monthSummary, prevPeriodUsable, weeklyReview } from '../../domain/summary';
 import { db } from '../../db/schema';
 import { monthReviewLines, weekReviewLines } from '../../ai/features';
 import { ProgressBar, SectionTitle } from '../../ui/controls';
@@ -56,6 +56,8 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
   const prevMonth = addMonths(month, -1);
   const cur = monthTotals(txs, month);
   const prev = monthTotals(txs, prevMonth);
+  // Cùng luật với nhận xét: tháng trước có chi và nằm trọn sau ngày bắt đầu dùng mới đem ra so (D-107).
+  const prevOk = prevPeriodUsable(s.prevExpense, monthStart(prevMonth), startDate);
   const name = (id: string) => cats.get(id)?.name ?? 'Khác';
   const lines = monthReviewLines({
     label: formatMonthLabel(month),
@@ -113,7 +115,9 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
         <p className="m-0 py-2 text-[15px] leading-[22px]">
           {s.expenseChange === null
             ? `Chưa có số liệu chi ${formatMonthShort(prevMonth)} để so sánh.`
-            : `Chi ${s.expenseChange >= 0 ? 'nhiều' : 'ít'} hơn ${formatPercent(Math.abs(s.expenseChange))} (${formatCompact(s.prevExpense)} → ${formatCompact(s.expense)}).`}
+            : !prevOk
+              ? `Chưa ghi trọn ${formatMonthShort(prevMonth)} nên chưa so sánh.`
+              : `Chi ${s.expenseChange >= 0 ? 'nhiều' : 'ít'} hơn ${formatPercent(Math.abs(s.expenseChange))} (${formatCompact(s.prevExpense)} → ${formatCompact(s.expense)}).`}
         </p>
       </section>
 
@@ -150,6 +154,14 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
   if (data.first && data.first < start) start = data.first;
   const usePlanCompare = diffDays(weekEnd, start) < 21;
   const r = weeklyReview(weekStart, data.txs, data.marks, plan ?? undefined, usePlanCompare);
+  const prevOk = prevPeriodUsable(r.prevExpense, addDays(weekStart, -7), start);
+  // Kế hoạch tuần chỉ gồm tiền linh hoạt: so với chi linh hoạt. Tuần có tiền nhà, hóa đơn cố định thì nói rõ so cái gì (D-107).
+  const planLine = (pw: number) => {
+    const verdict = r.flexExpense <= pw ? 'trong kế hoạch' : `vượt ${formatCompact(r.flexExpense - pw)}`;
+    return r.flexExpense === r.expense
+      ? `Kế hoạch cho 7 ngày khoảng ${formatCompact(pw)}: ${verdict}.`
+      : `Chi linh hoạt ${formatCompact(r.flexExpense)} so với kế hoạch 7 ngày khoảng ${formatCompact(pw)}: ${verdict}.`;
+  };
   const logged = new Set([...data.txs.filter((t) => t.date >= weekStart).map((t) => t.date), ...data.marks.map((m) => m.date)]);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const increase = r.topIncrease ? { name: cats.get(r.topIncrease.categoryId)?.name ?? 'Khác', delta: r.topIncrease.delta, categoryId: r.topIncrease.categoryId } : null;
@@ -161,6 +173,7 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
     topIncrease: increase,
     daysLogged: r.daysLogged,
     planWeekly: usePlanCompare ? r.planWeekly : null,
+    flexExpense: r.flexExpense,
   });
 
   return (
@@ -185,12 +198,14 @@ export function ReviewPage({ weekStart, onBack }: { weekStart: string; onBack: (
         <Big label="Tổng chi trong tuần" value={r.expense} testId="week-expense" />
         <p className="m-0 mt-1 text-[15px] leading-[22px]">
           {usePlanCompare && r.planWeekly
-            ? `Kế hoạch cho 7 ngày khoảng ${formatCompact(r.planWeekly)}: ${r.expense <= r.planWeekly ? 'trong kế hoạch' : `vượt ${formatCompact(r.expense - r.planWeekly)}`}.`
+            ? planLine(r.planWeekly)
             : r.change === null
               ? 'Tuần trước chưa có khoản chi để so sánh.'
-              : Math.round(r.change * 100) === 0
-                ? `Bằng tuần trước (${formatCompact(r.prevExpense)}).`
-                : `${r.change > 0 ? 'Nhiều' : 'Ít'} hơn tuần trước ${formatPercent(Math.abs(r.change))} (${formatCompact(r.prevExpense)}).`}
+              : !prevOk
+                ? 'Chưa ghi trọn tuần trước nên chưa so sánh.'
+                : Math.round(r.change * 100) === 0
+                  ? `Bằng tuần trước (${formatCompact(r.prevExpense)}).`
+                  : `${r.change > 0 ? 'Nhiều' : 'Ít'} hơn tuần trước ${formatPercent(Math.abs(r.change))} (${formatCompact(r.prevExpense)}).`}
         </p>
         {usePlanCompare && <p className="chu-thich m-0 mt-1 text-chu-phu">Chưa đủ 3 tuần lịch sử nên so với kế hoạch tháng.</p>}
       </div>
