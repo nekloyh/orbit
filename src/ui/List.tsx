@@ -114,9 +114,16 @@ export function RowBody({ glyph, title, label, sub, value, valueTone = 'plain' }
           <Glyph char={glyph.char} tone={glyph.tone} />
         ))}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[15px] leading-5">{title}</span>
-        {/* Ngoài span tên để chữ của dòng chính vẫn đúng như hiện ra; VoiceOver đọc ngay sau tên. */}
-        {label && <span className="sr-only">, {label}</span>}
+        {/* Có tên danh mục chỉ để đọc: đọc một cụm "tên, danh mục" từ phần ẩn, dòng hiện ra thì ẩn với trình đọc. Hai phần
+            tách nhau thì trình duyệt chèn khoảng trắng trước dấu phẩy ("phở , Ăn uống", U-16). */}
+        <span className="truncate text-[15px] leading-5" aria-hidden={label ? true : undefined}>
+          {title}
+        </span>
+        {label && (
+          <span className="sr-only">
+            {title}, {label}
+          </span>
+        )}
         {sub ? <span className="truncate text-[13px] leading-[17px] text-chu-phu">{sub}</span> : null}
       </span>
       {value !== undefined && <span className={`shrink-0 text-right text-[15px] leading-5 whitespace-nowrap tabular ${valueTone === 'in' ? 'text-thu' : ''}`}>{value}</span>}

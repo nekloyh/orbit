@@ -238,7 +238,8 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
               />
               <button
                 type="button"
-                className="press h-11 text-[15px] font-semibold"
+                // Vùng chạm 48 × 48 (D-108): bên trái chỉ nới 6px vì sát ô tìm, phần còn lại nới sang mép phải.
+                className="press relative h-11 text-[15px] font-semibold before:absolute before:-inset-y-0.5 before:-right-[13px] before:-left-1.5"
                 onClick={() => {
                   setSearching(false);
                   setQuery('');
@@ -282,7 +283,11 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
         {month && (
           <div className="flex shrink-0 items-center justify-between px-5 pt-2 text-[13px]">
             <span className="font-semibold">{formatMonthLabel(month)}</span>
-            <button type="button" className="press h-9 font-semibold underline underline-offset-4" onClick={() => setMonth(null)}>
+            <button
+              type="button"
+              className="press relative h-9 font-semibold underline underline-offset-4 before:absolute before:inset-x-0 before:-top-3 before:bottom-0"
+              onClick={() => setMonth(null)}
+            >
               Xem mọi tháng
             </button>
           </div>
