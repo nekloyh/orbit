@@ -11,8 +11,10 @@ import { type Bo, type Row, runBo, zeroForUnnamedCategory } from './score';
 /**
  * Tỉ lệ đúng tối thiểu của bộ chỉnh, đặt bằng mức đạt được sau khi sửa (bo-1: đo ngày 06/12/2026). bo-2: bộ niêm phong do
  * người không đọc mã viết, đo lần đầu đúng 83,2%, sai chắc nịch 13 câu; chuyển thành bộ chỉnh ngày 06/12/2026 (v0.16.3).
+ * bo-3: bộ niêm phong vòng 2 (150 câu, người không đọc mã viết), đo trên mã đợt 3b đúng 94,7%, chưa hiểu 4, sai chắc nịch 4;
+ * chuyển thành bộ chỉnh ở gói C3 (v0.16.3), thêm 15 câu cùng các lớp lỗi đã sửa; lúc thêm đúng 165/165.
  */
-const MIN_DUNG: Record<string, number> = { 'bo-1.json': 0.928, 'bo-2.json': 1 };
+const MIN_DUNG: Record<string, number> = { 'bo-1.json': 0.928, 'bo-2.json': 1, 'bo-3.json': 1 };
 
 const dir = new URL('.', import.meta.url);
 const files = readdirSync(dir)

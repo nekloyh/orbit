@@ -368,7 +368,8 @@ export function parseSentence(text: string, categories: Category[], history: His
   let offsetUnsure = false; // ngày đang áp là ngày tương lai đã đổi về hôm nay
   let carry = '';
   const plain = !hasMarks(text);
-  for (const part of splitSentence(text).flatMap(splitAtAmounts)) {
+  const parts = splitSentence(text).flatMap(splitAtAmounts);
+  for (const [n, part] of parts.entries()) {
     const { rest, dayOffset, unsureDate } = stripLead(part.text, today, plain);
     if (dayOffset !== null) [offset, offsetUnsure] = [dayOffset, unsureDate === true];
     const line = carry ? `${carry} ${rest}`.trim() : rest;
@@ -380,6 +381,8 @@ export function parseSentence(text: string, categories: Category[], history: His
     }
     if (!normalizeText(line)) continue;
     if (part.joinNext) carry = `${line} ${part.joinNext}`;
+    // "mua 5 cái bánh bao, mỗi cái 12k": vế "mỗi …" ngay sau là đơn giá của vế không có số tiền này.
+    else if (/^m[ỗo]i\s/i.test(parts[n + 1]?.text ?? '')) carry = line;
     else skipped.push(part.text);
   }
   if (carry) skipped.push(carry.replace(/\s+\S+$/, ''));

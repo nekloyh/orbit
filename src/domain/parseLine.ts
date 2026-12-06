@@ -24,29 +24,31 @@ const UNIT_MULTIPLIER: Record<string, number> = {
   tr: 1_000_000,
   trieu: 1_000_000,
   cu: 1_000_000,
-  // Tiếng lóng và lỗi gõ: "50kk", "45 cành" là 50k, 45k; "2 xị" là 200k.
+  // Tiếng lóng và lỗi gõ: "50kk", "45 cành" là 50k, 45k; "2 xị", "2 lít" là 200k.
   kk: 1_000,
   canh: 1_000,
   xi: 100_000,
+  lit: 100_000,
   d: 1,
   dong: 1,
   vnd: 1,
 };
 
-const UNIT_WORDS: Record<string, string> = { '₫': 'd', nghìn: 'nghin', ngàn: 'ngan', triệu: 'trieu', củ: 'cu', đồng: 'dong', đ: 'd', vnđ: 'vnd', cành: 'canh', xị: 'xi' };
+const UNIT_WORDS: Record<string, string> = { '₫': 'd', nghìn: 'nghin', ngàn: 'ngan', triệu: 'trieu', củ: 'cu', đồng: 'dong', đ: 'd', vnđ: 'vnd', cành: 'canh', xị: 'xi', lít: 'lit' };
 
 /**
- * Tiếng lóng chỉ nhận dạng có dấu và chỉ khi đứng cuối vế: "bún bò 45 cành", "nhậu 2 xị". Có chữ theo sau thì là danh từ
- * ("2 cành mai", "1 xị rượu"); không dấu thì là chữ khác ("cơm 35 canh 10", "10 xi măng").
+ * Tiếng lóng chỉ là đơn vị khi đứng cuối vế: "bún bò 45 cành", "nhậu 2 xị", "karaoke 1 lít". Có chữ hay số tiền theo sau thì
+ * là danh từ, thể tích ("2 cành mai", "1 xị rượu", "sữa 1 lít 35k"). "canh", "xi" không dấu là chữ khác ("cơm 35 canh 10",
+ * "10 xi măng"); "lit" không dấu chỉ có một nghĩa.
  */
-const SLANG = new Set(['canh', 'xi']);
+const SLANG = new Set(['canh', 'xi', 'lit']);
 
 /** Chữ đơn vị đứng rời sau số. Chữ có dấu phải đúng dấu: "2 đóng học phí" không phải 2 đồng, "áo cũ" không phải củ. */
 export function unitWord(token: string | undefined): string | undefined {
   if (token === undefined) return undefined;
   const w = token.normalize('NFC').toLowerCase();
   if (w in UNIT_WORDS) return UNIT_WORDS[w];
-  return w === normalizeText(w) && w in UNIT_MULTIPLIER && !SLANG.has(w) ? w : undefined;
+  return w === normalizeText(w) && w in UNIT_MULTIPLIER && w !== 'canh' && w !== 'xi' ? w : undefined;
 }
 
 /** Chữ đứng sau một số thì số đó là số lượng, không phải số tiền: "2 vé", "3 ly", "1/2 kg", "1 xị rượu". */
@@ -185,12 +187,15 @@ export function unitAmountsIn(tokens: string[]): { i: number; used: number }[] {
   return out;
 }
 
-/** Từ khóa mặc định → id danh mục mặc định (seed). Khớp theo cụm từ, cụm dài được ưu tiên. */
+/**
+ * Từ khóa mặc định → id danh mục mặc định (seed). Khớp theo cụm từ, cụm dài được ưu tiên. Từ khóa viết có dấu (của danh mục
+ * thu) phải đúng dấu khi ghi chú gõ có dấu: "Lý Thường Kiệt", "năng lượng", "bố chở" không phải thưởng, lương, bố cho.
+ */
 const KEYWORDS: Record<string, string[]> = {
   'an-uong': [
     'com', 'pho', 'bun', 'mi', 'mien', 'chao', 'banh mi', 'banh cuon', 'an sang', 'an trua', 'an toi', 'an vat', 'an',
     'lau', 'nuong', 'buffet', 'xoi', 'do an', 'di cho', 'sieu thi', 'rau', 'thit', 'trai cay', 'hoa qua',
-    'kfc', 'pizza', 'ga ran', 'grabfood', 'shopeefood', 'banh', 'hu tieu', 'oc',
+    'kfc', 'pizza', 'ga ran', 'grabfood', 'shopeefood', 'banh', 'hu tieu', 'oc', 'luong kho',
   ],
   'ca-phe': [
     'ca phe', 'cafe', 'coffee', 'cf', 'tra sua', 'tra chanh', 'tra', 'nuoc', 'sinh to', 'nuoc ep', 'bia', 'highlands',
@@ -215,20 +220,23 @@ const KEYWORDS: Record<string, string[]> = {
   ],
   'hoc-tap': ['sach', 'hoc', 'khoa hoc', 'hoc phi', 'udemy', 'coursera', 'tieng anh', 'ielts'],
   'hieu-hi': ['dam cuoi', 'cuoi', 'dam gio', 'sinh nhat', 'qua', 'mung', 'phong bi', 'li xi', 'vieng', 'tang qua'],
-  luong: ['luong', 'salary'],
-  thuong: ['thuong', 'bonus'],
-  'thu-nhap-phu': ['freelance', 'ban hang', 'thu nhap phu', 'tien lai', 'co tuc', 'hoa hong', 'ban do', 'ban lai', 'thanh ly', 'ban duoc'],
-  'duoc-cho': ['duoc cho', 'duoc tang', 'me cho', 'bo cho'],
+  luong: ['lương', 'salary'],
+  thuong: ['thưởng', 'bonus'],
+  'thu-nhap-phu': ['freelance', 'bán hàng', 'thu nhập phụ', 'tiền lãi', 'cổ tức', 'hoa hồng', 'bán đồ', 'bán lại', 'thanh lý', 'bán được'],
+  'duoc-cho': ['được cho', 'được tặng', 'mẹ cho', 'bố cho'],
 };
 
-function keywordCategory(noteKey: string, active: Set<string>): string | null {
-  const padded = ` ${noteKey} `;
+/** [id danh mục, từ khóa như viết, từ khóa bỏ dấu], tính một lần. */
+const KEYWORD_LIST = Object.entries(KEYWORDS).flatMap(([id, words]) => words.map((w) => [id, w, normalizeText(w)] as const));
+
+function keywordCategory(note: string, active: Set<string>): string | null {
+  const low = ` ${note.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()} `;
+  const padded = ` ${normalizeText(note)} `;
+  const marked = low !== padded;
   let best: { id: string; len: number } | null = null;
-  for (const [id, words] of Object.entries(KEYWORDS)) {
+  for (const [id, w, k] of KEYWORD_LIST) {
     if (!active.has(id)) continue;
-    for (const w of words) {
-      if (padded.includes(` ${w} `) && (!best || w.length > best.len)) best = { id, len: w.length };
-    }
+    if ((marked && w !== k ? low.includes(` ${w} `) : padded.includes(` ${k} `)) && (!best || k.length > best.len)) best = { id, len: k.length };
   }
   return best?.id ?? null;
 }
@@ -268,7 +276,7 @@ export function guessCategory(note: string, categories: Category[], history: His
   const noteKey = normalizeText(note);
   if (!noteKey) return null;
   const active = new Set(categories.filter((c) => !c.archived).map((c) => c.id));
-  return categoryFromHistory(noteKey, history, active) ?? keywordCategory(noteKey, active);
+  return categoryFromHistory(noteKey, history, active) ?? keywordCategory(note, active);
 }
 
 /** "45k/tô", "25k/ly": số tiền kèm đơn vị tính viết liền, tách thành hai chữ ("45k", "/tô"). */
@@ -309,12 +317,13 @@ export function parseLine(line: string, categories: Category[], history: History
   const noteKey = normalizeText(note);
   const active = new Set(categories.filter((c) => !c.archived).map((c) => c.id));
   const fromHistory = noteKey ? categoryFromHistory(noteKey, history, active) : null;
-  let categoryId = fromHistory ?? (noteKey ? keywordCategory(noteKey, active) : null);
+  let categoryId = fromHistory ?? (noteKey ? keywordCategory(note, active) : null);
   let kind = categories.find((c) => c.id === categoryId)?.type ?? 'expense';
   // "tiền lãi vay": từ khóa "tiền lãi" là danh mục thu, nhưng lãi vay là tiền mình trả.
   // "được tặng voucher": từ khóa "duoc tang" là danh mục thu, nhưng câu nói về khoản mua có voucher.
   // "trả lương giúp việc", "thuốc bổ cho mẹ": mình đưa tiền cho người khác (givesOut). Danh mục chi đoán lại theo từ khóa.
-  if (!fromHistory && kind === 'income' && (notIncome(note) || givesOut(note))) {
+  // "mua quà thưởng cho lớp": ghi chú bắt đầu bằng "mua" là khoản chi.
+  if (!fromHistory && kind === 'income' && (notIncome(note) || givesOut(note) || /^mua /.test(noteKey))) {
     const spend = new Set(categories.filter((c) => !c.archived && c.type === 'expense').map((c) => c.id));
     // Động từ đưa tiền đứng đầu không nói gì về món ("trả" bỏ dấu trùng "trà").
     [categoryId, kind] = [keywordCategory(noteKey.replace(/^(?:tra|dong|nop|phat|chi|bieu|cho|gui|chuyen|dua)\s+/, ''), spend), 'expense'];
@@ -323,9 +332,13 @@ export function parseLine(line: string, categories: Category[], history: History
   const cue = kind === 'expense' && !fromHistory ? incomeCue(note) : null;
   // Dưới 1.000 ₫ thì gần như chắc là đọc nhầm ("45,000đ" đọc thành 45 ₫): không bao giờ lưu ngầm.
   const tiny = chosen.amount < 1_000;
+  // "đổ xăng 2 lít": với chất lỏng, "lít" có thể là thể tích chứ không phải 100 nghìn.
+  const litre = unitWord(tokens[chosen.i + 1]) === 'lit' && /(?:^| )(?:xang|dau|sua|nuoc|nhot|bia|ruou)(?: |$)/.test(noteKey);
+  // Khoản chi ghi "ban …" không dấu ở đầu: bán, bàn hay bạn thì chưa rõ, có thể là khoản thu ("ban xe dap cu 1tr5").
+  const ban = kind === 'expense' && !cue && /^ban /.test(note.toLowerCase());
   // Ghi chú có chuyện vay nợ: luôn kiểm lại (mentionsDebtWord).
   const unsure =
-    tiny || unclearTail || per.unsure || (GROUPED.test(tokens[chosen.i]!) && chosen.used === 1 && chosen.amount < 10_000) || mentionsDebtWord(note)
+    tiny || unclearTail || per.unsure || litre || ban || (GROUPED.test(tokens[chosen.i]!) && chosen.used === 1 && chosen.amount < 10_000) || mentionsDebtWord(note)
       ? { unsure: true }
       : {};
   if (cue) return { amount: chosen.amount, note, kind: 'income', categoryId: cue !== 'khac' && active.has(cue) ? cue : null, ...unsure };
@@ -411,7 +424,11 @@ function quantityAfter(tokens: string[], amountAt: number, after: number): { qty
 function quantityBefore(tokens: string[], amountAt: number): number {
   const before = tokens.slice(0, amountAt).map((t) => normalizeText(t));
   const last = before[before.length - 1];
-  const qty = (i: number) => (/^\d{1,2}$/.test(before[i] ?? '') ? Number(before[i]) || 1 : null);
+  // Số lượng, kể cả viết liền từ đếm: "3", "3kg" ("táo 3kg x 60k").
+  const qty = (i: number) => {
+    const m = /^(\d{1,2})(\p{L}*)$/u.exec(before[i] ?? '');
+    return m && (!m[2] || COUNTED.has(m[2])) ? Number(m[1]) || 1 : null;
+  };
   if (last === 'x' || last === '*') {
     const end = before.length - 1;
     for (let i = end - 1; i >= Math.max(0, end - 2); i--) {
@@ -428,6 +445,8 @@ function quantityBefore(tokens: string[], amountAt: number): number {
     for (let i = before.length - 3; i >= 1; i--) {
       if (before[i] === noun && qty(i - 1) !== null) return qty(i - 1)!;
     }
+    // "mua 2 áo thun mỗi cái 120k": "cái", "chiếc" dùng cho món bất kỳ, lấy số lượng gần nhất đứng trước.
+    if (ANY_PIECE.has(noun)) return anyCountBefore(tokens, amountAt - 1) ?? 1;
   }
   return 1;
 }
@@ -435,7 +454,8 @@ function quantityBefore(tokens: string[], amountAt: number): number {
 const KIN = 'mẹ|má|bố|ba|cha|ông|bà|ông bà|chị|chị gái|anh|anh trai|em|em gái|em trai|vợ|chồng|cô|chú|dì|cậu|bác|bạn|sếp|công ty';
 /** Chữ người viết dùng để chỉ chính mình khi nhận tiền: "anh trai cho em", "mẹ cho con". */
 const SELF = 'tôi|mình|tui|tớ|em|con|cháu';
-const INCOME_GIFT = new RegExp(`(?:^|\\s)(?:${KIN})\\s+(?:cho|gửi|gửi cho|chuyển|chuyển cho|biếu|tặng|mừng tuổi|lì xì)(?:\\s+(?:${SELF}))?$`);
+/** "mẹ cho con", "bố gửi tiền", "ông bà gửi tiền cho con": người thân đưa tiền cho mình. */
+const INCOME_GIFT = new RegExp(`(?:^|\\s)(?:${KIN})\\s+(?:cho|gửi|chuyển|biếu|tặng|mừng tuổi|lì xì)(?:\\s+tiền)?(?:\\s+cho)?(?:\\s+(?:${SELF}))?$`);
 
 /** Dạng bỏ dấu của người thân, người cho (người đứng đầu ghi chú rồi tới "cho": người đó cho mình). */
 const KIN_PLAIN = [...new Set(KIN.split('|').map(normalizeText))].join('|');

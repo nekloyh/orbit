@@ -105,8 +105,9 @@ function accentWord(w: string, prev: string | undefined): string {
 
 /**
  * Câu gõ hoặc nghe ra không dấu ("do xang tam muoi nghin"): chỉ đọc cụm chữ số kết thúc bằng "nghin", "ngan", "trieu"
- * (sau "trieu" được thêm một chữ số hoặc "ruoi": "mot trieu hai"). Không có chữ hàng nghìn thì không đọc, vì "muoi"
- * (muối), "tam" (tạm), "lam" (làm), "ba" (bà) là chữ thường gặp. Câu có dấu thì không đụng tới.
+ * (sau "trieu" được thêm một chữ số hoặc "ruoi": "mot trieu hai"), hoặc cụm kết bằng "chuc", "tram", "tram ruoi" ở cuối
+ * vế ("mi cay hai chuc", "son hai tram ruoi"). Ngoài hai dạng đó thì không đọc, vì "muoi" (muối), "tam" (tạm), "lam"
+ * (làm), "ba" (bà) là chữ thường gặp. Câu có dấu thì không đụng tới.
  */
 function plainSpokenAmounts(src: string): string {
   if (/[\u0300-\u036f]/.test(src.normalize('NFD')) || /đ/i.test(src)) return src;
@@ -125,12 +126,16 @@ function plainSpokenAmounts(src: string): string {
     let e = -1;
     for (let k = j; k >= i; k--) if (PLAIN_SCALE.has(tokens[k]!.w)) { e = k; break; }
     if (e >= 0 && e < j && (tokens[e + 1]!.w === 'ruoi' || (tokens[e]!.w === 'trieu' && PLAIN_DIGIT.has(tokens[e + 1]!.w)))) e++;
+    // Không có chữ hàng nghìn: cụm kết bằng "chuc", "tram", "tram ruoi" ở cuối vế ("mi cay hai chuc", "son hai tram ruoi")
+    // là số tiền nghìn đồng, viết thành số trơn.
+    const small = e < 0 && /(?:chuc|tram|tram ruoi)$/.test(tokens.slice(i, j + 1).map((t) => t.w).join(' ')) && /^\s*(?:[,;.]|$)/.test(src.slice(tokens[j]!.end));
+    if (small) e = j;
     let done = false;
     for (let s0 = i; e >= 0 && s0 < e && !done; s0++) {
       const words = tokens.slice(s0, e + 1).map((t, n, all) => accentWord(t.w, n > 0 ? all[n - 1]!.w : undefined));
       const n = spokenNumber(words);
-      if (!n || !n.scaled) continue;
-      out += src.slice(at, tokens[s0]!.start) + formatNumber(n.value);
+      if (!n || n.scaled === small) continue;
+      out += src.slice(at, tokens[s0]!.start) + (small ? String(n.value) : formatNumber(n.value));
       at = tokens[e]!.end;
       done = true;
     }
@@ -150,6 +155,12 @@ export function normalizeSpokenAmounts(text: string): string {
   let at = 0;
   let i = 0;
   while (i < tokens.length) {
+    // "hai lít", "ba xị": chữ số đứng ngay trước tiếng lóng tiền viết thành số, để bộ tách câu đọc như "2 lít", "3 xị".
+    if (DIGIT[tokens[i].w] && /^\s+(?:lít|lit|xị)(?!\p{L})/u.test(src.slice(tokens[i].end))) {
+      out += src.slice(at, tokens[i].start) + DIGIT[tokens[i].w];
+      at = tokens[i++].end;
+      continue;
+    }
     // "3 trăm rưỡi" có chữ số đứng trước: bộ tách câu đọc cả cụm ("N trăm M"), không đổi riêng phần chữ.
     if (tokens[i].w === 'trăm' && /\d\s*$/.test(src.slice(0, tokens[i].start))) {
       i++;

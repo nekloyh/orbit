@@ -7,6 +7,10 @@
  * thành bộ chỉnh sau khi trưởng nhóm xem câu trượt: "hoàn tiền" là thu (D-97); 4 câu "chia" và "Tuấn trả nợ" chuyển thành
  * test (splitSentence.test.ts, parseV014.test.ts); thêm 24 câu chiều thu/chi (ai đưa tiền cho ai). Lúc thêm đúng 139/139,
  * 0 sai ngầm; ngưỡng: đúng trên 97,5%, sai ngầm không quá 1%.
+ * bo-7 (v0.16.3): bộ niêm phong vòng 2 (150 câu, người không đọc mã viết; đo trên mã đợt 3b: đúng 138/150, sai ngầm 3/183),
+ * chuyển thành bộ chỉnh ở gói C3 mà không đổi đáp án nào; thêm 26 câu cùng các lớp lỗi đã sửa ("lít", số nói không dấu,
+ * "mỗi cái", vế "mỗi …" sau dấu phẩy, "3kg x", người cho + "gửi tiền", từ khóa danh mục thu đúng dấu). Lúc thêm đúng 175/176,
+ * 0 sai ngầm; ngưỡng ngay dưới mức đó: đúng trên 99%, sai ngầm không quá 0,5% (một khoản).
  *
  * Mọi file `*-niem-phong.jsonl` là bộ niêm phong (D-100): tự nhận, chỉ in số câu, không in câu hỏng, không sửa luật theo nó.
  */
@@ -34,14 +38,16 @@ const SEALED_MIN: Record<string, { exact: number; silent: number }> = {
 };
 
 describe('Bộ tách câu trên máy', () => {
-  const gates: [string, number][] = [
-    ['bo-1.jsonl', 0.95],
-    ['bo-2.jsonl', 0.95],
-    ['bo-3.jsonl', 0.975],
-    ['bo-5.jsonl', 0.975],
-    ['bo-6.jsonl', 0.975],
+  // [bộ, tỉ lệ câu đúng phải vượt, tỉ lệ khoản sai ngầm tối đa]
+  const gates: [string, number, number][] = [
+    ['bo-1.jsonl', 0.95, 0.01],
+    ['bo-2.jsonl', 0.95, 0.01],
+    ['bo-3.jsonl', 0.975, 0.01],
+    ['bo-5.jsonl', 0.975, 0.01],
+    ['bo-6.jsonl', 0.975, 0.01],
+    ['bo-7.jsonl', 0.99, 0.005],
   ];
-  for (const [name, minExact] of gates) {
+  for (const [name, minExact, maxSilent] of gates) {
     it(name, () => {
       const s = score(load(name));
       const exact = s.exact / s.sentences;
@@ -49,7 +55,7 @@ describe('Bộ tách câu trên máy', () => {
       const lines = s.fails.map((f) => `${f.silent ? 'NGẦM ' : 'cờ   '}${f.text}  ||  đáp án: ${f.gold}  ||  máy: ${f.pred}`);
       console.log(`${name}: đúng ${s.exact}/${s.sentences} (${(exact * 100).toFixed(1)}%), khoản sai ngầm ${s.silentWrongItems}/${s.predItems} (${(silent * 100).toFixed(1)}%)\n${lines.join('\n')}`);
       expect(exact).toBeGreaterThan(minExact);
-      expect(silent).toBeLessThanOrEqual(0.01);
+      expect(silent).toBeLessThanOrEqual(maxSilent);
     });
   }
 

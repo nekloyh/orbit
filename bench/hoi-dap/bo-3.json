@@ -1,0 +1,5516 @@
+{
+ "nguon": "Bộ niêm phong viết mù ngày 06/12/2026 cho lần đo sau đợt sửa lỗi Hỏi Orbit: người viết không đọc mã xử lý câu hay bộ thử đã có. Dữ liệu tự sinh (seed 7319): một mẹ có con đi mẫu giáo, ghi chi tiêu nhà từ 2026-09-01 tới 2026-12-05, 333 giao dịch, ba ví mặc định, chuyển ví, hoàn tiền, kế hoạch bốn tháng có khoản cố định và hạn mức, hai quỹ, ba khoản vay có trả một phần. Đáp án tính bằng script Python theo PRODUCT.md mục 5 (chi = expense − refund; vay nợ, góp quỹ, chuyển ví không tính). 100 câu trong khả năng, 30 câu chua_hieu, 20 câu khong_thay. Chuyển thành bộ chỉnh ngày 06/12/2026 (v0.16.3, gói C3) sau lần đo trên mã đợt 3b: đúng 142/150, chưa hiểu 4, sai chắc nịch 4. Không đổi đáp án nào: cả 8 câu trượt là lỗi của app (viết tắt \"thg\", \"tb\", \"dc\"; số dư từng ví; \"du\" trong tên quỹ; \"đã góp được\" của quỹ không có chữ \"quỹ\"; câu gọn \"tiền … + kỳ\"). Câu 151–165 thêm cùng các lớp lỗi đó; đáp án tính trên dữ liệu của bộ theo cùng giả định (chi = expense − refund, tuần từ thứ Hai, trung bình chia số ngày lịch).",
+ "today": "2026-12-05",
+ "data": {
+  "app": "orbit",
+  "version": 3,
+  "exportedAt": 1796479200000,
+  "data": {
+   "transactions": [
+    {
+     "id": "tx-0001",
+     "kind": "expense",
+     "amount": 51000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Phở",
+     "date": "2026-09-01",
+     "createdAt": 1788224401000,
+     "updatedAt": 1788224401000
+    },
+    {
+     "id": "tx-0002",
+     "kind": "expense",
+     "amount": 54000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-09-01",
+     "createdAt": 1788224402000,
+     "updatedAt": 1788224402000
+    },
+    {
+     "id": "tx-0003",
+     "kind": "expense",
+     "amount": 151000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-01",
+     "createdAt": 1788224403000,
+     "updatedAt": 1788224403000
+    },
+    {
+     "id": "tx-0221",
+     "kind": "income",
+     "amount": 17000000,
+     "categoryId": "luong",
+     "walletId": "bank",
+     "note": "Lương tháng 9",
+     "date": "2026-09-01",
+     "createdAt": 1788224621000,
+     "updatedAt": 1788224621000
+    },
+    {
+     "id": "tx-0222",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-09-01",
+     "createdAt": 1788224622000,
+     "updatedAt": 1788224622000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0004",
+     "kind": "expense",
+     "amount": 57000,
+     "categoryId": "di-lai",
+     "walletId": "ewallet",
+     "note": "Grab",
+     "date": "2026-09-02",
+     "createdAt": 1788310804000,
+     "updatedAt": 1788310804000
+    },
+    {
+     "id": "tx-0298",
+     "kind": "income",
+     "amount": 1000000,
+     "categoryId": "thuong",
+     "walletId": "bank",
+     "note": "Thưởng lễ 2/9",
+     "date": "2026-09-02",
+     "createdAt": 1788311098000,
+     "updatedAt": 1788311098000
+    },
+    {
+     "id": "tx-0313",
+     "kind": "save",
+     "amount": 1000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Du lịch Đà Lạt",
+     "date": "2026-09-02",
+     "createdAt": 1788311113000,
+     "updatedAt": 1788311113000,
+     "goalId": "g-dalat"
+    },
+    {
+     "id": "tx-0314",
+     "kind": "save",
+     "amount": 500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Mua máy giặt mới",
+     "date": "2026-09-02",
+     "createdAt": 1788311114000,
+     "updatedAt": 1788311114000,
+     "goalId": "g-maygiat"
+    },
+    {
+     "id": "tx-0005",
+     "kind": "expense",
+     "amount": 16000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-09-03",
+     "createdAt": 1788397205000,
+     "updatedAt": 1788397205000
+    },
+    {
+     "id": "tx-0006",
+     "kind": "expense",
+     "amount": 151000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-04",
+     "createdAt": 1788483606000,
+     "updatedAt": 1788483606000
+    },
+    {
+     "id": "tx-0007",
+     "kind": "expense",
+     "amount": 41000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-09-04",
+     "createdAt": 1788483607000,
+     "updatedAt": 1788483607000
+    },
+    {
+     "id": "tx-0008",
+     "kind": "expense",
+     "amount": 558000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Sữa bột",
+     "date": "2026-09-04",
+     "createdAt": 1788483608000,
+     "updatedAt": 1788483608000
+    },
+    {
+     "id": "tx-0009",
+     "kind": "expense",
+     "amount": 55000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-09-05",
+     "createdAt": 1788570009000,
+     "updatedAt": 1788570009000
+    },
+    {
+     "id": "tx-0010",
+     "kind": "expense",
+     "amount": 325000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-09-05",
+     "createdAt": 1788570010000,
+     "updatedAt": 1788570010000
+    },
+    {
+     "id": "tx-0242",
+     "kind": "expense",
+     "amount": 4500000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền nhà",
+     "date": "2026-09-05",
+     "createdAt": 1788570242000,
+     "updatedAt": 1788570242000,
+     "fixedItemId": "fx-nha"
+    },
+    {
+     "id": "tx-0011",
+     "kind": "expense",
+     "amount": 589000,
+     "categoryId": "an-uong",
+     "walletId": "bank",
+     "note": "Ăn ngoài cả nhà",
+     "date": "2026-09-06",
+     "createdAt": 1788656411000,
+     "updatedAt": 1788656411000
+    },
+    {
+     "id": "tx-0012",
+     "kind": "expense",
+     "amount": 45000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-09-06",
+     "createdAt": 1788656412000,
+     "updatedAt": 1788656412000
+    },
+    {
+     "id": "tx-0013",
+     "kind": "expense",
+     "amount": 38000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-09-07",
+     "createdAt": 1788742813000,
+     "updatedAt": 1788742813000
+    },
+    {
+     "id": "tx-0014",
+     "kind": "expense",
+     "amount": 324000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-07",
+     "createdAt": 1788742814000,
+     "updatedAt": 1788742814000
+    },
+    {
+     "id": "tx-0015",
+     "kind": "expense",
+     "amount": 70000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-09-07",
+     "createdAt": 1788742815000,
+     "updatedAt": 1788742815000
+    },
+    {
+     "id": "tx-0016",
+     "kind": "expense",
+     "amount": 25000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-09-08",
+     "createdAt": 1788829216000,
+     "updatedAt": 1788829216000
+    },
+    {
+     "id": "tx-0017",
+     "kind": "expense",
+     "amount": 35000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-09-08",
+     "createdAt": 1788829217000,
+     "updatedAt": 1788829217000
+    },
+    {
+     "id": "tx-0018",
+     "kind": "expense",
+     "amount": 43000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-09-08",
+     "createdAt": 1788829218000,
+     "updatedAt": 1788829218000
+    },
+    {
+     "id": "tx-0246",
+     "kind": "expense",
+     "amount": 2800000,
+     "categoryId": "hoc-tap",
+     "walletId": "bank",
+     "note": "Học phí mầm non",
+     "date": "2026-09-08",
+     "createdAt": 1788829446000,
+     "updatedAt": 1788829446000,
+     "fixedItemId": "fx-hocphi"
+    },
+    {
+     "id": "tx-0300",
+     "kind": "income",
+     "amount": 350000,
+     "categoryId": "thu-nhap-phu",
+     "walletId": "ewallet",
+     "note": "Bán hàng online",
+     "date": "2026-09-08",
+     "createdAt": 1788829500000,
+     "updatedAt": 1788829500000
+    },
+    {
+     "id": "tx-0019",
+     "kind": "expense",
+     "amount": 44000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-09-09",
+     "createdAt": 1788915619000,
+     "updatedAt": 1788915619000
+    },
+    {
+     "id": "tx-0020",
+     "kind": "expense",
+     "amount": 38000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-09-09",
+     "createdAt": 1788915620000,
+     "updatedAt": 1788915620000
+    },
+    {
+     "id": "tx-0321",
+     "kind": "borrow",
+     "amount": 5000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Vay anh Phong",
+     "date": "2026-09-09",
+     "createdAt": 1788915921000,
+     "updatedAt": 1788915921000,
+     "debtId": "d-phong"
+    },
+    {
+     "id": "tx-0021",
+     "kind": "expense",
+     "amount": 46000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-09-10",
+     "createdAt": 1789002021000,
+     "updatedAt": 1789002021000
+    },
+    {
+     "id": "tx-0022",
+     "kind": "expense",
+     "amount": 213000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-10",
+     "createdAt": 1789002022000,
+     "updatedAt": 1789002022000
+    },
+    {
+     "id": "tx-0289",
+     "kind": "expense",
+     "amount": 1290000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Nồi chiên không dầu",
+     "date": "2026-09-10",
+     "createdAt": 1789002289000,
+     "updatedAt": 1789002289000
+    },
+    {
+     "id": "tx-0023",
+     "kind": "expense",
+     "amount": 16000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-09-11",
+     "createdAt": 1789088423000,
+     "updatedAt": 1789088423000
+    },
+    {
+     "id": "tx-0223",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-09-11",
+     "createdAt": 1789088623000,
+     "updatedAt": 1789088623000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0024",
+     "kind": "expense",
+     "amount": 383000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-09-12",
+     "createdAt": 1789174824000,
+     "updatedAt": 1789174824000
+    },
+    {
+     "id": "tx-0261",
+     "kind": "expense",
+     "amount": 70000,
+     "categoryId": "khac-chi",
+     "walletId": "cash",
+     "note": "Cắt tóc",
+     "date": "2026-09-12",
+     "createdAt": 1789175061000,
+     "updatedAt": 1789175061000
+    },
+    {
+     "id": "tx-0025",
+     "kind": "expense",
+     "amount": 234000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-13",
+     "createdAt": 1789261225000,
+     "updatedAt": 1789261225000
+    },
+    {
+     "id": "tx-0026",
+     "kind": "expense",
+     "amount": 325000,
+     "categoryId": "an-uong",
+     "walletId": "bank",
+     "note": "Ăn ngoài cả nhà",
+     "date": "2026-09-13",
+     "createdAt": 1789261226000,
+     "updatedAt": 1789261226000
+    },
+    {
+     "id": "tx-0225",
+     "kind": "transfer",
+     "amount": 1500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Nạp ví",
+     "date": "2026-09-13",
+     "createdAt": 1789261425000,
+     "updatedAt": 1789261425000,
+     "toWalletId": "ewallet"
+    },
+    {
+     "id": "tx-0273",
+     "kind": "expense",
+     "amount": 180000,
+     "categoryId": "giai-tri",
+     "walletId": "cash",
+     "note": "Khu vui chơi",
+     "date": "2026-09-13",
+     "createdAt": 1789261473000,
+     "updatedAt": 1789261473000
+    },
+    {
+     "id": "tx-0027",
+     "kind": "expense",
+     "amount": 45000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bún bò",
+     "date": "2026-09-14",
+     "createdAt": 1789347627000,
+     "updatedAt": 1789347627000
+    },
+    {
+     "id": "tx-0028",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-09-14",
+     "createdAt": 1789347628000,
+     "updatedAt": 1789347628000
+    },
+    {
+     "id": "tx-0029",
+     "kind": "expense",
+     "amount": 81000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-09-14",
+     "createdAt": 1789347629000,
+     "updatedAt": 1789347629000
+    },
+    {
+     "id": "tx-0249",
+     "kind": "expense",
+     "amount": 230000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Internet",
+     "date": "2026-09-15",
+     "createdAt": 1789434249000,
+     "updatedAt": 1789434249000,
+     "fixedItemId": "fx-net"
+    },
+    {
+     "id": "tx-0252",
+     "kind": "expense",
+     "amount": 260000,
+     "categoryId": "giai-tri",
+     "walletId": "ewallet",
+     "note": "Netflix",
+     "date": "2026-09-15",
+     "createdAt": 1789434252000,
+     "updatedAt": 1789434252000,
+     "recurringId": "r-netflix"
+    },
+    {
+     "id": "tx-0030",
+     "kind": "expense",
+     "amount": 41000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-09-16",
+     "createdAt": 1789520430000,
+     "updatedAt": 1789520430000
+    },
+    {
+     "id": "tx-0031",
+     "kind": "expense",
+     "amount": 143000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-16",
+     "createdAt": 1789520431000,
+     "updatedAt": 1789520431000
+    },
+    {
+     "id": "tx-0032",
+     "kind": "expense",
+     "amount": 57000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-09-16",
+     "createdAt": 1789520432000,
+     "updatedAt": 1789520432000
+    },
+    {
+     "id": "tx-0033",
+     "kind": "expense",
+     "amount": 585000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Sữa bột",
+     "date": "2026-09-16",
+     "createdAt": 1789520433000,
+     "updatedAt": 1789520433000
+    },
+    {
+     "id": "tx-0286",
+     "kind": "expense",
+     "amount": 320000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Quần áo bé",
+     "date": "2026-09-16",
+     "createdAt": 1789520686000,
+     "updatedAt": 1789520686000
+    },
+    {
+     "id": "tx-0034",
+     "kind": "expense",
+     "amount": 41000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-09-17",
+     "createdAt": 1789606834000,
+     "updatedAt": 1789606834000
+    },
+    {
+     "id": "tx-0035",
+     "kind": "expense",
+     "amount": 41000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-09-17",
+     "createdAt": 1789606835000,
+     "updatedAt": 1789606835000
+    },
+    {
+     "id": "tx-0333",
+     "kind": "expense",
+     "amount": 122000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-17",
+     "createdAt": 1789607133000,
+     "updatedAt": 1789607133000
+    },
+    {
+     "id": "tx-0036",
+     "kind": "expense",
+     "amount": 47000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Phở",
+     "date": "2026-09-18",
+     "createdAt": 1789693236000,
+     "updatedAt": 1789693236000
+    },
+    {
+     "id": "tx-0037",
+     "kind": "expense",
+     "amount": 55000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-09-18",
+     "createdAt": 1789693237000,
+     "updatedAt": 1789693237000
+    },
+    {
+     "id": "tx-0038",
+     "kind": "expense",
+     "amount": 5000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Gửi xe",
+     "date": "2026-09-18",
+     "createdAt": 1789693238000,
+     "updatedAt": 1789693238000
+    },
+    {
+     "id": "tx-0280",
+     "kind": "expense",
+     "amount": 125000,
+     "categoryId": "hoc-tap",
+     "walletId": "ewallet",
+     "note": "Sách cho bé",
+     "date": "2026-09-18",
+     "createdAt": 1789693480000,
+     "updatedAt": 1789693480000
+    },
+    {
+     "id": "tx-0039",
+     "kind": "expense",
+     "amount": 255000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-19",
+     "createdAt": 1789779639000,
+     "updatedAt": 1789779639000
+    },
+    {
+     "id": "tx-0040",
+     "kind": "expense",
+     "amount": 318000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-09-19",
+     "createdAt": 1789779640000,
+     "updatedAt": 1789779640000
+    },
+    {
+     "id": "tx-0255",
+     "kind": "expense",
+     "amount": 820000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền điện",
+     "date": "2026-09-19",
+     "createdAt": 1789779855000,
+     "updatedAt": 1789779855000
+    },
+    {
+     "id": "tx-0041",
+     "kind": "expense",
+     "amount": 578000,
+     "categoryId": "an-uong",
+     "walletId": "bank",
+     "note": "Ăn ngoài cả nhà",
+     "date": "2026-09-20",
+     "createdAt": 1789866041000,
+     "updatedAt": 1789866041000
+    },
+    {
+     "id": "tx-0224",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-09-20",
+     "createdAt": 1789866224000,
+     "updatedAt": 1789866224000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0324",
+     "kind": "lend",
+     "amount": 3000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Cho Tuấn mượn",
+     "date": "2026-09-20",
+     "createdAt": 1789866324000,
+     "updatedAt": 1789866324000,
+     "debtId": "d-tuan"
+    },
+    {
+     "id": "tx-0042",
+     "kind": "expense",
+     "amount": 47000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-09-21",
+     "createdAt": 1789952442000,
+     "updatedAt": 1789952442000
+    },
+    {
+     "id": "tx-0043",
+     "kind": "expense",
+     "amount": 79000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-09-21",
+     "createdAt": 1789952443000,
+     "updatedAt": 1789952443000
+    },
+    {
+     "id": "tx-0301",
+     "kind": "income",
+     "amount": 520000,
+     "categoryId": "thu-nhap-phu",
+     "walletId": "bank",
+     "note": "Bán hàng online",
+     "date": "2026-09-21",
+     "createdAt": 1789952701000,
+     "updatedAt": 1789952701000
+    },
+    {
+     "id": "tx-0044",
+     "kind": "expense",
+     "amount": 319000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-22",
+     "createdAt": 1790038844000,
+     "updatedAt": 1790038844000
+    },
+    {
+     "id": "tx-0045",
+     "kind": "expense",
+     "amount": 27000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-09-22",
+     "createdAt": 1790038845000,
+     "updatedAt": 1790038845000
+    },
+    {
+     "id": "tx-0046",
+     "kind": "expense",
+     "amount": 35000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-09-22",
+     "createdAt": 1790038846000,
+     "updatedAt": 1790038846000
+    },
+    {
+     "id": "tx-0258",
+     "kind": "expense",
+     "amount": 165000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền nước",
+     "date": "2026-09-22",
+     "createdAt": 1790039058000,
+     "updatedAt": 1790039058000
+    },
+    {
+     "id": "tx-0047",
+     "kind": "expense",
+     "amount": 57000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Phở",
+     "date": "2026-09-23",
+     "createdAt": 1790125247000,
+     "updatedAt": 1790125247000
+    },
+    {
+     "id": "tx-0048",
+     "kind": "expense",
+     "amount": 52000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-09-23",
+     "createdAt": 1790125248000,
+     "updatedAt": 1790125248000
+    },
+    {
+     "id": "tx-0049",
+     "kind": "expense",
+     "amount": 42000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-09-24",
+     "createdAt": 1790211649000,
+     "updatedAt": 1790211649000
+    },
+    {
+     "id": "tx-0226",
+     "kind": "transfer",
+     "amount": 1500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Nạp ví",
+     "date": "2026-09-24",
+     "createdAt": 1790211826000,
+     "updatedAt": 1790211826000,
+     "toWalletId": "ewallet"
+    },
+    {
+     "id": "tx-0264",
+     "kind": "expense",
+     "amount": 420000,
+     "categoryId": "suc-khoe",
+     "walletId": "bank",
+     "note": "Khám nhi",
+     "date": "2026-09-24",
+     "createdAt": 1790211864000,
+     "updatedAt": 1790211864000
+    },
+    {
+     "id": "tx-0050",
+     "kind": "expense",
+     "amount": 49000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bún bò",
+     "date": "2026-09-25",
+     "createdAt": 1790298050000,
+     "updatedAt": 1790298050000
+    },
+    {
+     "id": "tx-0051",
+     "kind": "expense",
+     "amount": 55000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-09-25",
+     "createdAt": 1790298051000,
+     "updatedAt": 1790298051000
+    },
+    {
+     "id": "tx-0052",
+     "kind": "expense",
+     "amount": 308000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-25",
+     "createdAt": 1790298052000,
+     "updatedAt": 1790298052000
+    },
+    {
+     "id": "tx-0267",
+     "kind": "expense",
+     "amount": 95000,
+     "categoryId": "suc-khoe",
+     "walletId": "cash",
+     "note": "Thuốc",
+     "date": "2026-09-25",
+     "createdAt": 1790298267000,
+     "updatedAt": 1790298267000
+    },
+    {
+     "id": "tx-0053",
+     "kind": "expense",
+     "amount": 15000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-09-26",
+     "createdAt": 1790384453000,
+     "updatedAt": 1790384453000
+    },
+    {
+     "id": "tx-0054",
+     "kind": "expense",
+     "amount": 79000,
+     "categoryId": "di-lai",
+     "walletId": "ewallet",
+     "note": "Grab",
+     "date": "2026-09-26",
+     "createdAt": 1790384454000,
+     "updatedAt": 1790384454000
+    },
+    {
+     "id": "tx-0055",
+     "kind": "expense",
+     "amount": 311000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-09-26",
+     "createdAt": 1790384455000,
+     "updatedAt": 1790384455000
+    },
+    {
+     "id": "tx-0056",
+     "kind": "expense",
+     "amount": 333000,
+     "categoryId": "an-uong",
+     "walletId": "bank",
+     "note": "Ăn ngoài cả nhà",
+     "date": "2026-09-27",
+     "createdAt": 1790470856000,
+     "updatedAt": 1790470856000
+    },
+    {
+     "id": "tx-0057",
+     "kind": "expense",
+     "amount": 44000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-09-27",
+     "createdAt": 1790470857000,
+     "updatedAt": 1790470857000
+    },
+    {
+     "id": "tx-0058",
+     "kind": "expense",
+     "amount": 112000,
+     "categoryId": "di-lai",
+     "walletId": "ewallet",
+     "note": "Grab",
+     "date": "2026-09-27",
+     "createdAt": 1790470858000,
+     "updatedAt": 1790470858000
+    },
+    {
+     "id": "tx-0284",
+     "kind": "expense",
+     "amount": 350000,
+     "categoryId": "hieu-hi",
+     "walletId": "ewallet",
+     "note": "Quà sinh nhật",
+     "date": "2026-09-27",
+     "createdAt": 1790471084000,
+     "updatedAt": 1790471084000
+    },
+    {
+     "id": "tx-0059",
+     "kind": "expense",
+     "amount": 15000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-09-28",
+     "createdAt": 1790557259000,
+     "updatedAt": 1790557259000
+    },
+    {
+     "id": "tx-0060",
+     "kind": "expense",
+     "amount": 51000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-09-28",
+     "createdAt": 1790557260000,
+     "updatedAt": 1790557260000
+    },
+    {
+     "id": "tx-0061",
+     "kind": "expense",
+     "amount": 133000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-28",
+     "createdAt": 1790557261000,
+     "updatedAt": 1790557261000
+    },
+    {
+     "id": "tx-0062",
+     "kind": "expense",
+     "amount": 42000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-09-28",
+     "createdAt": 1790557262000,
+     "updatedAt": 1790557262000
+    },
+    {
+     "id": "tx-0063",
+     "kind": "expense",
+     "amount": 66000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-09-28",
+     "createdAt": 1790557263000,
+     "updatedAt": 1790557263000
+    },
+    {
+     "id": "tx-0064",
+     "kind": "expense",
+     "amount": 555000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Sữa bột",
+     "date": "2026-09-28",
+     "createdAt": 1790557264000,
+     "updatedAt": 1790557264000
+    },
+    {
+     "id": "tx-0065",
+     "kind": "expense",
+     "amount": 41000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bún bò",
+     "date": "2026-09-29",
+     "createdAt": 1790643665000,
+     "updatedAt": 1790643665000
+    },
+    {
+     "id": "tx-0066",
+     "kind": "expense",
+     "amount": 35000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-09-29",
+     "createdAt": 1790643666000,
+     "updatedAt": 1790643666000
+    },
+    {
+     "id": "tx-0292",
+     "kind": "expense",
+     "amount": 1350000,
+     "categoryId": "di-lai",
+     "walletId": "bank",
+     "note": "Sửa xe máy",
+     "date": "2026-09-29",
+     "createdAt": 1790643892000,
+     "updatedAt": 1790643892000
+    },
+    {
+     "id": "tx-0067",
+     "kind": "expense",
+     "amount": 48000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-09-30",
+     "createdAt": 1790730067000,
+     "updatedAt": 1790730067000
+    },
+    {
+     "id": "tx-0068",
+     "kind": "expense",
+     "amount": 124000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-09-30",
+     "createdAt": 1790730068000,
+     "updatedAt": 1790730068000
+    },
+    {
+     "id": "tx-0069",
+     "kind": "expense",
+     "amount": 57000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-09-30",
+     "createdAt": 1790730069000,
+     "updatedAt": 1790730069000
+    },
+    {
+     "id": "tx-0070",
+     "kind": "expense",
+     "amount": 47000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-01",
+     "createdAt": 1790816470000,
+     "updatedAt": 1790816470000
+    },
+    {
+     "id": "tx-0071",
+     "kind": "expense",
+     "amount": 302000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-01",
+     "createdAt": 1790816471000,
+     "updatedAt": 1790816471000
+    },
+    {
+     "id": "tx-0227",
+     "kind": "income",
+     "amount": 17000000,
+     "categoryId": "luong",
+     "walletId": "bank",
+     "note": "Lương tháng 10",
+     "date": "2026-10-01",
+     "createdAt": 1790816627000,
+     "updatedAt": 1790816627000
+    },
+    {
+     "id": "tx-0228",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-10-01",
+     "createdAt": 1790816628000,
+     "updatedAt": 1790816628000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0072",
+     "kind": "expense",
+     "amount": 35000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-02",
+     "createdAt": 1790902872000,
+     "updatedAt": 1790902872000
+    },
+    {
+     "id": "tx-0073",
+     "kind": "expense",
+     "amount": 25000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-10-02",
+     "createdAt": 1790902873000,
+     "updatedAt": 1790902873000
+    },
+    {
+     "id": "tx-0315",
+     "kind": "save",
+     "amount": 1000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Du lịch Đà Lạt",
+     "date": "2026-10-02",
+     "createdAt": 1790903115000,
+     "updatedAt": 1790903115000,
+     "goalId": "g-dalat"
+    },
+    {
+     "id": "tx-0316",
+     "kind": "save",
+     "amount": 500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Mua máy giặt mới",
+     "date": "2026-10-02",
+     "createdAt": 1790903116000,
+     "updatedAt": 1790903116000,
+     "goalId": "g-maygiat"
+    },
+    {
+     "id": "tx-0074",
+     "kind": "expense",
+     "amount": 282000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-03",
+     "createdAt": 1790989274000,
+     "updatedAt": 1790989274000
+    },
+    {
+     "id": "tx-0075",
+     "kind": "expense",
+     "amount": 298000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-10-03",
+     "createdAt": 1790989275000,
+     "updatedAt": 1790989275000
+    },
+    {
+     "id": "tx-0302",
+     "kind": "income",
+     "amount": 410000,
+     "categoryId": "thu-nhap-phu",
+     "walletId": "ewallet",
+     "note": "Bán hàng online",
+     "date": "2026-10-03",
+     "createdAt": 1790989502000,
+     "updatedAt": 1790989502000
+    },
+    {
+     "id": "tx-0076",
+     "kind": "expense",
+     "amount": 276000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-04",
+     "createdAt": 1791075676000,
+     "updatedAt": 1791075676000
+    },
+    {
+     "id": "tx-0077",
+     "kind": "expense",
+     "amount": 265000,
+     "categoryId": "an-uong",
+     "walletId": "bank",
+     "note": "Ăn ngoài cả nhà",
+     "date": "2026-10-04",
+     "createdAt": 1791075677000,
+     "updatedAt": 1791075677000
+    },
+    {
+     "id": "tx-0078",
+     "kind": "expense",
+     "amount": 5000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Gửi xe",
+     "date": "2026-10-04",
+     "createdAt": 1791075678000,
+     "updatedAt": 1791075678000
+    },
+    {
+     "id": "tx-0276",
+     "kind": "expense",
+     "amount": 190000,
+     "categoryId": "giai-tri",
+     "walletId": "ewallet",
+     "note": "Xem phim",
+     "date": "2026-10-04",
+     "createdAt": 1791075876000,
+     "updatedAt": 1791075876000
+    },
+    {
+     "id": "tx-0079",
+     "kind": "expense",
+     "amount": 42000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-10-05",
+     "createdAt": 1791162079000,
+     "updatedAt": 1791162079000
+    },
+    {
+     "id": "tx-0080",
+     "kind": "expense",
+     "amount": 375000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-05",
+     "createdAt": 1791162080000,
+     "updatedAt": 1791162080000
+    },
+    {
+     "id": "tx-0081",
+     "kind": "expense",
+     "amount": 33000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-10-05",
+     "createdAt": 1791162081000,
+     "updatedAt": 1791162081000
+    },
+    {
+     "id": "tx-0082",
+     "kind": "expense",
+     "amount": 62000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-10-05",
+     "createdAt": 1791162082000,
+     "updatedAt": 1791162082000
+    },
+    {
+     "id": "tx-0243",
+     "kind": "expense",
+     "amount": 4500000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền nhà",
+     "date": "2026-10-05",
+     "createdAt": 1791162243000,
+     "updatedAt": 1791162243000,
+     "fixedItemId": "fx-nha"
+    },
+    {
+     "id": "tx-0083",
+     "kind": "expense",
+     "amount": 46000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bún bò",
+     "date": "2026-10-06",
+     "createdAt": 1791248483000,
+     "updatedAt": 1791248483000
+    },
+    {
+     "id": "tx-0084",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-06",
+     "createdAt": 1791248484000,
+     "updatedAt": 1791248484000
+    },
+    {
+     "id": "tx-0085",
+     "kind": "expense",
+     "amount": 89000,
+     "categoryId": "di-lai",
+     "walletId": "ewallet",
+     "note": "Grab",
+     "date": "2026-10-06",
+     "createdAt": 1791248485000,
+     "updatedAt": 1791248485000
+    },
+    {
+     "id": "tx-0271",
+     "kind": "expense",
+     "amount": 289000,
+     "categoryId": "suc-khoe",
+     "walletId": "ewallet",
+     "note": "Vitamin cho bé",
+     "date": "2026-10-06",
+     "createdAt": 1791248671000,
+     "updatedAt": 1791248671000
+    },
+    {
+     "id": "tx-0086",
+     "kind": "expense",
+     "amount": 18000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-10-07",
+     "createdAt": 1791334886000,
+     "updatedAt": 1791334886000
+    },
+    {
+     "id": "tx-0087",
+     "kind": "expense",
+     "amount": 44000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-07",
+     "createdAt": 1791334887000,
+     "updatedAt": 1791334887000
+    },
+    {
+     "id": "tx-0088",
+     "kind": "expense",
+     "amount": 260000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-07",
+     "createdAt": 1791334888000,
+     "updatedAt": 1791334888000
+    },
+    {
+     "id": "tx-0089",
+     "kind": "expense",
+     "amount": 28000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-10-07",
+     "createdAt": 1791334889000,
+     "updatedAt": 1791334889000
+    },
+    {
+     "id": "tx-0090",
+     "kind": "expense",
+     "amount": 21000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-10-08",
+     "createdAt": 1791421290000,
+     "updatedAt": 1791421290000
+    },
+    {
+     "id": "tx-0091",
+     "kind": "expense",
+     "amount": 35000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-08",
+     "createdAt": 1791421291000,
+     "updatedAt": 1791421291000
+    },
+    {
+     "id": "tx-0092",
+     "kind": "expense",
+     "amount": 20000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-10-09",
+     "createdAt": 1791507692000,
+     "updatedAt": 1791507692000
+    },
+    {
+     "id": "tx-0093",
+     "kind": "expense",
+     "amount": 41000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-10-09",
+     "createdAt": 1791507693000,
+     "updatedAt": 1791507693000
+    },
+    {
+     "id": "tx-0247",
+     "kind": "expense",
+     "amount": 2800000,
+     "categoryId": "hoc-tap",
+     "walletId": "bank",
+     "note": "Học phí mầm non",
+     "date": "2026-10-09",
+     "createdAt": 1791507847000,
+     "updatedAt": 1791507847000,
+     "fixedItemId": "fx-hocphi"
+    },
+    {
+     "id": "tx-0322",
+     "kind": "repay",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Trả anh Phong",
+     "date": "2026-10-09",
+     "createdAt": 1791507922000,
+     "updatedAt": 1791507922000,
+     "debtId": "d-phong"
+    },
+    {
+     "id": "tx-0094",
+     "kind": "expense",
+     "amount": 180000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-10",
+     "createdAt": 1791594094000,
+     "updatedAt": 1791594094000
+    },
+    {
+     "id": "tx-0095",
+     "kind": "expense",
+     "amount": 5000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Gửi xe",
+     "date": "2026-10-10",
+     "createdAt": 1791594095000,
+     "updatedAt": 1791594095000
+    },
+    {
+     "id": "tx-0096",
+     "kind": "expense",
+     "amount": 299000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-10-10",
+     "createdAt": 1791594096000,
+     "updatedAt": 1791594096000
+    },
+    {
+     "id": "tx-0097",
+     "kind": "expense",
+     "amount": 552000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Sữa bột",
+     "date": "2026-10-10",
+     "createdAt": 1791594097000,
+     "updatedAt": 1791594097000
+    },
+    {
+     "id": "tx-0098",
+     "kind": "expense",
+     "amount": 381000,
+     "categoryId": "an-uong",
+     "walletId": "bank",
+     "note": "Ăn ngoài cả nhà",
+     "date": "2026-10-11",
+     "createdAt": 1791680498000,
+     "updatedAt": 1791680498000
+    },
+    {
+     "id": "tx-0229",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-10-11",
+     "createdAt": 1791680629000,
+     "updatedAt": 1791680629000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0282",
+     "kind": "expense",
+     "amount": 1000000,
+     "categoryId": "hieu-hi",
+     "walletId": "cash",
+     "note": "Đám cưới",
+     "date": "2026-10-11",
+     "createdAt": 1791680682000,
+     "updatedAt": 1791680682000
+    },
+    {
+     "id": "tx-0099",
+     "kind": "expense",
+     "amount": 37000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-10-12",
+     "createdAt": 1791766899000,
+     "updatedAt": 1791766899000
+    },
+    {
+     "id": "tx-0100",
+     "kind": "expense",
+     "amount": 62000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-10-12",
+     "createdAt": 1791766900000,
+     "updatedAt": 1791766900000
+    },
+    {
+     "id": "tx-0309",
+     "kind": "income",
+     "amount": 500000,
+     "categoryId": "duoc-cho",
+     "walletId": "cash",
+     "note": "Ông bà cho cháu",
+     "date": "2026-10-12",
+     "createdAt": 1791767109000,
+     "updatedAt": 1791767109000
+    },
+    {
+     "id": "tx-0101",
+     "kind": "expense",
+     "amount": 40000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-13",
+     "createdAt": 1791853301000,
+     "updatedAt": 1791853301000
+    },
+    {
+     "id": "tx-0102",
+     "kind": "expense",
+     "amount": 240000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-13",
+     "createdAt": 1791853302000,
+     "updatedAt": 1791853302000
+    },
+    {
+     "id": "tx-0231",
+     "kind": "transfer",
+     "amount": 1500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Nạp ví",
+     "date": "2026-10-13",
+     "createdAt": 1791853431000,
+     "updatedAt": 1791853431000,
+     "toWalletId": "ewallet"
+    },
+    {
+     "id": "tx-0103",
+     "kind": "expense",
+     "amount": 20000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-10-14",
+     "createdAt": 1791939703000,
+     "updatedAt": 1791939703000
+    },
+    {
+     "id": "tx-0104",
+     "kind": "expense",
+     "amount": 40000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-14",
+     "createdAt": 1791939704000,
+     "updatedAt": 1791939704000
+    },
+    {
+     "id": "tx-0105",
+     "kind": "expense",
+     "amount": 57000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-10-14",
+     "createdAt": 1791939705000,
+     "updatedAt": 1791939705000
+    },
+    {
+     "id": "tx-0332",
+     "kind": "expense",
+     "amount": 128000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-14",
+     "createdAt": 1791939932000,
+     "updatedAt": 1791939932000
+    },
+    {
+     "id": "tx-0250",
+     "kind": "expense",
+     "amount": 230000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Internet",
+     "date": "2026-10-15",
+     "createdAt": 1792026250000,
+     "updatedAt": 1792026250000,
+     "fixedItemId": "fx-net"
+    },
+    {
+     "id": "tx-0253",
+     "kind": "expense",
+     "amount": 260000,
+     "categoryId": "giai-tri",
+     "walletId": "ewallet",
+     "note": "Netflix",
+     "date": "2026-10-15",
+     "createdAt": 1792026253000,
+     "updatedAt": 1792026253000,
+     "recurringId": "r-netflix"
+    },
+    {
+     "id": "tx-0325",
+     "kind": "collect",
+     "amount": 1000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Tuấn trả",
+     "date": "2026-10-15",
+     "createdAt": 1792026325000,
+     "updatedAt": 1792026325000,
+     "debtId": "d-tuan"
+    },
+    {
+     "id": "tx-0106",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-10-16",
+     "createdAt": 1792112506000,
+     "updatedAt": 1792112506000
+    },
+    {
+     "id": "tx-0107",
+     "kind": "expense",
+     "amount": 170000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-16",
+     "createdAt": 1792112507000,
+     "updatedAt": 1792112507000
+    },
+    {
+     "id": "tx-0303",
+     "kind": "income",
+     "amount": 690000,
+     "categoryId": "thu-nhap-phu",
+     "walletId": "bank",
+     "note": "Bán hàng online",
+     "date": "2026-10-16",
+     "createdAt": 1792112703000,
+     "updatedAt": 1792112703000
+    },
+    {
+     "id": "tx-0108",
+     "kind": "expense",
+     "amount": 25000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-10-17",
+     "createdAt": 1792198908000,
+     "updatedAt": 1792198908000
+    },
+    {
+     "id": "tx-0109",
+     "kind": "expense",
+     "amount": 333000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-10-17",
+     "createdAt": 1792198909000,
+     "updatedAt": 1792198909000
+    },
+    {
+     "id": "tx-0287",
+     "kind": "expense",
+     "amount": 450000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Quần áo bé",
+     "date": "2026-10-17",
+     "createdAt": 1792199087000,
+     "updatedAt": 1792199087000
+    },
+    {
+     "id": "tx-0110",
+     "kind": "expense",
+     "amount": 564000,
+     "categoryId": "an-uong",
+     "walletId": "bank",
+     "note": "Ăn ngoài cả nhà",
+     "date": "2026-10-18",
+     "createdAt": 1792285310000,
+     "updatedAt": 1792285310000
+    },
+    {
+     "id": "tx-0262",
+     "kind": "expense",
+     "amount": 80000,
+     "categoryId": "khac-chi",
+     "walletId": "cash",
+     "note": "Cắt tóc",
+     "date": "2026-10-18",
+     "createdAt": 1792285462000,
+     "updatedAt": 1792285462000
+    },
+    {
+     "id": "tx-0111",
+     "kind": "expense",
+     "amount": 54000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-19",
+     "createdAt": 1792371711000,
+     "updatedAt": 1792371711000
+    },
+    {
+     "id": "tx-0112",
+     "kind": "expense",
+     "amount": 340000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-19",
+     "createdAt": 1792371712000,
+     "updatedAt": 1792371712000
+    },
+    {
+     "id": "tx-0113",
+     "kind": "expense",
+     "amount": 44000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-10-19",
+     "createdAt": 1792371713000,
+     "updatedAt": 1792371713000
+    },
+    {
+     "id": "tx-0114",
+     "kind": "expense",
+     "amount": 89000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-10-19",
+     "createdAt": 1792371714000,
+     "updatedAt": 1792371714000
+    },
+    {
+     "id": "tx-0274",
+     "kind": "expense",
+     "amount": 220000,
+     "categoryId": "giai-tri",
+     "walletId": "cash",
+     "note": "Khu vui chơi",
+     "date": "2026-10-19",
+     "createdAt": 1792371874000,
+     "updatedAt": 1792371874000
+    },
+    {
+     "id": "tx-0115",
+     "kind": "expense",
+     "amount": 55000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-10-20",
+     "createdAt": 1792458115000,
+     "updatedAt": 1792458115000
+    },
+    {
+     "id": "tx-0116",
+     "kind": "expense",
+     "amount": 355000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-20",
+     "createdAt": 1792458116000,
+     "updatedAt": 1792458116000
+    },
+    {
+     "id": "tx-0230",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-10-20",
+     "createdAt": 1792458230000,
+     "updatedAt": 1792458230000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0256",
+     "kind": "expense",
+     "amount": 760000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền điện",
+     "date": "2026-10-20",
+     "createdAt": 1792458256000,
+     "updatedAt": 1792458256000
+    },
+    {
+     "id": "tx-0295",
+     "kind": "refund",
+     "amount": 189000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Hoàn tiền đơn hàng lỗi",
+     "date": "2026-10-20",
+     "createdAt": 1792458295000,
+     "updatedAt": 1792458295000
+    },
+    {
+     "id": "tx-0117",
+     "kind": "expense",
+     "amount": 44000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-10-21",
+     "createdAt": 1792544517000,
+     "updatedAt": 1792544517000
+    },
+    {
+     "id": "tx-0118",
+     "kind": "expense",
+     "amount": 114000,
+     "categoryId": "di-lai",
+     "walletId": "ewallet",
+     "note": "Grab",
+     "date": "2026-10-21",
+     "createdAt": 1792544518000,
+     "updatedAt": 1792544518000
+    },
+    {
+     "id": "tx-0119",
+     "kind": "expense",
+     "amount": 5000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Gửi xe",
+     "date": "2026-10-21",
+     "createdAt": 1792544519000,
+     "updatedAt": 1792544519000
+    },
+    {
+     "id": "tx-0120",
+     "kind": "expense",
+     "amount": 43000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-22",
+     "createdAt": 1792630920000,
+     "updatedAt": 1792630920000
+    },
+    {
+     "id": "tx-0121",
+     "kind": "expense",
+     "amount": 291000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-22",
+     "createdAt": 1792630921000,
+     "updatedAt": 1792630921000
+    },
+    {
+     "id": "tx-0122",
+     "kind": "expense",
+     "amount": 547000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Sữa bột",
+     "date": "2026-10-22",
+     "createdAt": 1792630922000,
+     "updatedAt": 1792630922000
+    },
+    {
+     "id": "tx-0259",
+     "kind": "expense",
+     "amount": 182000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền nước",
+     "date": "2026-10-22",
+     "createdAt": 1792631059000,
+     "updatedAt": 1792631059000
+    },
+    {
+     "id": "tx-0290",
+     "kind": "expense",
+     "amount": 6490000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Tủ lạnh",
+     "date": "2026-10-22",
+     "createdAt": 1792631090000,
+     "updatedAt": 1792631090000
+    },
+    {
+     "id": "tx-0123",
+     "kind": "expense",
+     "amount": 54000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Phở",
+     "date": "2026-10-23",
+     "createdAt": 1792717323000,
+     "updatedAt": 1792717323000
+    },
+    {
+     "id": "tx-0124",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-23",
+     "createdAt": 1792717324000,
+     "updatedAt": 1792717324000
+    },
+    {
+     "id": "tx-0125",
+     "kind": "expense",
+     "amount": 360000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-10-24",
+     "createdAt": 1792803725000,
+     "updatedAt": 1792803725000
+    },
+    {
+     "id": "tx-0232",
+     "kind": "transfer",
+     "amount": 1500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Nạp ví",
+     "date": "2026-10-24",
+     "createdAt": 1792803832000,
+     "updatedAt": 1792803832000,
+     "toWalletId": "ewallet"
+    },
+    {
+     "id": "tx-0126",
+     "kind": "expense",
+     "amount": 25000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-10-25",
+     "createdAt": 1792890126000,
+     "updatedAt": 1792890126000
+    },
+    {
+     "id": "tx-0127",
+     "kind": "expense",
+     "amount": 121000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-25",
+     "createdAt": 1792890127000,
+     "updatedAt": 1792890127000
+    },
+    {
+     "id": "tx-0128",
+     "kind": "expense",
+     "amount": 529000,
+     "categoryId": "an-uong",
+     "walletId": "bank",
+     "note": "Ăn ngoài cả nhà",
+     "date": "2026-10-25",
+     "createdAt": 1792890128000,
+     "updatedAt": 1792890128000
+    },
+    {
+     "id": "tx-0311",
+     "kind": "income",
+     "amount": 312000,
+     "categoryId": "khac-thu",
+     "walletId": "bank",
+     "note": "Lãi tiết kiệm",
+     "date": "2026-10-25",
+     "createdAt": 1792890311000,
+     "updatedAt": 1792890311000
+    },
+    {
+     "id": "tx-0129",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bún bò",
+     "date": "2026-10-26",
+     "createdAt": 1792976529000,
+     "updatedAt": 1792976529000
+    },
+    {
+     "id": "tx-0130",
+     "kind": "expense",
+     "amount": 38000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-26",
+     "createdAt": 1792976530000,
+     "updatedAt": 1792976530000
+    },
+    {
+     "id": "tx-0131",
+     "kind": "expense",
+     "amount": 70000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-10-26",
+     "createdAt": 1792976531000,
+     "updatedAt": 1792976531000
+    },
+    {
+     "id": "tx-0132",
+     "kind": "expense",
+     "amount": 35000,
+     "categoryId": "di-lai",
+     "walletId": "ewallet",
+     "note": "Grab",
+     "date": "2026-10-26",
+     "createdAt": 1792976532000,
+     "updatedAt": 1792976532000
+    },
+    {
+     "id": "tx-0327",
+     "kind": "lend",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Cho chị Hằng mượn",
+     "date": "2026-10-26",
+     "createdAt": 1792976727000,
+     "updatedAt": 1792976727000,
+     "debtId": "d-hang"
+    },
+    {
+     "id": "tx-0133",
+     "kind": "expense",
+     "amount": 52000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-10-27",
+     "createdAt": 1793062933000,
+     "updatedAt": 1793062933000
+    },
+    {
+     "id": "tx-0304",
+     "kind": "income",
+     "amount": 300000,
+     "categoryId": "thu-nhap-phu",
+     "walletId": "ewallet",
+     "note": "Bán hàng online",
+     "date": "2026-10-27",
+     "createdAt": 1793063104000,
+     "updatedAt": 1793063104000
+    },
+    {
+     "id": "tx-0134",
+     "kind": "expense",
+     "amount": 43000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-28",
+     "createdAt": 1793149334000,
+     "updatedAt": 1793149334000
+    },
+    {
+     "id": "tx-0135",
+     "kind": "expense",
+     "amount": 367000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-28",
+     "createdAt": 1793149335000,
+     "updatedAt": 1793149335000
+    },
+    {
+     "id": "tx-0136",
+     "kind": "expense",
+     "amount": 51000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Phở",
+     "date": "2026-10-29",
+     "createdAt": 1793235736000,
+     "updatedAt": 1793235736000
+    },
+    {
+     "id": "tx-0137",
+     "kind": "expense",
+     "amount": 36000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-10-30",
+     "createdAt": 1793322137000,
+     "updatedAt": 1793322137000
+    },
+    {
+     "id": "tx-0138",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-10-30",
+     "createdAt": 1793322138000,
+     "updatedAt": 1793322138000
+    },
+    {
+     "id": "tx-0265",
+     "kind": "expense",
+     "amount": 380000,
+     "categoryId": "suc-khoe",
+     "walletId": "bank",
+     "note": "Khám nhi",
+     "date": "2026-10-30",
+     "createdAt": 1793322265000,
+     "updatedAt": 1793322265000
+    },
+    {
+     "id": "tx-0139",
+     "kind": "expense",
+     "amount": 342000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-10-31",
+     "createdAt": 1793408539000,
+     "updatedAt": 1793408539000
+    },
+    {
+     "id": "tx-0140",
+     "kind": "expense",
+     "amount": 328000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-10-31",
+     "createdAt": 1793408540000,
+     "updatedAt": 1793408540000
+    },
+    {
+     "id": "tx-0268",
+     "kind": "expense",
+     "amount": 120000,
+     "categoryId": "suc-khoe",
+     "walletId": "cash",
+     "note": "Thuốc",
+     "date": "2026-10-31",
+     "createdAt": 1793408668000,
+     "updatedAt": 1793408668000
+    },
+    {
+     "id": "tx-0233",
+     "kind": "income",
+     "amount": 17000000,
+     "categoryId": "luong",
+     "walletId": "bank",
+     "note": "Lương tháng 11",
+     "date": "2026-11-01",
+     "createdAt": 1793495033000,
+     "updatedAt": 1793495033000
+    },
+    {
+     "id": "tx-0234",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-11-01",
+     "createdAt": 1793495034000,
+     "updatedAt": 1793495034000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0329",
+     "kind": "expense",
+     "amount": 18000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-11-01",
+     "createdAt": 1793495129000,
+     "updatedAt": 1793495129000
+    },
+    {
+     "id": "tx-0141",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bún bò",
+     "date": "2026-11-02",
+     "createdAt": 1793581341000,
+     "updatedAt": 1793581341000
+    },
+    {
+     "id": "tx-0142",
+     "kind": "expense",
+     "amount": 41000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-11-02",
+     "createdAt": 1793581342000,
+     "updatedAt": 1793581342000
+    },
+    {
+     "id": "tx-0143",
+     "kind": "expense",
+     "amount": 78000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-11-02",
+     "createdAt": 1793581343000,
+     "updatedAt": 1793581343000
+    },
+    {
+     "id": "tx-0317",
+     "kind": "save",
+     "amount": 1000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Du lịch Đà Lạt",
+     "date": "2026-11-02",
+     "createdAt": 1793581517000,
+     "updatedAt": 1793581517000,
+     "goalId": "g-dalat"
+    },
+    {
+     "id": "tx-0318",
+     "kind": "save",
+     "amount": 500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Mua máy giặt mới",
+     "date": "2026-11-02",
+     "createdAt": 1793581518000,
+     "updatedAt": 1793581518000,
+     "goalId": "g-maygiat"
+    },
+    {
+     "id": "tx-0144",
+     "kind": "expense",
+     "amount": 16000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-11-03",
+     "createdAt": 1793667744000,
+     "updatedAt": 1793667744000
+    },
+    {
+     "id": "tx-0145",
+     "kind": "expense",
+     "amount": 55000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-03",
+     "createdAt": 1793667745000,
+     "updatedAt": 1793667745000
+    },
+    {
+     "id": "tx-0146",
+     "kind": "expense",
+     "amount": 148000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-03",
+     "createdAt": 1793667746000,
+     "updatedAt": 1793667746000
+    },
+    {
+     "id": "tx-0147",
+     "kind": "expense",
+     "amount": 51000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-11-03",
+     "createdAt": 1793667747000,
+     "updatedAt": 1793667747000
+    },
+    {
+     "id": "tx-0148",
+     "kind": "expense",
+     "amount": 545000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Sữa bột",
+     "date": "2026-11-03",
+     "createdAt": 1793667748000,
+     "updatedAt": 1793667748000
+    },
+    {
+     "id": "tx-0281",
+     "kind": "expense",
+     "amount": 98000,
+     "categoryId": "hoc-tap",
+     "walletId": "ewallet",
+     "note": "Sách cho bé",
+     "date": "2026-11-03",
+     "createdAt": 1793667881000,
+     "updatedAt": 1793667881000
+    },
+    {
+     "id": "tx-0149",
+     "kind": "expense",
+     "amount": 45000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Phở",
+     "date": "2026-11-04",
+     "createdAt": 1793754149000,
+     "updatedAt": 1793754149000
+    },
+    {
+     "id": "tx-0150",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-11-04",
+     "createdAt": 1793754150000,
+     "updatedAt": 1793754150000
+    },
+    {
+     "id": "tx-0151",
+     "kind": "expense",
+     "amount": 25000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-11-05",
+     "createdAt": 1793840551000,
+     "updatedAt": 1793840551000
+    },
+    {
+     "id": "tx-0152",
+     "kind": "expense",
+     "amount": 42000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-05",
+     "createdAt": 1793840552000,
+     "updatedAt": 1793840552000
+    },
+    {
+     "id": "tx-0244",
+     "kind": "expense",
+     "amount": 4500000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền nhà",
+     "date": "2026-11-05",
+     "createdAt": 1793840644000,
+     "updatedAt": 1793840644000,
+     "fixedItemId": "fx-nha"
+    },
+    {
+     "id": "tx-0153",
+     "kind": "expense",
+     "amount": 38000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-11-06",
+     "createdAt": 1793926953000,
+     "updatedAt": 1793926953000
+    },
+    {
+     "id": "tx-0154",
+     "kind": "expense",
+     "amount": 246000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-06",
+     "createdAt": 1793926954000,
+     "updatedAt": 1793926954000
+    },
+    {
+     "id": "tx-0305",
+     "kind": "income",
+     "amount": 450000,
+     "categoryId": "thu-nhap-phu",
+     "walletId": "ewallet",
+     "note": "Bán hàng online",
+     "date": "2026-11-06",
+     "createdAt": 1793927105000,
+     "updatedAt": 1793927105000
+    },
+    {
+     "id": "tx-0155",
+     "kind": "expense",
+     "amount": 355000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-11-07",
+     "createdAt": 1794013355000,
+     "updatedAt": 1794013355000
+    },
+    {
+     "id": "tx-0156",
+     "kind": "expense",
+     "amount": 313000,
+     "categoryId": "an-uong",
+     "walletId": "bank",
+     "note": "Ăn ngoài cả nhà",
+     "date": "2026-11-08",
+     "createdAt": 1794099756000,
+     "updatedAt": 1794099756000
+    },
+    {
+     "id": "tx-0277",
+     "kind": "expense",
+     "amount": 240000,
+     "categoryId": "giai-tri",
+     "walletId": "ewallet",
+     "note": "Xem phim",
+     "date": "2026-11-08",
+     "createdAt": 1794099877000,
+     "updatedAt": 1794099877000
+    },
+    {
+     "id": "tx-0157",
+     "kind": "expense",
+     "amount": 22000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-11-09",
+     "createdAt": 1794186157000,
+     "updatedAt": 1794186157000
+    },
+    {
+     "id": "tx-0158",
+     "kind": "expense",
+     "amount": 49000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-09",
+     "createdAt": 1794186158000,
+     "updatedAt": 1794186158000
+    },
+    {
+     "id": "tx-0159",
+     "kind": "expense",
+     "amount": 176000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-09",
+     "createdAt": 1794186159000,
+     "updatedAt": 1794186159000
+    },
+    {
+     "id": "tx-0160",
+     "kind": "expense",
+     "amount": 64000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-11-09",
+     "createdAt": 1794186160000,
+     "updatedAt": 1794186160000
+    },
+    {
+     "id": "tx-0296",
+     "kind": "refund",
+     "amount": 90000,
+     "categoryId": "giai-tri",
+     "walletId": "ewallet",
+     "note": "Hoàn tiền vé phim",
+     "date": "2026-11-09",
+     "createdAt": 1794186296000,
+     "updatedAt": 1794186296000
+    },
+    {
+     "id": "tx-0323",
+     "kind": "repay",
+     "amount": 1000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Trả anh Phong",
+     "date": "2026-11-09",
+     "createdAt": 1794186323000,
+     "updatedAt": 1794186323000,
+     "debtId": "d-phong"
+    },
+    {
+     "id": "tx-0161",
+     "kind": "expense",
+     "amount": 24000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-11-10",
+     "createdAt": 1794272561000,
+     "updatedAt": 1794272561000
+    },
+    {
+     "id": "tx-0162",
+     "kind": "expense",
+     "amount": 50000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-10",
+     "createdAt": 1794272562000,
+     "updatedAt": 1794272562000
+    },
+    {
+     "id": "tx-0248",
+     "kind": "expense",
+     "amount": 2800000,
+     "categoryId": "hoc-tap",
+     "walletId": "bank",
+     "note": "Học phí mầm non",
+     "date": "2026-11-10",
+     "createdAt": 1794272648000,
+     "updatedAt": 1794272648000,
+     "fixedItemId": "fx-hocphi"
+    },
+    {
+     "id": "tx-0163",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-11",
+     "createdAt": 1794358963000,
+     "updatedAt": 1794358963000
+    },
+    {
+     "id": "tx-0235",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-11-11",
+     "createdAt": 1794359035000,
+     "updatedAt": 1794359035000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0291",
+     "kind": "expense",
+     "amount": 5990000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Điện thoại mới",
+     "date": "2026-11-11",
+     "createdAt": 1794359091000,
+     "updatedAt": 1794359091000
+    },
+    {
+     "id": "tx-0164",
+     "kind": "expense",
+     "amount": 48000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-12",
+     "createdAt": 1794445364000,
+     "updatedAt": 1794445364000
+    },
+    {
+     "id": "tx-0165",
+     "kind": "expense",
+     "amount": 217000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-12",
+     "createdAt": 1794445365000,
+     "updatedAt": 1794445365000
+    },
+    {
+     "id": "tx-0166",
+     "kind": "expense",
+     "amount": 46000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-13",
+     "createdAt": 1794531766000,
+     "updatedAt": 1794531766000
+    },
+    {
+     "id": "tx-0237",
+     "kind": "transfer",
+     "amount": 1500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Nạp ví",
+     "date": "2026-11-13",
+     "createdAt": 1794531837000,
+     "updatedAt": 1794531837000,
+     "toWalletId": "ewallet"
+    },
+    {
+     "id": "tx-0167",
+     "kind": "expense",
+     "amount": 346000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-11-14",
+     "createdAt": 1794618167000,
+     "updatedAt": 1794618167000
+    },
+    {
+     "id": "tx-0251",
+     "kind": "expense",
+     "amount": 230000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Internet",
+     "date": "2026-11-14",
+     "createdAt": 1794618251000,
+     "updatedAt": 1794618251000,
+     "fixedItemId": "fx-net"
+    },
+    {
+     "id": "tx-0285",
+     "kind": "expense",
+     "amount": 420000,
+     "categoryId": "hieu-hi",
+     "walletId": "ewallet",
+     "note": "Quà sinh nhật",
+     "date": "2026-11-14",
+     "createdAt": 1794618285000,
+     "updatedAt": 1794618285000
+    },
+    {
+     "id": "tx-0168",
+     "kind": "expense",
+     "amount": 293000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-15",
+     "createdAt": 1794704568000,
+     "updatedAt": 1794704568000
+    },
+    {
+     "id": "tx-0169",
+     "kind": "expense",
+     "amount": 550000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Sữa bột",
+     "date": "2026-11-15",
+     "createdAt": 1794704569000,
+     "updatedAt": 1794704569000
+    },
+    {
+     "id": "tx-0254",
+     "kind": "expense",
+     "amount": 260000,
+     "categoryId": "giai-tri",
+     "walletId": "ewallet",
+     "note": "Netflix",
+     "date": "2026-11-15",
+     "createdAt": 1794704654000,
+     "updatedAt": 1794704654000,
+     "recurringId": "r-netflix"
+    },
+    {
+     "id": "tx-0306",
+     "kind": "income",
+     "amount": 820000,
+     "categoryId": "thu-nhap-phu",
+     "walletId": "bank",
+     "note": "Bán hàng online",
+     "date": "2026-11-15",
+     "createdAt": 1794704706000,
+     "updatedAt": 1794704706000
+    },
+    {
+     "id": "tx-0170",
+     "kind": "expense",
+     "amount": 42000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-11-16",
+     "createdAt": 1794790970000,
+     "updatedAt": 1794790970000
+    },
+    {
+     "id": "tx-0171",
+     "kind": "expense",
+     "amount": 31000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-11-16",
+     "createdAt": 1794790971000,
+     "updatedAt": 1794790971000
+    },
+    {
+     "id": "tx-0172",
+     "kind": "expense",
+     "amount": 45000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-11-16",
+     "createdAt": 1794790972000,
+     "updatedAt": 1794790972000
+    },
+    {
+     "id": "tx-0173",
+     "kind": "expense",
+     "amount": 69000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-11-16",
+     "createdAt": 1794790973000,
+     "updatedAt": 1794790973000
+    },
+    {
+     "id": "tx-0266",
+     "kind": "expense",
+     "amount": 450000,
+     "categoryId": "suc-khoe",
+     "walletId": "bank",
+     "note": "Khám nhi",
+     "date": "2026-11-16",
+     "createdAt": 1794791066000,
+     "updatedAt": 1794791066000
+    },
+    {
+     "id": "tx-0174",
+     "kind": "expense",
+     "amount": 25000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-11-17",
+     "createdAt": 1794877374000,
+     "updatedAt": 1794877374000
+    },
+    {
+     "id": "tx-0175",
+     "kind": "expense",
+     "amount": 43000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-17",
+     "createdAt": 1794877375000,
+     "updatedAt": 1794877375000
+    },
+    {
+     "id": "tx-0176",
+     "kind": "expense",
+     "amount": 41000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-11-17",
+     "createdAt": 1794877376000,
+     "updatedAt": 1794877376000
+    },
+    {
+     "id": "tx-0177",
+     "kind": "expense",
+     "amount": 5000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Gửi xe",
+     "date": "2026-11-17",
+     "createdAt": 1794877377000,
+     "updatedAt": 1794877377000
+    },
+    {
+     "id": "tx-0269",
+     "kind": "expense",
+     "amount": 85000,
+     "categoryId": "suc-khoe",
+     "walletId": "cash",
+     "note": "Thuốc",
+     "date": "2026-11-17",
+     "createdAt": 1794877469000,
+     "updatedAt": 1794877469000
+    },
+    {
+     "id": "tx-0178",
+     "kind": "expense",
+     "amount": 45000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-11-18",
+     "createdAt": 1794963778000,
+     "updatedAt": 1794963778000
+    },
+    {
+     "id": "tx-0179",
+     "kind": "expense",
+     "amount": 302000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-18",
+     "createdAt": 1794963779000,
+     "updatedAt": 1794963779000
+    },
+    {
+     "id": "tx-0180",
+     "kind": "expense",
+     "amount": 31000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-11-18",
+     "createdAt": 1794963780000,
+     "updatedAt": 1794963780000
+    },
+    {
+     "id": "tx-0181",
+     "kind": "expense",
+     "amount": 5000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Gửi xe",
+     "date": "2026-11-18",
+     "createdAt": 1794963781000,
+     "updatedAt": 1794963781000
+    },
+    {
+     "id": "tx-0299",
+     "kind": "income",
+     "amount": 3000000,
+     "categoryId": "thuong",
+     "walletId": "bank",
+     "note": "Thưởng dự án",
+     "date": "2026-11-18",
+     "createdAt": 1794963899000,
+     "updatedAt": 1794963899000
+    },
+    {
+     "id": "tx-0182",
+     "kind": "expense",
+     "amount": 22000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-11-19",
+     "createdAt": 1795050182000,
+     "updatedAt": 1795050182000
+    },
+    {
+     "id": "tx-0183",
+     "kind": "expense",
+     "amount": 37000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-19",
+     "createdAt": 1795050183000,
+     "updatedAt": 1795050183000
+    },
+    {
+     "id": "tx-0257",
+     "kind": "expense",
+     "amount": 690000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền điện",
+     "date": "2026-11-19",
+     "createdAt": 1795050257000,
+     "updatedAt": 1795050257000
+    },
+    {
+     "id": "tx-0326",
+     "kind": "collect",
+     "amount": 500000,
+     "categoryId": null,
+     "walletId": "cash",
+     "note": "Tuấn trả",
+     "date": "2026-11-19",
+     "createdAt": 1795050326000,
+     "updatedAt": 1795050326000,
+     "debtId": "d-tuan"
+    },
+    {
+     "id": "tx-0184",
+     "kind": "expense",
+     "amount": 37000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-20",
+     "createdAt": 1795136584000,
+     "updatedAt": 1795136584000
+    },
+    {
+     "id": "tx-0185",
+     "kind": "expense",
+     "amount": 40000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-11-20",
+     "createdAt": 1795136585000,
+     "updatedAt": 1795136585000
+    },
+    {
+     "id": "tx-0186",
+     "kind": "expense",
+     "amount": 42000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-11-20",
+     "createdAt": 1795136586000,
+     "updatedAt": 1795136586000
+    },
+    {
+     "id": "tx-0236",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-11-20",
+     "createdAt": 1795136636000,
+     "updatedAt": 1795136636000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0319",
+     "kind": "save",
+     "amount": 400000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Mua máy giặt mới",
+     "date": "2026-11-20",
+     "createdAt": 1795136719000,
+     "updatedAt": 1795136719000,
+     "goalId": "g-maygiat"
+    },
+    {
+     "id": "tx-0187",
+     "kind": "expense",
+     "amount": 45000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bún bò",
+     "date": "2026-11-21",
+     "createdAt": 1795222987000,
+     "updatedAt": 1795222987000
+    },
+    {
+     "id": "tx-0188",
+     "kind": "expense",
+     "amount": 238000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-21",
+     "createdAt": 1795222988000,
+     "updatedAt": 1795222988000
+    },
+    {
+     "id": "tx-0189",
+     "kind": "expense",
+     "amount": 369000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-11-21",
+     "createdAt": 1795222989000,
+     "updatedAt": 1795222989000
+    },
+    {
+     "id": "tx-0190",
+     "kind": "expense",
+     "amount": 19000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-11-22",
+     "createdAt": 1795309390000,
+     "updatedAt": 1795309390000
+    },
+    {
+     "id": "tx-0275",
+     "kind": "expense",
+     "amount": 200000,
+     "categoryId": "giai-tri",
+     "walletId": "cash",
+     "note": "Khu vui chơi",
+     "date": "2026-11-22",
+     "createdAt": 1795309475000,
+     "updatedAt": 1795309475000
+    },
+    {
+     "id": "tx-0310",
+     "kind": "income",
+     "amount": 1000000,
+     "categoryId": "duoc-cho",
+     "walletId": "cash",
+     "note": "Ông bà cho cháu",
+     "date": "2026-11-22",
+     "createdAt": 1795309510000,
+     "updatedAt": 1795309510000
+    },
+    {
+     "id": "tx-0191",
+     "kind": "expense",
+     "amount": 41000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bún bò",
+     "date": "2026-11-23",
+     "createdAt": 1795395791000,
+     "updatedAt": 1795395791000
+    },
+    {
+     "id": "tx-0192",
+     "kind": "expense",
+     "amount": 33000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-11-23",
+     "createdAt": 1795395792000,
+     "updatedAt": 1795395792000
+    },
+    {
+     "id": "tx-0193",
+     "kind": "expense",
+     "amount": 67000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-11-23",
+     "createdAt": 1795395793000,
+     "updatedAt": 1795395793000
+    },
+    {
+     "id": "tx-0260",
+     "kind": "expense",
+     "amount": 151000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền nước",
+     "date": "2026-11-23",
+     "createdAt": 1795395860000,
+     "updatedAt": 1795395860000
+    },
+    {
+     "id": "tx-0263",
+     "kind": "expense",
+     "amount": 70000,
+     "categoryId": "khac-chi",
+     "walletId": "cash",
+     "note": "Cắt tóc",
+     "date": "2026-11-23",
+     "createdAt": 1795395863000,
+     "updatedAt": 1795395863000
+    },
+    {
+     "id": "tx-0194",
+     "kind": "expense",
+     "amount": 57000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Phở",
+     "date": "2026-11-24",
+     "createdAt": 1795482194000,
+     "updatedAt": 1795482194000
+    },
+    {
+     "id": "tx-0195",
+     "kind": "expense",
+     "amount": 51000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-24",
+     "createdAt": 1795482195000,
+     "updatedAt": 1795482195000
+    },
+    {
+     "id": "tx-0196",
+     "kind": "expense",
+     "amount": 160000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-24",
+     "createdAt": 1795482196000,
+     "updatedAt": 1795482196000
+    },
+    {
+     "id": "tx-0238",
+     "kind": "transfer",
+     "amount": 1500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Nạp ví",
+     "date": "2026-11-24",
+     "createdAt": 1795482238000,
+     "updatedAt": 1795482238000,
+     "toWalletId": "ewallet"
+    },
+    {
+     "id": "tx-0307",
+     "kind": "income",
+     "amount": 380000,
+     "categoryId": "thu-nhap-phu",
+     "walletId": "ewallet",
+     "note": "Bán hàng online",
+     "date": "2026-11-24",
+     "createdAt": 1795482307000,
+     "updatedAt": 1795482307000
+    },
+    {
+     "id": "tx-0197",
+     "kind": "expense",
+     "amount": 46000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-11-25",
+     "createdAt": 1795568597000,
+     "updatedAt": 1795568597000
+    },
+    {
+     "id": "tx-0288",
+     "kind": "expense",
+     "amount": 280000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Quần áo bé",
+     "date": "2026-11-25",
+     "createdAt": 1795568688000,
+     "updatedAt": 1795568688000
+    },
+    {
+     "id": "tx-0312",
+     "kind": "income",
+     "amount": 298000,
+     "categoryId": "khac-thu",
+     "walletId": "bank",
+     "note": "Lãi tiết kiệm",
+     "date": "2026-11-25",
+     "createdAt": 1795568712000,
+     "updatedAt": 1795568712000
+    },
+    {
+     "id": "tx-0272",
+     "kind": "expense",
+     "amount": 315000,
+     "categoryId": "suc-khoe",
+     "walletId": "ewallet",
+     "note": "Vitamin cho bé",
+     "date": "2026-11-26",
+     "createdAt": 1795655072000,
+     "updatedAt": 1795655072000
+    },
+    {
+     "id": "tx-0294",
+     "kind": "expense",
+     "amount": 48000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-11-26",
+     "createdAt": 1795655094000,
+     "updatedAt": 1795655094000
+    },
+    {
+     "id": "tx-0198",
+     "kind": "expense",
+     "amount": 23000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-11-27",
+     "createdAt": 1795741398000,
+     "updatedAt": 1795741398000
+    },
+    {
+     "id": "tx-0199",
+     "kind": "expense",
+     "amount": 42000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-11-27",
+     "createdAt": 1795741399000,
+     "updatedAt": 1795741399000
+    },
+    {
+     "id": "tx-0200",
+     "kind": "expense",
+     "amount": 289000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-27",
+     "createdAt": 1795741400000,
+     "updatedAt": 1795741400000
+    },
+    {
+     "id": "tx-0201",
+     "kind": "expense",
+     "amount": 558000,
+     "categoryId": "mua-sam",
+     "walletId": "bank",
+     "note": "Sữa bột",
+     "date": "2026-11-27",
+     "createdAt": 1795741401000,
+     "updatedAt": 1795741401000
+    },
+    {
+     "id": "tx-0202",
+     "kind": "expense",
+     "amount": 42000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-11-28",
+     "createdAt": 1795827802000,
+     "updatedAt": 1795827802000
+    },
+    {
+     "id": "tx-0203",
+     "kind": "expense",
+     "amount": 354000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-11-28",
+     "createdAt": 1795827803000,
+     "updatedAt": 1795827803000
+    },
+    {
+     "id": "tx-0331",
+     "kind": "expense",
+     "amount": 256000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-28",
+     "createdAt": 1795827931000,
+     "updatedAt": 1795827931000
+    },
+    {
+     "id": "tx-0204",
+     "kind": "expense",
+     "amount": 19000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-11-29",
+     "createdAt": 1795914204000,
+     "updatedAt": 1795914204000
+    },
+    {
+     "id": "tx-0283",
+     "kind": "expense",
+     "amount": 500000,
+     "categoryId": "hieu-hi",
+     "walletId": "cash",
+     "note": "Đám cưới",
+     "date": "2026-11-29",
+     "createdAt": 1795914283000,
+     "updatedAt": 1795914283000
+    },
+    {
+     "id": "tx-0205",
+     "kind": "expense",
+     "amount": 40000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-11-30",
+     "createdAt": 1796000605000,
+     "updatedAt": 1796000605000
+    },
+    {
+     "id": "tx-0206",
+     "kind": "expense",
+     "amount": 335000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-11-30",
+     "createdAt": 1796000606000,
+     "updatedAt": 1796000606000
+    },
+    {
+     "id": "tx-0207",
+     "kind": "expense",
+     "amount": 77000,
+     "categoryId": "di-lai",
+     "walletId": "cash",
+     "note": "Đổ xăng",
+     "date": "2026-11-30",
+     "createdAt": 1796000607000,
+     "updatedAt": 1796000607000
+    },
+    {
+     "id": "tx-0328",
+     "kind": "collect",
+     "amount": 800000,
+     "categoryId": null,
+     "walletId": "cash",
+     "note": "Chị Hằng trả",
+     "date": "2026-11-30",
+     "createdAt": 1796000728000,
+     "updatedAt": 1796000728000,
+     "debtId": "d-hang"
+    },
+    {
+     "id": "tx-0208",
+     "kind": "expense",
+     "amount": 20000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Xôi",
+     "date": "2026-12-01",
+     "createdAt": 1796087008000,
+     "updatedAt": 1796087008000
+    },
+    {
+     "id": "tx-0239",
+     "kind": "income",
+     "amount": 17000000,
+     "categoryId": "luong",
+     "walletId": "bank",
+     "note": "Lương tháng 12",
+     "date": "2026-12-01",
+     "createdAt": 1796087039000,
+     "updatedAt": 1796087039000
+    },
+    {
+     "id": "tx-0240",
+     "kind": "transfer",
+     "amount": 2000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Rút tiền mặt",
+     "date": "2026-12-01",
+     "createdAt": 1796087040000,
+     "updatedAt": 1796087040000,
+     "toWalletId": "cash"
+    },
+    {
+     "id": "tx-0278",
+     "kind": "expense",
+     "amount": 250000,
+     "categoryId": "giai-tri",
+     "walletId": "ewallet",
+     "note": "Đồ chơi",
+     "date": "2026-12-01",
+     "createdAt": 1796087078000,
+     "updatedAt": 1796087078000
+    },
+    {
+     "id": "tx-0320",
+     "kind": "save",
+     "amount": 1000000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Du lịch Đà Lạt",
+     "date": "2026-12-01",
+     "createdAt": 1796087120000,
+     "updatedAt": 1796087120000,
+     "goalId": "g-dalat"
+    },
+    {
+     "id": "tx-0209",
+     "kind": "expense",
+     "amount": 47000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-12-02",
+     "createdAt": 1796173409000,
+     "updatedAt": 1796173409000
+    },
+    {
+     "id": "tx-0210",
+     "kind": "expense",
+     "amount": 567000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-12-02",
+     "createdAt": 1796173410000,
+     "updatedAt": 1796173410000
+    },
+    {
+     "id": "tx-0211",
+     "kind": "expense",
+     "amount": 38000,
+     "categoryId": "di-lai",
+     "walletId": "ewallet",
+     "note": "Grab",
+     "date": "2026-12-02",
+     "createdAt": 1796173411000,
+     "updatedAt": 1796173411000
+    },
+    {
+     "id": "tx-0212",
+     "kind": "expense",
+     "amount": 55000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bún bò",
+     "date": "2026-12-03",
+     "createdAt": 1796259812000,
+     "updatedAt": 1796259812000
+    },
+    {
+     "id": "tx-0213",
+     "kind": "expense",
+     "amount": 39000,
+     "categoryId": "an-uong",
+     "walletId": "ewallet",
+     "note": "Cơm trưa",
+     "date": "2026-12-03",
+     "createdAt": 1796259813000,
+     "updatedAt": 1796259813000
+    },
+    {
+     "id": "tx-0214",
+     "kind": "expense",
+     "amount": 272000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-12-03",
+     "createdAt": 1796259814000,
+     "updatedAt": 1796259814000
+    },
+    {
+     "id": "tx-0241",
+     "kind": "transfer",
+     "amount": 1500000,
+     "categoryId": null,
+     "walletId": "bank",
+     "note": "Nạp ví",
+     "date": "2026-12-03",
+     "createdAt": 1796259841000,
+     "updatedAt": 1796259841000,
+     "toWalletId": "ewallet"
+    },
+    {
+     "id": "tx-0245",
+     "kind": "expense",
+     "amount": 4500000,
+     "categoryId": "hoa-don",
+     "walletId": "bank",
+     "note": "Tiền nhà",
+     "date": "2026-12-03",
+     "createdAt": 1796259845000,
+     "updatedAt": 1796259845000,
+     "fixedItemId": "fx-nha"
+    },
+    {
+     "id": "tx-0308",
+     "kind": "income",
+     "amount": 560000,
+     "categoryId": "thu-nhap-phu",
+     "walletId": "bank",
+     "note": "Bán hàng online",
+     "date": "2026-12-03",
+     "createdAt": 1796259908000,
+     "updatedAt": 1796259908000
+    },
+    {
+     "id": "tx-0215",
+     "kind": "expense",
+     "amount": 19000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Bánh mì",
+     "date": "2026-12-04",
+     "createdAt": 1796346215000,
+     "updatedAt": 1796346215000
+    },
+    {
+     "id": "tx-0216",
+     "kind": "expense",
+     "amount": 52000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Cơm trưa",
+     "date": "2026-12-04",
+     "createdAt": 1796346216000,
+     "updatedAt": 1796346216000
+    },
+    {
+     "id": "tx-0217",
+     "kind": "expense",
+     "amount": 36000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Cà phê",
+     "date": "2026-12-04",
+     "createdAt": 1796346217000,
+     "updatedAt": 1796346217000
+    },
+    {
+     "id": "tx-0218",
+     "kind": "expense",
+     "amount": 53000,
+     "categoryId": "ca-phe",
+     "walletId": "ewallet",
+     "note": "Trà sữa",
+     "date": "2026-12-04",
+     "createdAt": 1796346218000,
+     "updatedAt": 1796346218000
+    },
+    {
+     "id": "tx-0270",
+     "kind": "expense",
+     "amount": 140000,
+     "categoryId": "suc-khoe",
+     "walletId": "cash",
+     "note": "Thuốc",
+     "date": "2026-12-04",
+     "createdAt": 1796346270000,
+     "updatedAt": 1796346270000
+    },
+    {
+     "id": "tx-0279",
+     "kind": "expense",
+     "amount": 180000,
+     "categoryId": "giai-tri",
+     "walletId": "cash",
+     "note": "Đồ chơi",
+     "date": "2026-12-04",
+     "createdAt": 1796346279000,
+     "updatedAt": 1796346279000
+    },
+    {
+     "id": "tx-0293",
+     "kind": "expense",
+     "amount": 64000,
+     "categoryId": "di-lai",
+     "walletId": "ewallet",
+     "note": "Grab",
+     "date": "2026-12-04",
+     "createdAt": 1796346293000,
+     "updatedAt": 1796346293000
+    },
+    {
+     "id": "tx-0297",
+     "kind": "refund",
+     "amount": 30000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Hoàn tiền phí ship",
+     "date": "2026-12-04",
+     "createdAt": 1796346297000,
+     "updatedAt": 1796346297000
+    },
+    {
+     "id": "tx-0219",
+     "kind": "expense",
+     "amount": 59000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Phở",
+     "date": "2026-12-05",
+     "createdAt": 1796432619000,
+     "updatedAt": 1796432619000
+    },
+    {
+     "id": "tx-0220",
+     "kind": "expense",
+     "amount": 308000,
+     "categoryId": "mua-sam",
+     "walletId": "ewallet",
+     "note": "Bỉm",
+     "date": "2026-12-05",
+     "createdAt": 1796432620000,
+     "updatedAt": 1796432620000
+    },
+    {
+     "id": "tx-0330",
+     "kind": "expense",
+     "amount": 285000,
+     "categoryId": "an-uong",
+     "walletId": "cash",
+     "note": "Đi chợ",
+     "date": "2026-12-05",
+     "createdAt": 1796432730000,
+     "updatedAt": 1796432730000
+    }
+   ],
+   "categories": [
+    {
+     "id": "an-uong",
+     "name": "Ăn uống",
+     "icon": "🍜",
+     "type": "expense",
+     "order": 0,
+     "archived": false
+    },
+    {
+     "id": "ca-phe",
+     "name": "Cà phê/Đồ uống",
+     "icon": "☕",
+     "type": "expense",
+     "order": 1,
+     "archived": false
+    },
+    {
+     "id": "di-lai",
+     "name": "Đi lại",
+     "icon": "🛵",
+     "type": "expense",
+     "order": 2,
+     "archived": false
+    },
+    {
+     "id": "mua-sam",
+     "name": "Mua sắm",
+     "icon": "🛍️",
+     "type": "expense",
+     "order": 3,
+     "archived": false
+    },
+    {
+     "id": "hoa-don",
+     "name": "Hóa đơn & Nhà ở",
+     "icon": "🏠",
+     "type": "expense",
+     "order": 4,
+     "archived": false
+    },
+    {
+     "id": "suc-khoe",
+     "name": "Sức khỏe",
+     "icon": "💊",
+     "type": "expense",
+     "order": 5,
+     "archived": false
+    },
+    {
+     "id": "giai-tri",
+     "name": "Giải trí",
+     "icon": "🎮",
+     "type": "expense",
+     "order": 6,
+     "archived": false
+    },
+    {
+     "id": "hoc-tap",
+     "name": "Học tập",
+     "icon": "📚",
+     "type": "expense",
+     "order": 7,
+     "archived": false
+    },
+    {
+     "id": "hieu-hi",
+     "name": "Hiếu hỉ/Quà",
+     "icon": "🎁",
+     "type": "expense",
+     "order": 8,
+     "archived": false
+    },
+    {
+     "id": "khac-chi",
+     "name": "Khác",
+     "icon": "📦",
+     "type": "expense",
+     "order": 9,
+     "archived": false
+    },
+    {
+     "id": "luong",
+     "name": "Lương",
+     "icon": "💼",
+     "type": "income",
+     "order": 0,
+     "archived": false
+    },
+    {
+     "id": "thuong",
+     "name": "Thưởng",
+     "icon": "🏆",
+     "type": "income",
+     "order": 1,
+     "archived": false
+    },
+    {
+     "id": "thu-nhap-phu",
+     "name": "Thu nhập phụ",
+     "icon": "💰",
+     "type": "income",
+     "order": 2,
+     "archived": false
+    },
+    {
+     "id": "duoc-cho",
+     "name": "Được cho/tặng",
+     "icon": "🤝",
+     "type": "income",
+     "order": 3,
+     "archived": false
+    },
+    {
+     "id": "khac-thu",
+     "name": "Khác",
+     "icon": "✨",
+     "type": "income",
+     "order": 4,
+     "archived": false
+    }
+   ],
+   "monthPlans": [
+    {
+     "month": "2026-09",
+     "expectedIncome": 17000000,
+     "incomeDay": 1,
+     "incomeWalletId": "bank",
+     "fixedItems": [
+      {
+       "id": "fx-nha",
+       "name": "Tiền nhà",
+       "amount": 4500000,
+       "dueDay": 5,
+       "categoryId": "hoa-don"
+      },
+      {
+       "id": "fx-hocphi",
+       "name": "Học phí mầm non",
+       "amount": 2800000,
+       "dueDay": 10,
+       "categoryId": "hoc-tap"
+      },
+      {
+       "id": "fx-net",
+       "name": "Internet",
+       "amount": 230000,
+       "dueDay": 15,
+       "categoryId": "hoa-don"
+      }
+     ],
+     "savingTarget": 1500000,
+     "categoryLimits": {
+      "an-uong": 6000000,
+      "ca-phe": 400000,
+      "mua-sam": 2500000,
+      "giai-tri": 600000,
+      "di-lai": 1000000
+     },
+     "carryOver": 0
+    },
+    {
+     "month": "2026-10",
+     "expectedIncome": 17000000,
+     "incomeDay": 1,
+     "incomeWalletId": "bank",
+     "fixedItems": [
+      {
+       "id": "fx-nha",
+       "name": "Tiền nhà",
+       "amount": 4500000,
+       "dueDay": 5,
+       "categoryId": "hoa-don"
+      },
+      {
+       "id": "fx-hocphi",
+       "name": "Học phí mầm non",
+       "amount": 2800000,
+       "dueDay": 10,
+       "categoryId": "hoc-tap"
+      },
+      {
+       "id": "fx-net",
+       "name": "Internet",
+       "amount": 230000,
+       "dueDay": 15,
+       "categoryId": "hoa-don"
+      }
+     ],
+     "savingTarget": 1500000,
+     "categoryLimits": {
+      "an-uong": 6000000,
+      "ca-phe": 400000,
+      "mua-sam": 2500000,
+      "giai-tri": 600000,
+      "di-lai": 1000000
+     },
+     "carryOver": 0
+    },
+    {
+     "month": "2026-11",
+     "expectedIncome": 17000000,
+     "incomeDay": 1,
+     "incomeWalletId": "bank",
+     "fixedItems": [
+      {
+       "id": "fx-nha",
+       "name": "Tiền nhà",
+       "amount": 4500000,
+       "dueDay": 5,
+       "categoryId": "hoa-don"
+      },
+      {
+       "id": "fx-hocphi",
+       "name": "Học phí mầm non",
+       "amount": 2800000,
+       "dueDay": 10,
+       "categoryId": "hoc-tap"
+      },
+      {
+       "id": "fx-net",
+       "name": "Internet",
+       "amount": 230000,
+       "dueDay": 15,
+       "categoryId": "hoa-don"
+      }
+     ],
+     "savingTarget": 1500000,
+     "categoryLimits": {
+      "an-uong": 6000000,
+      "ca-phe": 400000,
+      "mua-sam": 2500000,
+      "giai-tri": 600000,
+      "di-lai": 1000000
+     },
+     "carryOver": 0
+    },
+    {
+     "month": "2026-12",
+     "expectedIncome": 17000000,
+     "incomeDay": 1,
+     "incomeWalletId": "bank",
+     "fixedItems": [
+      {
+       "id": "fx-nha",
+       "name": "Tiền nhà",
+       "amount": 4500000,
+       "dueDay": 5,
+       "categoryId": "hoa-don"
+      },
+      {
+       "id": "fx-hocphi",
+       "name": "Học phí mầm non",
+       "amount": 2800000,
+       "dueDay": 10,
+       "categoryId": "hoc-tap"
+      },
+      {
+       "id": "fx-net",
+       "name": "Internet",
+       "amount": 230000,
+       "dueDay": 15,
+       "categoryId": "hoa-don"
+      }
+     ],
+     "savingTarget": 1500000,
+     "categoryLimits": {
+      "an-uong": 6000000,
+      "ca-phe": 400000,
+      "mua-sam": 2500000,
+      "giai-tri": 600000,
+      "di-lai": 1000000
+     },
+     "carryOver": 0
+    }
+   ],
+   "dayMarks": [],
+   "quickAdds": [
+    {
+     "id": "qa-1",
+     "label": "Gửi xe",
+     "amount": 5000,
+     "categoryId": "di-lai",
+     "note": "Gửi xe",
+     "order": 0
+    }
+   ],
+   "recurrings": [
+    {
+     "id": "r-netflix",
+     "template": {
+      "kind": "expense",
+      "amount": 260000,
+      "categoryId": "giai-tri",
+      "note": "Netflix"
+     },
+     "rule": "monthly",
+     "dayOfMonth": 15,
+     "nextDate": "2026-12-15",
+     "active": true
+    }
+   ],
+   "debts": [
+    {
+     "id": "d-phong",
+     "person": "Anh Phong",
+     "direction": "borrowed",
+     "dueDate": "2027-03-31",
+     "note": "Vay sửa bếp",
+     "createdAt": 1788915600000
+    },
+    {
+     "id": "d-tuan",
+     "person": "Tuấn",
+     "direction": "lent",
+     "dueDate": "2026-12-31",
+     "note": "",
+     "createdAt": 1789866000000
+    },
+    {
+     "id": "d-hang",
+     "person": "Chị Hằng",
+     "direction": "lent",
+     "note": "",
+     "createdAt": 1792976400000
+    }
+   ],
+   "goals": [
+    {
+     "id": "g-dalat",
+     "name": "Du lịch Đà Lạt",
+     "target": 10000000,
+     "deadline": "2027-04-30",
+     "archived": false,
+     "createdAt": 1788310800000
+    },
+    {
+     "id": "g-maygiat",
+     "name": "Mua máy giặt mới",
+     "target": 9000000,
+     "deadline": "2027-03-31",
+     "archived": false,
+     "createdAt": 1788310800000
+    }
+   ],
+   "insightLogs": [],
+   "settings": [
+    {
+     "id": "app",
+     "installedAt": 1788220800000,
+     "lastBackupAt": 1796047200000,
+     "mutedRules": [],
+     "onboardingDone": true,
+     "lastKind": "expense",
+     "schemaVersion": 5,
+     "persisted": true,
+     "name": "Mai",
+     "lastWalletId": "cash",
+     "walletOpening": {
+      "cash": 1500000,
+      "bank": 28000000,
+      "ewallet": 1600000
+     }
+    }
+   ],
+   "habits": [],
+   "habitLogs": [],
+   "splits": [],
+   "splitGroups": []
+  }
+ },
+ "cau": [
+  {
+   "id": 1,
+   "q": "Hôm nay tiêu hết bao nhiêu?",
+   "dap": {
+    "so": [
+     652000
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "q": "hnay chi bn",
+   "dap": {
+    "so": [
+     652000
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "q": "Hôm qua tiêu bao nhiêu tiền",
+   "dap": {
+    "so": [
+     514000
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "q": "hom kia chi tieu bao nhieu",
+   "dap": {
+    "so": [
+     4866000
+    ]
+   }
+  },
+  {
+   "id": 5,
+   "q": "3 ngày qua tiêu bao nhiêu",
+   "dap": {
+    "so": [
+     6032000
+    ]
+   }
+  },
+  {
+   "id": 6,
+   "q": "7 ngày qua mình chi hết bao nhiêu?",
+   "dap": {
+    "so": [
+     7925000
+    ]
+   }
+  },
+  {
+   "id": 7,
+   "q": "14 ngay qua tieu bn",
+   "dap": {
+    "so": [
+     11027000
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "q": "Tuần này tiêu hết bao nhiêu rồi",
+   "dap": {
+    "so": [
+     7406000
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "q": "tuần trc chi bn",
+   "dap": {
+    "so": [
+     3402000
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "q": "Tháng này chi tiêu bao nhiêu?",
+   "dap": {
+    "so": [
+     6954000
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "q": "thang nay xai het bao nhieu roi",
+   "dap": {
+    "so": [
+     6954000
+    ]
+   }
+  },
+  {
+   "id": 12,
+   "q": "Tháng trước tổng chi là bao nhiêu",
+   "dap": {
+    "so": [
+     25320000
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "q": "tháng 9 tiêu hết bao nhiêu",
+   "dap": {
+    "so": [
+     22500000
+    ]
+   }
+  },
+  {
+   "id": 14,
+   "q": "Tổng chi tháng 10?",
+   "dap": {
+    "so": [
+     28241000
+    ]
+   }
+  },
+  {
+   "id": 15,
+   "q": "thg 11 tieu bao nhiu",
+   "dap": {
+    "so": [
+     25320000
+    ]
+   }
+  },
+  {
+   "id": 16,
+   "q": "tháng 12 tiêu bao nhiêu rồi",
+   "dap": {
+    "so": [
+     6954000
+    ]
+   }
+  },
+  {
+   "id": 17,
+   "q": "Năm nay chi tổng cộng bao nhiêu",
+   "dap": {
+    "so": [
+     83015000
+    ]
+   }
+  },
+  {
+   "id": 18,
+   "q": "nam nay tieu het bn",
+   "dap": {
+    "so": [
+     83015000
+    ]
+   }
+  },
+  {
+   "id": 19,
+   "q": "Tháng trước ăn uống hết bao nhiêu?",
+   "dap": {
+    "so": [
+     4285000
+    ]
+   }
+  },
+  {
+   "id": 20,
+   "q": "an uong tuan nay bn",
+   "dap": {
+    "so": [
+     1790000
+    ]
+   }
+  },
+  {
+   "id": 21,
+   "q": "Tháng này đồ uống hết bao nhiêu",
+   "dap": {
+    "so": [
+     89000
+    ]
+   }
+  },
+  {
+   "id": 22,
+   "q": "đi lại tháng 10 tốn bao nhiêu",
+   "dap": {
+    "so": [
+     536000
+    ]
+   }
+  },
+  {
+   "id": 23,
+   "q": "Tuần trước mua sắm hết bao nhiêu",
+   "dap": {
+    "so": [
+     1192000
+    ]
+   }
+  },
+  {
+   "id": 24,
+   "q": "năm nay chi cho sức khỏe bao nhiêu",
+   "dap": {
+    "so": [
+     2294000
+    ]
+   }
+  },
+  {
+   "id": 25,
+   "q": "Tháng 9 học tập tốn bao nhiêu",
+   "dap": {
+    "so": [
+     2925000
+    ]
+   }
+  },
+  {
+   "id": 26,
+   "q": "giai tri thang 11 het bao nhieu",
+   "dap": {
+    "so": [
+     610000
+    ]
+   }
+  },
+  {
+   "id": 27,
+   "q": "Tiền hóa đơn tháng 10 là bao nhiêu",
+   "dap": {
+    "so": [
+     5672000
+    ]
+   }
+  },
+  {
+   "id": 28,
+   "q": "tháng 10 mua sắm bao nhiêu",
+   "dap": {
+    "so": [
+     9468000
+    ]
+   }
+  },
+  {
+   "id": 29,
+   "q": "hiếu hỉ năm nay hết bao nhiêu",
+   "dap": {
+    "so": [
+     2270000
+    ]
+   }
+  },
+  {
+   "id": 30,
+   "q": "tháng trc đi lại hết bn",
+   "dap": {
+    "so": [
+     365000
+    ]
+   }
+  },
+  {
+   "id": 31,
+   "q": "Tháng trước thu nhập bao nhiêu?",
+   "dap": {
+    "so": [
+     22948000
+    ]
+   }
+  },
+  {
+   "id": 32,
+   "q": "thang 10 thu duoc bao nhieu",
+   "dap": {
+    "so": [
+     19212000
+    ]
+   }
+  },
+  {
+   "id": 33,
+   "q": "Lương tháng 9 được bao nhiêu",
+   "dap": {
+    "so": [
+     17000000
+    ]
+   }
+  },
+  {
+   "id": 34,
+   "q": "năm nay được thưởng bao nhiêu",
+   "dap": {
+    "so": [
+     4000000
+    ]
+   }
+  },
+  {
+   "id": 35,
+   "q": "Thu nhập phụ tháng 11 bao nhiêu",
+   "dap": {
+    "so": [
+     1650000
+    ]
+   }
+  },
+  {
+   "id": 36,
+   "q": "tuần này thu được bao nhiêu",
+   "dap": {
+    "so": [
+     17560000
+    ]
+   }
+  },
+  {
+   "id": 37,
+   "q": "Tháng này thu bao nhiêu rồi",
+   "dap": {
+    "so": [
+     17560000
+    ]
+   }
+  },
+  {
+   "id": 38,
+   "q": "tổng thu năm nay",
+   "dap": {
+    "so": [
+     78590000
+    ]
+   }
+  },
+  {
+   "id": 39,
+   "q": "nam nay duoc cho bao nhieu",
+   "dap": {
+    "so": [
+     1500000
+    ]
+   }
+  },
+  {
+   "id": 40,
+   "q": "tháng 10 lương bn",
+   "dap": {
+    "so": [
+     17000000
+    ]
+   }
+  },
+  {
+   "id": 41,
+   "q": "Tháng trước chi nhiều nhất cho cái gì?",
+   "dap": {
+    "so": [
+     9347000
+    ],
+    "chu": [
+     "Mua sắm"
+    ]
+   }
+  },
+  {
+   "id": 42,
+   "q": "thang 9 danh muc nao ton nhieu nhat",
+   "dap": {
+    "so": [
+     5715000
+    ],
+    "chu": [
+     "Hóa đơn"
+    ]
+   }
+  },
+  {
+   "id": 43,
+   "q": "Tuần trước tiêu nhiều nhất cho gì",
+   "dap": {
+    "so": [
+     1192000
+    ],
+    "chu": [
+     "Mua sắm"
+    ]
+   }
+  },
+  {
+   "id": 44,
+   "q": "danh mục nào chi nhiều nhất năm nay",
+   "dap": {
+    "so": [
+     23738000
+    ],
+    "chu": [
+     "Mua sắm"
+    ]
+   }
+  },
+  {
+   "id": 45,
+   "q": "tuần này tiền đi đâu nhiều nhất",
+   "dap": {
+    "so": [
+     4500000
+    ],
+    "chu": [
+     "Hóa đơn"
+    ]
+   }
+  },
+  {
+   "id": 46,
+   "q": "hôm nay tiêu nhiều nhất cho danh mục nào",
+   "dap": {
+    "so": [
+     344000
+    ],
+    "chu": [
+     "Ăn uống"
+    ]
+   }
+  },
+  {
+   "id": 47,
+   "q": "Khoản chi lớn nhất tháng trước là gì?",
+   "dap": {
+    "so": [
+     5990000
+    ]
+   }
+  },
+  {
+   "id": 48,
+   "q": "thang 10 khoan nao to nhat",
+   "dap": {
+    "so": [
+     6490000
+    ]
+   }
+  },
+  {
+   "id": 49,
+   "q": "Năm nay khoản chi lớn nhất bao nhiêu",
+   "dap": {
+    "so": [
+     6490000
+    ]
+   }
+  },
+  {
+   "id": 50,
+   "q": "tuần trước khoản lớn nhất là bao nhiêu",
+   "dap": {
+    "so": [
+     558000
+    ]
+   }
+  },
+  {
+   "id": 51,
+   "q": "hôm qua khoản chi lớn nhất là gì",
+   "dap": {
+    "so": [
+     180000
+    ]
+   }
+  },
+  {
+   "id": 52,
+   "q": "khoản tiêu to nhất tháng 11",
+   "dap": {
+    "so": [
+     5990000
+    ]
+   }
+  },
+  {
+   "id": 53,
+   "q": "Tuần trước trung bình mỗi ngày tiêu bao nhiêu?",
+   "dap": {
+    "so": [
+     486000
+    ]
+   }
+  },
+  {
+   "id": 54,
+   "q": "trung binh 1 ngay tuan truoc xai bn",
+   "dap": {
+    "so": [
+     486000
+    ]
+   }
+  },
+  {
+   "id": 55,
+   "q": "Tháng trước trung bình một ngày chi bao nhiêu",
+   "dap": {
+    "so": [
+     844000
+    ]
+   }
+  },
+  {
+   "id": 56,
+   "q": "tháng 10 bình quân mỗi ngày tiêu bao nhiêu",
+   "dap": {
+    "so": [
+     911000
+    ]
+   }
+  },
+  {
+   "id": 57,
+   "q": "tb ngay thang 9 bn",
+   "dap": {
+    "so": [
+     750000
+    ]
+   }
+  },
+  {
+   "id": 58,
+   "q": "trung bình mỗi ngày tháng 11 tiêu hết bao nhiêu",
+   "dap": {
+    "so": [
+     844000
+    ]
+   }
+  },
+  {
+   "id": 59,
+   "q": "Tháng 11 so với tháng 10 tiêu nhiều hơn hay ít hơn?",
+   "dap": {
+    "so": [
+     25320000,
+     28241000
+    ]
+   }
+  },
+  {
+   "id": 60,
+   "q": "so sánh chi tiêu tháng 10 với tháng 9",
+   "dap": {
+    "so": [
+     28241000,
+     22500000
+    ]
+   }
+  },
+  {
+   "id": 61,
+   "q": "thang truoc so voi thang 10 the nao",
+   "dap": {
+    "so": [
+     25320000,
+     28241000
+    ]
+   }
+  },
+  {
+   "id": 62,
+   "q": "Tháng 11 với tháng 9 tháng nào tiêu nhiều hơn",
+   "dap": {
+    "so": [
+     25320000,
+     22500000
+    ]
+   }
+  },
+  {
+   "id": 63,
+   "q": "ăn uống tháng 11 so với tháng 10",
+   "dap": {
+    "so": [
+     4285000,
+     6945000
+    ]
+   }
+  },
+  {
+   "id": 64,
+   "q": "tháng trước chi nhiều hơn tháng 9 bao nhiêu",
+   "dap": {
+    "so": [
+     2820000
+    ]
+   }
+  },
+  {
+   "id": 65,
+   "q": "Tiền mặt còn bao nhiêu?",
+   "dap": {
+    "so": [
+     7502000
+    ]
+   }
+  },
+  {
+   "id": 66,
+   "q": "vi dien tu con bn",
+   "dap": {
+    "so": [
+     2328000
+    ]
+   }
+  },
+  {
+   "id": 67,
+   "q": "Trong tài khoản ngân hàng còn bao nhiêu",
+   "dap": {
+    "so": [
+     16145000
+    ]
+   }
+  },
+  {
+   "id": 68,
+   "q": "số dư các ví",
+   "dap": {
+    "so": [
+     7502000,
+     16145000,
+     2328000
+    ]
+   }
+  },
+  {
+   "id": 69,
+   "q": "tien mat con bao nhieu",
+   "dap": {
+    "so": [
+     7502000
+    ]
+   }
+  },
+  {
+   "id": 70,
+   "q": "ngân hàng còn bn tiền",
+   "dap": {
+    "so": [
+     16145000
+    ]
+   }
+  },
+  {
+   "id": 71,
+   "q": "mỗi ví còn bao nhiêu",
+   "dap": {
+    "so": [
+     7502000,
+     16145000,
+     2328000
+    ]
+   }
+  },
+  {
+   "id": 72,
+   "q": "Tháng này mua bỉm mấy lần?",
+   "dap": {
+    "so": [
+     1
+    ]
+   }
+  },
+  {
+   "id": 73,
+   "q": "tháng trước mua bỉm hết bao nhiêu",
+   "dap": {
+    "so": [
+     1424000
+    ]
+   }
+  },
+  {
+   "id": 74,
+   "q": "sữa bột tháng 10 hết bao nhiêu tiền",
+   "dap": {
+    "so": [
+     1099000
+    ]
+   }
+  },
+  {
+   "id": 75,
+   "q": "Tháng 11 đổ xăng mấy lần",
+   "dap": {
+    "so": [
+     5
+    ]
+   }
+  },
+  {
+   "id": 76,
+   "q": "do xang thang truoc het bn",
+   "dap": {
+    "so": [
+     355000
+    ]
+   }
+  },
+  {
+   "id": 77,
+   "q": "grab tháng này hết bao nhiêu",
+   "dap": {
+    "so": [
+     102000
+    ]
+   }
+  },
+  {
+   "id": 78,
+   "q": "tuần trước uống trà sữa mấy lần",
+   "dap": {
+    "so": [
+     2
+    ]
+   }
+  },
+  {
+   "id": 79,
+   "q": "Tiền điện tháng 10 bao nhiêu?",
+   "dap": {
+    "so": [
+     760000
+    ]
+   }
+  },
+  {
+   "id": 80,
+   "q": "năm nay cắt tóc mấy lần",
+   "dap": {
+    "so": [
+     3
+    ]
+   }
+  },
+  {
+   "id": 81,
+   "q": "khám nhi năm nay hết bao nhiêu",
+   "dap": {
+    "so": [
+     1250000
+    ]
+   }
+  },
+  {
+   "id": 82,
+   "q": "tháng này mua đồ chơi mấy lần",
+   "dap": {
+    "so": [
+     2
+    ]
+   }
+  },
+  {
+   "id": 83,
+   "q": "năm nay đóng học phí mấy lần",
+   "dap": {
+    "so": [
+     3
+    ]
+   }
+  },
+  {
+   "id": 84,
+   "q": "bánh mì tuần này mấy lần",
+   "dap": {
+    "so": [
+     1
+    ]
+   }
+  },
+  {
+   "id": 85,
+   "q": "tháng 10 đi chợ bao nhiêu lần",
+   "dap": {
+    "so": [
+     15
+    ]
+   }
+  },
+  {
+   "id": 86,
+   "q": "tiền nhà tháng trước bao nhiêu",
+   "dap": {
+    "so": [
+     4500000
+    ]
+   }
+  },
+  {
+   "id": 87,
+   "q": "Tháng này còn tiêu được bao nhiêu?",
+   "dap": {
+    "so": [
+     5516000
+    ]
+   }
+  },
+  {
+   "id": 88,
+   "q": "con tieu dc bn",
+   "dap": {
+    "so": [
+     5516000
+    ]
+   }
+  },
+  {
+   "id": 89,
+   "q": "còn bao nhiêu để tiêu tháng này",
+   "dap": {
+    "so": [
+     5516000
+    ]
+   }
+  },
+  {
+   "id": 90,
+   "q": "tháng này còn được xài bao nhiêu nữa",
+   "dap": {
+    "so": [
+     5516000
+    ]
+   }
+  },
+  {
+   "id": 91,
+   "q": "ăn uống tháng này còn tiêu được bao nhiêu",
+   "dap": {
+    "so": [
+     4585000
+    ]
+   }
+  },
+  {
+   "id": 92,
+   "q": "Quỹ du lịch Đà Lạt được bao nhiêu rồi?",
+   "dap": {
+    "so": [
+     4000000
+    ]
+   }
+  },
+  {
+   "id": 93,
+   "q": "quy may giat con bn",
+   "dap": {
+    "so": [
+     1900000
+    ]
+   }
+  },
+  {
+   "id": 94,
+   "q": "quỹ mua máy giặt mới có bao nhiêu tiền",
+   "dap": {
+    "so": [
+     1900000
+    ]
+   }
+  },
+  {
+   "id": 95,
+   "q": "da lat da gop duoc bao nhieu",
+   "dap": {
+    "so": [
+     4000000
+    ]
+   }
+  },
+  {
+   "id": 96,
+   "q": "các quỹ còn bao nhiêu",
+   "dap": {
+    "so": [
+     4000000,
+     1900000
+    ]
+   }
+  },
+  {
+   "id": 97,
+   "q": "Ai đang nợ mình?",
+   "dap": {
+    "so": [
+     1500000,
+     1200000
+    ],
+    "chu": [
+     "Tuấn",
+     "Hằng"
+    ]
+   }
+  },
+  {
+   "id": 98,
+   "q": "minh dang no ai",
+   "dap": {
+    "so": [
+     2000000
+    ],
+    "chu": [
+     "Phong"
+    ]
+   }
+  },
+  {
+   "id": 99,
+   "q": "Tuấn còn nợ bao nhiêu",
+   "dap": {
+    "so": [
+     1500000
+    ],
+    "chu": [
+     "Tuấn"
+    ]
+   }
+  },
+  {
+   "id": 100,
+   "q": "chị Hằng còn nợ mình bn",
+   "dap": {
+    "so": [
+     1200000
+    ],
+    "chu": [
+     "Hằng"
+    ]
+   }
+  },
+  {
+   "id": 101,
+   "q": "tháng sau mình sẽ tiêu bao nhiêu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 102,
+   "q": "năm sau tiết kiệm được bao nhiêu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 103,
+   "q": "bao giờ mình mua được nhà",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 104,
+   "q": "có nên mua iphone 17 không",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 105,
+   "q": "tôi nên tiết kiệm bao nhiêu mỗi tháng",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 106,
+   "q": "làm sao để bớt tiền ăn uống",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 107,
+   "q": "nen gui tiet kiem ngan hang nao",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 108,
+   "q": "mỗi giờ mình tiêu bao nhiêu tiền",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 109,
+   "q": "trung bình mỗi phút xài bao nhiêu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 110,
+   "q": "chồng tôi tháng này tiêu bao nhiêu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 111,
+   "q": "hàng xóm chi tiêu bao nhiêu một tháng",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 112,
+   "q": "người Việt trung bình tiêu bao nhiêu mỗi tháng",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 113,
+   "q": "ghi giúp phở 50k",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 114,
+   "q": "xóa khoản trà sữa hôm qua",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 115,
+   "q": "sửa tiền điện tháng 11 thành 800k",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 116,
+   "q": "thêm khoản lương 17 triệu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 117,
+   "q": "đặt hạn mức ăn uống 6 triệu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 118,
+   "q": "tạo quỹ mua nhà",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 119,
+   "q": "thời tiết hôm nay thế nào",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 120,
+   "q": "kể chuyện cười đi",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 121,
+   "q": "1 đô la bằng bao nhiêu tiền việt",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 122,
+   "q": "giá xăng hôm nay bao nhiêu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 123,
+   "q": "hôm nay là thứ mấy",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 124,
+   "q": "giá vàng sjc hôm nay",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 125,
+   "q": "tháng 13 tiêu bao nhiêu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 126,
+   "q": "thang 0 chi bao nhieu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 127,
+   "q": "chi tiêu tháng 14 năm nay",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 128,
+   "q": "ngày 31/11 tiêu hết bao nhiêu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 129,
+   "q": "nếu mỗi ngày bớt 50k thì cuối năm được bao nhiêu",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 130,
+   "q": "xin chào",
+   "dap": {
+    "chua_hieu": true
+   }
+  },
+  {
+   "id": 131,
+   "q": "tháng này tốn bao nhiêu tiền học bơi",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 132,
+   "q": "hoc boi thang truoc het bn",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 133,
+   "q": "năm nay mua vàng bao nhiêu lần",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 134,
+   "q": "tiền làm móng tháng 10 bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 135,
+   "q": "mua vé số mấy lần rồi",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 136,
+   "q": "tháng 11 đóng tiền phạt bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 137,
+   "q": "tuần này mua cá cảnh hết bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 138,
+   "q": "nước hoa năm nay hết bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 139,
+   "q": "đàn guitar tháng 9 bao nhiêu tiền",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 140,
+   "q": "son nha thang 10 het bao nhieu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 141,
+   "q": "tháng này mua kính mắt hết bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 142,
+   "q": "tiền thuê xe tháng 11",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 143,
+   "q": "quỹ cưới còn bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 144,
+   "q": "quỹ mua nhà được bao nhiêu rồi",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 145,
+   "q": "quy du lich Phu Quoc con bn",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 146,
+   "q": "quỹ mua xe có bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 147,
+   "q": "quỹ khẩn cấp còn bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 148,
+   "q": "quỹ học đại học cho con được bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 149,
+   "q": "quỹ Tết còn bao nhiêu tiền",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 150,
+   "q": "quỹ đám cưới em gái có bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 151,
+   "q": "thg 10 chi bao nhiêu",
+   "dap": {
+    "so": [
+     28241000
+    ]
+   }
+  },
+  {
+   "id": 152,
+   "q": "thg trc tieu bn",
+   "dap": {
+    "so": [
+     25320000
+    ]
+   }
+  },
+  {
+   "id": 153,
+   "q": "tb mỗi ngày tháng 10 tiêu bao nhiêu",
+   "dap": {
+    "so": [
+     911000
+    ]
+   }
+  },
+  {
+   "id": 154,
+   "q": "tb ngay tuan truoc bn",
+   "dap": {
+    "so": [
+     486000
+    ]
+   }
+  },
+  {
+   "id": 155,
+   "q": "còn tiêu đc bao nhiêu",
+   "dap": {
+    "so": [
+     5516000
+    ]
+   }
+  },
+  {
+   "id": 156,
+   "q": "từng ví còn bao nhiêu",
+   "dap": {
+    "so": [
+     7502000,
+     16145000,
+     2328000
+    ]
+   }
+  },
+  {
+   "id": 157,
+   "q": "các ví còn bao nhiêu tiền",
+   "dap": {
+    "so": [
+     7502000,
+     16145000,
+     2328000
+    ]
+   }
+  },
+  {
+   "id": 158,
+   "q": "quỹ du lịch còn bao nhiêu",
+   "dap": {
+    "so": [
+     4000000
+    ]
+   }
+  },
+  {
+   "id": 159,
+   "q": "quỹ du học còn bao nhiêu",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 160,
+   "q": "quy du lich Nha Trang con bn",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 161,
+   "q": "máy giặt góp được bao nhiêu rồi",
+   "dap": {
+    "so": [
+     1900000
+    ]
+   }
+  },
+  {
+   "id": 162,
+   "q": "quỹ đà lạt đã góp được bao nhiêu",
+   "dap": {
+    "so": [
+     4000000
+    ]
+   }
+  },
+  {
+   "id": 163,
+   "q": "tiền thuê xe tháng 10",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 164,
+   "q": "tiền sửa máy lạnh tháng 9",
+   "dap": {
+    "khong_thay": true
+   }
+  },
+  {
+   "id": 165,
+   "q": "tiền gửi xe tháng 11",
+   "dap": {
+    "so": [
+     10000
+    ]
+   }
+  }
+ ]
+}

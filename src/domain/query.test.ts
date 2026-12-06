@@ -1227,3 +1227,80 @@ describe('v0.16.3 (bo-2): vay nợ theo người, quỹ theo tên, ghi chú, tru
     expect(queryNeeds(u('Tháng này chi bao nhiêu').query!, D).fixedMonths).toEqual([]);
   });
 });
+
+describe('v0.16.3 (bo-3): chữ viết tắt, số dư từng ví, quỹ theo tên, câu gọn "tiền … + kỳ"', () => {
+  const D = '2026-12-05'; // thứ Bảy
+  const goals = [
+    { id: 'g-dl', name: 'Du lịch Đà Lạt', target: 8_000_000, archived: false, createdAt: 1 },
+    { id: 'g-mg', name: 'Mua máy giặt mới', target: 9_000_000, archived: false, createdAt: 2 },
+  ];
+  const L = [
+    tx({ amount: 3_000_000, date: '2026-10-01', kind: 'save', goalId: 'g-dl' }),
+    tx({ amount: 1_000_000, date: '2026-11-01', kind: 'save', goalId: 'g-dl' }),
+    tx({ amount: 1_900_000, date: '2026-11-01', kind: 'save', goalId: 'g-mg' }),
+    // Chi từ quỹ: số dư quỹ nhỏ hơn số đã góp.
+    tx({ amount: 400_000, date: '2026-11-20', categoryId: 'mua-sam', goalId: 'g-mg', note: 'cọc máy giặt' }),
+    tx({ amount: 900_000, date: '2026-11-03', categoryId: 'an-uong', note: 'đi chợ' }),
+    tx({ amount: 600_000, date: '2026-09-03', categoryId: 'an-uong', note: 'đi chợ' }),
+  ];
+  const u = (q: string) => understandQuestion(q, cats, D, goals, []);
+  const say = (q: string) => {
+    const x = u(q);
+    return askOnDevice(x, x.query ? { txs: L, categories: cats, today: D, goals } : null);
+  };
+
+  it('chữ viết tắt khi gõ nhanh: "thg" (tháng), "tb" (trung bình), "dc", "đc" (được)', () => {
+    expect(u('thg 11 tieu bao nhiu').query).toEqual({ fn: 'total_expense', period: 'month', month: 11 });
+    expect(say('thg 11 tieu bao nhiu').text).toBe('Tháng 11 chi 1.300.000 ₫.');
+    expect(u('Thg trước ăn uống hết bn').query).toEqual({ fn: 'total_expense', period: 'last_month', categoryId: 'an-uong' });
+    expect(u('tb ngay thang 9 bn').query).toEqual({ fn: 'daily_average', period: 'month', month: 9 });
+    expect(say('tb ngay thang 9 bn').text).toBe('Tháng 9 chi trung bình 20.000 ₫ mỗi ngày (600.000 ₫ trong 30 ngày).');
+    expect(u('tb mỗi ngày tuần trước tiêu bao nhiêu').query).toEqual({ fn: 'daily_average', period: 'last_week' });
+    expect(u('con tieu dc bn').query).toEqual({ fn: 'budget_left', period: 'this_month' });
+    expect(u('hôm nay còn tiêu đc bao nhiêu').query).toEqual({ fn: 'budget_left', period: 'today' });
+  });
+
+  it('hỏi các ví, mỗi ví, từng ví: nêu số dư từng ví rồi tổng', () => {
+    setWalletRegistry(undefined);
+    for (const q of ['số dư các ví', 'mỗi ví còn bao nhiêu', 'từng ví còn bao nhiêu']) {
+      expect(u(q).query, q).toEqual({ fn: 'wallet_balance', period: 'today' });
+    }
+    const r = runQuery(
+      { fn: 'wallet_balance', period: 'today' },
+      { txs: [], categories: cats, today: D, walletBalances: { cash: 7_502_000, bank: 16_145_000, ewallet: 2_328_000 } },
+    );
+    expect(r.headline).toBe('Tiền mặt 7.502.000 ₫, Ngân hàng 16.145.000 ₫ và Ví điện tử 2.328.000 ₫; tổng 25.975.000 ₫.');
+    expect(r.big).toBe(25_975_000);
+  });
+
+  it('quỹ: "du" trong tên quỹ ("du lịch", "du học") không phải "dư"; tên không có thì nói không thấy', () => {
+    expect(u('quy du lich Phu Quoc con bn').query).toEqual({ fn: 'fund_balance', period: 'today', goalName: 'du lich phu quoc' });
+    expect(say('quỹ du lịch Phú Quốc còn bao nhiêu').text).toBe('Không thấy quỹ nào tên "du lịch phú quốc".');
+    expect(u('quỹ du học còn bao nhiêu').query).toEqual({ fn: 'fund_balance', period: 'today', goalName: 'du học' });
+    expect(u('quỹ du lịch còn bao nhiêu').query).toEqual({ fn: 'fund_balance', period: 'today', goalId: 'g-dl' });
+    expect(u('số dư quỹ du lịch').query).toEqual({ fn: 'fund_balance', period: 'today', goalId: 'g-dl' });
+    expect(u('các quỹ còn dư bao nhiêu').query).toEqual({ fn: 'fund_balance', period: 'today' });
+  });
+
+  it('"đã góp được bao nhiêu" của một quỹ nêu tên (có hay không có chữ "quỹ"): số đã góp, và số dư nếu đã chi từ quỹ', () => {
+    for (const q of ['da lat da gop duoc bao nhieu', 'Quỹ Đà Lạt đã góp được bao nhiêu rồi', 'du lịch đà lạt góp được bao nhiêu']) {
+      expect(u(q).query, q).toEqual({ fn: 'fund_balance', period: 'today', goalId: 'g-dl', saved: true });
+    }
+    expect(say('da lat da gop duoc bao nhieu').text).toBe('Du lịch Đà Lạt đã góp 4.000.000 ₫, 50% mục tiêu 8.000.000 ₫.');
+    expect(say('máy giặt góp được bao nhiêu rồi').text).toBe('Mua máy giặt mới đã góp 1.900.000 ₫, đã chi từ quỹ 400.000 ₫, còn 1.500.000 ₫.');
+    // Góp theo kỳ, góp mà không nêu quỹ nào: vẫn chưa có hàm. "Trả góp" không phải góp quỹ dù có hai từ của tên quỹ.
+    expect(u('tháng này góp quỹ bao nhiêu').query).toBeNull();
+    expect(u('đã góp được bao nhiêu').query).toBeNull();
+    expect(u('trả góp máy giặt còn bao nhiêu').query?.fn).not.toBe('fund_balance');
+  });
+
+  it('câu gọn "tiền … + kỳ" không có chữ hỏi: tìm trong ghi chú, không thấy thì nói không thấy', () => {
+    expect(u('tiền thuê xe tháng 11').query).toEqual({ fn: 'note_total', period: 'month', month: 11, notes: [{ key: 'tien thue xe', label: 'tiền thuê xe' }] });
+    const r = say('tiền thuê xe tháng 11');
+    expect(r.text).toBe('Tháng 11 không thấy khoản nào có ghi chú "tiền thuê xe".');
+    expect(r.answer?.big).toBeNull();
+    // Câu gọn không có chữ "tiền" và không ra danh mục: vẫn chưa hiểu.
+    expect(u('thời tiết hôm nay').query).toBeNull();
+    expect(u('thuê xe tháng 11').query).toBeNull();
+  });
+});

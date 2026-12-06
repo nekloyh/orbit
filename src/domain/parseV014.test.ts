@@ -137,13 +137,14 @@ describe('Tiếng lóng và số lượng nhân đơn giá', () => {
     expect(amounts('bút bi 10 cái x 5k')).toEqual([50_000]);
   });
   it('chưa đọc được thì báo lại, không đoán', () => {
-    for (const text of ['trà sữa băm lăm', 'đi chợ hai lít']) {
+    for (const text of ['trà sữa băm lăm']) {
       const r = read(text);
       expect(r.items, text).toEqual([]);
       expect(r.skipped, text).toHaveLength(1);
     }
-    // v0.16.3: "trăm rưởi" (gõ sai của "rưỡi") đã đọc được.
+    // v0.16.3: "trăm rưởi" (gõ sai của "rưỡi") đã đọc được; "hai lít" ở cuối vế là 200 nghìn như "2 xị" (bo-7).
     expect(amounts('đổ xăng trăm rưởi')).toEqual([150_000]);
+    expect(amounts('đi chợ hai lít')).toEqual([200_000]);
   });
 });
 
@@ -534,5 +535,90 @@ describe('v0.16.3 (bo-6): chiều thu/chi theo ai đưa tiền cho ai', () => {
     expect(flagged('trả nợ thẻ tín dụng 2tr')).toEqual([['expense', true]]);
     // Chữ trông giống mà không phải vay nợ ("váy") thì không gắn cờ.
     expect(flagged('mua váy 300k')).toEqual([['expense', false]]);
+  });
+});
+
+describe('v0.16.3 (bo-7): tiếng lóng "lít", số nói không dấu, đơn giá, chiều thu/chi', () => {
+  const flagged = (text: string) => markUnsure(read(text).items, null, cats).map((i) => [i.amount, i.kind, i.unsure]);
+
+  it('"lít" ở cuối vế là 100 nghìn, như "xị"; có danh từ hay số tiền theo sau thì là thể tích', () => {
+    expect(amounts('karaoke 1 lít')).toEqual([100_000]);
+    expect(amounts('thuê sân bóng 2 lít')).toEqual([200_000]);
+    expect(amounts('an lau 2 lit')).toEqual([200_000]);
+    expect(amounts('nhậu 3 lít, taxi 80k')).toEqual([300_000, 80_000]);
+    expect(amounts('sữa 1 lít 35k')).toEqual([35_000]);
+    expect(amounts('mua 2 lít dầu ăn 90k')).toEqual([90_000]);
+    // "xăng 2 lít" không có số tiền: đọc theo tiếng lóng nhưng chất lỏng thì có thể là thể tích, nên gắn chưa chắc.
+    expect(flagged('đổ xăng 2 lít')).toEqual([[200_000, 'expense', true]]);
+    expect(flagged('karaoke 1 lít')).toEqual([[100_000, 'expense', false]]);
+  });
+
+  it('chữ số đứng ngay trước "lít", "xị" được đọc: "hai lít", "ba xị"', () => {
+    expect(amounts('đi chợ hai lít')).toEqual([200_000]);
+    expect(amounts('nhậu ba xị')).toEqual([300_000]);
+    expect(amounts('mua hai lít sữa 70k')).toEqual([70_000]);
+  });
+
+  it('câu không dấu: cụm số kết bằng "chuc", "tram", "tram ruoi" ở cuối vế được đọc', () => {
+    expect(amounts('mi cay hai chuc')).toEqual([20_000]);
+    expect(amounts('son moi hai tram ruoi')).toEqual([250_000]);
+    expect(amounts('cat toc tam chuc, gui xe nam nghin')).toEqual([80_000, 5_000]);
+    expect(amounts('ao khoac ba tram')).toEqual([300_000]);
+    // Không ở cuối vế ("hai chuc trung" là hai chục quả trứng) hay không có chữ số đứng đầu ("tram xang") thì không đọc.
+    expect(amounts('mua hai chuc trung 35k')).toEqual([35_000]);
+    expect(amounts('do xang o tram xang 50k')).toEqual([50_000]);
+  });
+
+  it('"mỗi cái", "mỗi chiếc" sau số tiền: nhân với số lượng của món đứng trước', () => {
+    expect(amounts('mua 2 áo thun mỗi cái 120k và 1 quần short 150k')).toEqual([240_000, 150_000]);
+    expect(amounts('lấy 4 ổ bánh mì mỗi cái 15k')).toEqual([60_000]);
+    expect(amounts('mua 3 áo mỗi chiếc 100k')).toEqual([300_000]);
+    // Không có số lượng thì không nhân.
+    expect(amounts('áo thun mỗi cái 120k')).toEqual([120_000]);
+  });
+
+  it('vế "mỗi …" sau dấu phẩy là đơn giá của vế trước', () => {
+    expect(amounts('mua 5 cái bánh bao, mỗi cái 12k')).toEqual([60_000]);
+    expect(amounts('mua 3 ly trà sữa, mỗi ly 30k')).toEqual([90_000]);
+    expect(amounts('đặt 4 suất cơm, mỗi suất 35k, ship 15k')).toEqual([140_000, 15_000]);
+    expect(read('mua 5 cái bánh bao, mỗi cái 12k').skipped).toEqual([]);
+  });
+
+  it('số lượng viết liền đơn vị trước dấu nhân: "3kg x 60k"', () => {
+    expect(amounts('táo 3kg x 60k')).toEqual([180_000]);
+    expect(amounts('thịt bò 2kg x 250k')).toEqual([500_000]);
+  });
+
+  it('người cho đứng đầu + "gửi tiền", "chuyển tiền" là khoản thu', () => {
+    expect(kinds('bố gửi tiền 2 triệu')).toEqual(['income']);
+    expect(kinds('mẹ chuyển tiền 1tr')).toEqual(['income']);
+    expect(kinds('ông bà gửi tiền cho con 500k')).toEqual(['income']);
+    expect(kinds('gửi tiền cho mẹ 2tr')).toEqual(['expense']);
+  });
+
+  it('chữ của danh mục thu phải đúng dấu khi ghi chú có dấu; "lương khô", "mua …" là khoản chi', () => {
+    for (const text of [
+      'ship hàng tới 25 Lý Thường Kiệt 30k',
+      'bánh mì cô Thường 20k',
+      'nước tăng lực năng lượng 20k',
+      'mua lương khô 40k',
+      'lương khô 40k',
+      'mua quà thưởng cho lớp 200k',
+    ]) {
+      expect(kinds(text), text).toEqual(['expense']);
+    }
+    expect(kinds('lương tháng 11 15tr')).toEqual(['income']);
+    expect(kinds('thưởng tết 5tr')).toEqual(['income']);
+    expect(kinds('luong thang 11 15tr')).toEqual(['income']);
+    expect(kinds('tien thuong 2tr')).toEqual(['income']);
+  });
+
+  it('khoản chi ghi "ban …" không dấu ở đầu (bán, bàn hay bạn) luôn có viền cam, kể cả khi đoán được danh mục chi', () => {
+    expect(flagged('ban xe dap cu 1tr5')).toEqual([[1_500_000, 'expense', true]]);
+    expect(flagged('ban dien thoai cu 2tr')).toEqual([[2_000_000, 'expense', true]]);
+    expect(flagged('ban an 2tr')).toEqual([[2_000_000, 'expense', true]]);
+    // Đã rõ là bán: "ban hang" là từ khóa thu; câu có dấu thì không lẫn.
+    expect(flagged('ban hang online 500k')).toEqual([[500_000, 'income', false]]);
+    expect(flagged('bàn ăn 2tr')[0]![2]).toBe(false);
   });
 });
