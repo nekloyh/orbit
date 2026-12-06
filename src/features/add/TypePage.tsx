@@ -7,11 +7,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useBackClose } from '../../app/backStack';
 import { Button } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
+import { useLayer } from '../../ui/layer';
 
 export function TypePage({ initial, note, onSubmit, onClose }: { initial: string; note: string | null; onSubmit: (text: string) => void; onClose: () => void }) {
   useBackClose(onClose);
   const [text, setText] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // Gõ câu mở là để gõ: ô chữ nhận tiêu điểm (bàn phím lên) như trước; lớp chỉ lo phần nền và trả tiêu điểm khi đóng.
+  useLayer(root, ref);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -20,7 +24,7 @@ export function TypePage({ initial, note, onSubmit, onClose }: { initial: string
   }, []);
   const submit = () => text.trim() && onSubmit(text.trim());
   return (
-    <div className="anim-sheet-in fixed inset-0 z-[36] flex flex-col bg-giay" role="dialog" aria-modal="true" aria-label="Gõ câu" data-testid="type-page">
+    <div ref={root} className="anim-sheet-in fixed inset-0 z-[36] flex flex-col bg-giay" role="dialog" aria-modal="true" aria-label="Gõ câu" data-testid="type-page">
       <header className="pt-safe flex shrink-0 items-center gap-1 px-4">
         <button type="button" aria-label="Quay lại màn Ghi" onClick={onClose} className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
           <Icon name="back" size={24} />
