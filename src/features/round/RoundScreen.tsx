@@ -6,6 +6,7 @@
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect } from 'react';
+import { useBackClose } from '../../app/backStack';
 import { useMonthTxs, usePlan, useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { addMonths, toISODate } from '../../domain/dates';
@@ -32,6 +33,8 @@ export function RoundScreen({ month, onDone }: { month: string; onDone: () => vo
     await updateSettings({ roundSeen: month });
     onDone();
   };
+  // U-13: Quay lại của Android đi tiếp như nút "Sang tháng", không thoát app.
+  useBackClose(() => void finish(), r !== null);
 
   // Tháng không có tiền để tiêu thì không có vòng để khép: ghi là đã xem, không hiện gì.
   useEffect(() => {

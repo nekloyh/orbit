@@ -36,9 +36,10 @@ export default defineConfig({
     },
     {
       // D-75: máy thứ hai, Galaxy S9+ chạy Chrome. Khổ 412 × 846, app đã cài còn 412 × 774 sau thanh trạng thái (24)
-      // và ba nút Android (48). Chỉ chạy e2e/android.spec.ts (bố cục và nút Quay lại) để cổng không dài gấp đôi.
+      // và ba nút Android (48). Chỉ chạy e2e/android.spec.ts (bố cục và nút Quay lại) và e2e/a11y.spec.ts (tiêu điểm,
+      // vùng chạm, lời theo máy; D-108) để cổng không dài gấp đôi.
       name: 'galaxy-s9plus',
-      testMatch: /android\.spec\.ts/,
+      testMatch: /(android|a11y)\.spec\.ts/,
       use: {
         browserName: 'chromium',
         viewport: { width: 412, height: 774 },

@@ -20,7 +20,8 @@ Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. C
 - PWA, một người dùng. Máy thử: iPhone 12 mini (Safari, app đã cài, 375 × 812) và Galaxy S9+ (Chrome, 412 × 774).
 - Không chạy nền, không thông báo đẩy. Việc định kỳ chạy lúc khởi động, lúc app quay lại tiền cảnh và lúc sang ngày mới.
 - iPhone: app đã cài và tab Safari là hai kho dữ liệu riêng; xóa app là xóa dữ liệu. Bàn phím số vẽ trong app. Ô nhập chữ cỡ 16 để Safari không phóng to.
-- Android: nút Quay lại đóng lớp trên cùng (`src/app/backStack.ts`).
+- Android: nút Quay lại đóng lớp trên cùng (`src/app/backStack.ts`); tải lại trang thì Quay lại như lúc mở app; Hết vòng cũng đóng bằng Quay lại.
+- Lời chỉ chỗ lưu file theo máy: iPhone nói Tệp/iCloud Drive, máy khác nói Drive.
 - Chỉ giao diện sáng (`src/ui/lightOnly.test.ts` chặn mã theo chế độ tối).
 - Dữ liệu gắn với địa chỉ của app: đổi địa chỉ thì phải sao lưu rồi khôi phục.
 
@@ -182,7 +183,7 @@ Token màu, cỡ chữ và lớp dùng chung ở `src/index.css`; màu dải tr�
 - **Chữ**: sáu bậc 64 (số chính, một lần mỗi màn), 28 (tên màn), 20 (số phụ), 15, 13, 11. Big Shoulders chỉ cho số và tên màn; Be Vietnam Pro hai độ đậm 400 và 600. `src/ui/typeScale.test.ts` chặn cỡ ngoài thang.
 - **Lớp**: `hero` (khối Trăng), `knob` (nổi, chạm được), `well` (lõm, "đang ở đây"), `ink` (nút Đêm, một cái mỗi màn), `card`. Trang chồng nền trắng.
 - **Hình dữ liệu**: chỉ vòng quỹ đạo và chấm, vẽ phẳng. Nắng và Hoàng hôn không tô chữ. Màu xanh chỉ cho tiền kiếm được.
-- Vùng chạm tối thiểu 44. Hiệu ứng có hồi kết; tôn trọng Giảm chuyển động.
+- Vùng chạm tối thiểu 44; nút nhỏ hơn 44 có vùng chạm 48 × 48 bằng lớp `hit` mà không đổi hình (D-108). Hiệu ứng có hồi kết; tôn trọng Giảm chuyển động.
 
 ## 9. Kiểm thử
 

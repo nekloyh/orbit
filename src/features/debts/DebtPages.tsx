@@ -98,7 +98,7 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
               <span className={`text-[15px] ${status.overdueDays ? 'text-bad' : ''}`}>
                 {debt.dueDate ? `${formatDMY(debt.dueDate)}${status.overdueDays ? ` · quá ${status.overdueDays} ngày` : ''}` : 'Chưa hẹn'}
               </span>
-              <button type="button" className="text-[15px] font-semibold text-primary" onClick={() => setDue(debt.dueDate ?? '')}>
+              <button type="button" className="hit text-[15px] font-semibold text-primary" onClick={() => setDue(debt.dueDate ?? '')}>
                 Sửa
               </button>
             </div>

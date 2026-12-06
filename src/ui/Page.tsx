@@ -23,7 +23,7 @@ export function Page({
       <header className="pt-safe shrink-0 bg-giay px-4">
         <div className="flex h-11 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center">
-            <button type="button" onClick={onBack} aria-label="Quay lại" className="press -ml-3 flex h-11 w-10 shrink-0 items-center justify-center text-muc">
+            <button type="button" onClick={onBack} aria-label="Quay lại" className="press hit -ml-3 flex h-11 w-10 shrink-0 items-center justify-center text-muc">
               <Icon name="back" size={24} />
             </button>
             <h1 className="ten-man m-0 truncate">{title}</h1>

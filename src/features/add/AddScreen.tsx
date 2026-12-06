@@ -1029,10 +1029,11 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => (canSave ? void save(barGuess) : noteRef.current?.blur())}
-                className="press ink relative h-9 max-w-[60%] shrink-0 truncate rounded-full px-3 text-[13px] font-semibold before:absolute before:inset-x-0 before:-inset-y-[4px]"
+                // Cắt chữ ở span trong: overflow-hidden trên chính nút sẽ cắt luôn vùng chạm 48 (D-108).
+                className="press ink hit h-9 max-w-[60%] shrink-0 rounded-full px-3 text-[13px] font-semibold"
                 data-testid="keyboard-save"
               >
-                {canSave ? `Lưu ${formatCompact(amount)}${withCategory && barCat ? ` · ${barCat.name}` : ''}` : 'Xong'}
+                <span className="block truncate">{canSave ? `Lưu ${formatCompact(amount)}${withCategory && barCat ? ` · ${barCat.name}` : ''}` : 'Xong'}</span>
               </button>
             )}
           </div>

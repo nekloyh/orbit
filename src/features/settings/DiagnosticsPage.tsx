@@ -91,20 +91,20 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
           <p>
             Dấu ghi thử: <b className="text-ink">{marker ? new Date(marker).toLocaleString('vi-VN') : 'chưa có'}</b>
           </p>
-          <p>Cách thử: bấm "Ghi dấu", vuốt tắt hẳn app, khởi động lại iPhone, mở lại app — dấu phải còn đúng giờ cũ.</p>
+          <p>Cách thử: bấm "Ghi dấu", vuốt tắt hẳn app, khởi động lại {isIOS() ? 'iPhone' : 'máy'}, mở lại app — dấu phải còn đúng giờ cũ.</p>
           <Button variant="secondary" onClick={() => void updateSettings({ diagMarker: Date.now() })}>
             Ghi dấu
           </Button>
         </Check>
 
-        <Check n={4} title="Chia sẻ file vào Tệp/iCloud Drive" ok={shareResult ? shareResult === 'shared' : null}>
+        <Check n={4} title={isIOS() ? 'Chia sẻ file vào Tệp/iCloud Drive' : 'Chia sẻ file vào Drive/Tệp'} ok={shareResult ? shareResult === 'shared' : null}>
           <p>canShare(files): {String(canShareFiles([testFile]))}{shareResult && ` · kết quả: ${shareResult}`}</p>
           <Button variant="secondary" onClick={async () => setShareResult(await shareOrDownload([testFile], 'Thử chia sẻ'))}>
             Thử chia sẻ file
           </Button>
         </Check>
 
-        <Check n={5} title="Chọn file từ Tệp để nhập" ok={picked ? true : null}>
+        <Check n={5} title={isIOS() ? 'Chọn file từ Tệp để nhập' : 'Chọn file trong máy để nhập'} ok={picked ? true : null}>
           <label className="press inline-flex h-11 cursor-pointer items-center rounded-full bg-muc/[0.06] px-[18px] text-[15px] font-semibold text-muc">
             Chọn một file bất kỳ
             <input

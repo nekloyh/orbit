@@ -11,6 +11,7 @@ import { type AiFeature, type AiSettings, DEFAULT_AI, FAIL_TEXT, LARGE_MODELS, S
 import { formatNumber } from '../../domain/money';
 import { updateSettings } from '../../db/repo';
 import { db } from '../../db/schema';
+import { isIOS } from '../../app/env';
 import { Button, ProgressBar, Row, SectionTitle, SelectField, TextField, Toggle } from '../../ui/controls';
 import { Page } from '../../ui/Page';
 
@@ -122,7 +123,9 @@ export function AiPage({ onBack }: { onBack: () => void }) {
             <Button block disabled={!looksLikeKey(draft)} onClick={save}>
               Lưu key
             </Button>
-            <p className="chu-thich m-0 text-chu-phu">Key chỉ nằm trên iPhone này (không vào file sao lưu). App gọi thẳng api.openai.com.</p>
+            <p className="chu-thich m-0 text-chu-phu" data-testid="ai-key-where">
+              Key chỉ nằm trên {isIOS() ? 'iPhone' : 'máy'} này (không vào file sao lưu). App gọi thẳng api.openai.com.
+            </p>
           </div>
         )}
       </section>

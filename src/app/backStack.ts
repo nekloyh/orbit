@@ -19,10 +19,16 @@ let pushed = 0;
 let ownPops = 0;
 let queued = false;
 let enabled = false;
+/** U-12: đang lùi qua các mục cũ còn sót sau khi tải lại trang; chưa thêm mục mới cho tới khi lùi xong. */
+let settling = false;
 
 function onPop() {
   if (ownPops > 0) {
     ownPops -= 1;
+    if (settling) {
+      settling = false;
+      queue();
+    }
     return;
   }
   // Hệ thống đã lùi một mục: đóng lớp trên cùng. Lớp đóng xong tự gỡ đăng ký, số lớp lại bằng số mục.
@@ -34,6 +40,7 @@ function onPop() {
 /** Khớp số mục lịch sử với số lớp, gom mọi thay đổi trong cùng một lượt (mở một trang và đóng một bảng cùng lúc). */
 function sync() {
   queued = false;
+  if (settling) return;
   const want = layers.length;
   if (want > pushed) {
     for (; pushed < want; pushed += 1) history.pushState({ orbit: pushed + 1 }, '');
@@ -56,6 +63,22 @@ export function initBackButton() {
   if (enabled || isIOS()) return;
   enabled = true;
   window.addEventListener('popstate', onPop);
+  // U-12: tải lại trang thì các mục app đã thêm vẫn còn trong lịch sử nhưng lớp thì không, nên mấy lần Quay lại đầu
+  // không làm gì. Lùi một lần qua hết các mục đó để Quay lại như lúc mở app mới.
+  const stale = (history.state as { orbit?: unknown } | null)?.orbit;
+  if (typeof stale === 'number' && stale > 0) {
+    settling = true;
+    ownPops += 1;
+    history.go(-stale);
+    // Lịch sử ngắn hơn số mục ghi trong state (state giả, trình duyệt bỏ bớt) thì go() không làm gì và không có popstate:
+    // sau 1 giây thôi chờ, để lần Quay lại thật không bị nuốt và lớp mới vẫn thêm được mục.
+    window.setTimeout(() => {
+      if (!settling) return;
+      settling = false;
+      ownPops = Math.max(0, ownPops - 1);
+      queue();
+    }, 1000);
+  }
 }
 
 /** Lớp đang mở: Quay lại của hệ thống gọi `onClose`. `active = false` thì không đăng ký (ví dụ đang ở tab Tổng quan). */

@@ -78,12 +78,14 @@ export function NewGoalSheet({
       <div className="mb-3 flex gap-2">
         {(
           [
-            ['tet', '🧧 Quỹ Tết'],
-            ['emergency', '🛟 Quỹ khẩn cấp'],
-            ['custom', 'Tự đặt'],
+            ['tet', '🧧', 'Quỹ Tết'],
+            ['emergency', '🛟', 'Quỹ khẩn cấp'],
+            ['custom', '', 'Tự đặt'],
           ] as const
-        ).map(([c, label]) => (
+        ).map(([c, emoji, label]) => (
           <Chip key={c} selected={choice === c} onClick={() => pick(c)}>
+            {/* U-16: hình chỉ để nhìn, tên đọc là chữ. */}
+            {emoji && <span aria-hidden="true">{emoji} </span>}
             {label}
           </Chip>
         ))}
