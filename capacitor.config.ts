@@ -19,6 +19,14 @@ const config: CapacitorConfig = {
     // Bản thử: cho phép chrome://inspect để soi lỗi.
     webContentsDebuggingEnabled: true,
   },
+  plugins: {
+    App: {
+      // Lúc mở app, trước khi JS nối sự kiện backButton (src/app/nativeBack.ts), plugin App nuốt nút Quay lại (không có người
+      // nghe và WebView chưa có lịch sử thì không làm gì). Tắt sẵn để Quay lại khi đó là mặc định của Android (thoát app, lúc
+      // đó chưa có lớp nào mở); JS bật lại bằng toggleBackButtonHandler ngay sau khi nối xong.
+      disableBackButtonHandler: true,
+    },
+  },
   server: {
     errorPath: 'webview-cu.html',
   },

@@ -88,7 +88,7 @@ chạy ML Kit (bộ Latin, đóng kèm, trên máy), rồi xóa file tạm; ch�
 ## 8. Nút Quay lại, sao lưu, chính sách quyền riêng tư
 
 - Mở Cài đặt → Kiểm tra thiết bị → Phép thử máy, rồi bấm Quay lại của Android: phải đóng từng trang (Phép thử máy → Kiểm tra
-  thiết bị → Cài đặt → Tổng quan), lần cuối mới thoát app.
+  thiết bị → Cài đặt → Tổng quan), lần cuối mới thoát app. Bấm Quay lại ngay khi vừa mở app (chưa mở gì) cũng phải thoát.
 - Cài đặt → Sao lưu và khôi phục → **Sao lưu ngay**: bảng chia sẻ của Android hiện ra với 2 file. Chọn Drive hoặc Tệp của tôi.
   Rồi **Chọn file sao lưu** → chọn file JSON vừa lưu: app hiện bảng "Khôi phục từ file?" (bấm X nếu không muốn khôi phục).
   Nếu bảng chia sẻ không mở được, app hiện thông báo lỗi thay vì im lặng.
