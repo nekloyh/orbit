@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from './controls';
 import { useDragDismiss } from './gestures';
 import { useBackClose } from '../app/backStack';
+import { useLayer } from './layer';
 import { Icon } from './Icon';
 
 /**
@@ -15,11 +16,14 @@ export function Sheet({
   onClose,
   children,
   footer,
+  returnFocus,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** Nút nhận lại tiêu điểm khi đóng, khi nút mở đã tự bỏ tiêu điểm (ô số tiền). */
+  returnFocus?: RefObject<HTMLElement | null>;
 }) {
   useBackClose(onClose);
   useEffect(() => {
@@ -28,10 +32,12 @@ export function Sheet({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const panel = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useLayer(root, panel, true, returnFocus);
   const drag = useDragDismiss('y', onClose, () => panel.current?.offsetHeight ?? 400);
 
   return createPortal(
-    <div className="fixed inset-0 z-40 flex flex-col justify-end">
+    <div ref={root} className="fixed inset-0 z-40 flex flex-col justify-end">
       <div className="anim-fade-in absolute inset-0 bg-[rgb(23_23_43/0.4)]" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
@@ -39,7 +45,7 @@ export function Sheet({
         aria-label={title}
         ref={panel}
         style={drag.style}
-        className="anim-sheet-in pb-home relative mx-auto flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col bg-giay"
+        className="anim-sheet-in pb-home relative mx-auto outline-none flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col bg-giay"
       >
         <div className="relative touch-none px-4" {...drag.handlers} data-testid="sheet-grab">
           <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-vien-dut" aria-hidden="true" />

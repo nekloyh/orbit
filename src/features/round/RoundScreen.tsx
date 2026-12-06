@@ -5,7 +5,7 @@
  * (VoiceOver đọc câu đó làm mô tả).
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useBackClose } from '../../app/backStack';
 import { useMonthTxs, usePlan, useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
@@ -17,6 +17,7 @@ import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
 import { RoundOrbit } from '../../ui/BigOrbit';
 import { Button } from '../../ui/controls';
+import { useLayer } from '../../ui/layer';
 
 export function RoundScreen({ month, onDone }: { month: string; onDone: () => void }) {
   const { today } = useUI();
@@ -35,6 +36,8 @@ export function RoundScreen({ month, onDone }: { month: string; onDone: () => vo
   };
   // U-13: Quay lại của Android đi tiếp như nút "Sang tháng", không thoát app.
   useBackClose(() => void finish(), r !== null);
+  const root = useRef<HTMLDivElement>(null);
+  useLayer(root, undefined, r !== null);
 
   // Tháng không có tiền để tiêu thì không có vòng để khép: ghi là đã xem, không hiện gì.
   useEffect(() => {
@@ -49,7 +52,8 @@ export function RoundScreen({ month, onDone }: { month: string; onDone: () => vo
   const text = formatNumber(Math.abs(r.left));
   return (
     <div
-      className="anim-fade-in fixed inset-0 z-[45] overflow-y-auto overscroll-contain bg-nen text-muc"
+      ref={root}
+      className="anim-fade-in fixed inset-0 z-[45] overflow-y-auto overscroll-contain bg-nen text-muc outline-none"
       role="dialog"
       aria-modal="true"
       aria-label={`Hết vòng tháng ${m}`}

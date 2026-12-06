@@ -53,6 +53,7 @@ import { Icon } from '../../ui/Icon';
 import { Keypad } from '../../ui/Keypad';
 import { Popover, PopoverItem } from '../../ui/Popover';
 import { Sheet } from '../../ui/Sheet';
+import { useLayer } from '../../ui/layer';
 import { CategoryKnobs } from './CategoryKnobs';
 import { useBackClose } from '../../app/backStack';
 import type { QuickCtx, QuickOutcome } from './quickRead';
@@ -156,6 +157,9 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   const editing = route.edit !== undefined;
   const editTx = useLiveQuery(async () => (route.edit ? ((await db.transactions.get(route.edit)) ?? null) : undefined), [route.edit]);
   const [ready, setReady] = useState(!editing);
+  // M-26: tiêu điểm vào màn Ghi khi mở (không vào ô nào để bàn phím không bật), về lại nút đã mở khi đóng.
+  const layerRoot = useRef<HTMLDivElement>(null);
+  useLayer(layerRoot, undefined, ready);
   const [bill, setBill] = useState<{ month: string; fixedItemId: string } | null>(null); // khoản cố định đang trả (N5)
   const [incomeFor, setIncomeFor] = useState<string | null>(null); // tháng của thu nhập dự kiến đang ghi (N10)
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -762,7 +766,8 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
   const knobs = <CategoryKnobs cats={orderedCats} selected={categoryId} onPick={pickCategory} onMore={() => setSheet('cats')} aiGuess={aiGuess} />;
   return (
     <div
-      className={`anim-sheet-in fixed inset-0 flex flex-col bg-nen ${drafting ? 'z-[37]' : 'z-[35]'}`}
+      ref={layerRoot}
+      className={`anim-sheet-in fixed inset-0 flex flex-col bg-nen outline-none ${drafting ? 'z-[37]' : 'z-[35]'}`}
       role="dialog"
       aria-modal="true"
       aria-label={editing ? 'Sửa giao dịch' : drafting ? 'Sửa khoản' : 'Thêm giao dịch'}
@@ -839,7 +844,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
             </div>
           )}
           {typeMenu && (
-            <Popover onClose={() => setTypeMenu(false)} className="top-full left-0" testId="type-menu">
+            <Popover onClose={() => setTypeMenu(false)} label="Chọn loại giao dịch" className="top-full left-0" testId="type-menu">
               <div role="radiogroup" aria-label="Loại giao dịch">
                 {tabOptions.map((o) => (
                   <PopoverItem
@@ -925,7 +930,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
             </span>
           </button>
           {dateMenu && (
-            <Popover onClose={() => setDateMenu(false)} className="top-full left-0" testId="date-menu">
+            <Popover onClose={() => setDateMenu(false)} label="Đổi ngày" className="top-full left-0" testId="date-menu">
               <div role="radiogroup" aria-label="Ngày">
                 <PopoverItem role="radio" checked={date === today} onClick={() => pickDate(today)}>
                   Hôm nay
@@ -974,7 +979,7 @@ export function AddScreen({ route, onClose, draft }: { route: AddRoute; onClose:
           )}
           {/* Hơn 3 ví: chạm ví mở thẻ chọn ví, neo vào cả dòng ngày · ví để không tràn mép phải. */}
           {walletMenu && WALLETS.length > 3 && kind !== 'transfer' && (
-            <Popover onClose={() => setWalletMenu(false)} className="top-full left-0" testId="wallet-menu">
+            <Popover onClose={() => setWalletMenu(false)} label="Đổi ví" className="top-full left-0" testId="wallet-menu">
               <div role="radiogroup" aria-label="Chọn ví">
                 {WALLETS.map((w) => (
                   <PopoverItem
