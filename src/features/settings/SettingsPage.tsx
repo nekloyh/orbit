@@ -71,7 +71,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           <span className="text-[13px] text-chu-phu">{settings?.activeTracker === 'habits' ? 'Thói quen' : 'Tài chính'}</span>
           <Icon name="forward" size={18} className="text-muc" />
         </Row>
-        <LinkRow label="Nhắc ghi chép" value="21:00 mỗi ngày" onClick={calendarReminder} />
+        <LinkRow label="Nhắc ghi chép" value="thêm vào Lịch, 21:00" icon="share" onClick={calendarReminder} />
         <LinkRow label="Danh mục" value={`${catCount} danh mục`} onClick={() => ui.push({ name: 'categories' })} />
         <LinkRow label="Sao lưu và khôi phục" value={settings?.lastBackupAt ? undefined : 'chưa sao lưu'} onClick={() => ui.push({ name: 'backup' })} />
       </section>

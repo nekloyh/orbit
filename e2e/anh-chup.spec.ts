@@ -65,7 +65,11 @@ async function seed(page: Page) {
 async function matches(page: Page, name: string, options: { mask?: Locator[] } = {}) {
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur();
-    for (const el of document.querySelectorAll('*')) if (el.scrollTop > 0) el.scrollTop = 0;
+    // Cả cuộn ngang: hàng câu mẫu của Hỏi Orbit tự cuộn tới chip vừa chạm, lúc chụp có khi chưa cuộn xong (lệch 15px, 06/12/2026).
+    for (const el of document.querySelectorAll('*')) {
+      if (el.scrollTop > 0) el.scrollTop = 0;
+      if (el.scrollLeft > 0) el.scrollLeft = 0;
+    }
     window.scrollTo(0, 0);
   });
   await settle(page);

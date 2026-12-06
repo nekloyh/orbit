@@ -67,7 +67,7 @@ Chú thích mã và tên test dùng các mã này. Tiêu chí chi tiết nằm �
 | F-43 | Gợi ý số tiền và danh mục khi gõ ghi chú, lấy từ lịch sử |
 | F-63 | Đọc một dòng "trà sữa 45" (`src/domain/parseLine.ts`) |
 | N-08 | "Hôm nay không tiêu gì". Có khoản chi vào ngày đó (ghi mới, sửa thành khoản chi, dời ngày) thì bỏ dấu; khoản chi đó rời ngày (xóa, hoàn tác) mà ngày không còn khoản chi nào thì dấu trở lại |
-| N-10 | File `.ics` nhắc ghi lúc 21:00 |
+| N-10 | File `.ics` nhắc ghi lúc 21:00. Dòng "Nhắc ghi chép" ở Cài đặt ghi "thêm vào Lịch" và có icon chia sẻ, không phải mũi tên, vì nó mở bảng chia sẻ file chứ không mở trang con |
 
 ### Kế hoạch, quỹ, vay nợ (v0.1)
 
@@ -203,6 +203,7 @@ Token màu, cỡ chữ và lớp dùng chung ở `src/index.css`; màu dải tr�
 - **Lớp**: `hero` (khối Trăng), `knob` (nổi, chạm được), `well` (lõm, "đang ở đây"), `ink` (nút Đêm, một cái mỗi màn), `card`. Trang chồng nền trắng.
 - **Hình dữ liệu**: chỉ vòng quỹ đạo và chấm, vẽ phẳng. Nắng và Hoàng hôn không tô chữ. Màu xanh chỉ cho tiền kiếm được.
 - Vùng chạm tối thiểu 44; nút nhỏ hơn 44 có vùng chạm 48 × 48 bằng lớp `hit` mà không đổi hình (D-108). Hiệu ứng có hồi kết; tôn trọng Giảm chuyển động.
+- Thành phần giao diện tương phản ít nhất 3:1 với nền (WCAG 1.4.11). Công tắc lúc tắt có viền trong 2px màu chữ phụ 60%, vì rãnh Kẻ nhạt chỉ đạt 1,28:1 (v0.16.3).
 
 ## 9. Kiểm thử
 
