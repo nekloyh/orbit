@@ -18,6 +18,8 @@ export interface SplitSentence {
   payer: string | null;
   /** Độ lệch ngày ("hôm qua" = -1). */
   dayOffset: number;
+  /** Số tiền đọc chưa chắc ("1.200" có thể là 1,2 triệu), như cờ của bộ tách câu (D-100): bảng Chia hiện viền cam. */
+  unsure?: true;
 }
 
 const NUMBER_WORDS: Record<string, number> = { đôi: 2, hai: 2, ba: 3, bốn: 4, tư: 4, năm: 5, sáu: 6, bảy: 7, tám: 8, chín: 9, mười: 10 };
@@ -184,7 +186,7 @@ function parseAt(all: string[], chiaAt: number, known: string[]): Omit<SplitSent
   const least = people.length + 1;
   if (count !== null && (count < 2 || count > 30)) count = null;
   if (count !== null || names.length || payer) count = count === null && !names.length ? null : Math.max(count ?? 0, least);
-  return { total: line.amount, note: line.note.trim(), count, people, payer };
+  return { total: line.amount, note: line.note.trim(), count, people, payer, ...(line.unsure ? { unsure: true as const } : {}) };
 }
 
 const NAME_SEPARATOR = /\s*(?:,|;|\+|&|\s(?:và|va)\s)\s*/iu;

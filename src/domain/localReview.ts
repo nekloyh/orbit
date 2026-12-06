@@ -7,9 +7,10 @@
  * Nạp cùng ReportPages (lười), không vào gói JS khởi đầu.
  */
 import { computeBudget, DAILY_STEP, limitStatuses } from './budget';
-import { addDays, dayOf, daysInMonth, diffDays, formatDM, monthOf } from './dates';
+import { addDays, addMonths, dayOf, daysInMonth, diffDays, formatDM, monthOf } from './dates';
 import { floorTo, formatNumber, formatPercent } from './money';
 import type { AiTone, DayMark, MonthPlan, Transaction } from './types';
+import { flexSpendIn, prevPeriodUsable } from './summary';
 
 export interface LocalReview {
   title: string;
@@ -217,11 +218,6 @@ export function weekReviewInput(args: {
     if (amount > 0) catTotal += amount;
     if (amount > 0 && (!top || amount > top.amount)) top = { name: nameOf(id), amount };
   }
-  let flexExpense = 0;
-  for (const t of txs) {
-    if (t.date < weekStart || t.date > weekEnd || t.fixedItemId || t.goalId || (t.kind !== 'expense' && t.kind !== 'refund')) continue;
-    flexExpense += t.kind === 'expense' ? t.amount : -t.amount;
-  }
   const inc = args.topIncrease;
   const incId = inc?.categoryId;
   const finished = weekEnd < today;
@@ -234,7 +230,7 @@ export function weekReviewInput(args: {
     expense: args.expense,
     prevExpense: args.prevExpense,
     expenseCount: expenseCountIn(txs, weekStart, weekEnd),
-    flexExpense,
+    flexExpense: flexSpendIn(txs, weekStart, weekEnd),
     topIncrease: inc && {
       name: inc.name,
       delta: inc.delta,
@@ -573,8 +569,7 @@ function monthReview(m: LocalMonthInput, tone: AiTone, trace?: Set<string>): Loc
   const plan = m.plan;
   const over = plan !== null && plan.flexSpent > plan.flexMonth;
   // Tháng trước chỉ dùng được khi có chi và cả tháng nằm sau ngày bắt đầu dùng (tháng bị cắt một phần thì không so).
-  const prevFrom = `${monthOf(addDays(`${m.month}-01`, -1))}-01`;
-  const prevOk = m.prevExpense > 0 && m.startDate <= prevFrom;
+  const prevOk = prevPeriodUsable(m.prevExpense, `${addMonths(m.month, -1)}-01`, m.startDate);
   const change = prevOk ? (m.expense - m.prevExpense) / m.prevExpense : null;
   const title = !m.finished
     ? w.say('t_ongoing')
@@ -688,7 +683,7 @@ function weekReview(r: LocalWeekInput, tone: AiTone, trace?: Set<string>): Local
   // Kế hoạch tuần chỉ gồm tiền linh hoạt: so với chi linh hoạt (tiền nhà trả trong tuần không làm "vượt kế hoạch").
   const over = r.planWeekly !== null && r.flexExpense > r.planWeekly;
   // Tuần trước chỉ dùng được khi có chi và cả tuần nằm sau ngày bắt đầu dùng.
-  const prevOk = r.prevExpense > 0 && r.startDate <= addDays(r.weekStart, -7);
+  const prevOk = prevPeriodUsable(r.prevExpense, addDays(r.weekStart, -7), r.startDate);
   // Ghi được 3 ngày trở xuống thì "chi ít hơn tuần trước" chỉ là thiếu sổ: không khen, không so giảm.
   const thin = r.finished && r.daysLogged <= 3;
   const rawChange = prevOk ? (r.expense - r.prevExpense) / r.prevExpense : null;

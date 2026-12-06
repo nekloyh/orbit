@@ -167,6 +167,7 @@ export function ReviewPage({
                     <span className="block truncate text-[13px] leading-[17px] text-chu-phu">
                       {formatNumber(x.draft.total)} ₫ · {x.draft.count ? `${x.draft.count} người` : 'chưa rõ số người'}
                       {x.draft.payer ? ` · ${x.draft.payer} trả` : ''}
+                      {x.draft.unsure && <b className="font-semibold text-muc"> · kiểm lại</b>}
                     </span>
                   </span>
                   {isDone(x) ? (

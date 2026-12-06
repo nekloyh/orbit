@@ -228,7 +228,7 @@ describe('G1 nhận xét trên máy: mọi câu qua bộ kiểm của bản AI, 
     for (let seed = 1; seed <= 300; seed++) for (const tone of TONES) for (const input of fromTransactions(seed)) check(input, tone, trace);
     const all = (Object.keys(TEMPLATES) as Slot[]).flatMap((slot) => TONES.flatMap((tone) => TEMPLATES[slot][tone].map((_, i) => `${slot}:${tone}:${i}`)));
     expect(all.filter((id) => !trace.has(id))).toEqual([]);
-  });
+  }, 30_000); // 12.000 lượt sinh và kiểm: máy CI chậm có lúc vượt 5 giây mặc định
 
   it('mỗi loại câu có 2–3 cách nói cho mỗi giọng; mẫu không có dấu chấm than, không dài quá', () => {
     for (const [slot, byTone] of Object.entries(TEMPLATES)) {

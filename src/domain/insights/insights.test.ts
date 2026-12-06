@@ -237,6 +237,19 @@ describe('quy tắc khi mở app', () => {
     expect(n13(ctx({ today: '2026-11-30', txs }))?.subject).toBe(sunday?.subject);
   });
 
+  it('N-13 so với kế hoạch tuần: tuần có tiền nhà thì nêu riêng phần linh hoạt (M-21)', () => {
+    const txs = [
+      tx({ amount: 5_000_000, date: '2026-11-23', categoryId: 'hoa-don', fixedItemId: 'nha' }),
+      tx({ amount: 1_000_000, date: '2026-11-24', categoryId: 'an-uong' }),
+    ];
+    const settings = { ...ctx({ today: '2026-11-29' }).settings, installedAt: new Date('2026-11-20T08:00:00').getTime() };
+    expect(n13(ctx({ today: '2026-11-29', txs, plans: [nov6m], settings }))?.text).toBe(
+      'Tuần 23/11–29/11: chi 6tr, trong đó linh hoạt 1tr, kế hoạch khoảng 1,4tr · ghi 2/7 ngày',
+    );
+    // Không có khoản cố định: câu như cũ.
+    expect(n13(ctx({ today: '2026-11-29', txs: txs.slice(1), plans: [nov6m], settings }))?.text).toBe('Tuần 23/11–29/11: chi 1tr, kế hoạch khoảng 1,4tr · ghi 1/7 ngày');
+  });
+
   it('S-04 và S-09: ngày cuối tháng còn tiền linh hoạt', () => {
     const c = ctx({ today: '2026-11-30', plans: [nov6m], txs: [tx({ amount: 4_800_000, date: '2026-11-20' })] });
     expect(s09(c)?.text).toBe('Số dư 1,2tr sẽ được cộng vào tháng 12');

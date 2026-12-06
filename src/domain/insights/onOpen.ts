@@ -143,7 +143,11 @@ export function n13(ctx: InsightContext): Insight | null {
   const r = weeklyReview(ws, ctx.txs, ctx.dayMarks, planOf(ctx, monthOf(ws)), usePlan);
   if (r.daysLogged === 0) return null;
   let compare = '';
-  if (usePlan && r.planWeekly) compare = `, kế hoạch khoảng ${formatCompact(r.planWeekly)}`;
+  // Kế hoạch tuần chỉ gồm tiền linh hoạt: tuần có tiền nhà, hóa đơn cố định thì nêu riêng phần linh hoạt (D-107).
+  if (usePlan && r.planWeekly) {
+    const flex = r.flexExpense === r.expense ? '' : `, trong đó linh hoạt ${formatCompact(r.flexExpense)}`;
+    compare = `${flex}, kế hoạch khoảng ${formatCompact(r.planWeekly)}`;
+  }
   else if (r.change !== null) compare = `, ${r.change >= 0 ? 'nhiều' : 'ít'} hơn tuần trước ${formatPercent(Math.abs(r.change))}`;
   const why = usePlan
     ? 'Chưa đủ 3 tuần lịch sử nên so với phần tiền linh hoạt của 7 ngày theo kế hoạch tháng.'
