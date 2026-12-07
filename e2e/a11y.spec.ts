@@ -1,7 +1,8 @@
 /**
- * v0.16.2 (D-108): Quay lại sau khi tải lại trang và ở Hết vòng, vùng chạm 48, lời theo máy. Chạy ở cả hai project (iPhone 12 mini và Galaxy S9+); phần nút Quay lại chỉ có trên Android.
+ * v0.16.2 (D-108): Quay lại sau khi tải lại trang và ở Hết vòng, vùng chạm 48, lời theo máy. M-26 (nhánh
+ * feat/a11y-tieu-diem): tiêu điểm và inert ở lớp chồng, lớp đứng ngoài khi đang gõ. Chạy ở cả hai project (iPhone 12 mini và Galaxy S9+); phần nút Quay lại chỉ có trên Android.
  */
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   addScreen,
   expect,
@@ -21,6 +22,248 @@ import {
 } from './fixtures';
 
 const android = (name: string) => name === 'galaxy-s9plus';
+
+/** Phần tử đang giữ tiêu điểm: nằm trong lớp nào, có phải ô nhập (bàn phím bật) không. */
+function focused(page: Page) {
+  return page.evaluate(() => {
+    const a = document.activeElement as HTMLElement | null;
+    return {
+      dialog: a?.closest('[role=dialog], [role=region][aria-label]')?.getAttribute('aria-label') ?? null,
+      input: !!a?.matches('input, textarea, select'),
+      label: a?.getAttribute('aria-label') ?? a?.textContent?.trim().slice(0, 40) ?? null,
+      testId: a?.dataset.testid ?? null,
+      body: a === document.body,
+    };
+  });
+}
+
+/** Phần tử nằm dưới lớp đang mở: không chạm, không đọc được (inert, hoặc aria-hidden ở trình duyệt cũ). */
+async function expectBehind(loc: Locator) {
+  expect(await loc.evaluate((el) => !!el.closest('[inert], [aria-hidden="true"]'))).toBe(true);
+}
+async function expectReachable(loc: Locator) {
+  expect(await loc.evaluate((el) => !el.closest('[inert], [aria-hidden="true"]'))).toBe(true);
+}
+
+/**
+ * Tên có trong cây trợ năng thật của trình duyệt không (Chromium, qua CDP). Bộ chọn getByRole của Playwright không xét
+ * `inert` nên không dùng được cho việc này. WebKit: trả null, chỉ kiểm thuộc tính inert/aria-hidden.
+ */
+async function inAxTree(page: Page, name: string): Promise<boolean | null> {
+  if (page.context().browser()?.browserType().name() !== 'chromium') return null;
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  await cdp.detach();
+  return nodes.some((n) => !n.ignored && n.name?.value === name);
+}
+async function expectNotInAxTree(page: Page, name: string) {
+  expect(await inAxTree(page, name)).not.toBe(true);
+}
+
+/** Bấm Tab nhiều lần: tiêu điểm không bao giờ ra khỏi lớp (hay thanh thông báo). */
+async function tabStaysIn(page: Page, layer: Locator) {
+  const handle = await layer.elementHandle();
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press('Tab');
+    const inside = await page.evaluate(
+      (root) => {
+        const a = document.activeElement;
+        return !a || a === document.body || root!.contains(a) || !!a.closest('[data-layer-keep]');
+      },
+      handle,
+    );
+    expect(inside, `Tab lần ${i + 1} ra khỏi lớp`).toBe(true);
+  }
+}
+
+test('M-26: màn Ghi — tiêu điểm vào màn (không bật bàn phím), Tab không ra nền, nền khỏi cây trợ năng, đóng thì về nút +', async ({ app: page }) => {
+  await finishOnboarding(page);
+  const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+  const add = await openAdd(page);
+  await expect.poll(() => focused(page)).toMatchObject({ dialog: 'Thêm giao dịch', input: false });
+  await expectBehind(page.getByTestId('fab-add'));
+  await expectNotInAxTree(page, 'Điều hướng chính');
+  // Khung nhận tiêu điểm bằng mã không có viền.
+  expect(await add.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+  await tabStaysIn(page, add);
+  await add.getByRole('button', { name: 'Đóng', exact: true }).click();
+  await expect(addScreen(page)).toHaveCount(0);
+  await expect.poll(() => focused(page)).toMatchObject({ testId: 'fab-add' });
+  await expectReachable(page.getByTestId('fab-add'));
+  await expect(nav).toBeVisible();
+  expect(await inAxTree(page, 'Điều hướng chính')).not.toBe(false);
+});
+
+test('M-26: lớp chồng nhau — trang → bảng, màn Ghi → thẻ chọn → bảng; mỗi lần đóng tiêu điểm về đúng nút đã mở', async ({ app: page }) => {
+  await finishOnboarding(page);
+  // Trang Cài đặt: tiêu điểm vào trang, thanh tab và Tổng quan bên dưới khỏi cây trợ năng.
+  await openSettings(page);
+  const settings = page.getByRole('region', { name: 'Cài đặt' });
+  await expect(settings).toBeVisible();
+  await expect.poll(() => focused(page)).toMatchObject({ dialog: 'Cài đặt', input: false });
+  await expectBehind(page.getByTestId('tab-bar'));
+  await expectNotInAxTree(page, 'Điều hướng chính');
+  await tabStaysIn(page, settings);
+  // Bảng trên trang: trang thành nền.
+  const opener = settings.getByRole('button', { name: /^Đổi tracker/ });
+  await opener.click();
+  const sheet = page.getByRole('dialog', { name: 'Chọn tracker' });
+  await expect(sheet).toBeVisible();
+  await expect.poll(() => focused(page)).toMatchObject({ dialog: 'Chọn tracker', input: false });
+  await expectBehind(opener);
+  await expectNotInAxTree(page, 'Quay lại');
+  await tabStaysIn(page, sheet);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(() => focused(page)).toMatchObject({ dialog: 'Cài đặt' });
+  expect(await opener.evaluate((el) => el === document.activeElement)).toBe(true);
+  await expectReachable(opener);
+  await settings.getByRole('button', { name: 'Quay lại' }).click();
+  await expect(settings).toHaveCount(0);
+  await expect.poll(() => focused(page)).toMatchObject({ label: 'Tài khoản và cài đặt' });
+
+  // Màn Ghi → thẻ loại khoản: phần còn lại của màn Ghi là nền; Esc đóng thẻ, tiêu điểm về nút loại.
+  const add = await openAdd(page);
+  await add.getByTestId('add-type').click();
+  const menu = page.getByRole('dialog', { name: 'Chọn loại giao dịch' });
+  await expect(menu).toBeVisible();
+  await expect.poll(() => focused(page)).toMatchObject({ dialog: 'Chọn loại giao dịch' });
+  await expectBehind(add.getByRole('group', { name: 'Bàn phím số' }));
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => focused(page)).toMatchObject({ testId: 'add-type' });
+  await expectReachable(add.getByRole('group', { name: 'Bàn phím số' }));
+  // Bảng "Tất cả danh mục" trên màn Ghi.
+  await add.getByRole('button', { name: 'Tất cả danh mục' }).click();
+  const cats = page.getByRole('dialog', { name: 'Chọn danh mục' });
+  await expect(cats).toBeVisible();
+  await expect.poll(() => focused(page)).toMatchObject({ dialog: 'Chọn danh mục' });
+  await expectBehind(add.getByRole('group', { name: 'Bàn phím số' }));
+  await cats.getByRole('button', { name: 'Đóng', exact: true }).click();
+  await expect(cats).toHaveCount(0);
+  await expect.poll(() => focused(page)).toMatchObject({ label: 'Tất cả danh mục' });
+});
+
+test('M-26: Gõ câu vẫn tự đặt tiêu điểm vào ô chữ; thông báo còn chạm và đọc được khi có trang mở', async ({ app: page }) => {
+  await finishOnboarding(page);
+  const add = await openAdd(page);
+  await add.getByTestId('open-type').click();
+  await expect(page.getByRole('dialog', { name: 'Gõ câu' })).toBeVisible();
+  await expect.poll(() => focused(page)).toMatchObject({ testId: 'type-text', input: true });
+  await page.getByRole('dialog', { name: 'Gõ câu' }).getByRole('button', { name: 'Quay lại màn Ghi' }).click();
+  await expect.poll(() => focused(page)).toMatchObject({ testId: 'open-type' });
+  await add.getByRole('button', { name: 'Đóng', exact: true }).click();
+
+  const again = await openAdd(page);
+  await typeKeys(again, '45');
+  await pickCategory(again, 'Ăn uống');
+  await again.getByTestId('add-save').click();
+  const toast = page.getByTestId('toast');
+  await expect(toast).toBeVisible();
+  await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
+  await expect(page.getByRole('region', { name: 'Cài đặt' })).toBeVisible();
+  await expectReachable(toast);
+  await expect(page.getByRole('status').filter({ hasText: 'Ăn uống' })).toBeVisible();
+  await toast.getByRole('button', { name: 'Hoàn tác' }).click();
+  await expect(toast).toContainText('Đã hoàn tác');
+});
+
+
+/** Chạm như trên iPhone: click() không dời tiêu điểm khỏi ô chữ (src/ui/AmountField.tsx:146). */
+const tap = (loc: Locator) => loc.evaluate((el) => (el as HTMLElement).click());
+
+test('M-26: đang gõ ghi chú thì mở thẻ loại, bảng danh mục rồi chọn — ô ghi chú giữ tiêu điểm, nút lưu trên bàn phím không mất', async ({ app: page }) => {
+  await finishOnboarding(page);
+  const add = await openAdd(page);
+  await typeKeys(add, '45');
+  const note = add.getByLabel('Ghi chú');
+  await note.click();
+  await note.fill('phở');
+  const save = add.getByTestId('keyboard-save');
+  await expect(save).toBeVisible();
+  const noteFocused = () => note.evaluate((el) => el === document.activeElement);
+
+  await tap(add.getByTestId('add-type'));
+  await expect(page.getByTestId('type-menu')).toBeVisible();
+  expect(await noteFocused()).toBe(true);
+  await expect(save).toBeVisible();
+  await expectReachable(save);
+  await tap(page.getByTestId('type-menu').getByRole('radio').first());
+  await expect(page.getByTestId('type-menu')).toHaveCount(0);
+  expect(await noteFocused()).toBe(true);
+  await expect(save).toBeVisible();
+
+  await tap(add.getByRole('button', { name: 'Tất cả danh mục' }));
+  const cats = page.getByRole('dialog', { name: 'Chọn danh mục' });
+  await expect(cats).toBeVisible();
+  expect(await noteFocused()).toBe(true);
+  await expect(save).toBeVisible();
+  await tap(cats.getByRole('button', { name: 'Đi lại', exact: true }));
+  await expect(cats).toHaveCount(0);
+  expect(await noteFocused()).toBe(true);
+  await expect(save).toBeVisible();
+});
+
+test('M-26: đang gõ ô tìm giao dịch thì chạm một dòng, đóng màn sửa — ô tìm vẫn như cũ, nền không bị inert', async ({ app: page }) => {
+  await finishOnboarding(page);
+  const add = await openAdd(page);
+  await typeKeys(add, '45');
+  await pickCategory(add, 'Ăn uống');
+  await add.getByTestId('add-save').click();
+  await expect(addScreen(page)).toHaveCount(0);
+  await openTab(page, 'Giao dịch');
+  await page.getByRole('button', { name: 'Tìm giao dịch' }).click();
+  const search = page.getByLabel('Tìm theo ghi chú');
+  await search.click();
+  await search.fill('');
+  const searchFocused = () => search.evaluate((el) => el === document.activeElement);
+  expect(await searchFocused()).toBe(true);
+  await tap(page.getByTestId('tx-row').first());
+  const edit = page.getByRole('dialog', { name: 'Sửa giao dịch' });
+  await expect(edit).toBeVisible();
+  expect(await searchFocused()).toBe(true);
+  await expectReachable(search);
+  await tap(edit.getByRole('button', { name: 'Đóng', exact: true }));
+  await expect(edit).toHaveCount(0);
+  expect(await searchFocused()).toBe(true);
+});
+
+test.describe('M-26: lớp trên cùng theo thứ chồng', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('trang Ví tải chậm gắn sau màn Ghi vẫn nằm dưới: màn Ghi không bị inert, tiêu điểm ở màn Ghi', async ({ app: page }) => {
+    await page.route(/WalletsPage-[^/]*\.js$/, async (route) => {
+      await new Promise((r) => setTimeout(r, 1_500));
+      await route.continue();
+    });
+    await finishOnboarding(page);
+    await openTab(page, 'Ngân sách');
+    await page.getByTestId('tile-wallets').click();
+    const add = await openAdd(page);
+    const wallets = page.getByRole('region', { name: 'Ví' });
+    await expect(wallets).toHaveCount(1, { timeout: 10_000 }); // trang tải xong, gắn sau màn Ghi
+    await expectReachable(add.getByRole('group', { name: 'Bàn phím số' }));
+    await expectBehind(wallets);
+    await expect.poll(() => focused(page)).toMatchObject({ dialog: 'Thêm giao dịch' });
+    await add.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await expect(addScreen(page)).toHaveCount(0);
+    await expectReachable(wallets);
+    await expect.poll(() => focused(page)).toMatchObject({ dialog: 'Ví' });
+  });
+});
+
+test('M-26: ô số tiền bỏ tiêu điểm trước khi mở bảng số — đóng bảng thì tiêu điểm về lại ô số tiền', async ({ app: page }) => {
+  await finishOnboarding(page);
+  await openTab(page, 'Ngân sách');
+  await page.getByTestId('tile-goals').click();
+  await page.getByTestId('create-goal').click();
+  const target = page.getByTestId('goal-target');
+  await target.click();
+  const sheet = page.getByRole('dialog').filter({ has: page.getByTestId('amount-sheet-preview') });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Xong', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(await target.evaluate((el) => el === document.activeElement)).toBe(true);
+});
 
 test('U-12: tải lại trang khi đang mở trang chồng — lần Quay lại đầu tiên như lúc mở app mới', async ({ app: page }, info) => {
   test.skip(!android(info.project.name), 'iPhone không có nút Quay lại (D-75)');

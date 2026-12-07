@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useRef, useState } from 'react';
 import { type AmountInput, type KeypadKey, altInput, amountFromInput, formatNumber, inputFromAmount, pressFresh } from '../domain/money';
 import { Button } from './controls';
 import { Keypad } from './Keypad';
@@ -86,6 +86,7 @@ export function AmountSheet({
   confirmLabel = 'Xong',
   allowZero = false,
   children,
+  returnFocus,
 }: {
   title: string;
   initial?: number;
@@ -94,6 +95,7 @@ export function AmountSheet({
   confirmLabel?: string;
   allowZero?: boolean;
   children?: ReactNode;
+  returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const { amount, press, alt, fresh } = useAmountInput(initial);
   const text = formatNumber(amount);
@@ -101,6 +103,7 @@ export function AmountSheet({
     <Sheet
       title={title}
       onClose={onClose}
+      returnFocus={returnFocus}
       footer={
         <Button block disabled={!allowZero && amount <= 0} onClick={() => onDone(amount)}>
           {confirmLabel}
@@ -142,6 +145,7 @@ export function AmountField({
   testId?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const openSheet = () => {
     // iOS không bỏ tiêu điểm ô chữ khi chạm nút: bàn phím iOS sẽ che bàn phím số và nút Xong của bảng (D-56).
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -149,7 +153,7 @@ export function AmountField({
   };
   return (
     <>
-      <button type="button" onClick={openSheet} data-testid={testId} className="flex w-full flex-col gap-0.5 text-left">
+      <button ref={button} type="button" onClick={openSheet} data-testid={testId} className="flex w-full flex-col gap-0.5 text-left">
         <span className="text-[13px] leading-[18px] font-semibold">{label}</span>
         <span className={`flex h-11 w-full items-center justify-between border-b border-ke-nhat text-[15px] font-semibold tabular ${value ? '' : 'text-chu-phu'}`}>
           {formatNumber(value)} ₫
@@ -160,6 +164,8 @@ export function AmountField({
           title={label}
           initial={value}
           allowZero={allowZero}
+          // Nút đã tự bỏ tiêu điểm trước khi mở (D-56): đóng bảng thì tiêu điểm về lại nút này (M-26).
+          returnFocus={button}
           onClose={() => setOpen(false)}
           onDone={(v) => {
             onChange(v);

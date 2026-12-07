@@ -184,7 +184,8 @@ function ToastView() {
   // Màn Thêm đang mở thì thông báo che bàn phím số: chỉ hiện thông báo lỗi của chính màn Thêm.
   if (!toast || (adding && !toast.keep)) return null;
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 z-50 px-4" style={{ bottom: 'calc(var(--nav-bottom) + 66px)' }}>
+    // data-layer-keep: thông báo (và nút Hoàn tác) vẫn chạm, đọc được khi có lớp đang mở (D-108).
+    <div data-layer-keep className="pointer-events-none fixed inset-x-0 z-50 px-4" style={{ bottom: 'calc(var(--nav-bottom) + 66px)' }}>
       <div
         key={toast.id}
         role="status"

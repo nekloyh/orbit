@@ -6,6 +6,7 @@
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Suspense, lazy, useRef, useState } from 'react';
+import { useLayer } from '../../ui/layer';
 import { useBackClose } from '../../app/backStack';
 import { useUI } from '../../app/ui';
 import { formatDayShort } from '../../domain/dates';
@@ -67,6 +68,8 @@ export function ReviewPage({
   const ui = useUI();
   const { today } = ui;
   useBackClose(onBack);
+  const root = useRef<HTMLDivElement>(null);
+  useLayer(root);
   const { items, splits, pending } = state;
   const [open, setOpen] = useState<string | null>(null); // dòng đang vuốt mở
   const [picking, setPicking] = useState<number | null>(null);
@@ -118,7 +121,7 @@ export function ReviewPage({
 
   const pickCat = picking !== null ? items[picking] : undefined;
   return (
-    <div className="anim-sheet-in fixed inset-0 z-[36] flex flex-col bg-nen" role="dialog" aria-modal="true" aria-label={title} data-testid="review">
+    <div ref={root} className="anim-sheet-in fixed inset-0 z-[36] flex flex-col bg-nen outline-none" role="dialog" aria-modal="true" aria-label={title} data-testid="review">
       <section className="hero pt-safe relative z-[2] shrink-0 px-4 pb-4">
         <header className="flex h-11 items-center gap-1">
           <button type="button" aria-label="Quay lại màn Ghi" onClick={onBack} className="press -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
