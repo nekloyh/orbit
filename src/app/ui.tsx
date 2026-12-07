@@ -46,6 +46,8 @@ export type PageRoute =
   | { name: 'rules' }
   | { name: 'recurrings' }
   | { name: 'diagnostics' }
+  | { name: 'lab' }
+  | { name: 'privacy' }
   | { name: 'goal'; goalId: string }
   | { name: 'debts' }
   | { name: 'goals' }
@@ -136,6 +138,12 @@ interface UIValue {
 
 const UIContext = createContext<UIValue | null>(null);
 
+/** Thông báo từ code ngoài cây React (nhánh native của shareOrDownload). Chưa có UIProvider thì bỏ qua. */
+let outsideToast: ((text: string) => void) | null = null;
+export function toastOutside(text: string): void {
+  outsideToast?.(text);
+}
+
 export function UIProvider({ children }: { children: ReactNode }) {
   const [today, setToday] = useState(() => todayISO());
   const [tab, setTab] = useState<Tab>('overview');
@@ -176,6 +184,12 @@ export function UIProvider({ children }: { children: ReactNode }) {
     setToast({ ...t, id: toastSeq.current });
   }, []);
   const hideToast = useCallback(() => setToast(null), []);
+  useEffect(() => {
+    outsideToast = (text) => showToast({ text });
+    return () => {
+      outsideToast = null;
+    };
+  }, [showToast]);
 
   const value = useMemo<UIValue>(
     () => ({
