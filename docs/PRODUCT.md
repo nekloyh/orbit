@@ -45,6 +45,8 @@ Bốn tab và nút Ghi ở giữa thanh tab: Tổng quan, Giao dịch, Ghi, Th�
 
 Tracker thứ hai là Thói quen (Hôm nay, Lịch, Thống kê, danh sách), đổi ở Cài đặt. Dữ liệu hai tracker độc lập.
 
+Tracker thứ ba là Sức khỏe (v0.17, D-120, bản thử): Hôm nay, Lịch, Tiến bộ, Kế hoạch, nút + ghi cân nặng. Lịch tập do Claude web soạn từ lời nhắc mẫu của app, nhập bằng cách dán; màn Đang tập mỗi bài một màn; năm luật tự chỉnh buổi sau, mỗi thay đổi một dòng lý do. Màu riêng Cực quang. Chi tiết ở SPEC-v0.14 mục 6.2; dữ liệu chưa vào sao lưu (M-32).
+
 ## 4. Mã tính năng
 
 Chú thích mã và tên test dùng các mã này. Tiêu chí chi tiết nằm ở test cùng tên.

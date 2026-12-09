@@ -58,7 +58,7 @@ test('chạm buổi đã tập mở Nhật ký buổi: ngày, từng bài với 
   await expect(sheet).toHaveCount(0);
 });
 
-test('xóa buổi đã tập từ Nhật ký buổi: hỏi lại nói tiến độ lùi, rồi 3/18 và Hôm nay quay về buổi 4', async ({ app: page }) => {
+test('xóa buổi đã tập từ Nhật ký buổi: hỏi lại nói tiến độ lùi, rồi 3/18 và Hôm nay quay về buổi 4', async ({ app: page }, testInfo) => {
   await openHealth(page, { demo: true });
   await goTab(page, 'Lịch');
   await page.locator('[data-testid="health-slot-done"]:visible').first().click();
@@ -66,11 +66,13 @@ test('xóa buổi đã tập từ Nhật ký buổi: hỏi lại nói tiến đ�
   await sheet.getByTestId('health-log-delete').click();
   const ask = page.getByRole('dialog', { name: 'Xóa buổi này?' });
   await expect(ask).toContainText('Buổi kế tiếp lùi về Buổi A (buổi 4)');
-  // Quay lại của Android đóng lớp hỏi trước, Nhật ký buổi còn nguyên.
-  await page.goBack();
-  await expect(ask).toHaveCount(0);
-  await expect(sheet).toBeVisible();
-  await sheet.getByTestId('health-log-delete').click();
+  // Quay lại của Android (D-75; iPhone không có nút này) đóng lớp hỏi trước, Nhật ký buổi còn nguyên.
+  if (testInfo.project.name === 'galaxy-s9plus') {
+    await page.goBack();
+    await expect(ask).toHaveCount(0);
+    await expect(sheet).toBeVisible();
+    await sheet.getByTestId('health-log-delete').click();
+  }
   await ask.getByTestId('health-log-delete-confirm').click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId('toast')).toContainText('Đã xóa buổi tập');

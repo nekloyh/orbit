@@ -310,7 +310,7 @@ test('số chỉnh máy: sửa từ màn tập, nhớ cho lần sau', async ({ a
   await expect(page.getByTestId('setup-edit')).toHaveText('ghi');
 });
 
-test('xong buổi có ghi chú: dòng tóm tắt, lưu, Hôm nay chuyển sang buổi 6/18', async ({ app: page }) => {
+test('xong buổi có ghi chú: dòng tóm tắt, lưu, Hôm nay chuyển sang buổi 6/18', async ({ app: page }, testInfo) => {
   await openHealth(page, { demo: true });
   await startSession(page);
   for (const j of [0, 1, 2]) await tick(page, j).click();
@@ -324,10 +324,13 @@ test('xong buổi có ghi chú: dòng tóm tắt, lưu, Hôm nay chuyển sang b
   await expect(page.getByTestId('finish-summary')).toHaveText(/^1 bài · 3\/17 hiệp · \d+ phút$/);
   await sheet.getByTestId('finish-note').fill('Vai hơi mỏi, máy đạp đùi bận');
   // Ghi chú đã gõ: đóng nhầm (Quay lại của Android) thì hỏi, Tiếp tục sửa giữ chữ.
-  await page.goBack();
-  const ask = page.getByRole('dialog', { name: 'Bỏ thay đổi?' });
-  await expect(ask).toBeVisible();
-  await ask.getByRole('button', { name: 'Tiếp tục sửa' }).click();
+  // Nút Quay lại chỉ có trên Android (D-75); iPhone thì bỏ bước này.
+  if (testInfo.project.name === 'galaxy-s9plus') {
+    await page.goBack();
+    const ask = page.getByRole('dialog', { name: 'Bỏ thay đổi?' });
+    await expect(ask).toBeVisible();
+    await ask.getByRole('button', { name: 'Tiếp tục sửa' }).click();
+  }
   await expect(sheet.getByTestId('finish-note')).toHaveValue('Vai hơi mỏi, máy đạp đùi bận');
   await sheet.getByTestId('finish-save').click();
 
