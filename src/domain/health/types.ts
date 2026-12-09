@@ -37,6 +37,7 @@ export const LIMITS = {
   cues: 4,
   setup: 4,
   alternatives: 4,
+  notesChars: 500,
 } as const;
 
 /** Mặc định của năm luật tự chỉnh. File không đặt được các số này. */
@@ -172,7 +173,7 @@ export interface MachineSetup {
   values: Record<string, string>;
 }
 
-export type ReasonKind = 'tăng' | 'giảm' | 'mệt' | 'đau' | 'tuần nhẹ' | 'nghỉ dài' | 'biến thể';
+export type ReasonKind = 'tăng' | 'giảm' | 'mệt' | 'đau' | 'tuần nhẹ' | 'nghỉ dài' | 'biến thể' | 'máy bận';
 
 /** Lý do của một thay đổi so với lịch hoặc so với buổi trước, viết sẵn để hiện: "Tăng 5 kg: buổi trước đủ 3 × 12". */
 export interface Reason {
@@ -191,7 +192,7 @@ export interface Target {
   load: number | null;
   unit: LoadUnit;
   restSec: number;
-  /** Số của lần tập gần nhất của đúng bài này, theo từng hiệp; rỗng nếu chưa tập. */
+  /** Số của lần tập gần nhất của đúng bài này ở cùng khoảng lần, theo từng hiệp; rỗng nếu chưa tập. */
   previous: SetLog[];
   reasons: Reason[];
 }

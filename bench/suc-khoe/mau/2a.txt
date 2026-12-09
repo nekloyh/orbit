@@ -1,0 +1,87 @@
+```json
+{
+  "format": "orbit.workout", "version": 1,
+  "title": "Giảm mỡ 4 buổi trên máy: hỏi bác sĩ trước khi tập", "weeks": 6, "startDate": "2026-12-14",
+  "schedule": { "daysPerWeek": 4, "weekdays": [2, 4, 6, 7] },
+  "deloadWeeks": [5],
+  "exercises": [
+    { "id": "dap-dui-may", "name": "Đạp đùi máy", "equipment": "máy", "unit": "nấc", "step": 1,
+      "setup": ["tựa lưng"], "regions": ["gối", "hông"],
+      "cues": ["Gập gối tới khoảng 90 độ, không xuống sâu", "Thở ra khi đẩy, không nín hơi", "Hỏi bác sĩ về huyết áp và gối trước buổi đầu"],
+      "alternatives": ["goblet-squat", "cau-mong"], "catalog": "dap-dui-may" },
+    { "id": "keo-xo-may", "name": "Kéo xô máy", "equipment": "máy", "unit": "nấc", "step": 1,
+      "setup": ["đệm đùi", "ghế"], "regions": ["vai", "khuỷu"],
+      "cues": ["Kéo xô về ngực trên, vai hạ xuống", "Thở ra khi kéo, không nín hơi"],
+      "alternatives": ["cheo-cap-ngoi"], "catalog": "keo-xo-may" },
+    { "id": "day-nguc-may", "name": "Đẩy ngực máy", "equipment": "máy", "unit": "nấc", "step": 1,
+      "setup": ["ghế", "tay cầm"], "regions": ["vai", "khuỷu"],
+      "cues": ["Lưng áp đệm, vai không nhún", "Thở ra khi đẩy, không khóa khuỷu"],
+      "alternatives": ["day-nguc-ta-don"], "catalog": "day-nguc-may" },
+    { "id": "cheo-cap-ngoi", "name": "Chèo cáp ngồi", "equipment": "cáp", "unit": "nấc", "step": 1,
+      "setup": ["bàn đạp chân"], "regions": ["lưng dưới", "vai"],
+      "cues": ["Lưng thẳng, kéo khuỷu ra sau", "Không ngả người ra sau để lấy đà"],
+      "alternatives": ["keo-xo-may"], "catalog": "cheo-cap-ngoi" },
+    { "id": "dang-hong-may", "name": "Dạng hông máy", "equipment": "máy", "unit": "nấc", "step": 1,
+      "setup": ["tựa lưng", "đệm đùi"], "regions": ["hông"],
+      "cues": ["Dạng chậm, không giật", "Thở đều, giữ lưng áp đệm"],
+      "alternatives": ["cau-mong"], "catalog": "dang-hong-may" },
+    { "id": "cuon-bung-may", "name": "Gập bụng máy", "equipment": "máy", "unit": "nấc", "step": 1,
+      "setup": ["ghế", "đệm ngực"], "regions": ["lưng dưới"],
+      "cues": ["Gập bằng bụng, không kéo bằng tay", "Thở ra khi gập, không nín hơi"],
+      "alternatives": ["plank"], "catalog": "cuon-bung-may" },
+    { "id": "plank", "name": "Plank", "equipment": "thân người", "unit": "thân", "step": 0,
+      "setup": [], "regions": ["vai", "lưng dưới"],
+      "cues": ["Người thẳng từ đầu đến gót", "Thở đều, không nín hơi"],
+      "alternatives": ["cuon-bung-may"], "catalog": "plank" },
+    { "id": "goblet-squat", "name": "Goblet squat", "equipment": "tạ đơn", "unit": "kg", "step": 2,
+      "setup": [], "regions": ["gối", "hông"],
+      "cues": ["Chỉ xuống tới đùi song song sàn, không ngồi sâu", "Gối theo hướng mũi chân"],
+      "alternatives": ["dap-dui-may"], "catalog": "goblet-squat" },
+    { "id": "day-nguc-ta-don", "name": "Đẩy ngực tạ đơn trên ghế", "equipment": "tạ đơn", "unit": "kg", "step": 2,
+      "setup": ["ghế"], "regions": ["vai", "khuỷu"],
+      "cues": ["Hạ tạ chậm tới ngang ngực", "Thở ra khi đẩy, không nín hơi"],
+      "alternatives": ["day-nguc-may"], "catalog": "day-nguc-ta-don" },
+    { "id": "day-vai-ta-don", "name": "Đẩy vai tạ đơn ngồi", "equipment": "tạ đơn", "unit": "kg", "step": 2,
+      "setup": ["ghế"], "regions": ["vai", "cổ"],
+      "cues": ["Lưng áp tựa, không ưỡn lưng", "Thở ra khi đẩy, không nín hơi"],
+      "alternatives": ["nang-ta-ngang-vai"], "catalog": "day-vai-ta-don" },
+    { "id": "nang-ta-ngang-vai", "name": "Nâng tạ ngang vai", "equipment": "tạ đơn", "unit": "kg", "step": 2,
+      "setup": [], "regions": ["vai"],
+      "cues": ["Nâng tới ngang vai, khuỷu hơi gập", "Hạ chậm, không vung người"],
+      "alternatives": ["day-vai-ta-don"], "catalog": "nang-ta-ngang-vai" },
+    { "id": "cau-mong", "name": "Cầu mông", "equipment": "thân người", "unit": "thân", "step": 0,
+      "setup": [], "regions": ["hông", "lưng dưới"],
+      "cues": ["Siết mông khi nâng hông, không ưỡn lưng", "Giữ một nhịp ở trên rồi hạ chậm"],
+      "alternatives": [],
+      "image": "<svg viewBox='0 0 240 140'><path d='M10 122H230' stroke='#DFDCD4' stroke-width='4' fill='none'/><g fill='none' stroke='#17172B' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'><path d='M36 112L80 112L95 82L108 112'/><path d='M156 112L196 90'/><path d='M212 84L224 112'/></g><circle cx='22' cy='108' r='9' fill='#17172B'/><circle cx='142' cy='108' r='9' fill='#17172B'/><g fill='none' stroke='#0F7553' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'><path d='M196 90L212 84'/><path d='M114 70H132M126 63L133 70L126 77'/></g></svg>" }
+  ],
+  "days": [
+    { "id": "A", "name": "Thứ Ba: thân dưới", "items": [
+      { "exercise": "dap-dui-may", "sets": 3, "reps": [10, 12], "load": null, "restSec": 90 },
+      { "exercise": "cau-mong", "sets": 3, "reps": [12, 15], "load": null, "restSec": 60 },
+      { "exercise": "dang-hong-may", "sets": 3, "reps": [12, 15], "load": null, "restSec": 60 },
+      { "exercise": "cuon-bung-may", "sets": 3, "reps": [12, 15], "load": null, "restSec": 60 }
+    ] },
+    { "id": "B", "name": "Thứ Năm: thân trên", "items": [
+      { "exercise": "day-nguc-may", "sets": 3, "reps": [10, 12], "load": null, "restSec": 90 },
+      { "exercise": "keo-xo-may", "sets": 3, "reps": [10, 12], "load": null, "restSec": 90 },
+      { "exercise": "day-vai-ta-don", "sets": 3, "reps": [10, 12], "load": 4, "restSec": 90 },
+      { "exercise": "cheo-cap-ngoi", "sets": 3, "reps": [10, 12], "load": null, "restSec": 90 },
+      { "exercise": "plank", "sets": 2, "sec": 20, "load": null, "restSec": 60 }
+    ] },
+    { "id": "C", "name": "Thứ Bảy: thân dưới và bụng", "items": [
+      { "exercise": "dap-dui-may", "sets": 3, "reps": [12, 15], "load": null, "restSec": 90 },
+      { "exercise": "cau-mong", "sets": 3, "reps": [10, 12], "load": null, "restSec": 60 },
+      { "exercise": "dang-hong-may", "sets": 3, "reps": [12, 15], "load": null, "restSec": 60 },
+      { "exercise": "plank", "sets": 3, "sec": 20, "load": null, "restSec": 60 }
+    ] },
+    { "id": "D", "name": "Chủ nhật: thân trên nhẹ", "items": [
+      { "exercise": "day-nguc-ta-don", "sets": 3, "reps": [10, 12], "load": 4, "restSec": 90 },
+      { "exercise": "cheo-cap-ngoi", "sets": 3, "reps": [12, 15], "load": null, "restSec": 90 },
+      { "exercise": "nang-ta-ngang-vai", "sets": 3, "reps": [12, 15], "load": 2, "restSec": 60 },
+      { "exercise": "keo-xo-may", "sets": 3, "reps": [12, 15], "load": null, "restSec": 90 },
+      { "exercise": "cuon-bung-may", "sets": 3, "reps": [12, 15], "load": null, "restSec": 60 }
+    ] }
+  ]
+}
+```
