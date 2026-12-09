@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react';
-import { ensureSeed, setActiveTracker } from '../db/repo';
+import { ensureSeed } from '../db/repo';
 import { db } from '../db/schema';
 import { Button } from '../ui/controls';
 import { computeBudget, limitStatuses } from '../domain/budget';
@@ -11,6 +11,7 @@ import { allowBrowserTrial, browserTrialAllowed, isIOS, isStandalone } from './e
 import { PAPER, SURFACE_TOP } from '../ui/theme';
 import { useMonthTxs, usePlan, useSettings, useThemeColor, useWallets } from './hooks';
 import { useBackClose } from './backStack';
+import { activeTrackerOf, chooseTracker, useHealthChosen } from './tracker';
 import { useAppLifecycle } from './lifecycle';
 import { Overlays } from './Overlays';
 import { PwaProvider, usePwa } from './pwa';
@@ -80,6 +81,7 @@ function OpenedShell({ blocked }: { blocked: boolean }) {
     );
   }, []);
   const settings = useSettings();
+  const health = useHealthChosen();
 
   // Cửa sổ khác (thẻ đang ngủ) giữ bản cũ và chưa nhường: bước nâng cấp chờ, tự mở tiếp khi cửa sổ đó đóng.
   if (!ready && blocked) {
@@ -112,7 +114,7 @@ function OpenedShell({ blocked }: { blocked: boolean }) {
       </>
     );
   }
-  return <Main tracker={settings.activeTracker ?? 'finance'} />;
+  return <Main tracker={activeTrackerOf(settings, health)} />;
 }
 
 const TABS: NavTab<Tab>[] = [
@@ -135,6 +137,8 @@ const StatsScreen = lazy(() => import('../features/stats/StatsScreen').then((m) 
 // ở useBudgetAlert nên vẫn hiện khi tab chưa dựng.
 const BudgetScreen = lazy(() => import('../features/budget/BudgetScreen').then((m) => ({ default: m.BudgetScreen })));
 const HabitShell = lazy(() => import('../features/habits/HabitShell').then((m) => ({ default: m.HabitShell })));
+// Sức khỏe (D-120): gói riêng như Thói quen. Không nhập tĩnh bất cứ thứ gì của src/features/health từ vỏ app (trần 160 kB).
+const HealthShell = lazy(() => import('../features/health/HealthShell').then((m) => ({ default: m.HealthShell })));
 
 /** Chấm báo ở tab Ngân sách: có mục "Lưu ý", hoặc tháng này có danh mục vượt hạn mức / vượt kế hoạch. */
 function useBudgetAlert(): boolean {
@@ -151,18 +155,16 @@ function useBudgetAlert(): boolean {
 function Main({ tracker }: { tracker: TrackerId }) {
   useAppLifecycle(tracker);
   useWallets(); // cập nhật bảng tên ví dùng chung cho cả app (D-59)
-  const habits = tracker === 'habits';
   return (
     // relative: thanh tab nổi, mép cuộn mờ và tên khi giữ ngón tay đặt tuyệt đối theo khung này (D-63).
     <div className="relative flex h-full flex-col bg-nen">
-      {habits ? (
-        <ChunkBoundary onClose={() => void setActiveTracker('finance')}>
-          <Suspense fallback={<div className="min-h-0 flex-1" aria-busy="true" />}>
-            <HabitShell />
-          </Suspense>
-        </ChunkBoundary>
-      ) : (
+      {tracker === 'finance' ? (
         <FinanceShell />
+      ) : (
+        // Gói tracker tải lỗi (mất mạng lần đầu) thì đóng bảng báo lỗi là về Tài chính, không kẹt ở màn trống.
+        <ChunkBoundary key={tracker} onClose={() => void chooseTracker('finance')}>
+          <Suspense fallback={<div className="min-h-0 flex-1" aria-busy="true" />}>{tracker === 'habits' ? <HabitShell /> : <HealthShell />}</Suspense>
+        </ChunkBoundary>
       )}
       <Overlays />
     </div>

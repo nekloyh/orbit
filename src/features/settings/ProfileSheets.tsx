@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useSettings } from '../../app/hooks';
 import { useOnce } from '../../app/once';
+import { chooseTracker, useActiveTracker } from '../../app/tracker';
 import { useUI } from '../../app/ui';
-import { setActiveTracker, updateSettings } from '../../db/repo';
-import type { TrackerId } from '../../domain/types';
+import { updateSettings } from '../../db/repo';
 import { Button, StatusLabel, TextField } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
@@ -12,16 +12,16 @@ import { useChanged } from '../../ui/useChanged';
 export const TRACKERS = [
   { id: 'finance', name: 'Tài chính', sub: 'Thu chi, ngân sách, thống kê', ready: true },
   { id: 'habits', name: 'Thói quen', sub: 'Check-in hằng ngày, chuỗi ngày', ready: true },
-  { id: 'health', name: 'Sức khỏe', sub: 'Cân nặng, giấc ngủ, tập luyện', ready: false },
+  // D-120: bản thử, dữ liệu chưa có trong file sao lưu (src/app/tracker.ts).
+  { id: 'health', name: 'Sức khỏe', sub: 'Lịch tập, cân nặng · bản thử', ready: true },
   { id: 'time', name: 'Thời gian', sub: 'Giờ làm việc, dự án', ready: false },
 ] as const;
 
 /** Thiết kế "Chọn tracker" (H-01): chạm tracker đã có để chuyển; lựa chọn được nhớ khi mở lại app. */
 export function TrackerSheet({ onClose }: { onClose: () => void }) {
-  const settings = useSettings();
   const { popAll } = useUI();
   const switching = useOnce();
-  const active: TrackerId = settings?.activeTracker ?? 'finance';
+  const active = useActiveTracker();
   return (
     <Sheet title="Chọn tracker" onClose={onClose}>
       <ul className="m-0 list-none border-t border-ke-nhat p-0">
@@ -52,7 +52,7 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
                   onClick={() =>
                     void switching.run(async () => {
                       if (t.id !== active) {
-                        await setActiveTracker(t.id);
+                        await chooseTracker(t.id);
                         popAll(); // D-64: đổi từ Cài đặt thì về thẳng màn chính của tracker mới
                       }
                       onClose();

@@ -1,0 +1,262 @@
+import { describe, expect, it } from 'vitest';
+import { nextSession } from './engine';
+import {
+  EMPTY_HEALTH,
+  HEALTH_EXPORT_FORMAT,
+  HEALTH_EXPORT_VERSION,
+  HealthDataError,
+  activatePlan,
+  activePlanOf,
+  addMetric,
+  deleteMetric,
+  deletePlan,
+  discardSession,
+  exportAll,
+  finishSession,
+  importAll,
+  openEnvelope,
+  prefillLog,
+  prefillLogs,
+  readPlans,
+  readSessions,
+  saveSetup,
+  savePlan,
+  sealEnvelope,
+  sessionsOf,
+  sortedMetrics,
+  startSession,
+  updateSession,
+  type HealthData,
+} from './storeCore';
+import { WORKOUT_FORMAT, WORKOUT_VERSION, type Exercise, type Plan, type Session, type Target } from './types';
+
+const ex = (id: string, p: Partial<Exercise> = {}): Exercise => ({
+  id,
+  name: id,
+  equipment: 'máy',
+  unit: 'kg',
+  step: 5,
+  setup: [],
+  regions: [],
+  cues: [],
+  alternatives: [],
+  ...p,
+});
+
+function plan(title = 'Lịch thử', p: Partial<Plan> = {}): Plan {
+  return {
+    format: WORKOUT_FORMAT,
+    version: WORKOUT_VERSION,
+    title,
+    weeks: 2,
+    startDate: '2026-12-01',
+    schedule: { daysPerWeek: 2, weekdays: [1, 4] },
+    exercises: [ex('dap-dui', { regions: ['gối'] }), ex('keo-xo', { image: { kind: 'svg', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>' } }), ex('plank', { unit: 'thân', step: 0 })],
+    days: [
+      {
+        id: 'A',
+        name: 'Buổi A',
+        items: [
+          { exercise: 'dap-dui', sets: 3, reps: [10, 12], load: 50, restSec: 90 },
+          { exercise: 'keo-xo', sets: 2, reps: [8, 10], load: 30, restSec: 60 },
+          { exercise: 'plank', sets: 2, sec: 30, load: null, restSec: 45 },
+        ],
+      },
+      { id: 'B', name: 'Buổi B', items: [{ exercise: 'keo-xo', sets: 3, reps: [10, 12], load: 30, restSec: 60 }] },
+    ],
+    deloadWeeks: [],
+    ...p,
+  };
+}
+
+function withPlan(): { d: HealthData; planId: string } {
+  const r = savePlan(EMPTY_HEALTH, plan(), { activate: false }, 'p1', 1000);
+  return { d: r.data, planId: r.stored.id };
+}
+
+describe('lịch', () => {
+  it('lịch đầu tiên luôn là lịch đang dùng; lịch sau chỉ thành đang dùng khi activate, lịch cũ vẫn giữ', () => {
+    const { d } = withPlan();
+    expect(activePlanOf(d)?.id).toBe('p1');
+    const kept = savePlan(d, plan('Lịch 2'), { activate: false }, 'p2', 2000).data;
+    expect(activePlanOf(kept)?.id).toBe('p1');
+    const switched = savePlan(d, plan('Lịch 2'), { activate: true }, 'p2', 2000).data;
+    expect(switched.plans.map((p) => [p.id, p.active])).toEqual([
+      ['p1', false],
+      ['p2', true],
+    ]);
+  });
+
+  it('không sửa lịch đưa vào và không sửa dữ liệu cũ', () => {
+    const p = plan();
+    const before = JSON.stringify(p);
+    const { d } = withPlan();
+    const frozen = JSON.stringify(d);
+    savePlan(d, p, { activate: true }, 'p2', 2);
+    expect(JSON.stringify(p)).toBe(before);
+    expect(JSON.stringify(d)).toBe(frozen);
+  });
+
+  it('hình "same" lấy từ lịch đang dùng', () => {
+    const { d } = withPlan();
+    const next = plan('Lịch 2', { exercises: [ex('keo-xo', { image: { kind: 'same' } })] });
+    const r = savePlan(d, next, { activate: true }, 'p2', 2);
+    expect(r.stored.plan.exercises[0].image?.kind).toBe('svg');
+  });
+
+  it('đổi lịch đang dùng thì bỏ buổi đang tập của lịch cũ; xóa lịch đang dùng thì lịch nhập gần nhất lên thay', () => {
+    const { d, planId } = withPlan();
+    const p = activePlanOf(d)!.plan;
+    const started = startSession(d, { planId, next: nextSession(p, [], { kind: 'khỏe' }, '2026-12-01'), readiness: { kind: 'khỏe' }, today: '2026-12-01' }, 's1', 5).data;
+    const two = savePlan(started, plan('Lịch 2'), { activate: false }, 'p2', 2000).data;
+    const three = savePlan(two, plan('Lịch 3'), { activate: false }, 'p3', 3000).data;
+    expect(three.current?.id).toBe('s1');
+    expect(activatePlan(three, 'p2').current).toBeNull();
+    expect(activatePlan(three, 'khong-co')).toBe(three);
+    const after = deletePlan(three, 'p1');
+    expect(after.current).toBeNull();
+    expect(activePlanOf(after)?.id).toBe('p3');
+    expect(deletePlan(after, 'khong-co')).toBe(after);
+  });
+});
+
+describe('buổi tập', () => {
+  const target = (p: Partial<Target>): Target => ({ exercise: 'x', planned: 'x', sets: 3, reps: [10, 12], load: 40, unit: 'kg', restSec: 60, previous: [], reasons: [], ...p });
+
+  it('điền sẵn: số lần theo hiệp của lần trước, chưa có thì đáy khoảng lần; bài giữ thì số giây; mức theo đề bài; chưa xong', () => {
+    expect(prefillLog(target({ previous: [{ reps: 12, load: 35, done: true }, { reps: 11, load: 35, done: true }] })).sets).toEqual([
+      { reps: 12, load: 40, done: false },
+      { reps: 11, load: 40, done: false },
+      { reps: 10, load: 40, done: false },
+    ]);
+    expect(prefillLog(target({ reps: undefined, sec: 30, load: null, sets: 2 })).sets).toEqual([
+      { reps: 30, load: null, done: false },
+      { reps: 30, load: null, done: false },
+    ]);
+  });
+
+  it('bài bị bỏ vì đau vẫn có một dòng trong nhật ký, đúng thứ tự dòng lịch', () => {
+    const p = plan();
+    const next = nextSession(p, [], { kind: 'đau', regions: ['gối'] }, '2026-12-01');
+    expect(next.dropped.map((x) => x.planned)).toEqual(['dap-dui']);
+    expect(prefillLogs(next).map((l) => [l.planned, l.skipped ?? null, l.sets.length])).toEqual([
+      ['dap-dui', 'đau', 0],
+      ['keo-xo', null, 2],
+      ['plank', null, 2],
+    ]);
+  });
+
+  it('bắt đầu, ghi từng hiệp, xong: buổi xong sang danh sách đã xong, nextSession đi tiếp sang buổi B', () => {
+    const { d, planId } = withPlan();
+    const p = activePlanOf(d)!.plan;
+    const today = '2026-12-01';
+    const s = startSession(d, { planId, next: nextSession(p, [], { kind: 'khỏe' }, today), readiness: { kind: 'khỏe' }, today }, 's1', 10);
+    expect(s.session.status).toBe('đang tập');
+    // Chạm hai lần không ra hai buổi.
+    expect(startSession(s.data, { planId, next: nextSession(p, [], { kind: 'mệt' }, today), readiness: { kind: 'mệt' }, today }, 's2', 11).session.id).toBe('s1');
+
+    const ticked: Session = { ...s.session, index: 99, status: 'xong', exercises: s.session.exercises.map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x, done: true })) })) };
+    const u = updateSession(s.data, ticked);
+    expect(u.current?.index).toBe(0);
+    expect(u.current?.status).toBe('đang tập');
+    expect(u.current?.exercises[0].sets.every((x) => x.done)).toBe(true);
+
+    const f = finishSession(u, 's1', '  nhẹ  ', 20);
+    expect(f.data.current).toBeNull();
+    expect(f.session).toMatchObject({ status: 'xong', finishedAt: 20, note: 'nhẹ' });
+    expect(sessionsOf(f.data, planId).map((x) => x.id)).toEqual(['s1']);
+    expect(nextSession(p, sessionsOf(f.data, planId), { kind: 'khỏe' }, today).day.id).toBe('B');
+  });
+
+  it('ghi hay xong một buổi không còn đang tập là lỗi dữ liệu; bỏ buổi', () => {
+    const { d, planId } = withPlan();
+    const p = activePlanOf(d)!.plan;
+    const s = startSession(d, { planId, next: nextSession(p, [], { kind: 'khỏe' }, '2026-12-01'), readiness: { kind: 'khỏe' }, today: '2026-12-01' }, 's1', 1);
+    expect(() => updateSession(d, s.session)).toThrow(HealthDataError);
+    expect(() => finishSession(d, 's1', undefined, 2)).toThrow(HealthDataError);
+    expect(discardSession(s.data, 's1').current).toBeNull();
+    expect(discardSession(s.data, 'khac')).toBe(s.data);
+    expect(() => startSession(EMPTY_HEALTH, { planId: 'x', next: nextSession(p, [], { kind: 'khỏe' }, '2026-12-01'), readiness: { kind: 'khỏe' }, today: '2026-12-01' }, 's', 1)).toThrow(HealthDataError);
+  });
+});
+
+describe('cân nặng và số chỉnh máy', () => {
+  it('mỗi ngày một số, ghi lại cùng ngày là thay; ngoài 20–300 kg là lỗi; xếp mới nhất trước', () => {
+    let d = addMetric(EMPTY_HEALTH, { date: '2026-12-01', kg: 72.456 }, 'm1').data;
+    d = addMetric(d, { date: '2026-12-03', kg: 72 }, 'm2').data;
+    const again = addMetric(d, { date: '2026-12-01', kg: 71.5 }, 'm3');
+    expect(again.metric).toEqual({ id: 'm1', date: '2026-12-01', kg: 71.5 });
+    expect(sortedMetrics(again.data).map((m) => [m.id, m.kg])).toEqual([
+      ['m2', 72],
+      ['m1', 71.5],
+    ]);
+    expect(sortedMetrics(d)[1].kg).toBe(72.46);
+    expect(() => addMetric(d, { date: '2026-12-02', kg: 19.9 }, 'x')).toThrow(HealthDataError);
+    expect(() => addMetric(d, { date: '2026-12-02', kg: Number.NaN }, 'x')).toThrow(HealthDataError);
+    expect(() => addMetric(d, { date: '2/12', kg: 70 }, 'x')).toThrow(HealthDataError);
+    expect(deleteMetric(d, 'm1').metrics.map((m) => m.id)).toEqual(['m2']);
+  });
+
+  it('số chỉnh máy: bỏ ô trống, cắt chữ dài, không còn ô nào thì quên bài', () => {
+    const d = saveSetup(EMPTY_HEALTH, 'dap-dui', { ghế: ' 5 ', 'tựa lưng': '', đệm: 'x'.repeat(40) });
+    expect(d.setups).toEqual([{ exercise: 'dap-dui', values: { ghế: '5', đệm: 'x'.repeat(12) } }]);
+    expect(saveSetup(d, 'dap-dui', { ghế: '' }).setups).toEqual([]);
+  });
+});
+
+describe('xuất, nhập, phong bì', () => {
+  function full(): HealthData {
+    const { d, planId } = withPlan();
+    const p = activePlanOf(d)!.plan;
+    let data = startSession(d, { planId, next: nextSession(p, [], { kind: 'khỏe' }, '2026-12-01'), readiness: { kind: 'khỏe' }, today: '2026-12-01' }, 's1', 1).data;
+    data = finishSession(data, 's1', undefined, 2).data;
+    data = startSession(data, { planId, next: nextSession(p, data.sessions, { kind: 'đau', regions: ['vai', 'gối'] }, '2026-12-03'), readiness: { kind: 'đau', regions: ['vai', 'gối'] }, today: '2026-12-03' }, 's2', 3).data;
+    data = addMetric(data, { date: '2026-12-01', kg: 70 }, 'm1').data;
+    return saveSetup(data, 'dap-dui', { ghế: '5' });
+  }
+
+  it('xuất rồi nhập ra đúng dữ liệu cũ', () => {
+    const d = full();
+    const out = exportAll(d);
+    expect(out.format).toBe(HEALTH_EXPORT_FORMAT);
+    expect(out.version).toBe(HEALTH_EXPORT_VERSION);
+    expect(importAll(out)).toEqual(d);
+    expect(importAll(JSON.stringify(out))).toEqual(d);
+  });
+
+  it('nhập chặt: một mục hỏng là từ chối cả file', () => {
+    const out = exportAll(full());
+    expect(() => importAll({ ...out, metrics: [...out.metrics, { id: 'x', date: 'hôm qua', kg: 70 }] })).toThrow(/1 mục hỏng/);
+    expect(() => importAll({ ...out, format: 'khac' })).toThrow(HealthDataError);
+    expect(() => importAll({ ...out, version: 2 })).toThrow(/bản 2/);
+    expect(() => importAll('{không phải json')).toThrow(HealthDataError);
+  });
+
+  it('đọc từ kho thì khoan dung: bỏ mục hỏng, đếm số đã bỏ, giữ đúng một lịch đang dùng', () => {
+    const out = exportAll(full());
+    const two = [...out.plans, { ...out.plans[0], id: 'p2', active: true }];
+    const r = readPlans([...two, { id: 'hong' }]);
+    expect(r.dropped).toBe(1);
+    expect(r.value.filter((p) => p.active).map((p) => p.id)).toEqual(['p1']);
+    const none = readPlans(out.plans.map((p) => ({ ...p, active: false })));
+    expect(none.value[0].active).toBe(true);
+    // Buổi đang tập không được lẫn vào danh sách đã xong.
+    expect(readSessions([out.current]).value).toEqual([]);
+  });
+
+  it('SVG trong lịch đọc lại qua bộ lọc: hình hỏng thì bỏ hình, không bỏ lịch', () => {
+    const out = exportAll(full());
+    const bad = JSON.parse(JSON.stringify(out.plans));
+    bad[0].plan.exercises[1].image = { kind: 'svg', svg: '<svg><script>alert(1)</script></svg>' };
+    const r = readPlans(bad);
+    expect(r.dropped).toBe(0);
+    expect(r.value[0].plan.exercises[1].image).toBeUndefined();
+  });
+
+  it('phong bì: null là rỗng, chữ hỏng hay bản lạ là hỏng', () => {
+    expect(openEnvelope(sealEnvelope([1]))).toEqual({ data: [1], corrupt: false });
+    expect(openEnvelope(null)).toEqual({ data: undefined, corrupt: false });
+    expect(openEnvelope('{"v":9,"data":[]}').corrupt).toBe(true);
+    expect(openEnvelope('{hỏng').corrupt).toBe(true);
+  });
+});

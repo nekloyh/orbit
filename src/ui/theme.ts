@@ -4,3 +4,5 @@
  */
 export const SURFACE_TOP = '#fff0bf';
 export const PAPER = '#ffffff';
+/** D-120: màu thanh trạng thái khi tracker Sức khỏe đang ở một tab; trùng --color-cuc-quang-nen và mép trên của hero-suc-khoe. */
+export const HEALTH_TOP = '#e3f4ec';

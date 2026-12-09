@@ -6,6 +6,7 @@ import { shareOrDownload } from '../../app/files';
 import { useCategories, useSettings } from '../../app/hooks';
 import { useOnce } from '../../app/once';
 import { usePwa } from '../../app/pwa';
+import { TRACKER_NAMES, leaveHealth, useActiveTracker } from '../../app/tracker';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
 import { WIPE_PHRASE, isWipePhrase } from '../../domain/wipe';
@@ -23,6 +24,7 @@ function appUrl(): string {
 export function SettingsPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();
   const settings = useSettings();
+  const trackerName = TRACKER_NAMES[useActiveTracker()];
   const categories = useCategories();
   const aiKey = useLiveQuery(() => db.secrets.get('openai').then((s) => !!s), []);
   const pwa = usePwa();
@@ -66,9 +68,9 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
       <section className="mt-5">
         <SectionTitle>Chung</SectionTitle>
         {/* D-64: dải Tổng quan chỉ còn tên tháng và hồ sơ, nên đổi tracker nằm ở đây (Thói quen vẫn đổi được ở đầu màn Hôm nay). */}
-        <Row onClick={() => ui.openSheet({ name: 'tracker' })} ariaLabel={`Đổi tracker, đang chọn ${settings?.activeTracker === 'habits' ? 'Thói quen' : 'Tài chính'}`}>
+        <Row onClick={() => ui.openSheet({ name: 'tracker' })} ariaLabel={`Đổi tracker, đang chọn ${trackerName}`}>
           <span className="flex-1 text-[15px]">Tracker</span>
-          <span className="text-[13px] text-chu-phu">{settings?.activeTracker === 'habits' ? 'Thói quen' : 'Tài chính'}</span>
+          <span className="text-[13px] text-chu-phu">{trackerName}</span>
           <Icon name="forward" size={18} className="text-muc" />
         </Row>
         <LinkRow label="Nhắc ghi chép" value="thêm vào Lịch, 21:00" icon="share" onClick={calendarReminder} />
@@ -126,6 +128,9 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
               onClick={() =>
                 void wiping.run(async () => {
                   await wipeAllData();
+                  // Sức khỏe (D-120) chưa nằm trong Dexie: xóa kho localStorage của nó và về Tài chính.
+                  await import('../health/store').then((m) => m.healthStore.clearAll());
+                  leaveHealth();
                   await ensureSeed();
                   setWipe(false);
                   ui.setCard(null);

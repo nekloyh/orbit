@@ -7,6 +7,15 @@ import type { ReactNode } from 'react';
 import { NavSpacer } from './BottomNav';
 import { Paper } from './List';
 
+/**
+ * Màu khối đầu màn theo tracker: Trăng (Tài chính, Thói quen) hoặc Cực quang (Sức khỏe, D-120). Dải đứng yên --top và nền
+ * vùng cuộn đổi theo cùng màu để kéo quá mép trên không lộ màu khác.
+ */
+const TONES = {
+  trang: { scroll: 'band-top-vang nen-vang-tren', band: 'hero' },
+  'cuc-quang': { scroll: 'band-top-cuc-quang nen-cuc-quang-tren', band: 'hero-suc-khoe' },
+} as const;
+
 export function TabScroll({
   band,
   children,
@@ -14,6 +23,7 @@ export function TabScroll({
   paperClassName = '',
   bandClassName = '',
   flush = false,
+  tone = 'trang',
 }: {
   /** Phần trong khối Trăng. */
   band: ReactNode;
@@ -25,10 +35,11 @@ export function TabScroll({
   bandClassName?: string;
   /** Phần nền đất không có lề ngang: các khối bên trong tự đặt lề (dòng danh sách lề 20). */
   flush?: boolean;
+  tone?: keyof typeof TONES;
 }) {
   return (
-    <div className="band-top-vang nen-vang-tren scroll-pb-nav flex h-full flex-col overflow-y-auto overscroll-none" data-testid={testId}>
-      <div className={`hero relative z-[1] flex shrink-0 flex-col px-4 pb-6 ${bandClassName}`} data-testid="tab-band">
+    <div className={`${TONES[tone].scroll} scroll-pb-nav flex h-full flex-col overflow-y-auto overscroll-none`} data-testid={testId}>
+      <div className={`${TONES[tone].band} relative z-[1] flex shrink-0 flex-col px-4 pb-6 ${bandClassName}`} data-testid="tab-band">
         {band}
       </div>
       {/* Nền đất chạy lên dưới khối Trăng 36 pt, để sau hai góc bo là nền đất chứ không phải nền vùng cuộn. */}

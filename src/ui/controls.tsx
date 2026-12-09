@@ -390,11 +390,14 @@ export function TextField({
   min,
   error,
   autoFocus,
+  inputMode,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  /** Bàn phím của máy: `decimal` cho số có phần lẻ (cân nặng). */
+  inputMode?: 'decimal' | 'numeric';
   /** password: ô dán key, không tự sửa chữ, không gợi ý. */
   type?: 'text' | 'date' | 'password';
   max?: string;
@@ -411,6 +414,7 @@ export function TextField({
         max={max}
         min={min}
         autoFocus={autoFocus}
+        inputMode={inputMode}
         placeholder={placeholder}
         aria-invalid={error ? true : undefined}
         autoComplete={type === 'password' ? 'off' : undefined}
@@ -473,11 +477,12 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="py-4 text-[13px] leading-5 text-chu-phu">{children}</p>;
 }
 
-export function Avatar({ name, size = 40 }: { name?: string; size?: number }) {
+/** `letterClass`: màu chữ cái (mặc định Nắng; tracker Sức khỏe dùng Cực quang, D-120). */
+export function Avatar({ name, size = 40, letterClass = 'text-vang-dam' }: { name?: string; size?: number; letterClass?: string }) {
   const letter = (name?.trim()[0] ?? 'O').toUpperCase();
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-full bg-muc font-semibold text-vang-dam"
+      className={`flex shrink-0 items-center justify-center rounded-full bg-muc font-semibold ${letterClass}`}
       style={{ width: size, height: size, fontSize: size >= 44 ? 17 : 15 }}
       aria-hidden="true"
     >

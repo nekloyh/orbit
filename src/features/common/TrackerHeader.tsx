@@ -4,7 +4,8 @@ import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
 import { Avatar, DropButton } from '../../ui/controls';
 
-export function TrackerHeader({ name }: { name: string }) {
+/** `tone`: màu khối đầu màn mà hàng này nằm trên (chấm báo bản mới có viền cùng màu nền; Sức khỏe không dùng vàng, D-120). */
+export function TrackerHeader({ name, tone = 'trang' }: { name: string; tone?: 'trang' | 'cuc-quang' }) {
   const ui = useUI();
   const settings = useSettings();
   const pwa = usePwa();
@@ -14,8 +15,12 @@ export function TrackerHeader({ name }: { name: string }) {
         {name}
       </DropButton>
       <button type="button" onClick={() => ui.push({ name: 'settings' })} aria-label="Tài khoản và cài đặt" className="press hit">
-        <Avatar name={settings?.name} />
-        {pwa.needRefresh && <span className="absolute -top-0.5 -right-0.5 h-[11px] w-[11px] rounded-full bg-cham-bao shadow-[0_0_0_2px_var(--color-vang)]" />}
+        <Avatar name={settings?.name} letterClass={tone === 'trang' ? undefined : 'text-cuc-quang'} />
+        {pwa.needRefresh && (
+          <span
+            className={`absolute -top-0.5 -right-0.5 h-[11px] w-[11px] rounded-full bg-cham-bao ${tone === 'trang' ? 'shadow-[0_0_0_2px_var(--color-vang)]' : 'shadow-[0_0_0_2px_var(--color-cuc-quang-nen)]'}`}
+          />
+        )}
       </button>
     </header>
   );

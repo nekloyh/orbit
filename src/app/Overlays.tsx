@@ -24,6 +24,10 @@ const LOADERS = {
   // Hết vòng (D-67): mỗi tháng hiện một lần nên không nằm trong gói chính.
   round: () => import('../features/round/RoundScreen'),
   habits: () => import('../features/habits/HabitSheet'),
+  // Sức khỏe (D-120): trang và bảng của tracker, cùng gói tải sau với HealthShell. Không tải sẵn khi đang ở tracker khác.
+  healthSession: () => import('../features/health/SessionPage'),
+  healthImport: () => import('../features/health/ImportPage'),
+  healthQuickLog: () => import('../features/health/QuickLogSheet'),
   ask: () => import('../features/ask/AskPage'),
   split: () => import('../features/split/SplitPage'),
   // Bảng ít dùng tải sau để gói chính còn chỗ (B-05, D-55).
@@ -77,6 +81,9 @@ const WalletsPage = named(LOADERS.wallets, 'WalletsPage');
 const AiPage = named(LOADERS.ai, 'AiPage');
 const RoundScreen = named(LOADERS.round, 'RoundScreen');
 const HabitSheet = named(LOADERS.habits, 'HabitSheet');
+const SessionPage = named(LOADERS.healthSession, 'SessionPage');
+const ImportPage = named(LOADERS.healthImport, 'ImportPage');
+const QuickLogSheet = named(LOADERS.healthQuickLog, 'QuickLogSheet');
 const AskPage = named(LOADERS.ask, 'AskPage');
 const SplitPage = named(LOADERS.split, 'SplitPage');
 const NewGoalSheet = named(LOADERS.newGoal, 'NewGoalSheet');
@@ -86,13 +93,14 @@ const MonthSheet = named(LOADERS.month, 'MonthSheet');
 
 /**
  * Tải sẵn các gói trang nhỏ khi app rảnh (sau lần vẽ đầu) để lần mở đầu không chờ; lỗi thì bỏ qua, mở trang sẽ tải lại.
- * Gói Sao lưu (có Zod, lớn nhất) chỉ tải khi mở trang Sao lưu (B-05).
+ * Gói Sao lưu (có Zod, lớn nhất) chỉ tải khi mở trang Sao lưu (B-05). Gói Sức khỏe tải cùng HealthShell khi mở tracker đó:
+ * tải sẵn ở tracker khác là chạy kho và kho hình của Sức khỏe cho người không dùng.
  */
 function usePrefetchPages() {
   useEffect(() => {
     const run = () =>
       Object.entries(LOADERS).forEach(([name, load]) => {
-        if (name !== 'backup') void load().catch(() => undefined);
+        if (name !== 'backup' && !name.startsWith('health')) void load().catch(() => undefined);
       });
     const id = window.setTimeout(run, 1500);
     return () => window.clearTimeout(id);
@@ -138,6 +146,10 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
       return <AskPage onBack={onBack} />;
     case 'splits':
       return <SplitPage onBack={onBack} />;
+    case 'health-session':
+      return <SessionPage sessionId={route.sessionId} onBack={onBack} />;
+    case 'health-import':
+      return <ImportPage onBack={onBack} />;
   }
 }
 
@@ -159,6 +171,8 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
       return <ProfileSheet onClose={onClose} />;
     case 'habit':
       return <HabitSheet id={route.id} onClose={onClose} />;
+    case 'health-quick-log':
+      return <QuickLogSheet onClose={onClose} />;
   }
 }
 

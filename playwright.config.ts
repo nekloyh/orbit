@@ -80,9 +80,10 @@ export default defineConfig({
         },
         {
           // D-75: máy thứ hai. Chỉ chạy e2e/android.spec.ts (bố cục và nút Quay lại) và e2e/a11y.spec.ts (tiêu điểm,
-          // vùng chạm, lời theo máy; D-108) để cổng không dài gấp đôi.
+          // vùng chạm, lời theo máy; D-108) để cổng không dài gấp đôi. Thêm e2e/suc-khoe.spec.ts (D-120): máy phụ không chạy
+          // được WebKit, nên tracker Sức khỏe cần một project Chromium để thử ngay trên máy.
           name: 'galaxy-s9plus',
-          testMatch: /(android|a11y)\.spec\.ts/,
+          testMatch: /(android|a11y|suc-khoe[a-z-]*)\.spec\.ts/,
           use: GALAXY_S9PLUS,
         },
         {

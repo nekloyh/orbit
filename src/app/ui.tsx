@@ -57,7 +57,11 @@ export type PageRoute =
   | { name: 'summary'; month: string }
   | { name: 'review'; weekStart: string }
   | { name: 'ask' }
-  | { name: 'splits' };
+  | { name: 'splits' }
+  // Sức khỏe (D-120): màn Đang tập (toàn màn hình, mỗi bài một màn) và Nhập lịch tập. Mở bằng openSession/openImport ở
+  // src/features/health/nav.ts; trang nằm trong gói tải sau của Sức khỏe.
+  | { name: 'health-session'; sessionId: string }
+  | { name: 'health-import' };
 
 export type SheetRoute =
   | { name: 'new-goal'; template?: GoalTemplate; target?: number; initialSave?: number }
@@ -68,7 +72,9 @@ export type SheetRoute =
   | { name: 'month'; current: string; tracker?: 'habits' }
   | { name: 'tracker' }
   | { name: 'profile' }
-  | { name: 'habit'; id?: string };
+  | { name: 'habit'; id?: string }
+  /** Sức khỏe: Ghi nhanh (cân nặng), mở từ nút + của tracker. */
+  | { name: 'health-quick-log' };
 
 /** Thông điệp insight đang hiện; logId để ghi nhận đã đóng. */
 export interface InsightCard {

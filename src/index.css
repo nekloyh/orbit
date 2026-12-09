@@ -38,6 +38,14 @@
   --color-nen: #eceae4;
   /* Rãnh lõm: tab đang chọn, phím xóa, nút "Khác". */
   --color-ranh: #dfdcd4;
+  /*
+   * D-120: màu riêng của tracker Sức khỏe, thay Trăng và Nắng (không dùng vàng ở tracker này). Chữ và thanh tiến độ màu
+   * Cực quang đậm dùng token thu (#0f7553) có sẵn. cuc-quang: nút + và hình tô; cuc-quang-nhat: nền nhấn nhẹ;
+   * cuc-quang-nen: mép trên khối đầu màn, dải đứng yên --top và màu thanh trạng thái (HEALTH_TOP trong src/ui/theme.ts).
+   */
+  --color-cuc-quang: #7ed3b2;
+  --color-cuc-quang-nhat: #ddf2e8;
+  --color-cuc-quang-nen: #e3f4ec;
 
   /* Tên cũ, trỏ sang bảng màu mới (các trang phụ dùng). */
   --color-bg: #ffffff;
@@ -222,6 +230,9 @@
 @utility band-top-vang {
   border-top: var(--top) solid var(--color-vang);
 }
+@utility band-top-cuc-quang {
+  border-top: var(--top) solid var(--color-cuc-quang-nen);
+}
 /*
  * D-69: khối Trăng của mỗi tab và màn Ghi: bo đáy 36, sáng dần về phía trên trái, bóng ngả vàng đổ xuống nền đất.
  * Mép trên đúng màu Trăng phẳng để liền với dải đứng yên --top phía trên (không có vệt sáng ở chỗ nối).
@@ -236,6 +247,18 @@
     inset 0 -1.5px 0 rgb(255 255 255 / 0.6),
     0 2px 4px rgb(140 98 0 / 0.08),
     0 18px 28px -18px rgb(140 98 0 / 0.45);
+}
+/* D-120: khối đầu màn của tracker Sức khỏe: cùng khuôn với hero (bo đáy 36, vệt sáng trên trái), màu Cực quang, bóng ngả xanh. */
+@utility hero-suc-khoe {
+  background:
+    radial-gradient(70% 50% at 28% 40%, rgb(244 252 248 / 0.85), rgb(244 252 248 / 0) 70%),
+    linear-gradient(180deg, #e3f4ec 0%, #cbeadc 100%);
+  background-color: var(--color-cuc-quang-nen);
+  border-radius: 0 0 36px 36px;
+  box-shadow:
+    inset 0 -1.5px 0 rgb(255 255 255 / 0.6),
+    0 2px 4px rgb(15 117 83 / 0.08),
+    0 18px 28px -18px rgb(15 117 83 / 0.4);
 }
 /* Thẻ trắng nổi trên nền đất: vành sáng, bóng bốn lớp ngả màu nền (một hướng sáng từ trên). */
 @utility card {
@@ -282,6 +305,9 @@
  */
 @utility nen-vang-tren {
   background-image: linear-gradient(var(--color-vang) 50%, var(--color-nen) 50%);
+}
+@utility nen-cuc-quang-tren {
+  background-image: linear-gradient(var(--color-cuc-quang-nen) 50%, var(--color-nen) 50%);
 }
 @utility pb-safe {
   padding-bottom: var(--safe-bottom);

@@ -8,13 +8,17 @@ import { roundDue } from '../domain/round';
 import { db } from '../db/schema';
 import { dueOccurrences } from '../domain/recurring';
 import { getSettings, loadInsightContext, logInsight, pruneInsightLogs, updateSettings } from '../db/repo';
-import type { TrackerId } from '../domain/types';
+import type { Settings, TrackerId } from '../domain/types';
 import { usePwa } from './pwa';
+import { activeTrackerOf } from './tracker';
 import { type Card, useUI } from './ui';
 
 type Reason = 'start' | 'resume' | 'day';
 
 let running = false;
+
+/** Thẻ, Hết vòng và Kỷ lục là của Tài chính: đang ở tracker khác (Thói quen, Sức khỏe) thì không chọn, không báo. */
+const financeHidden = (s: Settings): boolean => activeTrackerOf(s) !== 'finance';
 
 async function ensurePersisted(): Promise<void> {
   try {
@@ -30,9 +34,9 @@ async function ensurePersisted(): Promise<void> {
 /** Định kỳ đến hạn được ưu tiên; nếu không, giữ thẻ đang hiện (khi quay lại app) hoặc chọn 1 thẻ mới. */
 async function nextCard(now: number, current: Card | null): Promise<Card | null> {
   const ctx = await loadInsightContext(now);
-  // Thẻ Tài chính chỉ hiện ở tracker Tài chính: đang ở Thói quen thì không chọn, không ghi nhật ký
+  // Thẻ Tài chính chỉ hiện ở tracker Tài chính: đang ở Thói quen hay Sức khỏe thì không chọn, không ghi nhật ký
   // (không tiêu mất lượt của các quy tắc chỉ hiện một lần). Chuyển về Tài chính thì chọn lại.
-  if (ctx.settings.activeTracker === 'habits') return null;
+  if (financeHidden(ctx.settings)) return null;
   if (ctx.recurrings.some((r) => dueOccurrences(r, ctx.today, 1).length > 0)) return { type: 'recurring' };
   if (current?.type === 'insight') return current;
   // D-63: bộ máy insight là gói riêng (tải sau gói chính), lần mở đầu tải nó ở đây.
@@ -45,7 +49,7 @@ async function nextCard(now: number, current: Card | null): Promise<Card | null>
 /** Hết vòng (D-67): lần mở đầu tiên của tháng mới, nếu tháng trước có kế hoạch và chưa xem. Chỉ ở tracker Tài chính. */
 async function checkRound(today: string, setRound: (f: (r: string | null) => string | null) => void): Promise<boolean> {
   const settings = await getSettings();
-  if (!settings.onboardingDone || settings.activeTracker === 'habits') return false;
+  if (!settings.onboardingDone || financeHidden(settings)) return false;
   const prev = addMonths(monthOf(today), -1);
   const due = roundDue(today, settings.roundSeen, await db.monthPlans.get(prev));
   if (due) setRound((r) => r ?? due);
@@ -106,9 +110,9 @@ export function useAppLifecycle(tracker: TrackerId): void {
   const runRef = useRef<((reason: Reason) => Promise<void>) | null>(null);
   const lastTracker = useRef(tracker);
 
-  // Từ Thói quen chuyển về Tài chính: chọn thẻ "Lưu ý" ngay, không đợi lần mở app sau.
+  // Từ Thói quen hay Sức khỏe chuyển về Tài chính: chọn thẻ "Lưu ý" ngay, không đợi lần mở app sau.
   useEffect(() => {
-    if (tracker === 'finance' && lastTracker.current === 'habits') void runRef.current?.('resume');
+    if (tracker === 'finance' && lastTracker.current !== 'finance') void runRef.current?.('resume');
     lastTracker.current = tracker;
   }, [tracker]);
 
@@ -140,13 +144,13 @@ export function useAppLifecycle(tracker: TrackerId): void {
         // Điều kiện báo xét ngay lúc này như trước v0.15 (chưa xong onboarding thì không đọc, không báo), và xét lại lúc
         // chạy (đã mở Hết vòng hay chuyển sang Thói quen trong lúc chờ thì thôi).
         const s = await getSettings();
-        const allowed = !roundDueNow && latest.current.ui.round === null && s.activeTracker !== 'habits';
+        const allowed = !roundDueNow && latest.current.ui.round === null && !financeHidden(s);
         scheduleRecordCheck(
           today,
           {
             onboarded: !!s.onboardingDone,
             resume: reason === 'resume',
-            canAnnounce: async () => allowed && latest.current.ui.round === null && (await getSettings()).activeTracker !== 'habits',
+            canAnnounce: async () => allowed && latest.current.ui.round === null && !financeHidden(await getSettings()),
           },
           (t) => latest.current.ui.showToast(t),
         );

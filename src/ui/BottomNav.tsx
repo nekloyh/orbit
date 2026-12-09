@@ -71,6 +71,15 @@ function useHold() {
   return { held, bind };
 }
 
+/**
+ * Màu ô nút +: Nắng cho Tài chính và Thói quen; Cực quang cho Sức khỏe (D-120, tracker đó không dùng vàng).
+ * Chuỗi lớp của Nắng giữ nguyên từng ký tự để ảnh chụp các màn Tài chính không đổi điểm ảnh nào.
+ */
+const FAB_TONE = {
+  nang: 'bg-vang-dam shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_4px_8px_-4px_rgba(168,116,0,0.6)]',
+  'cuc-quang': 'bg-cuc-quang shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_4px_8px_-4px_rgba(15,117,83,0.6)]',
+} as const;
+
 export function BottomNav<T extends string>({
   tabs,
   active,
@@ -80,7 +89,7 @@ export function BottomNav<T extends string>({
   tabs: NavTab<T>[];
   active: T;
   onTab: (id: T) => void;
-  fab: { label: string; onClick: () => void; testId?: string };
+  fab: { label: string; onClick: () => void; testId?: string; tone?: keyof typeof FAB_TONE };
 }) {
   const { held, bind } = useHold();
   const half = Math.ceil(tabs.length / 2);
@@ -98,7 +107,7 @@ export function BottomNav<T extends string>({
             data-testid={fab.testId}
             {...bind({ label: fab.label, icon: 'plus' }, fab.onClick)}
           >
-            <span className="flex h-10 w-12 items-center justify-center rounded-[14px] bg-vang-dam text-muc shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_4px_8px_-4px_rgba(168,116,0,0.6)] transition-transform duration-75 group-active:scale-95">
+            <span className={`flex h-10 w-12 items-center justify-center rounded-[14px] text-muc transition-transform duration-75 group-active:scale-95 ${FAB_TONE[fab.tone ?? 'nang']}`}>
               <Icon name="plus" size={24} stroke={2.4} />
             </span>
           </button>

@@ -228,13 +228,16 @@ export interface Settings {
   walletOpening?: Record<string, number>; // số dư đầu từng ví (B-02)
   wallets?: { id: string; name: string; archived?: boolean }[]; // danh sách ví của người dùng (D-59); không có là ba ví có sẵn
   ai?: AiSettings;
-  /** Tracker đang mở (H-01); không có là Tài chính. */
-  activeTracker?: TrackerId;
+  /** Tracker đang mở (H-01); không có là Tài chính. Sức khỏe chưa lưu ở đây (src/app/tracker.ts). */
+  activeTracker?: SavedTrackerId;
   /** Tháng gần nhất đã xem màn Hết vòng (YYYY-MM, D-67). */
   roundSeen?: string;
 }
 
-export type TrackerId = 'finance' | 'habits';
+/** Tracker lưu được trong cài đặt và file sao lưu (src/db/backup.ts chỉ nhận hai giá trị này). */
+export type SavedTrackerId = 'finance' | 'habits';
+/** Sức khỏe (D-120) là bản thử: lựa chọn nằm ở localStorage cho tới khi máy chính thêm 'health' vào lược đồ và file sao lưu. */
+export type TrackerId = SavedTrackerId | 'health';
 
 /** Thói quen (H-02). perWeek = 7 là "mỗi ngày"; 1–6 là "N ngày mỗi tuần", chuỗi tính theo tuần. */
 export interface Habit {

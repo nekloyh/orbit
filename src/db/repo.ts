@@ -22,7 +22,7 @@ import type {
   QuickAdd,
   Recurring,
   Settings,
-  TrackerId,
+  SavedTrackerId,
   Transaction,
   TxKind,
 } from '../domain/types';
@@ -766,7 +766,7 @@ export async function loadInsightContext(now = Date.now(), aroundDate?: string):
 
 // ---------- Thói quen (v0.3, H-01–H-03) ----------
 
-export async function setActiveTracker(tracker: TrackerId): Promise<void> {
+export async function setActiveTracker(tracker: SavedTrackerId): Promise<void> {
   await updateSettings({ activeTracker: tracker });
 }
 
