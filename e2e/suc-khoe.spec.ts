@@ -1,23 +1,9 @@
 /** v0.17 tracker Sức khỏe (D-120): chọn tracker, Hôm nay (trống, dữ liệu mẫu, sẵn sàng, đau), Ghi nhanh cân nặng. */
 import type { Page } from '@playwright/test';
-import { expect, fab, finishOnboarding, openTrackerSheet, test } from './fixtures';
-
-async function switchTracker(page: Page, name: 'Sức khỏe' | 'Tài chính') {
-  const sheet = await openTrackerSheet(page);
-  await sheet.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-  await expect(sheet).toHaveCount(0);
-}
+import { expect, fab, finishOnboarding, openHealth, openTrackerSheet, switchTracker, test } from './fixtures';
 
 const targets = (page: Page) => page.getByTestId('health-target');
 const chips = (page: Page) => page.getByRole('group', { name: 'Hôm nay thấy thế nào?' });
-
-/** Onboarding, sang Sức khỏe, rồi mở lại app với `?suckhoe-demo=1` để gieo dữ liệu mẫu (lịch mẫu 1a, 4 buổi đã tập). */
-async function openDemo(page: Page) {
-  await finishOnboarding(page);
-  await switchTracker(page, 'Sức khỏe');
-  await page.goto('./?suckhoe-demo=1');
-  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
-}
 
 test('chọn Sức khỏe từ Cài đặt: màu riêng, trống thì mời tạo lịch, nhớ khi mở lại, quay về Tài chính', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -48,10 +34,12 @@ test('chọn Sức khỏe từ Cài đặt: màu riêng, trống thì mời tạ
   await switchTracker(page, 'Tài chính');
   await expect(fab(page)).toBeVisible();
   await expect(page.getByTestId('health-shell')).toHaveCount(0);
+  // Màu thông báo Cực quang chỉ ở Sức khỏe: về Tài chính thì thông báo lại màu Trăng, Nắng như cũ.
+  expect(await page.evaluate(() => document.documentElement.dataset.tracker)).toBeUndefined();
 });
 
 test('Hôm nay với dữ liệu mẫu: buổi 5/18, lý do tăng tạ, Hơi mệt bớt hiệp, Đau gối bỏ bài, bắt đầu rồi tiếp tục', async ({ app: page }) => {
-  await openDemo(page);
+  await openHealth(page, { demo: true });
   await expect(page.getByTestId('health-today-line')).toContainText('buổi 5/18');
   await expect(page.getByTestId('health-summary')).toHaveText(/^6 bài · khoảng \d+ phút$/);
   await expect(targets(page)).toHaveCount(6);
@@ -93,8 +81,7 @@ test('Hôm nay với dữ liệu mẫu: buổi 5/18, lý do tăng tạ, Hơi m�
 });
 
 test('Ghi nhanh cân nặng: kiểm 20–300 kg, nhận dấu phẩy, danh sách gần đây, xóa có hoàn tác', async ({ app: page }) => {
-  await finishOnboarding(page);
-  await switchTracker(page, 'Sức khỏe');
+  await openHealth(page);
   await page.getByTestId('fab-health').click();
   const sheet = page.getByRole('dialog', { name: 'Ghi nhanh' });
   await expect(sheet.getByLabel('Ngày')).toHaveValue('2026-12-01');
@@ -105,6 +92,9 @@ test('Ghi nhanh cân nặng: kiểm 20–300 kg, nhận dấu phẩy, danh sách
   await sheet.getByTestId('health-kg-save').click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId('toast')).toContainText('Đã ghi 72,5 kg');
+  // D-120: không vàng ở tracker này: chữ thông báo và "Hoàn tác" màu Cực quang (#DDF2E8, #7ED3B2), không phải Trăng, Nắng.
+  await expect(page.getByTestId('toast').locator('span').first()).toHaveCSS('color', 'rgb(221, 242, 232)');
+  await expect(page.getByTestId('toast').getByRole('button', { name: 'Hoàn tác' })).toHaveCSS('color', 'rgb(126, 211, 178)');
 
   await page.getByTestId('fab-health').click();
   const rows = page.getByRole('dialog', { name: 'Ghi nhanh' }).getByTestId('health-kg-row');

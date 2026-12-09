@@ -174,6 +174,24 @@ export function sessionLines(plan: Plan, session: Session): LogLine[] {
   });
 }
 
+/**
+ * Lời hỏi trước khi xóa một buổi đã tập (Nhật ký buổi → Xóa buổi này): nói đúng việc sẽ xảy ra với tiến độ. Xóa buổi cuối thì buổi
+ * kế tiếp lùi lại; xóa buổi giữa thì buổi đó thành chưa tập, các buổi sau giữ nguyên (buổi kế tiếp tính từ buổi cuối, engine.ts).
+ */
+export function deleteSessionText(plan: Plan, history: readonly Session[], session: Session): string {
+  const finished = finishedSessions(history);
+  const parts = ['Các hiệp đã ghi của buổi này sẽ mất.'];
+  if (finished.at(-1)?.id === session.id) {
+    const prev = finished.at(-2);
+    const next = prev ? prev.index + 1 : 0;
+    parts.push(`Buổi kế tiếp lùi về ${dayAt(plan, next)?.name ?? `Buổi ${next + 1}`} (buổi ${next + 1}).`);
+  } else {
+    parts.push('Buổi này thành chưa tập; các buổi sau giữ nguyên.');
+  }
+  parts.push('Không hoàn tác được.');
+  return parts.join(' ');
+}
+
 // ───────────────────────── Lịch theo tuần ─────────────────────────
 
 export interface WeekSlot {

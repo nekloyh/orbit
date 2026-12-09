@@ -41,7 +41,7 @@
   /*
    * D-120: màu riêng của tracker Sức khỏe, thay Trăng và Nắng (không dùng vàng ở tracker này). Chữ và thanh tiến độ màu
    * Cực quang đậm dùng token thu (#0f7553) có sẵn. cuc-quang: nút + và hình tô; cuc-quang-nhat: nền nhấn nhẹ;
-   * cuc-quang-nen: mép trên khối đầu màn, dải đứng yên --top và màu thanh trạng thái (HEALTH_TOP trong src/ui/theme.ts).
+   * cuc-quang-nen: mép trên khối đầu màn, dải đứng yên --top và màu thanh trạng thái (HEALTH_TOP trong src/features/health/tone.ts).
    */
   --color-cuc-quang: #7ed3b2;
   --color-cuc-quang-nhat: #ddf2e8;
@@ -259,6 +259,17 @@
     inset 0 -1.5px 0 rgb(255 255 255 / 0.6),
     0 2px 4px rgb(15 117 83 / 0.08),
     0 18px 28px -18px rgb(15 117 83 / 0.4);
+}
+/*
+ * D-120: thông báo và tên tab khi giữ ngón tay dùng chữ Trăng, "Hoàn tác" màu Nắng. Ở tracker Sức khỏe (HealthShell đặt
+ * data-tracker="health" trên <html>) đổi sang Cực quang, vì tracker này không dùng vàng. Tài chính, Thói quen không đổi.
+ */
+:root[data-tracker='health'] .toast-pill,
+:root[data-tracker='health'] .nav-hud {
+  color: var(--color-cuc-quang-nhat);
+}
+:root[data-tracker='health'] .toast-undo {
+  color: var(--color-cuc-quang);
 }
 /* Thẻ trắng nổi trên nền đất: vành sáng, bóng bốn lớp ngả màu nền (một hướng sáng từ trên). */
 @utility card {

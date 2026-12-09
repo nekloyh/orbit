@@ -211,6 +211,15 @@ export function discardSession(d: HealthData, id: string): HealthData {
   return d.current?.id === id ? { ...d, current: null } : d;
 }
 
+/**
+ * Xóa một buổi đã xong (tập nhầm, ghi nhầm). Các buổi khác giữ nguyên thứ tự của chúng: buổi sau tính tiếp từ buổi đã xong có
+ * thứ tự lớn nhất, nên xóa buổi cuối là lùi tiến độ một buổi, xóa buổi giữa thì để lại một chỗ trống trong tuần đó. Id không phải
+ * buổi đã xong (kể cả buổi đang tập) thì không đổi gì.
+ */
+export function deleteSession(d: HealthData, id: string): HealthData {
+  return d.sessions.some((s) => s.id === id) ? { ...d, sessions: d.sessions.filter((s) => s.id !== id) } : d;
+}
+
 // ───────────────────────── Cân nặng, số chỉnh máy ─────────────────────────
 
 /** Cân nặng mới nhất trước. */

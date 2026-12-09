@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, addMonths, dateInMonth, dayHeadingParts, daysInMonth, daysLeftInMonth, diffDays, formatDayLabel, formatDue, isISODate, toISODate, weekday, weekStart } from './dates';
+import { addDays, addMonths, dateInMonth, dayHeadingParts, daysInMonth, daysLeftInMonth, diffDays, formatDue, isISODate, toISODate, weekday, weekStart } from './dates';
 
 describe('dates', () => {
   it('toISODate dùng giờ máy', () => {
@@ -39,13 +39,6 @@ describe('dates', () => {
     expect(weekday('2026-11-29')).toBe(0); // Chủ nhật
     expect(weekStart('2026-11-29')).toBe('2026-11-23');
     expect(weekStart('2026-11-30')).toBe('2026-11-30');
-  });
-
-  it('nhãn ngày', () => {
-    expect(formatDayLabel('2026-11-30', '2026-11-30')).toBe('Hôm nay');
-    expect(formatDayLabel('2026-11-29', '2026-11-30')).toBe('Hôm qua');
-    expect(formatDayLabel('2026-11-27', '2026-11-30')).toBe('Thứ Sáu, 27/11');
-    expect(formatDayLabel('2025-11-27', '2026-11-30')).toBe('Thứ Năm, 27/11/2025');
   });
 
   it('nhãn hạn trả', () => {

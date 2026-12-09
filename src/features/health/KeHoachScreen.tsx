@@ -25,6 +25,7 @@ import { useAction } from './plan/useAction';
 import { useCopy } from './plan/useCopy';
 import { healthStore } from './store';
 import { StorageNotice } from './StorageNotice';
+import { HEALTH_TONE } from './tone';
 
 const PROMPT_TITLE = 'Chép lời nhắc';
 const LOG_TITLE = 'Chép nhật ký';
@@ -40,16 +41,20 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
   const remove = useAction();
 
   // Nhập lịch từ tab này xong (lịch đang dùng đổi) thì về Hôm nay: buổi đầu của lịch mới nằm ở đó.
+  // Trang Nhập lịch đóng mà không đổi lịch (Quay lại) thì thôi chờ: xóa lịch hay dùng lại lịch cũ sau đó không nhảy tab.
   const importing = useRef(false);
   const planId = stored?.id ?? null;
   const seenPlan = useRef(planId);
+  const importOpen = ui.pages.some((p) => p.name === 'health-import');
   useEffect(() => {
     if (importing.current && planId !== seenPlan.current) {
       importing.current = false;
       goTab('homnay');
+    } else if (!importOpen) {
+      importing.current = false;
     }
     seenPlan.current = planId;
-  }, [planId, goTab]);
+  }, [planId, importOpen, goTab]);
   const startImport = () => {
     importing.current = true;
     openImport(ui);
@@ -63,13 +68,13 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
     </p>
   );
 
-  if (!health.ready) return <TabScroll testId="health-kehoach-scroll" tone="cuc-quang" band={header}>{null}</TabScroll>;
+  if (!health.ready) return <TabScroll testId="health-kehoach-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 
   if (!stored) {
     return (
       <TabScroll
         testId="health-kehoach-scroll"
-        tone="cuc-quang"
+        tone={HEALTH_TONE}
         paperClassName="pt-3"
         band={
           <>
@@ -127,7 +132,7 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
     <>
       <TabScroll
         testId="health-kehoach-scroll"
-        tone="cuc-quang"
+        tone={HEALTH_TONE}
         paperClassName="pt-3"
         band={
           <>

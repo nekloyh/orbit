@@ -7,6 +7,7 @@ import {
   cycleRecords,
   cycleStartDate,
   dateLabel,
+  deleteSessionText,
   effortLabel,
   exerciseProgress,
   finishedSessions,
@@ -445,5 +446,17 @@ describe('ngày bắt đầu chu kỳ', () => {
     expect(cycleStartDate(makePlan(), [])).toBe('2026-12-07');
     expect(cycleStartDate(makePlan(), [A0('2026-12-03')])).toBe('2026-12-03');
     expect(cycleStartDate(makePlan(), [A0('2026-12-09')])).toBe('2026-12-07');
+  });
+});
+
+describe('hỏi trước khi xóa một buổi đã tập', () => {
+  it('buổi cuối: nói buổi kế tiếp lùi về đâu; buổi giữa: thành chưa tập, buổi sau giữ nguyên', () => {
+    const plan = makePlan();
+    const a = session(0, '2026-12-07', []);
+    const b = session(1, '2026-12-10', []);
+    const c = session(2, '2026-12-14', []);
+    expect(deleteSessionText(plan, [a, b, c], c)).toBe('Các hiệp đã ghi của buổi này sẽ mất. Buổi kế tiếp lùi về Buổi A (buổi 3). Không hoàn tác được.');
+    expect(deleteSessionText(plan, [a, b, c], b)).toBe('Các hiệp đã ghi của buổi này sẽ mất. Buổi này thành chưa tập; các buổi sau giữ nguyên. Không hoàn tác được.');
+    expect(deleteSessionText(plan, [a], a)).toContain('lùi về Buổi A (buổi 1)');
   });
 });

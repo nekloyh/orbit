@@ -120,6 +120,17 @@ describe('kho localStorage', () => {
     await expect(none.addMetric({ date: TODAY, kg: 70 })).rejects.toBeInstanceOf(HealthWriteError);
   });
 
+  it('xóa một buổi đã xong chỉ ghi lại khóa các buổi đã xong; mở lại không còn buổi đó', async () => {
+    const { storage, store } = setup();
+    await seedDemo(TODAY, store);
+    const plan = store.activePlan()!;
+    const before = store.sessions(plan.id);
+    storage.writes.clear();
+    await store.deleteSession(before[before.length - 1].id);
+    expect([...storage.writes.keys()]).toEqual([`${HEALTH_KEY_PREFIX}sessions`]);
+    expect(createLocalHealthStore(storage).sessions(plan.id).map((s) => s.id)).toEqual(before.slice(0, -1).map((s) => s.id));
+  });
+
   it('xóa sạch', async () => {
     const { storage, store } = setup();
     await seedDemo(TODAY, store);

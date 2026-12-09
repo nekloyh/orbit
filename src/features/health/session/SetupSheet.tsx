@@ -1,6 +1,7 @@
 /** Số chỉnh máy của một bài (ghế 4, đệm đùi 3): một ô ngắn cho mỗi chỗ chỉnh trong lịch; ô trống được phép. */
 import { useState } from 'react';
 import { useOnce } from '../../../app/once';
+import { useChanged } from '../../../ui/useChanged';
 import type { Exercise, MachineSetup } from '../../../domain/health/types';
 import { Button, TextField } from '../../../ui/controls';
 import { Sheet } from '../../../ui/Sheet';
@@ -10,6 +11,7 @@ export function SetupSheet({ exercise, setups, onClose }: { exercise: Pick<Exerc
   const saved = setups.find((s) => s.exercise === exercise.id)?.values ?? {};
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(exercise.setup.map((n) => [n, saved[n] ?? ''])));
   const saving = useOnce();
+  const dirty = useChanged(values);
   const save = () =>
     void saving.run(async () => {
       const clean: Record<string, string> = {};
@@ -21,6 +23,7 @@ export function SetupSheet({ exercise, setups, onClose }: { exercise: Pick<Exerc
     <Sheet
       title="Chỉnh máy"
       onClose={onClose}
+      dirty={dirty && !saving.busy}
       footer={
         <Button block disabled={saving.busy} onClick={save} data-testid="setup-save">
           Lưu

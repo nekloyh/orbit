@@ -101,15 +101,6 @@ export function formatMonthShort(month: string): string {
   return `tháng ${Number(month.slice(5, 7))}`;
 }
 
-/** "Hôm nay", "Hôm qua", "Thứ Hai, 30/11" (thêm năm nếu khác năm). */
-export function formatDayLabel(date: string, today: string): string {
-  const diff = diffDays(today, date);
-  if (diff === 0) return 'Hôm nay';
-  if (diff === 1) return 'Hôm qua';
-  const dm = date.slice(0, 4) === today.slice(0, 4) ? formatDM(date) : formatDMY(date);
-  return `${WEEKDAYS_VI[weekday(date)]}, ${dm}`;
-}
-
 /** Hạn trả dạng người đọc: "hôm nay", "ngày mai", "thứ Sáu", "ngày 05/12", "đã quá hạn 2 ngày". */
 export function formatDue(date: string, today: string): string {
   const diff = diffDays(date, today);

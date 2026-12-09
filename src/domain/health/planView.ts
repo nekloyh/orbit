@@ -102,10 +102,15 @@ export function problemTitle(count: number): string {
   return `Chưa nhập được: ${count} chỗ cần Claude sửa`;
 }
 
-/** Chữ hiện cho một lỗi hay lưu ý: bỏ chữ kỹ thuật ("khối JSON") khỏi lời của bộ đọc; còn lại giữ nguyên. */
+/**
+ * Chữ hiện trên màn hình cho một lỗi hay lưu ý. Lời của bộ đọc kèm tên trường trong file cho Claude sửa đúng chỗ ("số lần
+ * (reps)", "thời gian nghỉ (restSec, tính bằng giây)"); người dùng không cần các tên đó nên bỏ đi, phần giải thích tiếng Việt
+ * trong ngoặc thì giữ. Lời chép cho Claude (fixRequest) vẫn dùng nguyên văn.
+ */
 export function issueMessage(issue: Issue): string {
-  if (issue.code === 'no-plan') return 'không thấy lịch tập trong chữ đã dán. Hãy dán nguyên câu trả lời của Claude.';
-  return issue.message;
+  return issue.message
+    .replace(/ \(([A-Za-z]+) rỗng\)/g, '')
+    .replace(/ \([A-Za-z]+(?:, ([^)]*))?\)/g, (_, rest: string | undefined) => (rest ? ` (${rest})` : ''));
 }
 
 /** Dán nối phần sau vào cuối chữ đang có, cách một dòng. */

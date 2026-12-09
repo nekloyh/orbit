@@ -33,6 +33,8 @@ export interface ParseOptions {
 /** Trần số lỗi (và số cảnh báo) hiện ra; chỗ cuối cùng gộp phần còn lại. */
 const MAX_ISSUES = 20;
 const TOP = 'Phần chung';
+/** Lời khi không tìm thấy lịch: người dùng đọc trên màn hình, nên nói bằng chữ thường (lời nhờ Claude sửa đã nói rõ khối JSON). */
+const NO_PLAN = 'không thấy lịch tập trong chữ đã dán. Hãy dán nguyên câu trả lời của Claude';
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 // ───────────────────────── Bước 1: tách khối JSON ─────────────────────────
@@ -785,7 +787,7 @@ export function parsePlanText(text: string, opts: ParseOptions): ParseResult {
   const found = extract(normalizeText(text));
   switch (found.kind) {
     case 'none':
-      return fail([{ code: 'no-plan', where: TOP, message: `không thấy lịch tập trong chữ đã dán: cần một khối JSON có "format": "${WORKOUT_FORMAT}"` }], []);
+      return fail([{ code: 'no-plan', where: TOP, message: NO_PLAN }], []);
     case 'truncated':
       return fail(
         [{ code: 'truncated', where: TOP, message: 'chữ dán vào dừng giữa chừng, thiếu phần cuối của lịch. Hãy nhắn Claude "tiếp", rồi dán phần sau nối vào đây' }],
@@ -805,7 +807,7 @@ export function parsePlanText(text: string, opts: ParseOptions): ParseResult {
       );
   }
   if (!isObj(found.value))
-    return fail([{ code: 'no-plan', where: TOP, message: `không thấy lịch tập trong chữ đã dán: cần một khối JSON có "format": "${WORKOUT_FORMAT}"` }], []);
+    return fail([{ code: 'no-plan', where: TOP, message: NO_PLAN }], []);
 
   const c: Ctx = { errors: [], warnings: [], opts };
   const plan = readPlan(c, found.value);

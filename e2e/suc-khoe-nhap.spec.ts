@@ -5,31 +5,21 @@
  */
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
-import { expect, finishOnboarding, openTrackerSheet, test } from './fixtures';
+import { expect, openHealth, test } from './fixtures';
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'quyền bộ nhớ tạm chỉ cấp được trên Chromium');
 
 const mau = (name: string): string => readFileSync(new URL(`../bench/suc-khoe/mau/${name}`, import.meta.url), 'utf8');
 
-async function switchTracker(page: Page, name: 'Sức khỏe' | 'Tài chính') {
-  const sheet = await openTrackerSheet(page);
-  await sheet.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-  await expect(sheet).toHaveCount(0);
-}
-
-/** Onboarding, sang Sức khỏe, cấp quyền bộ nhớ tạm; chưa có lịch. */
+/** Cấp quyền bộ nhớ tạm, onboarding, sang Sức khỏe (chưa có lịch; `demo`: lịch mẫu 1a, 4 buổi đã tập). */
 async function openEmpty(page: Page) {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await finishOnboarding(page);
-  await switchTracker(page, 'Sức khỏe');
-  await expect(page.getByRole('heading', { name: 'Chưa có lịch tập' })).toBeVisible();
+  await openHealth(page);
 }
 
-/** Như openEmpty, rồi mở lại với `?suckhoe-demo=1` để gieo lịch mẫu 1a (4 buổi đã tập). */
 async function openDemo(page: Page) {
-  await openEmpty(page);
-  await page.goto('./?suckhoe-demo=1');
-  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openHealth(page, { demo: true });
 }
 
 const setClip = (page: Page, text: string) => page.evaluate((t) => navigator.clipboard.writeText(t), text);
@@ -106,12 +96,15 @@ test('lịch thiếu số lần: lỗi nêu buổi và bài, Chép lỗi cho Cla
   await expect(issue).toHaveCount(1);
   await expect(issue).toContainText('Buổi A, bài 1 "Đạp đùi máy"');
   await expect(card).not.toContainText('JSON');
+  // Trên màn hình: chữ thường, không tên trường tiếng Anh; lời chép cho Claude giữ tên trường để Claude sửa đúng chỗ.
+  await expect(issue).toContainText('thiếu số lần hoặc số giây');
+  await expect(card).not.toContainText('(reps)');
   await expect(useButton(page)).toBeDisabled();
   await expect(useButton(page)).toHaveText('Chưa nhập được');
 
   await page.getByTestId('health-import-copy-fix').click();
   await expect(page.getByTestId('health-import-copy-fix')).toHaveText('Đã chép');
-  expect(await getClip(page)).toMatch(/\n1\. Buổi A, bài 1 "Đạp đùi máy": /);
+  expect(await getClip(page)).toMatch(/\n1\. Buổi A, bài 1 "Đạp đùi máy": thiếu số lần \(reps\) hoặc số giây \(sec\)/);
 
   // Sửa xong (dán bản đúng) thì thẻ lỗi biến mất và nút Dùng mở.
   await setClip(page, mau('1a.txt'));
@@ -293,4 +286,35 @@ test('xóa lịch: hỏi lại nói đúng việc sẽ mất, xóa xong về tr�
   await expect(page.getByRole('heading', { name: 'Chưa có lịch tập', level: 1 })).toBeVisible();
   await expect(page.getByTestId('health-steps')).toBeVisible();
   await expect(page.getByTestId('health-plan-title')).toHaveCount(0);
+});
+
+test('hết chu kỳ: Hôm nay chép được nhật ký ngay và mở Nhập lịch mới', async ({ app: page }) => {
+  await openDemo(page);
+  // 18/18 buổi: chép buổi mẫu cuối thành đủ 18 thứ tự.
+  await page.evaluate(() => {
+    const key = 'orbit.health.sessions';
+    const env = JSON.parse(localStorage.getItem(key)!) as { v: number; data: { id: string; index: number }[] };
+    const last = env.data[env.data.length - 1];
+    env.data = Array.from({ length: 18 }, (_, i) => ({ ...last, id: `s${i}`, index: i }));
+    localStorage.setItem(key, JSON.stringify(env));
+  });
+  await page.reload();
+  await expect(page.getByTestId('health-done-count')).toHaveText('18/18');
+  await page.getByTestId('health-copy-log').click();
+  await expect(page.getByTestId('health-copy-log')).toHaveText('Đã chép');
+  expect(await getClip(page)).toContain('Số buổi đã tập: 18 / 18');
+  await page.getByTestId('health-import-new').click();
+  await expect(importText(page)).toBeVisible();
+});
+
+test('mở Nhập lịch rồi quay lại không nhập: xóa lịch sau đó vẫn ở tab Kế hoạch', async ({ app: page }) => {
+  await openDemo(page);
+  await openImportFromKeHoach(page);
+  await page.getByRole('button', { name: 'Quay lại' }).click();
+  await expect(importText(page)).toHaveCount(0);
+  await page.getByTestId('health-delete-plan').click();
+  await page.getByTestId('health-delete-confirm').click();
+  await expect(page.getByRole('heading', { name: 'Chưa có lịch tập' })).toBeVisible();
+  await expect(tabKeHoach(page)).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('health-steps')).toBeVisible();
 });

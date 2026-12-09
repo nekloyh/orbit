@@ -15,6 +15,7 @@ import { ExerciseRows } from './history/ExerciseRows';
 import { WeightSection } from './history/WeightSection';
 import type { HealthTabProps } from './nav';
 import { StorageNotice } from './StorageNotice';
+import { HEALTH_TONE } from './tone';
 
 export function TienBoScreen({ health, goTab }: HealthTabProps) {
   const { today } = useUI();
@@ -24,13 +25,13 @@ export function TienBoScreen({ health, goTab }: HealthTabProps) {
   const records = useMemo(() => cycleRecords(list), [list]);
   const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
 
-  if (!health.ready) return <TabScroll testId="health-tienbo-scroll" tone="cuc-quang" band={header}>{null}</TabScroll>;
+  if (!health.ready) return <TabScroll testId="health-tienbo-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 
   if (!plan) {
     return (
       <TabScroll
         testId="health-tienbo-scroll"
-        tone="cuc-quang"
+        tone={HEALTH_TONE}
         paperClassName="pt-3"
         band={
           <>
@@ -56,7 +57,7 @@ export function TienBoScreen({ health, goTab }: HealthTabProps) {
     <>
       <TabScroll
         testId="health-tienbo-scroll"
-        tone="cuc-quang"
+        tone={HEALTH_TONE}
         paperClassName="pt-3"
         band={
           <>

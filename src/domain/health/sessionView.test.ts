@@ -214,6 +214,9 @@ describe('số và chữ', () => {
     expect(statsLine(st)).toBe('2 bài · 4/6 hiệp · 42 phút · bỏ 1 bài');
     expect(statsLine({ ...st, skipped: 0 })).toBe('2 bài · 4/6 hiệp · 42 phút');
     expect(sessionStats(s, s.startedAt).minutes).toBe(1);
+    // Bài chưa tích hiệp nào không tính là đã tập: số lúc lưu khớp số của Nhật ký buổi (progress.ts).
+    const untouched = toggleSet(toggleSet(begin(plan), 0, 0), 0, 1);
+    expect(sessionStats(untouched, untouched.startedAt)).toMatchObject({ exercises: 1, setsDone: 2, setsTotal: 9 });
   });
 
   it('parseNum nhận dấu phẩy và dấu chấm, từ chối chữ và số âm', () => {

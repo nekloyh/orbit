@@ -95,6 +95,8 @@ export interface HealthStore {
   updateSession(session: Session): Promise<void>;
   finishSession(id: string, note?: string): Promise<Session>;
   discardSession(id: string): Promise<void>;
+  /** Xóa một buổi đã xong (Nhật ký buổi → Xóa buổi này). Buổi đang tập thì dùng discardSession. */
+  deleteSession(id: string): Promise<void>;
 
   /** Cân nặng, mới nhất trước. */
   metrics(): BodyMetric[];
@@ -241,6 +243,9 @@ export function createLocalHealthStore(
     },
     async discardSession(id) {
       commit(core.discardSession(d(), id), ['current']);
+    },
+    async deleteSession(id) {
+      commit(core.deleteSession(d(), id), ['sessions']);
     },
 
     metrics: () => core.sortedMetrics(d()),

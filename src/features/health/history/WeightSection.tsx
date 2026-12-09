@@ -4,10 +4,9 @@
  * "tốt" hay "xấu" khi app không biết mục tiêu của người dùng.
  */
 import { useUI } from '../../../app/ui';
-import { formatDayLabel } from '../../../domain/dates';
 import { weightTrend } from '../../../domain/health/progress';
 import type { BodyMetric } from '../../../domain/health/types';
-import { formatKg } from '../../../domain/health/view';
+import { formatDayLabel, formatKg } from '../../../domain/health/view';
 import { SectionTitle, TextAction } from '../../../ui/controls';
 import { openQuickLog } from '../nav';
 import { WeightChart } from './WeightChart';

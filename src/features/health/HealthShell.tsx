@@ -11,15 +11,15 @@
  *     HealthShell gọi useHealth một lần và truyền xuống mỗi tab qua props `health` (HealthTabProps ở ./nav.ts).
  *   healthStore: activePlan() · plans() · savePlan(plan, { activate }) · activatePlan(id) · deletePlan(id)
  *     · sessions(planId) · currentSession() · startSession(planId, next, readiness, today) · updateSession(session)
- *     · finishSession(id, note?) · discardSession(id) · metrics() · addMetric({ date, kg }) · deleteMetric(id)
+ *     · finishSession(id, note?) · discardSession(id) · deleteSession(id) · metrics() · addMetric({ date, kg }) · deleteMetric(id)
  *     · setups() · saveSetup(exercise, values) · exportAll() · importAll(json) · clearAll()
  *   Luật thuần (src/domain/health): nextSession, swapTarget, cycleProgress, formatTarget, formatLoad (engine.ts); parsePlan,
  *   resolveImages, comparePlans (plan.ts); buildPrompt, fixRequest, exportLog (texts.ts); chữ và phép tính nhỏ cho giao
  *   diện ở view.ts (sessionSummary, painChipLabel, setupText, parseKg, formatKg, exerciseSvg…).
- * MÀU (src/index.css). Tracker này không dùng Trăng, Nắng (vàng). Khối đầu tab: <TabScroll tone="cuc-quang"> (lớp hero-suc-khoe,
+ * MÀU (src/index.css). Tracker này không dùng Trăng, Nắng (vàng). Khối đầu tab: <TabScroll tone={HEALTH_TONE}> (./tone.ts: lớp hero-suc-khoe,
  *   band-top-cuc-quang, nen-cuc-quang-tren), hàng tên: <TrackerHeader name="Sức khỏe" tone="cuc-quang" />. Token:
  *   cuc-quang #7ED3B2 (nút +, hình tô: bg-cuc-quang), cuc-quang-nhat #DDF2E8 (nền nhấn nhẹ), cuc-quang-nen #E3F4EC (mép trên
- *   khối đầu, HEALTH_TOP ở src/ui/theme.ts), chữ và thanh tiến độ màu thu #0F7553 (text-thu, ProgressBar tone="good").
+ *   khối đầu, HEALTH_TOP ở ./tone.ts), chữ và thanh tiến độ màu thu #0F7553 (text-thu, ProgressBar tone="good").
  *   Chữ Đêm, nền đất, đỏ Sao Hỏa (lỗi, xóa) như cả app. Thang chữ PRODUCT.md §8 (src/ui/typeScale.test.ts chặn cỡ lạ).
  * MỞ TRANG, BẢNG (./nav.ts): openSession(ui, sessionId) · openImport(ui) · openQuickLog(ui); `ui` là useUI(). Trang đăng ký ở
  *   src/app/ui.tsx (PageRoute 'health-session', 'health-import'; SheetRoute 'health-quick-log') và src/app/Overlays.tsx.
@@ -40,13 +40,14 @@ import { useBackClose } from '../../app/backStack';
 import { useUI } from '../../app/ui';
 import type { Readiness } from '../../domain/health/types';
 import { BottomNav, type NavTab } from '../../ui/BottomNav';
-import { HEALTH_TOP, PAPER } from '../../ui/theme';
+import { PAPER } from '../../ui/theme';
 import { HomNayScreen } from './HomNayScreen';
 import { KeHoachScreen } from './KeHoachScreen';
 import { LichScreen } from './LichScreen';
 import { type HealthTab, openQuickLog } from './nav';
 import { useHealth } from './store';
 import { TienBoScreen } from './TienBoScreen';
+import { HEALTH_FAB, HEALTH_TOP } from './tone';
 
 const TABS: NavTab<HealthTab>[] = [
   { id: 'homnay', label: 'Hôm nay', icon: 'today' },
@@ -78,6 +79,19 @@ export function HealthShell() {
   // D-75: Quay lại của Android ở tab khác thì về Hôm nay; ở Hôm nay mới thoát app.
   useBackClose(() => setTab('homnay'), tab !== 'homnay');
   useDemoSeed(ui.today);
+  // Thông báo và tên tab khi giữ ngón tay đổi màu Cực quang khi đang ở tracker này (src/index.css, không dùng vàng).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.tracker = 'health';
+    return () => {
+      delete root.dataset.tracker;
+    };
+  }, []);
+  // Tải sẵn Đang tập, Nhập lịch, Ghi nhanh khi tracker đã vẽ xong: chạm Bắt đầu buổi lần đầu không phải chờ tải gói.
+  useEffect(() => {
+    const id = window.setTimeout(() => void import('./overlays').then((m) => m.prefetchHealthPages()).catch(() => undefined), 1500);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const props = { health, goTab: setTab };
   return (
@@ -88,7 +102,7 @@ export function HealthShell() {
         {tab === 'tienbo' && <TienBoScreen {...props} />}
         {tab === 'kehoach' && <KeHoachScreen {...props} />}
       </div>
-      <BottomNav tabs={TABS} active={tab} onTab={setTab} fab={{ label: 'Ghi nhanh', onClick: () => openQuickLog(ui), testId: 'fab-health', tone: 'cuc-quang' }} />
+      <BottomNav tabs={TABS} active={tab} onTab={setTab} fab={{ label: 'Ghi nhanh', onClick: () => openQuickLog(ui), testId: 'fab-health', toneClass: HEALTH_FAB }} />
     </>
   );
 }

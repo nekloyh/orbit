@@ -8,13 +8,15 @@ import { NavSpacer } from './BottomNav';
 import { Paper } from './List';
 
 /**
- * Màu khối đầu màn theo tracker: Trăng (Tài chính, Thói quen) hoặc Cực quang (Sức khỏe, D-120). Dải đứng yên --top và nền
- * vùng cuộn đổi theo cùng màu để kéo quá mép trên không lộ màu khác.
+ * Màu khối đầu màn theo tracker: `scroll` là lớp của vùng cuộn (dải đứng yên --top và nền, để kéo quá mép trên không lộ màu
+ * khác), `band` là lớp của khối đầu. Mặc định Trăng (Tài chính, Thói quen); Sức khỏe truyền màu của nó (HEALTH_TONE ở
+ * src/features/health/tone.ts, D-120), để chữ lớp của tracker đó không nằm trong gói chính.
  */
-const TONES = {
-  trang: { scroll: 'band-top-vang nen-vang-tren', band: 'hero' },
-  'cuc-quang': { scroll: 'band-top-cuc-quang nen-cuc-quang-tren', band: 'hero-suc-khoe' },
-} as const;
+export interface TabTone {
+  scroll: string;
+  band: string;
+}
+const TRANG: TabTone = { scroll: 'band-top-vang nen-vang-tren', band: 'hero' };
 
 export function TabScroll({
   band,
@@ -23,7 +25,7 @@ export function TabScroll({
   paperClassName = '',
   bandClassName = '',
   flush = false,
-  tone = 'trang',
+  tone = TRANG,
 }: {
   /** Phần trong khối Trăng. */
   band: ReactNode;
@@ -35,11 +37,11 @@ export function TabScroll({
   bandClassName?: string;
   /** Phần nền đất không có lề ngang: các khối bên trong tự đặt lề (dòng danh sách lề 20). */
   flush?: boolean;
-  tone?: keyof typeof TONES;
+  tone?: TabTone;
 }) {
   return (
-    <div className={`${TONES[tone].scroll} scroll-pb-nav flex h-full flex-col overflow-y-auto overscroll-none`} data-testid={testId}>
-      <div className={`${TONES[tone].band} relative z-[1] flex shrink-0 flex-col px-4 pb-6 ${bandClassName}`} data-testid="tab-band">
+    <div className={`${tone.scroll} scroll-pb-nav flex h-full flex-col overflow-y-auto overscroll-none`} data-testid={testId}>
+      <div className={`${tone.band} relative z-[1] flex shrink-0 flex-col px-4 pb-6 ${bandClassName}`} data-testid="tab-band">
         {band}
       </div>
       {/* Nền đất chạy lên dưới khối Trăng 36 pt, để sau hai góc bo là nền đất chứ không phải nền vùng cuộn. */}

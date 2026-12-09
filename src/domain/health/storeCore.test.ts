@@ -10,6 +10,7 @@ import {
   addMetric,
   deleteMetric,
   deletePlan,
+  deleteSession,
   discardSession,
   exportAll,
   finishSession,
@@ -177,6 +178,27 @@ describe('buổi tập', () => {
     expect(discardSession(s.data, 's1').current).toBeNull();
     expect(discardSession(s.data, 'khac')).toBe(s.data);
     expect(() => startSession(EMPTY_HEALTH, { planId: 'x', next: nextSession(p, [], { kind: 'khỏe' }, '2026-12-01'), readiness: { kind: 'khỏe' }, today: '2026-12-01' }, 's', 1)).toThrow(HealthDataError);
+  });
+
+  it('xóa buổi đã xong: tiến độ lùi đúng một buổi, buổi đang tập và buổi khác không đổi', () => {
+    const { d, planId } = withPlan();
+    const p = activePlanOf(d)!.plan;
+    const today = '2026-12-01';
+    let data = d;
+    for (const id of ['s1', 's2']) {
+      const st = startSession(data, { planId, next: nextSession(p, sessionsOf(data, planId), { kind: 'khỏe' }, today), readiness: { kind: 'khỏe' }, today }, id, 1);
+      data = finishSession(st.data, id, undefined, 2).data;
+    }
+    const cur = startSession(data, { planId, next: nextSession(p, sessionsOf(data, planId), { kind: 'khỏe' }, today), readiness: { kind: 'khỏe' }, today }, 's3', 3).data;
+    expect(nextSession(p, sessionsOf(cur, planId), { kind: 'khỏe' }, today).index).toBe(2);
+
+    const gone = deleteSession(cur, 's2');
+    expect(gone.sessions.map((s) => s.id)).toEqual(['s1']);
+    expect(gone.current?.id).toBe('s3');
+    expect(nextSession(p, sessionsOf(gone, planId), { kind: 'khỏe' }, today).index).toBe(1);
+    // Buổi đang tập không xóa bằng lệnh này; id lạ không đổi gì.
+    expect(deleteSession(cur, 's3')).toBe(cur);
+    expect(deleteSession(cur, 'khac')).toBe(cur);
   });
 });
 

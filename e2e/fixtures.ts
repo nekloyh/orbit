@@ -198,6 +198,28 @@ export async function openTrackerSheet(page: Page) {
   return sheet;
 }
 
+/** Đổi tracker bằng bảng "Chọn tracker". */
+export async function switchTracker(page: Page, name: 'Sức khỏe' | 'Tài chính' | 'Thói quen') {
+  const sheet = await openTrackerSheet(page);
+  await sheet.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+  await expect(sheet).toHaveCount(0);
+}
+
+/**
+ * Onboarding rồi sang tracker Sức khỏe (D-120). `demo`: mở lại app với `?suckhoe-demo=1` để gieo dữ liệu mẫu (lịch mẫu 1a,
+ * 4 buổi đã tập, 3 lần cân; src/features/health/devSeed.ts), Hôm nay ở Buổi B. Không có `demo` thì chưa có lịch nào.
+ */
+export async function openHealth(page: Page, opts: { demo?: boolean } = {}) {
+  await finishOnboarding(page);
+  await switchTracker(page, 'Sức khỏe');
+  if (!opts.demo) {
+    await expect(page.getByRole('heading', { name: 'Chưa có lịch tập' })).toBeVisible();
+    return;
+  }
+  await page.goto('./?suckhoe-demo=1');
+  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
+}
+
 export async function openTab(page: Page, name: TabName) {
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 }

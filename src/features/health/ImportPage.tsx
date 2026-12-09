@@ -184,7 +184,12 @@ export function ImportPage({ onBack }: { onBack: () => void }) {
         {result?.ok && <Preview plan={result.plan} warnings={result.warnings} compareTo={activePlan?.plan ?? null} />}
 
         {result && (
-          <div className="sticky bottom-0 -mx-4 mt-4 flex flex-col gap-2 border-t border-ke-nhat bg-giay px-4 pt-3 pb-1" data-testid="health-import-bar">
+          // Dính sát mép dưới màn (bù lề thanh Home của vùng cuộn), để chữ cuộn qua không lộ ra dưới nút.
+          <div
+            className="sticky -mx-4 mt-4 flex flex-col gap-2 border-t border-ke-nhat bg-giay px-4 pt-3"
+            style={{ bottom: 'calc(-1 * var(--home))', paddingBottom: 'calc(var(--home) + 8px)' }}
+            data-testid="health-import-bar"
+          >
             {saveError && (
               <p role="alert" className="m-0 text-[13px] leading-[18px] font-semibold text-vuot" data-testid="health-import-save-error">
                 {saveError}

@@ -24,10 +24,9 @@ const LOADERS = {
   // Hết vòng (D-67): mỗi tháng hiện một lần nên không nằm trong gói chính.
   round: () => import('../features/round/RoundScreen'),
   habits: () => import('../features/habits/HabitSheet'),
-  // Sức khỏe (D-120): trang và bảng của tracker, cùng gói tải sau với HealthShell. Không tải sẵn khi đang ở tracker khác.
-  healthSession: () => import('../features/health/SessionPage'),
-  healthImport: () => import('../features/health/ImportPage'),
-  healthQuickLog: () => import('../features/health/QuickLogSheet'),
+  // Sức khỏe (D-120): một lệnh tải cho mọi trang và bảng của tracker (mỗi màn vẫn là gói riêng, xem overlays.tsx). Không
+  // tải sẵn ở đây: HealthShell tự tải sẵn khi mở tracker đó.
+  health: () => import('../features/health/overlays'),
   ask: () => import('../features/ask/AskPage'),
   split: () => import('../features/split/SplitPage'),
   // Bảng ít dùng tải sau để gói chính còn chỗ (B-05, D-55).
@@ -81,9 +80,8 @@ const WalletsPage = named(LOADERS.wallets, 'WalletsPage');
 const AiPage = named(LOADERS.ai, 'AiPage');
 const RoundScreen = named(LOADERS.round, 'RoundScreen');
 const HabitSheet = named(LOADERS.habits, 'HabitSheet');
-const SessionPage = named(LOADERS.healthSession, 'SessionPage');
-const ImportPage = named(LOADERS.healthImport, 'ImportPage');
-const QuickLogSheet = named(LOADERS.healthQuickLog, 'QuickLogSheet');
+const HealthPage = named(LOADERS.health, 'HealthPage');
+const HealthSheet = named(LOADERS.health, 'HealthSheet');
 const AskPage = named(LOADERS.ask, 'AskPage');
 const SplitPage = named(LOADERS.split, 'SplitPage');
 const NewGoalSheet = named(LOADERS.newGoal, 'NewGoalSheet');
@@ -100,7 +98,7 @@ function usePrefetchPages() {
   useEffect(() => {
     const run = () =>
       Object.entries(LOADERS).forEach(([name, load]) => {
-        if (name !== 'backup' && !name.startsWith('health')) void load().catch(() => undefined);
+        if (name !== 'backup' && name !== 'health') void load().catch(() => undefined);
       });
     const id = window.setTimeout(run, 1500);
     return () => window.clearTimeout(id);
@@ -147,9 +145,8 @@ function PageView({ route, onBack }: { route: PageRoute; onBack: () => void }) {
     case 'splits':
       return <SplitPage onBack={onBack} />;
     case 'health-session':
-      return <SessionPage sessionId={route.sessionId} onBack={onBack} />;
     case 'health-import':
-      return <ImportPage onBack={onBack} />;
+      return <HealthPage route={route} onBack={onBack} />;
   }
 }
 
@@ -172,7 +169,7 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
     case 'habit':
       return <HabitSheet id={route.id} onClose={onClose} />;
     case 'health-quick-log':
-      return <QuickLogSheet onClose={onClose} />;
+      return <HealthSheet route={route} onClose={onClose} />;
   }
 }
 
@@ -202,14 +199,14 @@ function ToastView() {
         key={toast.id}
         role="status"
         data-testid="toast"
-        className="anim-toast-in pointer-events-auto mx-auto flex min-h-12 max-w-lg items-center gap-2 rounded-[24px] bg-muc py-[7px] pr-2 pl-[18px] text-vang shadow-[0_10px_24px_-12px_rgba(23,23,43,0.5)]"
+        className="toast-pill anim-toast-in pointer-events-auto mx-auto flex min-h-12 max-w-lg items-center gap-2 rounded-[24px] bg-muc py-[7px] pr-2 pl-[18px] text-vang shadow-[0_10px_24px_-12px_rgba(23,23,43,0.5)]"
       >
         <span className="line-clamp-2 flex-1 text-[13px] leading-[17px] font-semibold">{toast.text}</span>
         {toast.txId !== undefined && card?.type === 'insight' && card.insight.txId === toast.txId && <span className="sr-only">Có lưu ý mới ở Ngân sách.</span>}
         {toast.undo && (
           <button
             type="button"
-            className="press -my-[5px] h-11 shrink-0 rounded-full px-3 text-[13px] font-semibold text-vang-dam"
+            className="toast-undo press -my-[5px] h-11 shrink-0 rounded-full px-3 text-[13px] font-semibold text-vang-dam"
             onClick={async () => {
               const undo = toast.undo;
               hideToast();

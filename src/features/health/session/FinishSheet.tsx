@@ -13,6 +13,8 @@ export function FinishSheet({ summary, onSave, onClose }: { summary: string; onS
     <Sheet
       title="Xong buổi tập"
       onClose={onClose}
+      // Ghi chú đã gõ: chạm nền, kéo xuống hay Quay lại thì hỏi trước khi bỏ (PRODUCT.md §1).
+      dirty={note.trim() !== '' && !saving.busy}
       footer={
         <Button block disabled={saving.busy} onClick={() => void saving.run(() => onSave(note.trim()))} data-testid="finish-save">
           Lưu buổi tập

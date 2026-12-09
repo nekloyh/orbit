@@ -72,13 +72,10 @@ function useHold() {
 }
 
 /**
- * Màu ô nút +: Nắng cho Tài chính và Thói quen; Cực quang cho Sức khỏe (D-120, tracker đó không dùng vàng).
- * Chuỗi lớp của Nắng giữ nguyên từng ký tự để ảnh chụp các màn Tài chính không đổi điểm ảnh nào.
+ * Màu ô nút + mặc định: Nắng (Tài chính, Thói quen). Tracker khác truyền `fab.toneClass` (Sức khỏe: Cực quang, D-120, ở
+ * src/features/health/tone.ts). Chuỗi lớp của Nắng giữ nguyên từng ký tự để ảnh chụp các màn Tài chính không đổi điểm ảnh nào.
  */
-const FAB_TONE = {
-  nang: 'bg-vang-dam shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_4px_8px_-4px_rgba(168,116,0,0.6)]',
-  'cuc-quang': 'bg-cuc-quang shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_4px_8px_-4px_rgba(15,117,83,0.6)]',
-} as const;
+const FAB_NANG = 'bg-vang-dam shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_4px_8px_-4px_rgba(168,116,0,0.6)]';
 
 export function BottomNav<T extends string>({
   tabs,
@@ -89,7 +86,7 @@ export function BottomNav<T extends string>({
   tabs: NavTab<T>[];
   active: T;
   onTab: (id: T) => void;
-  fab: { label: string; onClick: () => void; testId?: string; tone?: keyof typeof FAB_TONE };
+  fab: { label: string; onClick: () => void; testId?: string; toneClass?: string };
 }) {
   const { held, bind } = useHold();
   const half = Math.ceil(tabs.length / 2);
@@ -107,7 +104,7 @@ export function BottomNav<T extends string>({
             data-testid={fab.testId}
             {...bind({ label: fab.label, icon: 'plus' }, fab.onClick)}
           >
-            <span className={`flex h-10 w-12 items-center justify-center rounded-[14px] text-muc transition-transform duration-75 group-active:scale-95 ${FAB_TONE[fab.tone ?? 'nang']}`}>
+            <span className={`flex h-10 w-12 items-center justify-center rounded-[14px] text-muc transition-transform duration-75 group-active:scale-95 ${fab.toneClass ?? FAB_NANG}`}>
               <Icon name="plus" size={24} stroke={2.4} />
             </span>
           </button>
@@ -117,7 +114,7 @@ export function BottomNav<T extends string>({
       {held && (
         <div
           aria-hidden="true"
-          className="anim-fade-in pointer-events-none absolute left-1/2 z-[21] flex min-w-32 -translate-x-1/2 flex-col items-center gap-2 rounded-[22px] bg-muc/[0.86] px-4 pt-5 pb-4 text-vang"
+          className="nav-hud anim-fade-in pointer-events-none absolute left-1/2 z-[21] flex min-w-32 -translate-x-1/2 flex-col items-center gap-2 rounded-[22px] bg-muc/[0.86] px-4 pt-5 pb-4 text-vang"
           // Trên cả thông báo (đáy 66 + cao 48 trên thanh), để thông báo đang hiện không che tên.
           style={{ bottom: 'calc(var(--nav-bottom) + 122px)' }}
           data-testid="nav-hud"

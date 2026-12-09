@@ -2,6 +2,7 @@
  * Tracker Sức khỏe (D-120): các phép tính nhỏ cho giao diện (chữ hiện ra, ước lượng thời gian, cân nặng gõ tay, hình của bài).
  * Thuần, không React, không DOM; màn hình chỉ ghép kết quả.
  */
+import { WEEKDAYS_VI, diffDays, formatDM, formatDMY, weekday } from '../dates';
 import { catalogEntry } from './catalog';
 import { KG_MAX, KG_MIN } from './storeCore';
 import { REGIONS, type Exercise, type MachineSetup, type Plan, type Readiness, type Region, type Target } from './types';
@@ -88,8 +89,26 @@ export function exerciseSvg(exercise: Pick<Exercise, 'id' | 'image'>): string | 
   return null;
 }
 
+/** Tên buổi ngắn ("Buổi B", "Đẩy") hiện bằng số chính 64; tên dài kiểu "Thứ Hai: ngực, vai giữa, tay sau" thì cỡ tên màn 28, để khối đầu không chiếm nửa màn. */
+export const BIG_DAY_NAME_CHARS = 12;
+export function bigDayName(name: string): boolean {
+  return [...name.trim()].length <= BIG_DAY_NAME_CHARS;
+}
+
 /** Chữ cái đầu của tên bài, viết hoa, cho ô hình khi bài không có hình. */
 export function initialOf(name: string): string {
   const first = [...name.trim()][0];
   return first ? first.toLocaleUpperCase('vi') : '?';
+}
+
+/**
+ * "Hôm nay", "Hôm qua", "Thứ Hai, 30/11" (thêm năm nếu khác năm): ngày của một lần cân. Nằm ở đây chứ không ở dates.ts vì
+ * chỉ Sức khỏe dùng: dates.ts thuộc gói chính, hàm nào ở đó có nơi dùng là vào gói chính.
+ */
+export function formatDayLabel(date: string, today: string): string {
+  const diff = diffDays(today, date);
+  if (diff === 0) return 'Hôm nay';
+  if (diff === 1) return 'Hôm qua';
+  const dm = date.slice(0, 4) === today.slice(0, 4) ? formatDM(date) : formatDMY(date);
+  return `${WEEKDAYS_VI[weekday(date)]}, ${dm}`;
 }

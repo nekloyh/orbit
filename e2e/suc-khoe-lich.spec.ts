@@ -1,26 +1,12 @@
 /** v0.17 tracker Sức khỏe (D-120): tab Lịch (theo tuần, Nhật ký buổi) và tab Tiến bộ (cân nặng, mức tạ từng bài, kỷ lục). */
 import type { Page } from '@playwright/test';
-import { expect, finishOnboarding, openTrackerSheet, test } from './fixtures';
+import { expect, openHealth, test } from './fixtures';
 
-async function switchTracker(page: Page, name: 'Sức khỏe' | 'Tài chính') {
-  const sheet = await openTrackerSheet(page);
-  await sheet.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-  await expect(sheet).toHaveCount(0);
-}
-
-/** Onboarding, sang Sức khỏe, rồi mở lại app với `?suckhoe-demo=1` để gieo dữ liệu mẫu (lịch mẫu 1a, 4 buổi đã tập, 3 lần cân). */
-async function openDemo(page: Page) {
-  await finishOnboarding(page);
-  await switchTracker(page, 'Sức khỏe');
-  await page.goto('./?suckhoe-demo=1');
-  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
-}
-
-const goTab = (page: Page, name: 'Lịch' | 'Tiến bộ') => page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+const goTab = (page: Page, name: 'Lịch' | 'Tiến bộ' | 'Hôm nay') => page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 const week = (page: Page, n: number) => page.locator(`[data-testid="health-week"][data-week="${n}"]`);
 
 test('Lịch với dữ liệu mẫu: 4/18, tuần 2 mở sẵn, tuần 1 gập, buổi kế tiếp có thứ gợi ý, tuần nhẹ có nhãn', async ({ app: page }) => {
-  await openDemo(page);
+  await openHealth(page, { demo: true });
   await goTab(page, 'Lịch');
   await expect(page.getByTestId('health-cycle-title')).toHaveText('Chu kỳ: Toàn thân 3 buổi, chủ yếu trên máy');
   await expect(page.getByTestId('health-cycle-count')).toHaveText('4/18');
@@ -54,7 +40,7 @@ test('Lịch với dữ liệu mẫu: 4/18, tuần 2 mở sẵn, tuần 1 gập,
 });
 
 test('chạm buổi đã tập mở Nhật ký buổi: ngày, từng bài với các hiệp và còn sức', async ({ app: page }) => {
-  await openDemo(page);
+  await openHealth(page, { demo: true });
   await goTab(page, 'Lịch');
   await page.locator('[data-testid="health-slot-done"]:visible').first().click();
   const sheet = page.getByRole('dialog', { name: 'Nhật ký buổi' });
@@ -68,13 +54,34 @@ test('chạm buổi đã tập mở Nhật ký buổi: ngày, từng bài với 
   await expect(lines.first()).toContainText('còn 1–2 lần');
   await expect(lines.last()).toContainText('Plank');
   await expect(lines.last()).toContainText('30 giây × 3');
-  // Chưa có lệnh xóa buổi đã xong ở kho (discardSession chỉ bỏ buổi đang tập), nên chưa có nút xóa.
   await sheet.getByRole('button', { name: 'Đóng' }).click();
   await expect(sheet).toHaveCount(0);
 });
 
+test('xóa buổi đã tập từ Nhật ký buổi: hỏi lại nói tiến độ lùi, rồi 3/18 và Hôm nay quay về buổi 4', async ({ app: page }) => {
+  await openHealth(page, { demo: true });
+  await goTab(page, 'Lịch');
+  await page.locator('[data-testid="health-slot-done"]:visible').first().click();
+  const sheet = page.getByRole('dialog', { name: 'Nhật ký buổi' });
+  await sheet.getByTestId('health-log-delete').click();
+  const ask = page.getByRole('dialog', { name: 'Xóa buổi này?' });
+  await expect(ask).toContainText('Buổi kế tiếp lùi về Buổi A (buổi 4)');
+  // Quay lại của Android đóng lớp hỏi trước, Nhật ký buổi còn nguyên.
+  await page.goBack();
+  await expect(ask).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await sheet.getByTestId('health-log-delete').click();
+  await ask.getByTestId('health-log-delete-confirm').click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId('toast')).toContainText('Đã xóa buổi tập');
+  await expect(page.getByTestId('health-cycle-count')).toHaveText('3/18');
+  await goTab(page, 'Hôm nay');
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 4/18');
+  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi A');
+});
+
 test('Tiến bộ với dữ liệu mẫu: số buổi, độ đều, cân nặng, mức tạ từng bài, kỷ lục', async ({ app: page }) => {
-  await openDemo(page);
+  await openHealth(page, { demo: true });
   await goTab(page, 'Tiến bộ');
   await expect(page.getByTestId('health-done-total')).toHaveText('4');
   await expect(page.getByTestId('health-steady')).toHaveText('2 tuần gần đây: 1/3 và 3/3 buổi');
@@ -95,7 +102,7 @@ test('Tiến bộ với dữ liệu mẫu: số buổi, độ đều, cân nặn
 });
 
 test('chạm một bài ở Tiến bộ liệt kê từng buổi, mới nhất trước', async ({ app: page }) => {
-  await openDemo(page);
+  await openHealth(page, { demo: true });
   await goTab(page, 'Tiến bộ');
   await page.getByTestId('health-ex-row').first().click();
   const sheet = page.getByRole('dialog', { name: 'Từng buổi tập' });
@@ -111,7 +118,7 @@ test('chạm một bài ở Tiến bộ liệt kê từng buổi, mới nhất t
 });
 
 test('Ghi cân nặng từ Tiến bộ thêm một lần cân: số mới nhất và thay đổi cập nhật', async ({ app: page }) => {
-  await openDemo(page);
+  await openHealth(page, { demo: true });
   await goTab(page, 'Tiến bộ');
   await expect(page.getByTestId('health-weight-latest')).toHaveText('71,8 kg');
   await page.getByRole('button', { name: 'Ghi cân nặng' }).click();
@@ -125,7 +132,7 @@ test('Ghi cân nặng từ Tiến bộ thêm một lần cân: số mới nhất
 });
 
 test('có lịch mà chưa tập xong buổi nào: Lịch 0/18, Tiến bộ mời tập buổi đầu', async ({ app: page }) => {
-  await openDemo(page);
+  await openHealth(page, { demo: true });
   await page.evaluate(() => localStorage.setItem('orbit.health.sessions', JSON.stringify({ v: 1, data: [] })));
   await page.reload();
   await expect(page.getByTestId('health-day-name')).toHaveText('Buổi A');
@@ -144,8 +151,7 @@ test('có lịch mà chưa tập xong buổi nào: Lịch 0/18, Tiến bộ mờ
 });
 
 test('chưa có lịch: Lịch và Tiến bộ chỉ đường sang Kế hoạch; cân nặng chưa có thì một dòng và nút ghi', async ({ app: page }) => {
-  await finishOnboarding(page);
-  await switchTracker(page, 'Sức khỏe');
+  await openHealth(page);
 
   await goTab(page, 'Lịch');
   await expect(page.getByRole('heading', { name: 'Chưa có lịch tập' })).toBeVisible();

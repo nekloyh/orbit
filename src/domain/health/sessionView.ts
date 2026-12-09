@@ -151,7 +151,7 @@ export function unskipLog(session: Session, li: number): Session {
 }
 
 export interface SessionStats {
-  /** Số bài đã đi qua màn (không tính bài bỏ). */
+  /** Số bài đã tập: không bỏ, có ít nhất một hiệp tích. Cùng cách đếm với Nhật ký buổi (progress.ts), để số lúc lưu khớp số ở tab Lịch. */
   exercises: number;
   skipped: number;
   setsDone: number;
@@ -165,7 +165,7 @@ export function sessionStats(session: Session, now: number): SessionStats {
   const kept = logs.filter((l) => !l.skipped);
   const minutes = Math.max(1, Math.round((now - session.startedAt) / 60_000));
   return {
-    exercises: kept.length,
+    exercises: kept.filter((l) => l.sets.some((x) => x.done)).length,
     skipped: logs.length - kept.length,
     setsDone: kept.reduce((n, l) => n + l.sets.filter((s) => s.done).length, 0),
     setsTotal: kept.reduce((n, l) => n + l.sets.length, 0),

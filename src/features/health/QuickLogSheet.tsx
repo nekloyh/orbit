@@ -5,9 +5,8 @@
 import { useState } from 'react';
 import { useOnce, useSaveFailed } from '../../app/once';
 import { useUI } from '../../app/ui';
-import { formatDayLabel } from '../../domain/dates';
 import type { BodyMetric } from '../../domain/health/types';
-import { formatKg, kgError, parseKg } from '../../domain/health/view';
+import { formatDayLabel, formatKg, kgError, parseKg } from '../../domain/health/view';
 import { Button, IconButton, SectionTitle, TextField } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
 import { useChanged } from '../../ui/useChanged';

@@ -14,6 +14,7 @@ import { SessionLogSheet } from './history/SessionLogSheet';
 import { WeekBlockView } from './history/WeekBlockView';
 import type { HealthTabProps } from './nav';
 import { StorageNotice } from './StorageNotice';
+import { HEALTH_TONE } from './tone';
 
 export function LichScreen({ health, goTab }: HealthTabProps) {
   const { today } = useUI();
@@ -25,13 +26,13 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
   const hero = useMemo(() => (plan ? cycleHero(plan.plan, sessions) : null), [plan, sessions]);
   const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
 
-  if (!health.ready) return <TabScroll testId="health-lich-scroll" tone="cuc-quang" band={header}>{null}</TabScroll>;
+  if (!health.ready) return <TabScroll testId="health-lich-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 
   if (!plan || !hero) {
     return (
       <TabScroll
         testId="health-lich-scroll"
-        tone="cuc-quang"
+        tone={HEALTH_TONE}
         paperClassName="pt-3"
         band={
           <>
@@ -57,7 +58,7 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
     <>
       <TabScroll
         testId="health-lich-scroll"
-        tone="cuc-quang"
+        tone={HEALTH_TONE}
         paperClassName="pt-3"
         band={
           <>
@@ -94,7 +95,7 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
           ))}
         </div>
       </TabScroll>
-      {viewed && <SessionLogSheet plan={plan.plan} session={viewed} onClose={() => setViewing(null)} />}
+      {viewed && <SessionLogSheet plan={plan.plan} session={viewed} sessions={sessions} onClose={() => setViewing(null)} />}
     </>
   );
 }

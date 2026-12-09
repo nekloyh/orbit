@@ -1,4 +1,4 @@
-/** Viên nghỉ trên nút dưới: "Nghỉ 1:12" · "+30 s" · "Bỏ qua"; hết giờ thì "Hết giờ nghỉ" trong 3 giây. */
+/** Viên nghỉ trên nút dưới: "Nghỉ 1:12" · "+30 giây" · "Bỏ qua"; hết giờ thì "Hết giờ nghỉ" trong 3 giây. */
 import { formatClock } from '../../../domain/health/sessionView';
 import type { RestTimer } from './useRestTimer';
 
@@ -19,7 +19,7 @@ export function RestPill({ timer }: { timer: RestTimer }) {
         Nghỉ {formatClock(timer.remaining)}
       </span>
       <button type="button" className={`${small} bg-giay`} onClick={() => timer.add(30)} data-testid="rest-add">
-        +30 s
+        +30 giây
       </button>
       <button type="button" className={small} onClick={timer.skip} data-testid="rest-skip">
         Bỏ qua

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { catalogEntry } from './catalog';
-import { cycleEndLine, estimateMinutes, exerciseSvg, formatKg, initialOf, kgError, painChipLabel, parseKg, sessionSummary, setupText } from './view';
+import { bigDayName, cycleEndLine, estimateMinutes, exerciseSvg, formatDayLabel, formatKg, initialOf, kgError, painChipLabel, parseKg, sessionSummary, setupText } from './view';
 
 describe('ước lượng buổi', () => {
   it('Σ hiệp × (40 giây + nghỉ), làm tròn tới 5 phút, ít nhất 5 phút', () => {
@@ -71,5 +71,22 @@ describe('hình của bài', () => {
     expect(exerciseSvg({ id: 'plank', image: { kind: 'same' } })).toBeNull();
     expect(exerciseSvg({ id: 'khong-co' })).toBeNull();
     expect(exerciseSvg({ id: 'x', image: { kind: 'catalog', id: 'khong-co' } })).toBeNull();
+  });
+});
+
+describe('nhãn ngày của lần cân', () => {
+  it('hôm nay, hôm qua, thứ và ngày; khác năm thì thêm năm', () => {
+    expect(formatDayLabel('2026-11-30', '2026-11-30')).toBe('Hôm nay');
+    expect(formatDayLabel('2026-11-29', '2026-11-30')).toBe('Hôm qua');
+    expect(formatDayLabel('2026-11-27', '2026-11-30')).toBe('Thứ Sáu, 27/11');
+    expect(formatDayLabel('2025-11-27', '2026-11-30')).toBe('Thứ Năm, 27/11/2025');
+  });
+});
+
+describe('cỡ tên buổi ở Hôm nay', () => {
+  it('tên ngắn dùng số chính, tên dài dùng cỡ tên màn', () => {
+    expect(bigDayName('Buổi B')).toBe(true);
+    expect(bigDayName('Thân dưới A')).toBe(true);
+    expect(bigDayName('Thứ Hai: ngực, vai giữa, tay sau')).toBe(false);
   });
 });

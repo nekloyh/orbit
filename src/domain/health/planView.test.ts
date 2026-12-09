@@ -92,9 +92,20 @@ describe('chữ của trang Nhập lịch', () => {
   it('không để chữ kỹ thuật lọt ra giao diện', () => {
     const none = parsePlanText('xin chào', { catalogIds: new Set(), sanitizeSvg: () => ({ ok: false, reason: '' }) });
     if (none.ok) throw new Error('phải lỗi');
-    expect(none.errors[0].message).toContain('JSON');
-    expect(issueMessage(none.errors[0])).not.toMatch(/JSON/);
+    expect(none.errors[0].message).not.toMatch(/JSON/);
     expect(issueMessage({ code: 'x', where: 'a', message: 'thiếu số lần' })).toBe('thiếu số lần');
+  });
+  it('bỏ tên trường tiếng Anh trên màn hình, giữ phần giải thích; lời cho Claude giữ nguyên', () => {
+    const at = (message: string) => issueMessage({ code: 'x', where: 'a', message });
+    expect(at('thiếu số lần (reps) hoặc số giây (sec)')).toBe('thiếu số lần hoặc số giây');
+    expect(at('thiếu thời gian nghỉ giữa hiệp (restSec, tính bằng giây)')).toBe('thiếu thời gian nghỉ giữa hiệp (tính bằng giây)');
+    expect(at('buổi này chưa có bài nào (items rỗng)')).toBe('buổi này chưa có bài nào');
+    expect(at('bài thay thế "x" không có trong danh sách bài (exercises) của lịch')).toBe('bài thay thế "x" không có trong danh sách bài của lịch');
+    expect(at('vùng cơ thể "y" không có trong danh sách ("gối", "vai"), đã bỏ')).toBe('vùng cơ thể "y" không có trong danh sách ("gối", "vai"), đã bỏ');
+    const bad = parsePlanText('{"format": "orbit.workout", "version": 1}', { catalogIds: new Set(), sanitizeSvg: () => ({ ok: false, reason: '' }) });
+    if (bad.ok) throw new Error('phải lỗi');
+    for (const e of bad.errors) expect(issueMessage(e)).not.toMatch(/\([A-Za-z]+[,)]/);
+    expect(bad.errors.some((e) => /\([A-Za-z]+[,)]/.test(e.message))).toBe(true);
   });
   it('dán nối cách một dòng, không để dòng trống thừa', () => {
     expect(appendPasted('abc\n\n', 'def')).toBe('abc\ndef');

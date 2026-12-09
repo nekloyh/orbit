@@ -9,16 +9,20 @@ import { useSaveFailed } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { dayHeadingParts } from '../../domain/dates';
 import { formatTarget, nextSession } from '../../domain/health/engine';
-import type { Readiness, Region } from '../../domain/health/types';
-import { cycleEndLine, exerciseIn, painChipLabel, sessionSummary, setupText } from '../../domain/health/view';
-import { Button, EmptyState } from '../../ui/controls';
+import { exportLog } from '../../domain/health/texts';
+import { logStatus, targetsForLogs, visibleIndexes } from '../../domain/health/sessionView';
+import type { Exercise, Readiness, Region, Session, Target } from '../../domain/health/types';
+import { bigDayName, cycleEndLine, exerciseIn, painChipLabel, sessionSummary, setupText } from '../../domain/health/view';
+import { Button, EmptyState, TextAction } from '../../ui/controls';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { ExerciseThumb } from './ExerciseThumb';
-import { type HealthTabProps, openSession } from './nav';
+import { type HealthTabProps, openImport, openSession } from './nav';
+import { useCopy } from './plan/useCopy';
 import { RegionSheet } from './RegionSheet';
 import { healthStore } from './store';
 import { StorageNotice } from './StorageNotice';
+import { HEALTH_TONE } from './tone';
 
 export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTabProps & { readiness: Readiness; onReadiness: (r: Readiness) => void }) {
   const ui = useUI();
@@ -30,6 +34,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   const [regionsOpen, setRegionsOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const failed = useSaveFailed();
+  const { copied, copy, sheet: copySheet } = useCopy();
   const { detail } = dayHeadingParts(today, today);
 
   const start = async () => {
@@ -47,13 +52,13 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
 
   const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
 
-  if (!health.ready) return <TabScroll testId="health-homnay-scroll" tone="cuc-quang" band={header}>{null}</TabScroll>;
+  if (!health.ready) return <TabScroll testId="health-homnay-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 
   if (!plan || !next) {
     return (
       <TabScroll
         testId="health-homnay-scroll"
-        tone="cuc-quang"
+        tone={HEALTH_TONE}
         paperClassName="pt-3"
         band={
           <>
@@ -76,7 +81,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
     return (
       <TabScroll
         testId="health-homnay-scroll"
-        tone="cuc-quang"
+        tone={HEALTH_TONE}
         paperClassName="pt-3"
         band={
           <>
@@ -91,10 +96,20 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
       >
         <StorageNotice error={health.storageError} />
         <EmptyState
-          title={`Đã xong chu kỳ: ${next.total}/${next.total} buổi`}
-          text="Chép nhật ký cả chu kỳ cho Claude để soạn chu kỳ sau, rồi nhập lịch mới."
-          action={<Button onClick={() => goTab('kehoach')}>Chép nhật ký cho Claude</Button>}
+          title="Soạn chu kỳ sau với Claude"
+          text="Chép nhật ký cả chu kỳ, dán vào Claude, rồi nhập lịch Claude gửi."
+          action={
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <Button onClick={() => copy('log', exportLog({ plan: plan.plan, sessions, metrics: health.metrics, setups }), 'Chép nhật ký')} data-testid="health-copy-log">
+                {copied === 'log' ? 'Đã chép' : 'Chép nhật ký cho Claude'}
+              </Button>
+              <TextAction onClick={() => openImport(ui)} data-testid="health-import-new">
+                Nhập lịch mới
+              </TextAction>
+            </div>
+          }
         />
+        {copySheet}
       </TabScroll>
     );
   }
@@ -103,12 +118,16 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   const endLine = cycleEndLine(next.index, next.total);
   const busy = activeSession !== null;
   const pain = asked.kind === 'đau' ? asked.regions : [];
+  // Đang tập dở: danh sách theo chính buổi đó (bài đã đổi, đã dời xuống cuối, đã bỏ, số hiệp đã tích), khớp màn Đang tập.
+  const rows: Row[] = activeSession
+    ? sessionRows(activeSession, targetsForLogs(plan.plan, sessions, activeSession), exercise)
+    : next.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }));
 
   return (
     <>
       <TabScroll
         testId="health-homnay-scroll"
-        tone="cuc-quang"
+        tone={HEALTH_TONE}
         paperClassName="pt-3"
         band={
           <>
@@ -116,7 +135,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
             <div className="mt-0.5 text-[15px] leading-5" data-testid="health-today-line">
               Hôm nay · {detail} · buổi {next.index + 1}/{next.total}
             </div>
-            <h1 className="so-lon m-0 [overflow-wrap:anywhere]" data-testid="health-day-name">
+            <h1 className={`${bigDayName(next.day.name) ? 'so-lon' : 'ten-man mt-1'} m-0 [overflow-wrap:anywhere]`} data-testid="health-day-name">
               {next.day.name}
             </h1>
             <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold" data-testid="health-summary">
@@ -148,19 +167,16 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
           </p>
         )}
         <ul className="m-0 flex list-none flex-col p-0" aria-label="Bài hôm nay">
-          {next.targets.map((t, i) => {
-            const ex = exercise(t.exercise);
+          {rows.map(({ key, exercise: ex, target: t, status }) => {
             const setup = setupText(ex, setups);
+            const line = [t ? formatTarget(t) : null, setup, status].filter(Boolean).join(' · ');
             return (
-              <li key={`${t.planned}-${i}`} className="flex gap-3 py-2.5" data-testid="health-target">
+              <li key={key} className="flex gap-3 py-2.5" data-testid="health-target">
                 <ExerciseThumb exercise={ex} decorative />
                 <div className="flex min-w-0 flex-1 flex-col justify-center">
-                  <span className="text-[15px] leading-5 font-semibold">{ex.name}</span>
-                  <span className="text-[13px] leading-[18px] text-chu-phu tabular">
-                    {formatTarget(t)}
-                    {setup ? ` · ${setup}` : ''}
-                  </span>
-                  {t.reasons.map((r, j) => (
+                  <span className="text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{ex.name}</span>
+                  {line && <span className="text-[13px] leading-[18px] text-chu-phu tabular">{line}</span>}
+                  {t?.reasons.map((r, j) => (
                     <span key={j} className="text-[13px] leading-[18px] font-semibold text-thu" data-testid="health-reason">
                       {r.text}
                     </span>
@@ -203,6 +219,25 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
       )}
     </>
   );
+}
+
+interface Row {
+  key: string;
+  exercise: Exercise;
+  target: Target | null;
+  /** Buổi đang tập dở: "xong", "2/3 hiệp", "đã bỏ". */
+  status?: string;
+}
+
+/** Các dòng của buổi đang tập dở, theo thứ tự trong buổi; bài bị bỏ vì đau lúc bắt đầu không hiện (như màn Đang tập). */
+function sessionRows(session: Session, targets: (Target | null)[], exercise: (id: string) => Exercise): Row[] {
+  return visibleIndexes(session).map((i) => {
+    const log = session.exercises[i];
+    const st = logStatus(log);
+    const done = log.sets.filter((x) => x.done).length;
+    const status = st === 'xong' ? 'xong' : st === 'bỏ' ? 'đã bỏ' : st === 'dở' ? `${done}/${log.sets.length} hiệp` : undefined;
+    return { key: `${log.planned}-${i}`, exercise: exercise(log.exercise), target: targets[i], status };
+  });
 }
 
 /** Chip trả lời sẵn sàng: đang chọn là rãnh lõm ("đang ở đây"), chưa chọn là núm nổi. Cao 36, vùng chạm 46. */
