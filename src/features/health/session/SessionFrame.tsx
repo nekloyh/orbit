@@ -1,0 +1,88 @@
+/**
+ * Khung toàn màn hình của màn Đang tập, cùng cách dựng với ui/Page (trượt từ phải, vuốt mép trái để quay lại, Quay lại của
+ * Android) nhưng thanh trên khác: ✕ · "Bài 2/5" · ⋯, rồi hàng thanh tiến độ mỗi bài một đoạn. Đóng không cần hỏi: buổi vẫn đang
+ * tập, mở lại từ Hôm nay là tiếp tục. Chân màn (viên nghỉ, nút Đêm) nằm ngoài vùng cuộn nên không che gì.
+ */
+import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useBackClose } from '../../../app/backStack';
+import { useDragDismiss } from '../../../ui/gestures';
+import { Icon } from '../../../ui/Icon';
+
+export type SegmentState = 'xong' | 'hiện tại' | 'chưa' | 'bỏ';
+
+const SEG: Record<SegmentState, string> = {
+  xong: 'bg-muc',
+  'hiện tại': 'bg-thu',
+  chưa: 'bg-ranh',
+  bỏ: 'bg-muc/35',
+};
+
+export function SessionFrame({
+  title,
+  segments,
+  onBack,
+  onMenu,
+  onJump,
+  scrollKey,
+  footer,
+  children,
+}: {
+  title: string;
+  segments: { state: SegmentState; label: string }[];
+  onBack: () => void;
+  onMenu: () => void;
+  onJump: (pos: number) => void;
+  /** Đổi bài thì vùng cuộn dựng lại từ đầu trang. */
+  scrollKey: string;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
+  const drag = useDragDismiss('x', onBack, () => window.innerWidth, true);
+  useBackClose(onBack);
+  return createPortal(
+    <div className="anim-page-in fixed inset-0 z-30 flex flex-col bg-giay" role="region" aria-label="Đang tập" style={drag.style}>
+      <header className="pt-safe shrink-0 bg-giay px-4">
+        <div className="mx-auto max-w-lg">
+          <div className="flex h-11 items-center justify-between">
+            <button type="button" onClick={onBack} aria-label="Quay lại" className="press hit -ml-3 flex h-11 w-11 items-center justify-center text-muc">
+              <Icon name="close" size={24} />
+            </button>
+            <h1 className="m-0 text-[15px] leading-5 font-semibold tabular" data-testid="session-title">
+              {title}
+            </h1>
+            <button type="button" onClick={onMenu} aria-label="Tùy chọn bài này" aria-haspopup="dialog" className="press hit -mr-3 flex h-11 w-11 items-center justify-center text-muc" data-testid="session-menu">
+              <Icon name="more" size={24} />
+            </button>
+          </div>
+          <ol className="m-0 flex list-none gap-1.5 p-0" aria-label="Các bài trong buổi">
+            {segments.map((s, i) => (
+              <li key={i} className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => onJump(i)}
+                  aria-label={`${s.label}${s.state === 'xong' ? ', đã xong' : s.state === 'bỏ' ? ', đã bỏ' : ''}`}
+                  aria-current={s.state === 'hiện tại' ? 'step' : undefined}
+                  className="press hit flex h-5 w-full items-center [--hit-h:44px] [--hit-w:0px]"
+                  data-testid="session-seg"
+                  data-state={s.state}
+                >
+                  <span className={`block h-1 w-full rounded-full ${SEG[s.state]}`} />
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </header>
+      <main key={scrollKey} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3" data-testid="session-scroll">
+        <div className="mx-auto max-w-lg pb-4">{children}</div>
+      </main>
+      <footer className="pb-home shrink-0 bg-giay px-4 pt-2">
+        <div className="mx-auto max-w-lg pb-2">{footer}</div>
+      </footer>
+      {/* Vùng mép trái: vuốt sang phải để quay lại, như iOS. */}
+      <div className="absolute inset-y-0 left-0 z-10 w-5 touch-none" {...drag.handlers} data-testid="page-edge" aria-hidden="true" />
+    </div>,
+    document.body,
+  );
+}

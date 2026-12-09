@@ -1,0 +1,88 @@
+/**
+ * Lịch cũ: các lịch đã nhập mà không đang dùng, mới nhất trước. "Dùng lại" đổi lịch đang dùng (buổi đang tập dở của lịch kia
+ * bị bỏ, healthStore.activatePlan); "Xóa" xóa lịch cùng mọi buổi đã tập theo nó (healthStore.deletePlan), có hỏi lại.
+ */
+import { useState } from 'react';
+import { importedOn, deleteQuestion } from '../../../domain/health/planView';
+import { Button } from '../../../ui/controls';
+import { Sheet } from '../../../ui/Sheet';
+import { type StoredPlan, healthStore } from '../store';
+import { ConfirmSheet } from './ConfirmSheet';
+import { useAction } from './useAction';
+
+type Pending = { kind: 'reuse' | 'delete'; stored: StoredPlan };
+
+export function OldPlansSheet({ plans, onClose }: { plans: StoredPlan[]; onClose: () => void }) {
+  const [pending, setPending] = useState<Pending | null>(null);
+  const action = useAction();
+  const old = [...plans].filter((p) => !p.active).sort((a, b) => b.importedAt - a.importedAt);
+
+  const reuse = (stored: StoredPlan) => {
+    // Đổi lịch bỏ buổi đang tập dở: có buổi dở thì hỏi trước.
+    if (healthStore.currentSession()) setPending({ kind: 'reuse', stored });
+    else void doReuse(stored);
+  };
+  const doReuse = (stored: StoredPlan) =>
+    action.run(async () => {
+      await healthStore.activatePlan(stored.id);
+      setPending(null);
+      onClose();
+    });
+  const doDelete = (stored: StoredPlan) =>
+    action.run(async () => {
+      await healthStore.deletePlan(stored.id);
+      setPending(null);
+    });
+
+  return (
+    <>
+      <Sheet title="Lịch cũ" onClose={onClose}>
+        {old.length === 0 ? (
+          <p className="m-0 py-2 text-[13px] leading-5 text-chu-phu">Không còn lịch cũ nào.</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col p-0" aria-label="Lịch cũ">
+            {old.map((p) => (
+              <li key={p.id} className="flex items-center gap-2 border-b border-ke-nhat py-2.5 last:border-b-0" data-testid="health-old-plan">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{p.plan.title}</span>
+                  <span className="text-[13px] leading-[18px] text-chu-phu">Nhập {importedOn(p.importedAt)}</span>
+                </span>
+                <Button variant="secondary" size="md" disabled={action.busy} onClick={() => reuse(p)}>
+                  Dùng lại
+                </Button>
+                <Button variant="ghost" className="-mr-1 min-w-11 justify-center text-vuot!" onClick={() => setPending({ kind: 'delete', stored: p })} aria-label={`Xóa lịch ${p.plan.title}`}>
+                  Xóa
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Sheet>
+      {pending?.kind === 'reuse' && (
+        <ConfirmSheet title="Dùng lại lịch này?" confirmLabel="Dùng lại" cancelLabel="Giữ lịch hiện tại" busy={action.busy} onConfirm={() => void doReuse(pending.stored)} onClose={() => setPending(null)}>
+          <p className="m-0">Buổi đang tập dở sẽ bị bỏ.</p>
+        </ConfirmSheet>
+      )}
+      {pending?.kind === 'delete' && (
+        <ConfirmSheet
+          title="Xóa lịch cũ?"
+          confirmLabel="Xóa lịch"
+          danger
+          busy={action.busy}
+          testId="health-old-delete-confirm"
+          onConfirm={() => void doDelete(pending.stored)}
+          onClose={() => setPending(null)}
+        >
+          <p className="m-0 font-semibold [overflow-wrap:anywhere]">{pending.stored.plan.title}</p>
+          <p className="m-0">
+            {deleteQuestion({
+              sessions: healthStore.sessions(pending.stored.id).filter((s) => s.status === 'xong').length,
+              inProgress: healthStore.currentSession()?.planId === pending.stored.id,
+              successor: null,
+            })}
+          </p>
+        </ConfirmSheet>
+      )}
+    </>
+  );
+}

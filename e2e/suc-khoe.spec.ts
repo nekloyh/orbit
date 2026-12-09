@@ -36,7 +36,7 @@ test('chọn Sức khỏe từ Cài đặt: màu riêng, trống thì mời tạ
   await expect(page.getByTestId('tab-band')).toHaveClass(/hero-suc-khoe/);
 
   await page.getByRole('button', { name: 'Tạo lịch với Claude' }).click();
-  await expect(page.getByRole('heading', { name: 'Kế hoạch' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chưa có lịch tập' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: 'Kế hoạch' })).toHaveAttribute('aria-current', 'page');
 
   await page.reload();

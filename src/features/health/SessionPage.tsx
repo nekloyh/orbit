@@ -1,21 +1,216 @@
 /**
- * CHỖ GIỮ CHỖ (D-120): màn Đang tập, toàn màn hình, mở bằng openSession(ui, sessionId) (./nav.ts) sau
- * healthStore.startSession. Người làm màn này thay phần thân, giữ tên export và props.
- * Cần thành: mỗi bài một màn (hình to, ý hướng dẫn, số chỉnh máy sửa được → healthStore.saveSetup), từng hiệp tích xong
- * (sửa số lần, mức tạ; mỗi lần tích gọi healthStore.updateSession), đếm giờ nghỉ theo restSec, "Còn sức mấy lần?" sau hiệp
- * cuối (effort), "Máy bận"/"Đau" đổi bài bằng swapTarget, bỏ bài (skipped), cuối buổi healthStore.finishSession(id, ghi chú)
- * hoặc discardSession. Buổi đã xong hay đã bỏ (không còn là currentSession) thì báo và cho quay lại.
+ * Màn Đang tập (D-120, SPEC-v0.14 §6.2): toàn màn hình, mỗi bài một màn, mở bằng openSession(ui, sessionId) (./nav.ts).
+ * Buổi (Session trong kho) là nguồn thật: thứ tự bài, số từng hiệp, bài đã bỏ đều nằm ở đó và ghi ngay mỗi lần chạm
+ * (healthStore.updateSession). Đề bài (khoảng lần, nghỉ, lý do, lần trước) không lưu: tính lại bằng nextSession và ghép về
+ * từng dòng nhật ký (domain/health/sessionView.ts). Trong màn chỉ giữ vài thứ tạm: bài đang xem, bảng đang mở, đồng hồ nghỉ.
+ * Đóng bằng ✕ không mất gì: buổi vẫn đang tập, Hôm nay có nút "Tiếp tục buổi". Mở lại thì vào bài đầu tiên chưa xong.
  */
-import { EmptyState } from '../../ui/controls';
+import { useMemo, useState } from 'react';
+import { useSaveFailed } from '../../app/once';
+import { useUI } from '../../app/ui';
+import { swapTarget } from '../../domain/health/engine';
+import {
+  alternativesOf,
+  canMoveToEnd,
+  canSwap,
+  doneSetCount,
+  firstOpenPosition,
+  logStatus,
+  moveToEnd,
+  sessionStats,
+  setEffort,
+  setValue,
+  skipLog,
+  statsLine,
+  stepOf,
+  swapLog,
+  targetsForLogs,
+  toggleSet,
+  unskipLog,
+  visibleIndexes,
+} from '../../domain/health/sessionView';
+import type { Effort, MachineSetup, Plan, Session } from '../../domain/health/types';
+import { exerciseIn } from '../../domain/health/view';
+import { Button, EmptyState } from '../../ui/controls';
 import { Page } from '../../ui/Page';
-import { useHealth } from './store';
+import { ExercisePane } from './session/ExercisePane';
+import { FinishSheet } from './session/FinishSheet';
+import { DiscardSheet, MenuSheet } from './session/MenuSheet';
+import { RestPill } from './session/RestPill';
+import { type SegmentState, SessionFrame } from './session/SessionFrame';
+import { SetupSheet } from './session/SetupSheet';
+import { ValueSheet } from './session/ValueSheet';
+import { useRestTimer } from './session/useRestTimer';
+import { useWakeLock } from './session/useWakeLock';
+import { healthStore, useHealth } from './store';
+
+/** Nghỉ mặc định khi không tính lại được đề bài (hiếm). */
+const DEFAULT_REST_SEC = 60;
+
+type SheetState = null | { kind: 'value'; li: number; j: number; field: 'load' | 'reps' } | { kind: 'setup' } | { kind: 'menu' } | { kind: 'finish'; at: number } | { kind: 'empty' };
 
 export function SessionPage({ sessionId, onBack }: { sessionId: string; onBack: () => void }) {
-  const { activeSession } = useHealth();
-  const live = activeSession?.id === sessionId;
+  const { ready, plan, activeSession, sessions, setups } = useHealth();
+  if (!ready) return <Page title="Đang tập" onBack={onBack}>{null}</Page>;
+  if (!plan || !activeSession || activeSession.id !== sessionId) {
+    return (
+      <Page title="Đang tập" onBack={onBack}>
+        <EmptyState
+          title={plan ? 'Buổi này không còn đang tập' : 'Lịch tập không còn'}
+          text={plan ? 'Buổi đã được lưu hoặc đã bỏ.' : 'Nhập lại lịch ở tab Kế hoạch để tập tiếp.'}
+          action={<Button onClick={onBack}>Đóng</Button>}
+        />
+      </Page>
+    );
+  }
+  return <Live plan={plan.plan} session={activeSession} sessions={sessions} setups={setups} onBack={onBack} />;
+}
+
+function Live({ plan, session, sessions, setups, onBack }: { plan: Plan; session: Session; sessions: Session[]; setups: MachineSetup[]; onBack: () => void }) {
+  const ui = useUI();
+  const failed = useSaveFailed();
+  const timer = useRestTimer();
+  useWakeLock();
+  const [pos, setPos] = useState(() => firstOpenPosition(session));
+  const [sheet, setSheet] = useState<SheetState>(null);
+  const visible = useMemo(() => visibleIndexes(session), [session]);
+  const targets = useMemo(() => targetsForLogs(plan, sessions, session), [plan, sessions, session]);
+
+  /** Ghi một thay đổi lên buổi mới nhất trong kho (không lên bản chụp lúc vẽ), nên hai cú chạm liền nhau không đè nhau. */
+  const write = (fn: (s: Session) => Session) => {
+    const cur = healthStore.currentSession();
+    if (!cur || cur.id !== session.id) return;
+    healthStore.updateSession(fn(cur)).catch(failed);
+  };
+  const close = () => setSheet(null);
+  const discard = async () => {
+    try {
+      await healthStore.discardSession(session.id);
+      ui.showToast({ text: 'Đã bỏ buổi tập' });
+      onBack();
+    } catch (e) {
+      failed(e);
+    }
+  };
+
+  if (visible.length === 0) {
+    return (
+      <Page title="Đang tập" onBack={onBack}>
+        <EmptyState title="Không còn bài nào hôm nay" text="Mọi bài của buổi này đã bị bỏ." action={<Button onClick={() => void discard()}>Bỏ buổi này</Button>} />
+      </Page>
+    );
+  }
+
+  const at = Math.min(pos, visible.length - 1);
+  const li = visible[at];
+  const log = session.exercises[li];
+  const exercise = exerciseIn(plan, log.exercise);
+  const target = targets[li];
+  const isLast = at === visible.length - 1;
+  const nextName = isLast ? null : exerciseIn(plan, session.exercises[visible[at + 1]].exercise).name;
+
+  const segments = visible.map((i, k) => {
+    const st = logStatus(session.exercises[i]);
+    const state: SegmentState = k === at ? 'hiện tại' : st === 'xong' ? 'xong' : st === 'bỏ' ? 'bỏ' : 'chưa';
+    return { state, label: `Bài ${k + 1}: ${exerciseIn(plan, session.exercises[i].exercise).name}` };
+  });
+
+  const tick = (j: number) => {
+    const set = log.sets[j];
+    if (!set) return;
+    write((s) => toggleSet(s, li, j));
+    // Tích hiệp cuối cùng của cả buổi thì không cần đếm nghỉ nữa.
+    const finalSet = isLast && log.sets.every((x, k) => k === j || x.done);
+    if (!set.done && !finalSet) timer.begin(target?.restSec ?? DEFAULT_REST_SEC);
+  };
+
+  const finish = () => setSheet(doneSetCount(session) === 0 ? { kind: 'empty' } : { kind: 'finish', at: Date.now() });
+  const saveFinish = async (note: string) => {
+    await healthStore.finishSession(session.id, note || undefined);
+    ui.showToast({ text: 'Đã lưu buổi tập' });
+    onBack();
+  };
+
+  const swapTo = (toId: string) => {
+    if (!target) return;
+    const finished = sessions.filter((s) => s.status === 'xong');
+    const next = swapTarget(plan, finished, target, toId, { readiness: session.readiness, today: session.date, why: 'máy bận' });
+    write((s) => swapLog(s, li, next));
+    close();
+  };
+
+  let valueSheet = null;
+  if (sheet?.kind === 'value') {
+    const s = session.exercises[sheet.li]?.sets[sheet.j];
+    if (s) {
+      const isLoad = sheet.field === 'load';
+      const isSec = target?.sec !== undefined;
+      valueSheet = (
+        <ValueSheet
+          title={`${isLoad ? 'Mức tạ' : isSec ? 'Số giây' : 'Số lần'} · hiệp ${sheet.j + 1}`}
+          unitWord={isLoad ? (exercise.unit === 'nấc' ? 'nấc' : 'kg') : isSec ? 'giây' : 'lần'}
+          value={isLoad ? (s.load ?? 0) : s.reps}
+          step={stepOf(exercise, isLoad ? 'load' : isSec ? 'sec' : 'reps')}
+          onChange={(v) => write((cur) => setValue(cur, sheet.li, sheet.j, sheet.field, v))}
+          onClose={close}
+        />
+      );
+    }
+  }
+
   return (
-    <Page title="Đang tập" onBack={onBack}>
-      <EmptyState title="Đang làm" text={live ? 'Màn dẫn từng bài sẽ có trong bản thử tiếp theo. Buổi vẫn được giữ, quay lại là tiếp tục.' : 'Buổi này không còn đang tập.'} />
-    </Page>
+    <>
+      <SessionFrame
+        title={`Bài ${at + 1}/${visible.length}`}
+        segments={segments}
+        onBack={onBack}
+        onMenu={() => setSheet({ kind: 'menu' })}
+        onJump={setPos}
+        scrollKey={`${li}-${log.exercise}`}
+        footer={
+          <>
+            <RestPill timer={timer} />
+            <Button block onClick={isLast ? finish : () => setPos(at + 1)} data-testid="session-next">
+              <span className="min-w-0 truncate">{isLast ? 'Xong buổi' : `Bài tiếp: ${nextName}`}</span>
+            </Button>
+          </>
+        }
+      >
+        <ExercisePane
+          exercise={exercise}
+          log={log}
+          target={target}
+          setups={setups}
+          onTick={tick}
+          onEdit={(j, field) => setSheet({ kind: 'value', li, j, field })}
+          onEffort={(e: Effort) => write((s) => setEffort(s, li, e))}
+          onSetup={() => setSheet({ kind: 'setup' })}
+          onUnskip={() => write((s) => unskipLog(s, li))}
+        />
+      </SessionFrame>
+
+      {valueSheet}
+      {sheet?.kind === 'setup' && <SetupSheet exercise={exercise} setups={setups} onClose={close} />}
+      {sheet?.kind === 'menu' && (
+        <MenuSheet
+          canLater={canMoveToEnd(session, li)}
+          alternatives={target && canSwap(log) ? alternativesOf(plan, session, li) : []}
+          onLater={() => {
+            write((s) => moveToEnd(s, li));
+            close();
+          }}
+          onSwap={swapTo}
+          onSkip={(reason) => {
+            write((s) => skipLog(s, li, reason));
+            close();
+            if (!isLast) setPos(at + 1);
+          }}
+          onDiscard={() => void discard()}
+          onClose={close}
+        />
+      )}
+      {sheet?.kind === 'finish' && <FinishSheet summary={statsLine(sessionStats(session, sheet.at))} onSave={saveFinish} onClose={close} />}
+      {sheet?.kind === 'empty' && <DiscardSheet title="Chưa tích hiệp nào. Bỏ buổi này?" onDiscard={() => void discard()} onClose={close} />}
+    </>
   );
 }

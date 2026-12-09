@@ -1,0 +1,390 @@
+/** v0.17 tracker Sức khỏe (D-120): màn Đang tập, mỗi bài một màn. Dữ liệu mẫu `?suckhoe-demo=1` (buổi 5/18 = Buổi B, 6 bài, 17 hiệp). */
+import type { Locator, Page } from '@playwright/test';
+import { expect, finishOnboarding, openTrackerSheet, test } from './fixtures';
+
+async function switchTracker(page: Page, name: 'Sức khỏe' | 'Tài chính') {
+  const sheet = await openTrackerSheet(page);
+  await sheet.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+  await expect(sheet).toHaveCount(0);
+}
+
+/** Onboarding, sang Sức khỏe, rồi mở lại app với `?suckhoe-demo=1` để gieo dữ liệu mẫu (lịch mẫu 1a, 4 buổi đã tập). */
+async function openDemo(page: Page) {
+  await finishOnboarding(page);
+  await switchTracker(page, 'Sức khỏe');
+  await page.goto('./?suckhoe-demo=1');
+  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
+}
+
+/** Bắt đầu buổi từ Hôm nay, trả về trang Đang tập. */
+async function startSession(page: Page) {
+  await page.getByTestId('health-start').click();
+  const session = page.getByRole('region', { name: 'Đang tập' });
+  await expect(session).toBeVisible();
+  return session;
+}
+
+const tick = (page: Page, j: number) => page.getByTestId(`set-tick-${j}`);
+const title = (page: Page) => page.getByTestId('session-title');
+const name = (page: Page) => page.getByTestId('exercise-name');
+const next = (page: Page) => page.getByTestId('session-next');
+const segs = (page: Page) => page.getByTestId('session-seg');
+const menu = (page: Page) => page.getByRole('dialog', { name: 'Bài này' });
+
+/** Sửa lịch đã gieo thành 5 bài × 3 hiệp (bỏ Hít đất, Cuốn tay trước cáp 2 → 3 hiệp) rồi tải lại: đúng ca "5 × 3" của mục tiêu 22 chạm. */
+async function makeFiveByThree(page: Page) {
+  await page.evaluate(() => {
+    const key = 'orbit.health.plans';
+    const env = JSON.parse(localStorage.getItem(key) ?? 'null') as { v: number; data: { plan: { days: { id: string; items: { exercise: string; sets: number }[] }[] } }[] };
+    const b = env.data[0].plan.days.find((d) => d.id === 'B')!;
+    b.items = b.items.filter((it) => it.exercise !== 'hit-dat');
+    for (const it of b.items) it.sets = 3;
+    localStorage.setItem(key, JSON.stringify(env));
+  });
+  await page.reload();
+  await expect(page.getByTestId('health-summary')).toHaveText(/^5 bài/);
+}
+
+test('5 bài × 3 hiệp theo đề bài: từ "Bắt đầu buổi" tới buổi đã lưu trong 22 chạm', async ({ app: page }) => {
+  await openDemo(page);
+  await makeFiveByThree(page);
+  let taps = 0;
+  const tap = async (l: Locator) => {
+    await l.click();
+    taps += 1;
+  };
+
+  await tap(page.getByTestId('health-start'));
+  await expect(title(page)).toHaveText('Bài 1/5');
+  for (let i = 1; i <= 5; i++) {
+    await expect(title(page)).toHaveText(`Bài ${i}/5`);
+    for (let j = 0; j < 3; j++) {
+      await tap(tick(page, j));
+      await expect(tick(page, j)).toHaveAttribute('aria-checked', 'true');
+    }
+    await tap(next(page));
+    if (i === 5) await expect(page.getByRole('dialog', { name: 'Xong buổi tập' })).toBeVisible();
+  }
+  const finish = page.getByRole('dialog', { name: 'Xong buổi tập' });
+  await expect(page.getByTestId('finish-summary')).toHaveText(/^5 bài · 15\/15 hiệp · \d+ phút$/);
+  await tap(finish.getByTestId('finish-save'));
+
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
+  await expect(page.getByTestId('toast')).toContainText('Đã lưu buổi tập');
+  expect(taps).toBeLessThanOrEqual(22);
+  expect(taps).toBe(22);
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 6/18');
+});
+
+test('mỗi hiệp một cú chạm khi số đề bài đúng: 6 bài × 17 hiệp của buổi B không tốn chạm nào ngoài ✓, Bài tiếp, Xong, Lưu', async ({ app: page }) => {
+  await openDemo(page);
+  let taps = 0;
+  const tap = async (l: Locator) => {
+    await l.click();
+    taps += 1;
+  };
+  await tap(page.getByTestId('health-start'));
+  const sets = [3, 3, 3, 3, 2, 3];
+  for (let i = 0; i < sets.length; i++) {
+    await expect(title(page)).toHaveText(`Bài ${i + 1}/6`);
+    for (let j = 0; j < sets[i]; j++) await tap(tick(page, j));
+    await tap(next(page));
+  }
+  await tap(page.getByTestId('finish-save'));
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
+  // 1 (bắt đầu) + 17 hiệp + 6 (5 Bài tiếp + Xong buổi) + 1 (Lưu).
+  expect(taps).toBe(25);
+});
+
+test('màn đầu tiên: hình qua <img>, ý hướng dẫn, số chỉnh máy, lý do tăng tạ, cột Lần trước, hiệp hiện tại', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  await expect(title(page)).toHaveText('Bài 1/6');
+  await expect(segs(page)).toHaveCount(6);
+  await expect(segs(page).first()).toHaveAttribute('data-state', 'hiện tại');
+  await expect(segs(page).nth(1)).toHaveAttribute('data-state', 'chưa');
+  await expect(name(page)).toHaveText('Đá đùi máy');
+  await expect(page.getByTestId('exercise-art').locator('img')).toHaveAttribute('src', /^data:image\/svg\+xml/);
+  await expect(page.getByTestId('exercise-cues')).toHaveText('Duỗi chậm, siết đùi trước · Hạ xuống có kiểm soát');
+  await expect(page.getByTestId('exercise-setup')).toContainText('Máy: tựa lưng 4 · đệm đùi 2');
+  await expect(page.getByTestId('session-reason')).toHaveText('Tăng 5 kg: buổi trước đủ 3 × 15');
+  await expect(page.getByTestId('set-row')).toHaveCount(3);
+  await expect(page.getByTestId('set-prev-0')).toHaveText('30 kg · 15');
+  await expect(page.getByTestId('set-load-0')).toHaveText('35 kg');
+  await expect(page.getByTestId('set-reps-0')).toHaveText('15');
+  await expect(page.getByTestId('set-row').first()).toHaveAttribute('aria-current', 'step');
+  await expect(next(page)).toHaveText('Bài tiếp: Móc đùi máy ngồi');
+  // Bài thân người (Hít đất): không có cột Mức. Chưa tích hiệp cuối thì chưa có câu "Còn sức mấy lần?".
+  await segs(page).nth(5).click();
+  await expect(name(page)).toHaveText('Hít đất');
+  await expect(page.getByTestId('set-load-0')).toHaveCount(0);
+  await expect(page.getByTestId('effort')).toHaveCount(0);
+  await expect(next(page)).toHaveText('Xong buổi');
+});
+
+test('sửa mức tạ (nhận dấu phẩy) và số lần của một hiệp rồi tích; tích lần nữa thì bỏ tích', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+
+  await page.getByTestId('set-load-0').click();
+  const load = page.getByRole('dialog', { name: 'Mức tạ · hiệp 1' });
+  await expect(load.getByTestId('value-input')).toHaveValue('35');
+  await load.getByTestId('value-plus').click();
+  await expect(load.getByTestId('value-input')).toHaveValue('40');
+  await load.getByTestId('value-input').fill('37,5');
+  await load.getByTestId('value-done').click();
+  await expect(load).toHaveCount(0);
+  await expect(page.getByTestId('set-load-0')).toHaveText('37,5 kg');
+  // Hiệp sau chưa tích còn cùng mức cũ thì đổi theo.
+  await expect(page.getByTestId('set-load-1')).toHaveText('37,5 kg');
+  await expect(page.getByTestId('set-load-2')).toHaveText('37,5 kg');
+
+  await page.getByTestId('set-reps-0').click();
+  const reps = page.getByRole('dialog', { name: 'Số lần · hiệp 1' });
+  await reps.getByTestId('value-minus').click();
+  await reps.getByTestId('value-minus').click();
+  await expect(reps.getByTestId('value-input')).toHaveValue('13');
+  await reps.getByTestId('value-done').click();
+  await expect(page.getByTestId('set-reps-0')).toHaveText('13');
+  // Số lần chỉ đổi đúng hiệp đó.
+  await expect(page.getByTestId('set-reps-1')).toHaveText('15');
+
+  await tick(page, 0).click();
+  await expect(tick(page, 0)).toHaveAttribute('aria-checked', 'true');
+  // Hiệp hiện tại chuyển xuống hiệp 2.
+  await expect(page.getByTestId('set-row').nth(1)).toHaveAttribute('aria-current', 'step');
+  await tick(page, 0).click();
+  await expect(tick(page, 0)).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('set-row').first()).toHaveAttribute('aria-current', 'step');
+  // Số đã sửa còn nguyên sau khi bỏ tích.
+  await expect(page.getByTestId('set-load-0')).toHaveText('37,5 kg');
+  await expect(page.getByTestId('set-reps-0')).toHaveText('13');
+});
+
+test('đồng hồ nghỉ: hiện sau khi tích, +30 s, Bỏ qua; "Còn sức mấy lần?" sau hiệp cuối, chạm lần nữa thì bỏ chọn', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  await expect(page.getByTestId('rest-pill')).toHaveCount(0);
+  await tick(page, 0).click();
+  // Đề bài đầu tiên nghỉ 75 giây. Đồng hồ test đứng yên nên chữ ổn định; chừa một giây phòng khi giờ nhích.
+  await expect(page.getByTestId('rest-time')).toHaveText(/^Nghỉ 1:1[45]$/);
+  await page.getByTestId('rest-add').click();
+  await expect(page.getByTestId('rest-time')).toHaveText(/^Nghỉ 1:4[45]$/);
+  await page.getByTestId('rest-skip').click();
+  await expect(page.getByTestId('rest-pill')).toHaveCount(0);
+
+  await expect(page.getByTestId('effort')).toHaveCount(0);
+  await tick(page, 1).click();
+  await expect(page.getByTestId('effort')).toHaveCount(0);
+  await tick(page, 2).click();
+  const effort = page.getByTestId('effort');
+  await expect(effort).toContainText('Còn sức mấy lần?');
+  const one = effort.getByRole('button', { name: '1–2' });
+  await one.click();
+  await expect(one).toHaveAttribute('aria-pressed', 'true');
+  await effort.getByRole('button', { name: '3+' }).click();
+  await expect(one).toHaveAttribute('aria-pressed', 'false');
+  await expect(effort.getByRole('button', { name: '3+' })).toHaveAttribute('aria-pressed', 'true');
+  await effort.getByRole('button', { name: '3+' }).click();
+  await expect(effort.getByRole('button', { name: '3+' })).toHaveAttribute('aria-pressed', 'false');
+  // Bỏ tích hiệp cuối thì câu hỏi biến mất.
+  await tick(page, 2).click();
+  await expect(effort).toHaveCount(0);
+});
+
+test('đóng giữa chừng: buổi còn đang tập, tải lại trang vẫn tiếp tục đúng bài và các dấu tích', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  for (const j of [0, 1, 2]) await tick(page, j).click();
+  await next(page).click();
+  await expect(title(page)).toHaveText('Bài 2/6');
+  await tick(page, 0).click();
+
+  await page.getByRole('button', { name: 'Quay lại' }).click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
+  await expect(page.getByTestId('health-start')).toHaveText('Tiếp tục buổi');
+
+  await page.reload();
+  await expect(page.getByTestId('health-start')).toHaveText('Tiếp tục buổi');
+  await page.getByTestId('health-start').click();
+  // Bài 1 đã xong; bài 2 còn dở nên mở thẳng bài 2 với hiệp 1 đã tích.
+  await expect(title(page)).toHaveText('Bài 2/6');
+  await expect(name(page)).toHaveText('Móc đùi máy ngồi');
+  await expect(tick(page, 0)).toHaveAttribute('aria-checked', 'true');
+  await expect(tick(page, 1)).toHaveAttribute('aria-checked', 'false');
+  await expect(segs(page).first()).toHaveAttribute('data-state', 'xong');
+  await expect(segs(page).nth(1)).toHaveAttribute('data-state', 'hiện tại');
+  // Chạm đoạn tiến độ nhảy tới bài đó; bài 1 còn nguyên ba dấu tích.
+  await segs(page).first().click();
+  await expect(title(page)).toHaveText('Bài 1/6');
+  for (const j of [0, 1, 2]) await expect(tick(page, j)).toHaveAttribute('aria-checked', 'true');
+});
+
+test('"Máy đang bận": bài xuống cuối buổi, bài sau lên thay; bài cuối thì không dời được', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  await expect(name(page)).toHaveText('Đá đùi máy');
+  await page.getByTestId('session-menu').click();
+  await expect(menu(page).getByTestId('menu-later')).toBeEnabled();
+  await menu(page).getByTestId('menu-later').click();
+  await expect(menu(page)).toHaveCount(0);
+  await expect(title(page)).toHaveText('Bài 1/6');
+  await expect(name(page)).toHaveText('Móc đùi máy ngồi');
+  await expect(next(page)).toHaveText('Bài tiếp: Đẩy vai máy');
+  await segs(page).nth(5).click();
+  await expect(name(page)).toHaveText('Đá đùi máy');
+  // Đề bài đi theo bài: vẫn là 3 hiệp 35 kg và lý do tăng tạ.
+  await expect(page.getByTestId('set-load-0')).toHaveText('35 kg');
+  await expect(page.getByTestId('session-reason')).toHaveText('Tăng 5 kg: buổi trước đủ 3 × 15');
+  await page.getByTestId('session-menu').click();
+  await expect(menu(page).getByTestId('menu-later')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toHaveCount(0);
+
+  // Thứ tự mới được giữ sau khi tải lại.
+  await page.getByRole('button', { name: 'Quay lại' }).click();
+  await page.reload();
+  await page.getByTestId('health-start').click();
+  await expect(name(page)).toHaveText('Móc đùi máy ngồi');
+});
+
+test('đổi bài thay thế: chỉ khi chưa tích hiệp nào, ghi lý do máy bận, giữ sau khi tải lại', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  await page.getByTestId('session-menu').click();
+  await menu(page).getByTestId('menu-swap').click();
+  const options = page.getByRole('dialog', { name: 'Đổi bài thay thế' }).getByTestId('swap-option');
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toContainText('Đạp đùi máy');
+  await options.first().click();
+  await expect(name(page)).toHaveText('Đạp đùi máy');
+  await expect(page.getByTestId('session-reason')).toHaveText('Đổi từ "Đá đùi máy": máy bận');
+  await expect(page.getByTestId('set-row')).toHaveCount(3);
+
+  // Tích một hiệp thì hết đường đổi.
+  await tick(page, 0).click();
+  await page.getByTestId('session-menu').click();
+  await expect(menu(page).getByTestId('menu-skip')).toBeVisible();
+  await expect(menu(page).getByTestId('menu-swap')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Quay lại' }).click();
+  await page.reload();
+  await page.getByTestId('health-start').click();
+  await expect(name(page)).toHaveText('Đạp đùi máy');
+  await expect(tick(page, 0)).toHaveAttribute('aria-checked', 'true');
+});
+
+test('bỏ bài với lý do Đau: sang bài kế, bài đã bỏ ghi rõ và làm lại được', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  await page.getByTestId('session-menu').click();
+  await menu(page).getByTestId('menu-skip').click();
+  await page.getByRole('dialog', { name: 'Bỏ bài này vì sao?' }).getByTestId('skip-pain').click();
+  await expect(title(page)).toHaveText('Bài 2/6');
+  await expect(segs(page).first()).toHaveAttribute('data-state', 'bỏ');
+
+  await segs(page).first().click();
+  await expect(page.getByTestId('exercise-skipped')).toContainText('Đã bỏ bài này vì đau');
+  await expect(page.getByTestId('set-table')).toHaveCount(0);
+  await page.getByTestId('unskip').click();
+  await expect(page.getByTestId('set-table')).toBeVisible();
+  await expect(segs(page).first()).toHaveAttribute('data-state', 'hiện tại');
+
+  // Lý do khác.
+  await page.getByTestId('session-menu').click();
+  await menu(page).getByTestId('menu-skip').click();
+  await page.getByTestId('skip-other').click();
+  await expect(title(page)).toHaveText('Bài 2/6');
+  await expect(segs(page).first()).toHaveAttribute('data-state', 'bỏ');
+});
+
+test('số chỉnh máy: sửa từ màn tập, nhớ cho lần sau', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  await expect(page.getByTestId('exercise-setup')).toContainText('Máy: tựa lưng 4 · đệm đùi 2');
+  await page.getByTestId('setup-edit').click();
+  const sheet = page.getByRole('dialog', { name: 'Chỉnh máy' });
+  await expect(sheet.getByLabel('Tựa lưng')).toHaveValue('4');
+  await sheet.getByLabel('Tựa lưng').fill('6');
+  await sheet.getByLabel('Đệm đùi').fill('');
+  await sheet.getByTestId('setup-save').click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId('exercise-setup')).toContainText('Máy: tựa lưng 6');
+  await expect(page.getByTestId('exercise-setup')).not.toContainText('đệm đùi');
+  // Bài chưa có số nào: "chưa ghi số chỉnh · ghi".
+  await segs(page).nth(2).click();
+  await expect(name(page)).toHaveText('Đẩy vai máy');
+  await expect(page.getByTestId('exercise-setup')).toContainText('Máy: chưa ghi số chỉnh');
+  await expect(page.getByTestId('setup-edit')).toHaveText('ghi');
+});
+
+test('xong buổi có ghi chú: dòng tóm tắt, lưu, Hôm nay chuyển sang buổi 6/18', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  for (const j of [0, 1, 2]) await tick(page, j).click();
+  await tick(page, 0).click();
+  await tick(page, 0).click();
+  await segs(page).nth(5).click();
+  await expect(next(page)).toHaveText('Xong buổi');
+  await next(page).click();
+  const sheet = page.getByRole('dialog', { name: 'Xong buổi tập' });
+  await expect(page.getByTestId('finish-summary')).toHaveText(/^6 bài · 3\/17 hiệp · \d+ phút$/);
+  await sheet.getByTestId('finish-note').fill('Vai hơi mỏi, máy đạp đùi bận');
+  await sheet.getByTestId('finish-save').click();
+
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
+  await expect(page.getByTestId('toast')).toContainText('Đã lưu buổi tập');
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 6/18');
+  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi C');
+  await expect(page.getByTestId('health-start')).toHaveText('Bắt đầu buổi');
+  const saved = await page.evaluate(() => localStorage.getItem('orbit.health.sessions') ?? '');
+  expect(saved).toContain('Vai hơi mỏi, máy đạp đùi bận');
+  expect(await page.evaluate(() => localStorage.getItem('orbit.health.current'))).toMatch(/null/);
+});
+
+test('Xong buổi khi chưa tích hiệp nào hỏi bỏ buổi; Bỏ cả buổi trong menu có xác nhận', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  await segs(page).nth(5).click();
+  await next(page).click();
+  const ask = page.getByRole('dialog', { name: 'Chưa tích hiệp nào. Bỏ buổi này?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Tiếp tục tập' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toBeVisible();
+  await next(page).click();
+  await ask.getByTestId('discard-confirm').click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
+  await expect(page.getByTestId('health-start')).toHaveText('Bắt đầu buổi');
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 5/18');
+
+  // Bỏ cả buổi từ menu ⋯: hỏi lại, "Tiếp tục tập" thì giữ buổi.
+  await startSession(page);
+  await tick(page, 0).click();
+  await page.getByTestId('session-menu').click();
+  await menu(page).getByTestId('menu-discard').click();
+  const confirm = page.getByRole('dialog', { name: 'Bỏ cả buổi?' });
+  await confirm.getByTestId('discard-keep').click();
+  await expect(confirm).toHaveCount(0);
+  await expect(tick(page, 0)).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('session-menu').click();
+  await menu(page).getByTestId('menu-discard').click();
+  await page.getByRole('dialog', { name: 'Bỏ cả buổi?' }).getByTestId('discard-confirm').click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
+  await expect(page.getByTestId('health-start')).toHaveText('Bắt đầu buổi');
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 5/18');
+});
+
+test('buổi không còn đang tập (đã xóa lịch) thì báo và cho đóng, không sập', async ({ app: page }) => {
+  await openDemo(page);
+  await startSession(page);
+  // Mô phỏng cửa sổ khác bỏ buổi: xóa khóa buổi đang tập và báo cho kho đọc lại.
+  await page.evaluate(() => {
+    localStorage.removeItem('orbit.health.current');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'orbit.health.current' }));
+  });
+  await expect(page.getByRole('heading', { name: 'Buổi này không còn đang tập' })).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng' }).click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
+});
