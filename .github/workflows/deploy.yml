@@ -84,6 +84,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           path: dist
+          # Mặc định GitHub giữ 1 ngày: duyệt phát hành muộn hơn thì bước deploy không còn gói (v0.17.0, duyệt sau 4 ngày, 14/12/2026).
+          retention-days: 7
 
   # So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/. Chạy trong container Playwright chính thức (cùng lệnh với máy dev:
   # scripts/e2e-docker.sh) để font và cách vẽ chữ giống hệt lúc tạo ảnh mẫu.
