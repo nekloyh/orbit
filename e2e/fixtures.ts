@@ -208,8 +208,10 @@ export async function switchTracker(page: Page, name: 'Sức khỏe' | 'Tài ch�
 /**
  * Onboarding rồi sang tracker Sức khỏe (D-120). `demo`: mở lại app với `?suckhoe-demo=1` để gieo dữ liệu mẫu (lịch mẫu 1a,
  * 4 buổi đã tập, 3 lần cân; src/features/health/devSeed.ts), Hôm nay ở Buổi B. Không có `demo` thì chưa có lịch nào.
+ * v0.17.2: thứ Ba 01/12 không phải thứ tập của lịch mẫu (T2, T4, T6) nên Hôm nay mở ở trạng thái Nghỉ; hàm này chạm "Tập sớm"
+ * (app nhớ tới hết ngày) để Hôm nay ở Buổi B có nút Bắt đầu buổi như trước. `rest`: dừng ở trạng thái Nghỉ.
  */
-export async function openHealth(page: Page, opts: { demo?: boolean } = {}) {
+export async function openHealth(page: Page, opts: { demo?: boolean; rest?: boolean } = {}) {
   await finishOnboarding(page);
   await switchTracker(page, 'Sức khỏe');
   if (!opts.demo) {
@@ -217,6 +219,9 @@ export async function openHealth(page: Page, opts: { demo?: boolean } = {}) {
     return;
   }
   await page.goto('./?suckhoe-demo=1');
+  await expect(page.getByTestId('health-status')).toHaveText('Nghỉ');
+  if (opts.rest) return;
+  await page.getByTestId('health-early').click();
   await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
 }
 

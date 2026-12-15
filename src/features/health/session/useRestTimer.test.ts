@@ -1,9 +1,15 @@
 /**
  * Đồng hồ nghỉ (createRestTimer) với đồng hồ giả: đếm đúng, chỉ báo khi số giây hiện ra đổi (màn không vẽ lại 4 lần mỗi
- * giây), hết giờ thì rung và hiện "Hết giờ nghỉ" 3 giây, +30 giây, Bỏ qua, và kiểm bù khi màn hiện lại sau lúc khóa máy.
+ * giây), hết giờ thì rung, dải "Hết giờ nghỉ" 3 giây rồi "Nghỉ quá" đếm tiếp tới khi tích hiệp, sang bài hay chạm để ẩn,
+ * +30 giây, Bỏ qua, và kiểm bù khi màn hiện lại sau lúc khóa máy.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type RestEnv, createRestTimer } from './useRestTimer';
+import { type RestEnv, type RestState, createRestTimer } from './useRestTimer';
+
+const IDLE: RestState = { remaining: null, over: false, overtime: null };
+const counting = (remaining: number): RestState => ({ remaining, over: false, overtime: null });
+const BAND: RestState = { remaining: null, over: true, overtime: null };
+const overtime = (sec: number): RestState => ({ remaining: null, over: false, overtime: sec });
 
 function fakeEnv() {
   let visible: (() => void) | null = null;
@@ -41,13 +47,13 @@ afterEach(() => {
 describe('createRestTimer', () => {
   it('chưa đếm: không có số, không hết giờ', () => {
     const { timer } = setup();
-    expect(timer.get()).toEqual({ remaining: null, over: false });
+    expect(timer.get()).toEqual(IDLE);
   });
 
   it('đếm theo giây; nhịp kiểm 250 ms nhưng chỉ báo khi số giây hiện ra đổi', () => {
     const { timer, notify } = setup();
     timer.begin(75);
-    expect(timer.get()).toEqual({ remaining: 75, over: false });
+    expect(timer.get()).toEqual(counting(75));
     expect(notify).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(750);
     expect(timer.get().remaining).toBe(75);
@@ -69,20 +75,66 @@ describe('createRestTimer', () => {
     expect(timer.get()).toBe(a);
   });
 
-  it('hết giờ: rung 200 ms, "Hết giờ nghỉ" đúng 3 giây rồi tắt', () => {
-    const { timer, env } = setup();
+  it('hết giờ: rung 200 ms, dải "Hết giờ nghỉ" đúng 3 giây rồi thành "Nghỉ quá" đếm tiếp theo giây, không rung lại', () => {
+    const { timer, env, notify } = setup();
     timer.begin(75);
     vi.advanceTimersByTime(74_750);
-    expect(timer.get()).toEqual({ remaining: 1, over: false });
+    expect(timer.get()).toEqual(counting(1));
     expect(env.vibrate).not.toHaveBeenCalled();
     vi.advanceTimersByTime(250);
-    expect(timer.get()).toEqual({ remaining: null, over: true });
+    expect(timer.get()).toEqual(BAND);
     expect(env.vibrate).toHaveBeenCalledWith(200);
+    const calls = notify.mock.calls.length;
     vi.advanceTimersByTime(2_999);
-    expect(timer.get().over).toBe(true);
+    expect(timer.get()).toEqual(BAND);
+    // Trong dải không báo lại (vùng đọc chỉ nhận chữ một lần).
+    expect(notify).toHaveBeenCalledTimes(calls);
     vi.advanceTimersByTime(1);
-    expect(timer.get()).toEqual({ remaining: null, over: false });
+    expect(timer.get()).toEqual(overtime(3));
+    vi.advanceTimersByTime(9_000);
+    expect(timer.get()).toEqual(overtime(12));
+    // Mỗi giây một lần báo, không phải 4.
+    expect(notify).toHaveBeenCalledTimes(calls + 10);
+    vi.advanceTimersByTime(600_000);
+    expect(timer.get()).toEqual(overtime(612));
     expect(env.vibrate).toHaveBeenCalledTimes(1);
+  });
+
+  it('ẩn lời báo (sang bài, chạm viên): "Nghỉ quá" và dải đều tắt hẳn, nhịp kiểm dừng; đang đếm thì không làm gì', () => {
+    const { timer, listening } = setup();
+    timer.begin(5);
+    vi.advanceTimersByTime(5_000);
+    expect(timer.get()).toEqual(BAND);
+    timer.dismiss();
+    expect(timer.get()).toEqual(IDLE);
+    expect(listening()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(10_000);
+    expect(timer.get()).toEqual(IDLE);
+
+    timer.begin(5);
+    vi.advanceTimersByTime(9_000);
+    expect(timer.get()).toEqual(overtime(4));
+    timer.dismiss();
+    expect(timer.get()).toEqual(IDLE);
+
+    // Sang bài lúc đang đếm nghỉ: đồng hồ vẫn chạy.
+    timer.begin(60);
+    timer.dismiss();
+    expect(timer.get()).toEqual(counting(60));
+    vi.advanceTimersByTime(1_000);
+    expect(timer.get()).toEqual(counting(59));
+  });
+
+  it('Bỏ qua lúc đang hiện "Nghỉ quá" cũng tắt hẳn', () => {
+    const { timer } = setup();
+    timer.begin(5);
+    vi.advanceTimersByTime(20_000);
+    expect(timer.get()).toEqual(overtime(15));
+    timer.skip();
+    expect(timer.get()).toEqual(IDLE);
+    vi.advanceTimersByTime(5_000);
+    expect(timer.get()).toEqual(IDLE);
   });
 
   it('không bao giờ hiện 0:00: giây cuối là 1 rồi sang "Hết giờ nghỉ"', () => {
@@ -101,31 +153,36 @@ describe('createRestTimer', () => {
     timer.add(30);
     expect(timer.get().remaining).toBe(104);
     timer.skip();
-    expect(timer.get()).toEqual({ remaining: null, over: false });
+    expect(timer.get()).toEqual(IDLE);
     vi.advanceTimersByTime(200_000);
-    expect(timer.get()).toEqual({ remaining: null, over: false });
+    expect(timer.get()).toEqual(IDLE);
     expect(env.vibrate).not.toHaveBeenCalled();
   });
 
   it('+30 giây khi không đếm thì không làm gì', () => {
     const { timer } = setup();
     timer.add(30);
-    expect(timer.get()).toEqual({ remaining: null, over: false });
+    expect(timer.get()).toEqual(IDLE);
   });
 
-  it('bắt đầu hiệp mới lúc đang hiện "Hết giờ nghỉ": tắt lời báo, hẹn tắt cũ không cắt đồng hồ mới', () => {
+  it('tích hiệp mới (begin) lúc đang hiện "Hết giờ nghỉ" hay "Nghỉ quá": tắt lời báo, hẹn lặng cũ không cắt đồng hồ mới', () => {
     const { timer } = setup();
     timer.begin(5);
     vi.advanceTimersByTime(5_000);
     expect(timer.get().over).toBe(true);
     vi.advanceTimersByTime(1_000);
     timer.begin(60);
-    expect(timer.get()).toEqual({ remaining: 60, over: false });
+    expect(timer.get()).toEqual(counting(60));
     vi.advanceTimersByTime(2_500);
-    expect(timer.get()).toEqual({ remaining: 58, over: false });
+    expect(timer.get()).toEqual(counting(58));
+
+    vi.advanceTimersByTime(70_000);
+    expect(timer.get().overtime).not.toBeNull();
+    timer.begin(45);
+    expect(timer.get()).toEqual(counting(45));
   });
 
-  it('màn hiện lại sau khi khóa máy (nhịp kiểm bị treo): kiểm bù ngay, hết giờ thì báo', () => {
+  it('màn hiện lại sau khi khóa máy (nhịp kiểm bị treo): kiểm bù ngay, dải 3 giây kể từ lúc thấy, "Nghỉ quá" tính từ giờ kết thúc', () => {
     const { timer, env, showAgain, listening } = setup();
     timer.begin(60);
     expect(listening()).toBe(true);
@@ -133,10 +190,24 @@ describe('createRestTimer', () => {
     vi.setSystemTime(Date.now() + 120_000);
     expect(timer.get().remaining).toBe(60);
     showAgain();
-    expect(timer.get()).toEqual({ remaining: null, over: true });
+    expect(timer.get()).toEqual(BAND);
     expect(env.vibrate).toHaveBeenCalledWith(200);
-    // Hết đếm thì thôi nghe màn hiện lại.
+    vi.advanceTimersByTime(3_000);
+    expect(timer.get()).toEqual(overtime(63));
+    // Còn đếm "Nghỉ quá" nên còn nghe màn hiện lại; ẩn rồi thì thôi.
+    expect(listening()).toBe(true);
+    timer.dismiss();
     expect(listening()).toBe(false);
+  });
+
+  it('màn đóng lúc đang hiện "Nghỉ quá": tắt lời báo, không còn hẹn giờ nào', () => {
+    const { timer, detach } = setup();
+    timer.begin(5);
+    vi.advanceTimersByTime(10_000);
+    expect(timer.get().overtime).toBe(5);
+    detach();
+    expect(timer.get()).toEqual(IDLE);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('màn đóng (attach trả hàm dọn): dừng nhịp, không báo nữa', () => {

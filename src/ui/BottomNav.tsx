@@ -3,7 +3,8 @@
  * Năm ô chỉ có icon: hai tab, nút Ghi (ô Nắng phẳng 48×40) ở giữa, hai tab. Tab đang chọn nằm trong một rãnh lõm tròn 42,
  * icon nét màu Đêm (lõm là "đang ở đây", nổi là "bấm được").
  * Tên của mỗi ô đọc được bằng VoiceOver; giữ ngón tay 0,5 giây thì hiện tên to phía trên thanh, thả ra không chuyển tab.
- * Nội dung tan dần ở 128 pt cuối màn trước khi chạm thanh (EdgeFade). Dùng cho mọi tracker.
+ * Nội dung tan dần ở 128 pt cuối màn trước khi chạm thanh (EdgeFade). Dùng cho mọi tracker; tracker có `fab.toneClass` (Sức khỏe)
+ * thay mép mờ bằng một dải nền đặc sau thanh.
  */
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
@@ -93,7 +94,17 @@ export function BottomNav<T extends string>({
   const cell = (t: NavTab<T>) => <TabButton key={t.id} t={t} active={active === t.id} hold={bind({ label: t.label, icon: t.icon }, () => onTab(t.id))} />;
   return (
     <>
-      <div aria-hidden="true" className="edge-fade pointer-events-none absolute inset-x-0 bottom-0 z-[19]" data-testid="edge-fade" />
+      {fab.toneClass === undefined ? (
+        <div aria-hidden="true" className="edge-fade pointer-events-none absolute inset-x-0 bottom-0 z-[19]" data-testid="edge-fade" />
+      ) : (
+        // Tracker có màu riêng (Sức khỏe, v0.17.2): dải nền đất đặc từ đáy màn tới mép trên thanh tab, tan dần 24 pt phía trên,
+        // để dòng danh sách không lộ ra quanh và dưới thanh. Tài chính, Thói quen giữ mép mờ cũ, không đổi điểm ảnh nào.
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[19] h-[calc(var(--nav-bottom)+80px)] bg-[linear-gradient(to_top,var(--color-nen)_calc(100%-24px),rgb(236_234_228/0))]"
+          data-testid="nav-band"
+        />
+      )}
       <nav className="pointer-events-none absolute inset-x-0 bottom-nav z-20 px-4" aria-label="Điều hướng chính">
         <div className="tab-bar pointer-events-auto mx-auto grid h-14 max-w-lg grid-cols-5 rounded-[28px]" data-testid="tab-bar">
           {tabs.slice(0, half).map(cell)}

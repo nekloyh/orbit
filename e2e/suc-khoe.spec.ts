@@ -1,9 +1,44 @@
-/** v0.17 tracker Sức khỏe (D-120): chọn tracker, Hôm nay (trống, dữ liệu mẫu, sẵn sàng, đau), Ghi nhanh cân nặng. */
+/**
+ * v0.17 tracker Sức khỏe (D-120): chọn tracker, Hôm nay (trống, dữ liệu mẫu, sẵn sàng, đau), Ghi nhanh cân nặng.
+ * v0.17.2: ba trạng thái của Hôm nay (Bắt đầu, Đã xong, Nghỉ) và "Tập sớm", dải 7 ngày, thẻ đau lặp lại, dải nền sau nút nổi.
+ * Giờ cố định thứ Ba 01/12/2026; lịch mẫu tập T2, T4, T6 nên hôm nay là ngày nghỉ (openHealth chạm "Tập sớm", trừ khi `rest`).
+ */
 import type { Page } from '@playwright/test';
 import { expect, fab, finishOnboarding, openHealth, openTrackerSheet, switchTracker, test } from './fixtures';
 
 const targets = (page: Page) => page.getByTestId('health-target');
 const chips = (page: Page) => page.getByRole('group', { name: 'Hôm nay thấy thế nào?' });
+const goTab = (page: Page, name: 'Lịch' | 'Hôm nay') => page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+const strip = (page: Page) => page.getByRole('list', { name: 'Tuần này' });
+
+/** Lưu xong một buổi hôm nay (Buổi B, buổi 5): mọi bài đủ đỉnh khoảng lần ở mức của lịch, 48 phút. */
+async function saveTodaySession(page: Page) {
+  await page.evaluate(() => {
+    type Item = { exercise: string; sets: number; reps?: [number, number]; sec?: number; load: number | null };
+    const plans = (JSON.parse(localStorage.getItem('orbit.health.plans')!) as { data: { id: string; plan: { days: { items: Item[] }[] } }[] }).data;
+    const env = JSON.parse(localStorage.getItem('orbit.health.sessions')!) as { v: number; data: unknown[] };
+    const start = new Date('2026-12-01T07:10:00+07:00').getTime();
+    env.data.push({
+      id: 'hom-nay',
+      planId: plans[0].id,
+      index: 4,
+      date: '2026-12-01',
+      readiness: { kind: 'khỏe' },
+      status: 'xong',
+      startedAt: start,
+      finishedAt: start + 48 * 60_000,
+      exercises: plans[0].plan.days[1].items.map((it, row) => ({
+        exercise: it.exercise,
+        planned: it.exercise,
+        row,
+        effort: 1,
+        sets: Array.from({ length: it.sets }, () => ({ reps: it.reps ? it.reps[1] : it.sec, load: it.load, done: true })),
+      })),
+    });
+    localStorage.setItem('orbit.health.sessions', JSON.stringify(env));
+  });
+  await page.reload();
+}
 
 test('chọn Sức khỏe từ Cài đặt: màu riêng, trống thì mời tạo lịch, nhớ khi mở lại, quay về Tài chính', async ({ app: page }) => {
   await finishOnboarding(page);
@@ -52,10 +87,14 @@ test('Hôm nay với dữ liệu mẫu: buổi 5/18, lý do giữ mức (bước
   await expect(first.locator('img')).toHaveAttribute('src', /^data:image\/svg\+xml/);
   await expect(chips(page).getByRole('button', { name: 'Khỏe' })).toHaveAttribute('aria-pressed', 'true');
 
+  await expect(page.getByTestId('health-ready-line')).toHaveText('');
+
+  // v0.17.2: Hơi mệt nói một lần dưới câu hỏi, không lặp ở từng bài.
   await chips(page).getByRole('button', { name: 'Hơi mệt' }).click();
   await expect(chips(page).getByRole('button', { name: 'Hơi mệt' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('health-ready-line')).toHaveText('Bớt 1 hiệp mỗi bài: hôm nay hơi mệt');
   await expect(first).toContainText('2 × 12–15 · 30 kg');
-  await expect(first.getByTestId('health-reason')).toHaveText('Bớt 1 hiệp: hôm nay hơi mệt');
+  await expect(page.getByTestId('health-reason')).toHaveCount(0);
 
   await chips(page).getByRole('button', { name: 'Đau…' }).click();
   const regions = page.getByRole('dialog', { name: 'Đau chỗ nào?' });
@@ -65,8 +104,9 @@ test('Hôm nay với dữ liệu mẫu: buổi 5/18, lý do giữ mức (bước
   await expect(regions).toHaveCount(0);
   await expect(chips(page).getByRole('button', { name: 'Đau gối' })).toHaveAttribute('aria-pressed', 'true');
   await expect(targets(page)).toHaveCount(4);
-  await expect(page.getByTestId('health-dropped')).toContainText('Bỏ "Đá đùi máy": đang đau gối, không có bài thay thế hợp');
-  await expect(page.getByTestId('health-dropped')).toContainText('Bỏ "Móc đùi máy ngồi"');
+  await expect(page.getByTestId('health-ready-line')).toHaveText('Bỏ 2 bài: đang đau gối');
+  await expect(page.getByTestId('health-dropped')).toContainText('Bỏ Đá đùi máy: không có bài thay thế hợp');
+  await expect(page.getByTestId('health-dropped')).toContainText('Bỏ Móc đùi máy ngồi');
 
   await page.getByTestId('health-start').click();
   const session = page.getByRole('region', { name: 'Đang tập' });
@@ -106,4 +146,132 @@ test('Ghi nhanh cân nặng: kiểm 20–300 kg, nhận dấu phẩy, danh sách
   await expect(page.getByTestId('toast')).toContainText('Đã xóa 72,5 kg');
   await page.getByTestId('toast').getByRole('button', { name: 'Hoàn tác' }).click();
   await expect(rows).toHaveCount(1);
+});
+
+test('ngày nghỉ: Nghỉ, buổi tới thứ Tư, dải 7 ngày, đề bài buổi tới, không nút chính; Tập sớm mở Bắt đầu và nhớ tới hết ngày', async ({ app: page }) => {
+  await openHealth(page, { demo: true, rest: true });
+  await expect(page.getByTestId('health-today-line')).toHaveText('Hôm nay · thứ Ba 1/12');
+  await expect(page.getByTestId('health-status')).toHaveText('Nghỉ');
+  await expect(page.getByTestId('health-next-date')).toHaveText('Buổi tới: thứ Tư 2/12');
+  await expect(page.getByTestId('health-start')).toHaveCount(0);
+  await expect(page.getByTestId('health-day-name')).toHaveCount(0);
+  await expect(chips(page)).toHaveCount(0);
+
+  // Dải 7 ngày: thứ Hai đầu tuần, mỗi ngày một câu đọc; hôm nay trong rãnh lõm.
+  const days = strip(page).getByTestId('health-strip-day');
+  await expect(days).toHaveCount(7);
+  await expect(days.nth(1)).toHaveAttribute('data-today', 'true');
+  expect(await days.evaluateAll((els) => els.map((e) => e.getAttribute('data-mark')))).toEqual(['planned', 'off', 'next', 'off', 'planned', 'off', 'off']);
+  await expect(days.nth(0)).toContainText('thứ Hai, ngày tập');
+  await expect(days.nth(1)).toContainText('thứ Ba, nghỉ, hôm nay');
+  await expect(days.nth(2)).toContainText('thứ Tư, buổi tới');
+
+  await expect(page.getByTestId('health-next-day')).toHaveText('Thứ Tư: buổi B');
+  await expect(page.getByTestId('health-next-summary')).toHaveText(/^6 bài · khoảng \d+ phút$/);
+  await expect(targets(page)).toHaveCount(6);
+
+  // Hai chạm tới Đang tập: Tập sớm, rồi Bắt đầu buổi.
+  await page.getByTestId('health-early').click();
+  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
+  await expect(page.getByTestId('health-day-name')).toBeFocused();
+  await expect(page.getByTestId('health-today-line')).toHaveText('Hôm nay · thứ Ba 1/12 · buổi 5/18');
+  await expect(page.getByTestId('health-start')).toHaveText('Bắt đầu buổi');
+  await expect(strip(page)).toHaveCount(0);
+  // Đổi tab rồi quay lại, mở lại app: vẫn là buổi tập sớm.
+  await goTab(page, 'Lịch');
+  await goTab(page, 'Hôm nay');
+  await expect(page.getByTestId('health-start')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('health-start')).toBeVisible();
+  await page.getByTestId('health-start').click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toBeVisible();
+
+  // Tập sớm chỉ cho hôm nay: thứ Năm (ngày nghỉ) lại là Nghỉ, buổi tới là thứ Sáu.
+  await page.clock.setFixedTime(new Date('2026-12-03T09:00:00+07:00'));
+  await page.evaluate(() => localStorage.removeItem('orbit.health.current'));
+  await page.goto('./');
+  await expect(page.getByTestId('health-status')).toHaveText('Nghỉ');
+  await expect(page.getByTestId('health-next-date')).toHaveText('Buổi tới: thứ Sáu 4/12');
+});
+
+test('đã lưu buổi hôm nay: Đã xong, bài lên mức, buổi tới, Buổi vừa tập có dấu tích; Tập sớm mở buổi kế tiếp', async ({ app: page }) => {
+  await openHealth(page, { demo: true });
+  await saveTodaySession(page);
+  await expect(page.getByTestId('health-status')).toHaveText('Đã xong');
+  await expect(page.getByTestId('health-today-line')).toHaveText('Hôm nay · thứ Ba 1/12');
+  await expect(page.getByTestId('health-done-summary')).toHaveText('Thứ Ba: buổi B · 6 bài · 48 phút');
+  // Đá đùi đủ đỉnh hai buổi liền ở 30 kg (bước 5 kg là bước lớn): lần tập tới 35 kg. Các bài khác chờ thêm một buổi đủ đỉnh.
+  await expect(page.getByTestId('health-raised')).toHaveText('Đá đùi máy lên 35 kg');
+  await expect(page.getByTestId('health-next-date')).toHaveText('Buổi tới: thứ Tư 2/12');
+  await expect(page.getByTestId('health-start')).toHaveCount(0);
+  await expect(strip(page).getByTestId('health-strip-day').nth(1)).toHaveAttribute('data-mark', 'done');
+  await expect(strip(page).getByTestId('health-strip-day').nth(1)).toContainText('thứ Ba, đã tập, hôm nay');
+
+  const rows = page.getByTestId('health-done-row');
+  await expect(rows).toHaveCount(6);
+  await expect(rows.first()).toContainText('Đá đùi máy');
+  await expect(rows.first()).toContainText('30 kg × 15, 15, 15');
+  await expect(page.getByTestId('health-done-check')).toHaveCount(6);
+
+  await page.getByTestId('health-early').click();
+  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi C');
+  await expect(page.getByTestId('health-today-line')).toHaveText('Hôm nay · thứ Ba 1/12 · buổi 6/18');
+  await expect(page.getByTestId('health-start')).toHaveText('Bắt đầu buổi');
+});
+
+test('đau gối hai buổi liền: thẻ khuyên đi khám, mở Nhờ Claude sửa lịch chọn sẵn Chấn thương; Để sau ẩn tới hết hôm nay', async ({ app: page }) => {
+  await openHealth(page, { demo: true });
+  await page.evaluate(() => {
+    const env = JSON.parse(localStorage.getItem('orbit.health.sessions')!) as { v: number; data: { readiness: unknown }[] };
+    for (const s of env.data.slice(-2)) s.readiness = { kind: 'đau', regions: ['gối'] };
+    localStorage.setItem('orbit.health.sessions', JSON.stringify(env));
+  });
+  await page.reload();
+  const card = page.getByTestId('health-pain-alert');
+  await expect(card).toHaveText(/^Gối đau 2 buổi liền\. Nên đi khám trước khi tập nặng\./);
+  // Lời khuyên, không báo động: thẻ trắng như mọi thẻ, không đỏ, không vàng.
+  await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+
+  await card.getByRole('button', { name: 'Nhờ Claude đổi lịch' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Nhờ Claude sửa lịch' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Chấn thương' })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByRole('button', { name: 'Đóng' }).click();
+  await expect(sheet).toHaveCount(0);
+
+  await card.getByRole('button', { name: 'Để sau' }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('health-day-name')).toBeVisible();
+  await expect(page.getByTestId('health-pain-alert')).toHaveCount(0);
+  // Hôm sau còn đau lặp lại thì thẻ hiện lại.
+  await page.clock.setFixedTime(new Date('2026-12-02T09:00:00+07:00'));
+  await page.reload();
+  await expect(page.getByTestId('health-pain-alert')).toBeVisible();
+});
+
+test('dải nền sau nút Bắt đầu buổi và thanh tab: chỉ ở Sức khỏe, đặc từ đáy màn tới trên nút', async ({ app: page }) => {
+  await openHealth(page, { demo: true });
+  const band = page.getByTestId('health-cta-band');
+  const start = await page.getByTestId('health-start').boundingBox();
+  const box = await band.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(box && start).toBeTruthy();
+  // Đáy dải là đáy màn; phần đặc (trừ 24 pt tan dần) phủ hết nút và khoảng hở giữa nút với thanh tab.
+  expect(Math.round(box!.y + box!.height)).toBe(viewport.height);
+  expect(box!.y + 24).toBeLessThanOrEqual(start!.y - 8);
+  await expect(band).toHaveCSS('background-image', /linear-gradient/);
+  await expect(page.getByTestId('nav-band')).toHaveCount(1);
+  await expect(page.getByTestId('edge-fade')).toHaveCount(0);
+  // Không có nút chính (ngày nghỉ) thì chỉ còn dải sau thanh tab.
+  await page.evaluate(() => localStorage.removeItem('orbit.healthEarly'));
+  await page.reload();
+  await expect(page.getByTestId('health-status')).toHaveText('Nghỉ');
+  await expect(band).toHaveCount(0);
+  await expect(page.getByTestId('nav-band')).toHaveCount(1);
+
+  // Tài chính giữ mép mờ cũ.
+  await switchTracker(page, 'Tài chính');
+  await expect(page.getByTestId('edge-fade')).toHaveCount(1);
+  await expect(page.getByTestId('nav-band')).toHaveCount(0);
 });

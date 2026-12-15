@@ -126,8 +126,8 @@ describe('lịch', () => {
 describe('buổi tập', () => {
   const target = (p: Partial<Target>): Target => ({ exercise: 'x', planned: 'x', sets: 3, reps: [10, 12], load: 40, unit: 'kg', restSec: 60, previous: [], reasons: [], ...p });
 
-  it('điền sẵn: số lần theo hiệp của lần trước, chưa có thì đáy khoảng lần; bài giữ thì số giây; mức theo đề bài; chưa xong', () => {
-    expect(prefillLog(target({ previous: [{ reps: 12, load: 35, done: true }, { reps: 11, load: 35, done: true }] })).sets).toEqual([
+  it('điền sẵn: số lần theo hiệp của lần trước, chưa có thì đáy khoảng lần; bài giữ thì số giây; mức theo đề bài; chưa xong, chưa sửa', () => {
+    expect(prefillLog(target({ previous: [{ reps: 12, load: 40, done: true }, { reps: 11, load: 40, done: true }] })).sets).toEqual([
       { reps: 12, load: 40, done: false },
       { reps: 11, load: 40, done: false },
       { reps: 10, load: 40, done: false },
@@ -136,6 +136,58 @@ describe('buổi tập', () => {
       { reps: 30, load: null, done: false },
       { reps: 30, load: null, done: false },
     ]);
+    // Bài giữ: số giây của lần trước theo từng hiệp.
+    expect(prefillLog(target({ reps: undefined, sec: 30, load: null, sets: 2, previous: [{ reps: 35, load: null, done: true }] })).sets.map((x) => x.reps)).toEqual([35, 30]);
+    // Bài thân người: số lần lần trước, mức trống.
+    expect(prefillLog(target({ unit: 'thân', load: null, previous: [{ reps: 11, load: null, done: true }, { reps: 10, load: null, done: true }] })).sets.map((x) => x.reps)).toEqual([11, 10, 10]);
+    // Số điền sẵn là gợi ý: không có `entered`.
+    expect(prefillLog(target({})).sets.every((x) => !('entered' in x))).toBe(true);
+  });
+
+  it('điền sẵn khi mức đổi (tăng hay giảm): số lần của lần trước là ở mức khác, nên mọi hiệp lấy đáy khoảng lần', () => {
+    const prev = [
+      { reps: 12, load: 35, done: true },
+      { reps: 12, load: 35, done: true },
+      { reps: 11, load: 35, done: true },
+    ];
+    // Mức cao hơn mức làm việc lần trước (40 > 35), dù không có lý do.
+    expect(prefillLog(target({ previous: prev })).sets.map((x) => x.reps)).toEqual([10, 10, 10]);
+    // Có lý do "tăng" (kể cả khi mức lần trước không ghi).
+    const unlogged = prev.map((x) => ({ ...x, load: null }));
+    expect(prefillLog(target({ previous: unlogged, reasons: [{ kind: 'tăng', text: 'Tăng 5 kg' }] })).sets.map((x) => x.reps)).toEqual([10, 10, 10]);
+    expect(prefillLog(target({ previous: unlogged })).sets.map((x) => x.reps)).toEqual([12, 12, 11]);
+    // Mức làm việc là mức nhiều hiệp nhất (40, 40, 30 là 40): bằng mức hôm nay thì không phải tăng.
+    const mixed = [
+      { reps: 12, load: 40, done: true },
+      { reps: 11, load: 40, done: true },
+      { reps: 12, load: 30, done: true },
+    ];
+    expect(prefillLog(target({ previous: mixed })).sets.map((x) => x.reps)).toEqual([12, 11, 12]);
+    // Mức giảm sau những buổi hụt (8, 7, 6 ở 40 kg, khoảng 8–12): đáy khoảng lần, không điền lại số hụt ở mức nhẹ hơn.
+    const missed = [8, 7, 6].map((reps) => ({ reps, load: 40, done: true }));
+    expect(prefillLog(target({ reps: [8, 12], load: 35, previous: missed })).sets.map((x) => x.reps)).toEqual([8, 8, 8]);
+    expect(prefillLog(target({ load: 30, previous: prev })).sets.map((x) => x.reps)).toEqual([10, 10, 10]);
+    // Giữ mức hay chưa biết mức: vẫn lấy số lần trước.
+    expect(prefillLog(target({ load: 35, previous: prev })).sets.map((x) => x.reps)).toEqual([12, 12, 11]);
+    expect(prefillLog(target({ load: null, previous: prev })).sets.map((x) => x.reps)).toEqual([12, 12, 11]);
+    // Bài giữ có lý do tăng: số giây theo đề bài.
+    expect(prefillLog(target({ reps: undefined, sec: 40, load: 10, sets: 2, previous: [{ reps: 45, load: 5, done: true }] })).sets.map((x) => x.reps)).toEqual([40, 40]);
+  });
+
+  it('`entered` của hiệp: đọc lại được từ kho và file xuất; dữ liệu cũ không có thì không thêm', () => {
+    const { d, planId } = withPlan();
+    const p = activePlanOf(d)!.plan;
+    const today = '2026-12-01';
+    const started = startSession(d, { planId, next: nextSession(p, [], { kind: 'khỏe' }, today), readiness: { kind: 'khỏe' }, today }, 's1', 10);
+    const s = started.session;
+    const edited = { ...s, exercises: s.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((x, j) => (j === 0 ? { ...x, reps: 11, entered: true } : x)) } : l)) };
+    const data = updateSession(started.data, edited);
+    const back = importAll(JSON.parse(JSON.stringify(exportAll(data))));
+    expect(back.current?.exercises[0].sets.map((x) => x.entered ?? null)).toEqual([true, null, null]);
+    // Giá trị lạ (không phải true) bị bỏ.
+    const odd = JSON.parse(JSON.stringify(exportAll(data))) as { current: { exercises: { sets: Record<string, unknown>[] }[] } };
+    odd.current.exercises[0].sets[1].entered = 'có';
+    expect(importAll(odd).current?.exercises[0].sets[1]).not.toHaveProperty('entered');
   });
 
   it('bài bị bỏ vì đau vẫn có một dòng trong nhật ký, đúng thứ tự dòng lịch', () => {

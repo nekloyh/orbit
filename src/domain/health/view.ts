@@ -2,10 +2,25 @@
  * Tracker Sức khỏe (D-120): các phép tính nhỏ cho giao diện (chữ hiện ra, ước lượng thời gian, cân nặng gõ tay, hình của bài).
  * Thuần, không React, không DOM; màn hình chỉ ghép kết quả.
  */
-import { WEEKDAYS_VI, diffDays, formatDM, formatDMY, weekday } from '../dates';
+import { WEEKDAYS_VI, addDays, diffDays, formatDM, formatDMShort, formatDMY, toISODate, weekStart, weekday } from '../dates';
 import { catalogEntry } from './catalog';
+import { formatLoad, logGoal, nextSession, type HistoryScope } from './engine';
+import type { SessionStats } from './progress';
 import { KG_MAX, KG_MIN } from './storeCore';
-import { REGIONS, type Exercise, type MachineSetup, type Plan, type Readiness, type Region, type Target } from './types';
+import {
+  REGIONS,
+  RULES,
+  type Exercise,
+  type MachineSetup,
+  type NextSession,
+  type PainAlert,
+  type Plan,
+  type PlanDay,
+  type Readiness,
+  type Region,
+  type Session,
+  type Target,
+} from './types';
 
 /** Thời gian ước cho một hiệp, chưa kể nghỉ (giây). Chỉ để nói "khoảng 45 phút", không cần đúng từng phút. */
 export const SET_SECONDS = 40;
@@ -111,4 +126,216 @@ export function formatDayLabel(date: string, today: string): string {
   if (diff === 1) return 'Hôm qua';
   const dm = date.slice(0, 4) === today.slice(0, 4) ? formatDM(date) : formatDMY(date);
   return `${WEEKDAYS_VI[weekday(date)]}, ${dm}`;
+}
+
+// ───────────────────────── Hôm nay: ngày tập, ngày nghỉ, đã xong (v0.17.2) ─────────────────────────
+
+const upperFirst = (s: string): string => (s ? s[0].toLocaleUpperCase('vi') + s.slice(1) : s);
+
+/** "thứ Năm", "Chủ nhật": tên thứ đứng giữa câu. */
+function weekdayInline(date: string): string {
+  const name = WEEKDAYS_VI[weekday(date)];
+  return name.startsWith('Thứ') ? name.replace('Thứ', 'thứ') : name;
+}
+
+/** "thứ Năm 24/12", "Chủ nhật 27/12" (khác năm với `today` thì thêm năm): ngày của buổi tới. */
+export function dayDate(date: string, today: string): string {
+  return `${weekdayInline(date)} ${formatDMShort(date, today)}`;
+}
+
+/** 1 = thứ Hai … 7 = Chủ nhật, như `schedule.weekdays`. */
+export function isoWeekday(date: string): number {
+  return weekday(date) || 7;
+}
+
+/** Các thứ tập hợp lệ của lịch (1 … 7). Rỗng: lịch không ghi thứ, ngày nào cũng có thể tập. */
+export function trainingWeekdays(plan: Pick<Plan, 'schedule'>): Set<number> {
+  return new Set((plan.schedule.weekdays ?? []).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7));
+}
+
+/** Thứ tập đầu tiên sau `date` (không kể `date`), có thể sang tuần sau. Lịch không ghi thứ thì null. */
+export function nextTrainingDate(plan: Pick<Plan, 'schedule'>, date: string): string | null {
+  const days = trainingWeekdays(plan);
+  if (days.size === 0) return null;
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(date, i);
+    if (days.has(isoWeekday(d))) return d;
+  }
+  return null;
+}
+
+/** Buổi theo thứ tự trong chu kỳ: `days[index % số buổi]`. */
+export function planDayAt(plan: Pick<Plan, 'days'>, index: number): PlanDay | undefined {
+  const n = plan.days.length;
+  return n ? plan.days[((index % n) + n) % n] : undefined;
+}
+
+export type TodayKind = 'start' | 'done' | 'rest';
+
+export interface TodayState {
+  /** `start`: hôm nay tập (hoặc đang tập dở). `done`: đã lưu xong một buổi hôm nay. `rest`: hôm nay không phải thứ tập. */
+  kind: TodayKind;
+  /**
+   * Ngày của buổi tới. `start`: hôm nay. `done`, `rest`: thứ tập đầu tiên sau hôm nay; tiến độ đếm theo số buổi nên chỉ cần thứ
+   * tập kế tiếp, không cần biết buổi trước tập vào thứ nào. Lịch không ghi thứ (`done`): null.
+   */
+  nextDate: string | null;
+  /** Buổi đã xong hôm nay (buổi xong sau cùng nếu có nhiều), khi `done`. */
+  session: Session | null;
+}
+
+const finishedAt = (s: Session): number => (typeof s.finishedAt === 'number' && Number.isFinite(s.finishedAt) ? s.finishedAt : Number.isFinite(s.startedAt) ? s.startedAt : -Infinity);
+
+/**
+ * Trạng thái của màn Hôm nay từ lịch, các buổi của lịch đang dùng (kể cả buổi đang tập) và hôm nay. Buổi đang tập dở thì luôn
+ * `start` (để Tiếp tục buổi); đã lưu xong một buổi hôm nay thì `done`; hôm nay không thuộc `schedule.weekdays` thì `rest`; còn lại
+ * `start`. Lịch không ghi thứ thì không bao giờ `rest`. "Tập sớm" là lựa chọn của màn hình, không nằm ở đây.
+ */
+export function todayState(plan: Pick<Plan, 'schedule'>, sessions: readonly Session[], today: string): TodayState {
+  if (sessions.some((s) => s.status === 'đang tập')) return { kind: 'start', nextDate: today, session: null };
+  // Buổi bắt đầu trước nửa đêm và lưu sau nửa đêm mang ngày hôm qua, nhưng là buổi vừa tập: ngày lưu (giờ máy) cũng tính.
+  const doneToday = (s: Session) => s.date === today || (typeof s.finishedAt === 'number' && Number.isFinite(s.finishedAt) && toISODate(new Date(s.finishedAt)) === today);
+  const done = sessions.filter((s) => s.status === 'xong' && doneToday(s)).reduce<Session | null>((m, s) => (m === null || finishedAt(s) >= finishedAt(m) ? s : m), null);
+  if (done) return { kind: 'done', nextDate: nextTrainingDate(plan, today), session: done };
+  const days = trainingWeekdays(plan);
+  if (days.size > 0 && !days.has(isoWeekday(today))) return { kind: 'rest', nextDate: nextTrainingDate(plan, today), session: null };
+  return { kind: 'start', nextDate: today, session: null };
+}
+
+/**
+ * "Thứ Năm: thân trên": thứ của ngày tập rồi tên buổi viết thường chữ đầu (trừ tên viết tắt như "PPL"). Tên buổi đã mở đầu bằng một
+ * thứ ("Thứ Hai: ngực, vai") thì bỏ thứ đó, vì tiến độ đếm theo số buổi nên buổi ấy có thể rơi vào thứ khác.
+ */
+export function dayTitle(date: string, dayName: string): string {
+  const head = WEEKDAYS_VI[weekday(date)];
+  const rest = dayName
+    .trim()
+    .replace(/^(thứ\s+(hai|ba|tư|năm|sáu|bảy)|chủ\s+nhật|t[2-7]|cn)(?=$|[\s:,.–-])\s*[:,.–-]?\s*/iu, '')
+    .trim();
+  if (!rest) return head;
+  const lower = rest.length > 1 && rest[1] === rest[1].toLocaleUpperCase('vi') && rest[1] !== rest[1].toLocaleLowerCase('vi') ? rest : rest[0].toLocaleLowerCase('vi') + rest.slice(1);
+  return `${head}: ${lower}`;
+}
+
+/** "Thứ Ba: thân dưới · 4 bài · 41 phút" (không có số phút thì bỏ đoạn cuối). */
+export function doneSummary(title: string, stats: Pick<SessionStats, 'exercises' | 'minutes'>): string {
+  return [title, `${stats.exercises} bài`, stats.minutes !== null ? `${stats.minutes} phút` : null].filter(Boolean).join(' · ');
+}
+
+export type StripMark = 'done' | 'next' | 'planned' | 'off';
+
+export interface StripDay {
+  date: string;
+  /** "T2" … "T7", "CN". */
+  label: string;
+  /** `done`: đã tập · `next`: ngày của buổi tới · `planned`: thứ tập khác · `off`: không phải ngày tập. */
+  mark: StripMark;
+  today: boolean;
+  /** Một câu cho trình đọc màn hình: "thứ Ba, đã tập, hôm nay". */
+  a11y: string;
+}
+
+const STRIP_TEXT: Record<StripMark, string> = { done: 'đã tập', next: 'buổi tới', planned: 'ngày tập', off: 'nghỉ' };
+
+/**
+ * Dải 7 ngày của tuần này (thứ Hai đến Chủ nhật). Đã tập: có buổi đã xong ngày đó (buổi của mọi lịch). Buổi tới: `nextDate`.
+ * Thứ tập khác của lịch: vòng xám. Còn lại: chấm nhỏ.
+ */
+export function weekStrip(plan: Pick<Plan, 'schedule'>, history: readonly Session[], today: string, nextDate: string | null): StripDay[] {
+  const trained = new Set(history.filter((s) => s.status === 'xong').map((s) => s.date));
+  const days = trainingWeekdays(plan);
+  const monday = weekStart(today);
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(monday, i);
+    const wd = isoWeekday(date);
+    const mark: StripMark = trained.has(date) ? 'done' : date === nextDate ? 'next' : days.has(wd) ? 'planned' : 'off';
+    const isToday = date === today;
+    return { date, label: wd === 7 ? 'CN' : `T${wd + 1}`, mark, today: isToday, a11y: `${weekdayInline(date)}, ${STRIP_TEXT[mark]}${isToday ? ', hôm nay' : ''}` };
+  });
+}
+
+export interface Raised {
+  exercise: string;
+  /** "Đạp đùi máy lên nấc 6". */
+  text: string;
+}
+
+const goalKey = (g: { reps?: [number, number]; sec?: number }): string => (g.reps ? `r${g.reps[0]}-${g.reps[1]}` : `s${g.sec ?? 0}`);
+
+/**
+ * Bài nào của buổi `session` (đã xong, có trong `history`) sẽ lên mức ở lần tập tới của chính bài đó, cùng khoảng lần: đề bài lần
+ * đó có lý do TĂNG. Lần tập tới có thể ở vài buổi sau (lịch A/B/C): đi tiếp các buổi bằng buổi giả không có bài nào (không đổi lịch
+ * sử của bài nào, chỉ đẩy thứ tự buổi), tối đa một vòng các buổi của lịch, ngày giả là hôm nay để không thành nghỉ dài. Sẵn sàng giả
+ * định là Khỏe. Theo thứ tự trong buổi; mỗi bài (cùng khoảng lần) một lần.
+ */
+export function raisedNext(plan: Plan, history: readonly Session[], session: Session, today: string, scope?: HistoryScope): Raised[] {
+  const want = new Map<string, number>();
+  session.exercises.forEach((log, i) => {
+    if (log.skipped || !log.sets.some((s) => s.done)) return;
+    const g = logGoal(plan, session, i);
+    const key = g ? `${log.exercise}|${goalKey(g)}` : null;
+    if (key && !want.has(key)) want.set(key, i);
+  });
+  const found = new Map<string, Target>();
+  const planId = scope?.planId ?? session.planId;
+  let sim: Session[] = [...history];
+  for (let k = 0; k < Math.max(1, plan.days.length) && found.size < want.size; k++) {
+    const n = nextSession(plan, sim, { kind: 'khỏe' }, today, scope);
+    if (n.finished) break;
+    for (const t of n.targets) {
+      const key = `${t.exercise}|${goalKey(t)}`;
+      if (want.has(key) && !found.has(key)) found.set(key, t);
+    }
+    sim = [...sim, { id: `~gia-${k}`, planId, index: n.index, date: today, readiness: { kind: 'khỏe' }, exercises: [], status: 'xong', startedAt: Number.MAX_SAFE_INTEGER - 100 + k }];
+  }
+  return [...want.entries()]
+    .sort((a, b) => a[1] - b[1])
+    .flatMap(([key]) => {
+      const t = found.get(key);
+      if (!t || t.load === null || !t.reasons.some((r) => r.kind === 'tăng')) return [];
+      return [{ exercise: t.exercise, text: `${exerciseIn(plan, t.exercise).name} lên ${formatLoad(t.load, t.unit)}` }];
+    });
+}
+
+/** "Đạp đùi máy lên nấc 6", "Đạp đùi máy lên nấc 6, thêm 2 bài"; không bài nào lên thì null (không nói gì). */
+export function raisedLine(list: readonly Raised[]): string | null {
+  if (list.length === 0) return null;
+  return list.length === 1 ? list[0].text : `${list[0].text}, thêm ${list.length - 1} bài`;
+}
+
+/**
+ * Một dòng chung dưới câu hỏi sẵn sàng, thay cho lý do lặp lại ở từng bài. Hơi mệt: "Bớt 1 hiệp mỗi bài: hôm nay hơi mệt" (tuần nhẹ
+ * thì không bớt chồng). Đau: số bài đổi, bỏ và vùng đau. Khỏe: null.
+ */
+export function readinessLine(next: Pick<NextSession, 'deload' | 'targets' | 'dropped'>, r: Readiness): string | null {
+  if (r.kind === 'mệt') return next.deload ? 'Tuần nhẹ đã bớt hiệp, không bớt thêm' : `Bớt ${RULES.tiredSetCut} hiệp mỗi bài: hôm nay hơi mệt`;
+  if (r.kind !== 'đau' || r.regions.length === 0) return null;
+  const where = regionList(r.regions);
+  const swapped = next.targets.filter((t) => t.planned !== t.exercise && t.reasons.some((x) => x.kind === 'đau')).length;
+  const dropped = next.dropped.length;
+  if (swapped === 0 && dropped === 0) return `Không bài nào chạm ${where}`;
+  const parts = [swapped ? `đổi ${swapped} bài` : '', dropped ? `bỏ ${dropped} bài` : ''].filter(Boolean);
+  return `${upperFirst(parts.join(', '))}: đang đau ${where}`;
+}
+
+/**
+ * Lời riêng của một bài trong danh sách Hôm nay. Lý do chung của cả buổi (mệt, tuần nhẹ) đã nằm ở dòng chung nên bỏ; bài đổi vì
+ * đau chỉ nói đổi cho bài nào ("Thay cho Đá đùi máy"); lý do riêng của bài (tăng, giảm, giữ bước lớn, nghỉ dài…) giữ nguyên.
+ */
+export function targetNotes(plan: Plan, t: Pick<Target, 'exercise' | 'planned' | 'reasons'>): string[] {
+  return t.reasons.flatMap((r) => {
+    if (r.kind === 'mệt' || r.kind === 'tuần nhẹ') return [];
+    if (r.kind === 'đau') return t.planned !== t.exercise ? [`Thay cho ${exerciseIn(plan, t.planned).name}`] : [];
+    return [r.text];
+  });
+}
+
+/** Bài bị bỏ vì đau: "Bỏ Đá đùi máy: không có bài thay thế hợp" (vùng đau đã ở dòng chung). */
+export function droppedNote(plan: Plan, d: Pick<NextSession['dropped'][number], 'planned'>): string {
+  return `Bỏ ${exerciseIn(plan, d.planned).name}: không có bài thay thế hợp`;
+}
+
+/** "Gối đau 2 buổi liền. Nên đi khám trước khi tập nặng." */
+export function painAlertText(alert: Pick<PainAlert, 'region' | 'sessions'>): string {
+  return `${upperFirst(alert.region)} đau ${alert.sessions} buổi liền. Nên đi khám trước khi tập nặng.`;
 }

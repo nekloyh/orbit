@@ -11,14 +11,21 @@ import {
   issueMessage,
   itemDetailLine,
   itemLine,
+  keptLoads,
   logFirst,
+  logIssuesLine,
+  logPreviewLine,
+  namesLine,
   problemTitle,
+  scheduledDiff,
   spanLine,
   staleStartChoice,
+  staleStartLine,
+  startTodayLine,
   switchQuestion,
   weekdaysLine,
 } from './planView';
-import { LIMITS, type Plan } from './types';
+import { LIMITS, type Plan, type Session } from './types';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -138,5 +145,104 @@ describe('v0.17.2: nhập chu kỳ kế tiếp', () => {
     });
     expect(staleStartChoice(p, '2026-12-14')).toBeNull();
     expect(staleStartChoice(p, '2026-12-01')).toBeNull();
+  });
+});
+
+describe('v0.17.2: bảng Chép nhật ký', () => {
+  const at = (date: string, status: Session['status'] = 'xong') => ({ date, status });
+  it('dòng xem trước: số buổi xong, số tuần từ buổi đầu tới buổi cuối, cân cũ nhất và mới nhất', () => {
+    const sessions = [at('2026-12-15'), at('2026-12-01'), at('2026-12-03'), at('2026-12-16', 'đang tập')];
+    const metrics = [
+      { date: '2026-12-10', kg: 77.6 },
+      { date: '2026-12-01', kg: 78.4 },
+    ];
+    expect(logPreviewLine(sessions, metrics)).toBe('3 buổi · 3 tuần · cân 78,4 → 77,6 kg');
+    expect(logPreviewLine([at('2026-12-01')], [{ date: '2026-12-01', kg: 70 }])).toBe('1 buổi · 1 tuần · cân 70 kg');
+    expect(logPreviewLine([at('2026-12-01'), at('2026-12-07')], [])).toBe('2 buổi · 1 tuần');
+    expect(logPreviewLine([], [])).toBe('Chưa có buổi nào tập xong');
+  });
+  it('thẻ bài chưa ghi mức: kê tên, quá nhiều thì "và N bài khác", thiếu đúng một thì kê hết', () => {
+    const names = (...n: string[]) => n.map((name) => ({ name }));
+    expect(logIssuesLine([])).toBeNull();
+    expect(logIssuesLine(names('Chèo cáp ngồi', 'Đẩy vai tạ đơn ngồi'))).toBe('2 bài chưa ghi mức: Chèo cáp ngồi, Đẩy vai tạ đơn ngồi.');
+    expect(logIssuesLine(names('A', 'B', 'C', 'D', 'E', 'F'))).toBe('6 bài chưa ghi mức: A, B, C, D và 2 bài khác.');
+    expect(logIssuesLine(names('A', 'B', 'C', 'D', 'E'))).toBe('5 bài chưa ghi mức: A, B, C, D, E.');
+  });
+});
+
+describe('v0.17.2: trang Nhập lịch, chu kỳ kế tiếp', () => {
+  it('ngày bắt đầu đã qua: số ngày đã qua; chọn hôm nay thì nói thứ và ngày', () => {
+    const p = withStart(plan, '2026-01-19');
+    expect(staleStartLine(p, '2026-01-26')).toBe('Lịch bắt đầu 19/01, đã qua 7 ngày');
+    expect(staleStartLine(p, '2026-01-19')).toBeNull();
+    expect(staleStartLine(p, '2026-01-01')).toBeNull();
+    expect(startTodayLine('2026-12-15')).toBe('Bắt đầu hôm nay, thứ Ba 15/12');
+    expect(startTodayLine('2026-12-20')).toBe('Bắt đầu hôm nay, Chủ nhật 20/12');
+  });
+
+  it('tên bài: tối đa N tên, thiếu đúng một thì kê hết', () => {
+    const list = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name) => ({ name }));
+    expect(namesLine(list, 5)).toBe('A, B, C, D, E và 2 bài khác');
+    expect(namesLine(list.slice(0, 6), 5)).toBe('A, B, C, D, E, F');
+    expect(namesLine(list)).toBe('A, B, C, D, E, F, G');
+  });
+
+  it('so theo bài có trong buổi tập: bài chỉ là bài thay thế không tính là giữ', () => {
+    const next = structuredClone(plan);
+    next.days[0].items = next.days[0].items.map((it) => (it.exercise === 'keo-xo-may' ? { ...it, exercise: 'goblet-squat' } : it));
+    const all = comparePlansDetail(plan, next);
+    expect(all.added).toHaveLength(0);
+    const d = scheduledDiff(plan, next);
+    expect(d.added.map((e) => e.id)).toEqual(['goblet-squat']);
+    expect(d.dropped.map((e) => e.id)).toEqual(['keo-xo-may']);
+    expect(d.kept.map((e) => e.id)).toContain('dap-dui-may');
+    expect(d.kept.map((e) => e.id)).not.toContain('cheo-ta-don');
+  });
+
+  it('mức buổi đầu của bài giữ: mức mang sang từ lịch cũ, mức Claude ghi, thân người, chưa có mức; không sửa lịch', () => {
+    const old = { id: 'cu', plan };
+    const done: Session = {
+      id: 's1',
+      planId: 'cu',
+      index: 0,
+      date: '2026-12-01',
+      readiness: { kind: 'khỏe' },
+      status: 'xong',
+      startedAt: 1,
+      exercises: [{ exercise: 'dap-dui-may', planned: 'dap-dui-may', row: 0, sets: [1, 2, 3].map(() => ({ reps: 12, load: 60, done: true })) }],
+    };
+    const next = structuredClone(plan);
+    for (const d of next.days)
+      for (const it of d.items) {
+        if (it.exercise === 'dap-dui-may' || it.exercise === 'keo-xo-may') it.load = null;
+        if (it.exercise === 'day-nguc-may') it.load = 30;
+      }
+    const before = JSON.stringify(next);
+    const pick = ['dap-dui-may', 'day-nguc-may', 'plank', 'keo-xo-may'].map((id) => next.exercises.find((e) => e.id === id)!);
+    expect(keptLoads(next, pick, [done], [old])).toEqual([
+      { id: 'dap-dui-may', name: 'Đạp đùi máy', load: '60 kg', from: 'chu kỳ trước' },
+      { id: 'day-nguc-may', name: 'Đẩy ngực máy', load: '30 kg', from: 'lịch mới' },
+      { id: 'plank', name: pick[2].name, load: 'thân người', from: null },
+      { id: 'keo-xo-may', name: 'Kéo xô máy', load: 'chưa có mức', from: null },
+    ]);
+    expect(JSON.stringify(next)).toBe(before);
+    expect(keptLoads(next, [], [done], [old])).toEqual([]);
+  });
+
+  it('mức mang sang không bị luật nghỉ dài giảm dù buổi cuối đã lâu', () => {
+    const done: Session = {
+      id: 's1',
+      planId: 'cu',
+      index: 0,
+      date: '2026-01-05',
+      readiness: { kind: 'khỏe' },
+      status: 'xong',
+      startedAt: 1,
+      exercises: [{ exercise: 'dap-dui-may', planned: 'dap-dui-may', row: 0, sets: [{ reps: 12, load: 80, done: true }] }],
+    };
+    const next = structuredClone(plan);
+    for (const d of next.days) for (const it of d.items) if (it.exercise === 'dap-dui-may') it.load = null;
+    const ex = next.exercises.find((e) => e.id === 'dap-dui-may')!;
+    expect(keptLoads(next, [ex], [done], [{ id: 'cu', plan }])[0]).toMatchObject({ load: '80 kg', from: 'chu kỳ trước' });
   });
 });

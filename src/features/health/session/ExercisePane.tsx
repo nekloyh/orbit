@@ -1,4 +1,4 @@
-/** Thân màn của một bài: hình to, tên, ý hướng dẫn, số chỉnh máy, lý do, bảng hiệp, "Còn sức mấy lần?". */
+/** Thân màn của một bài: hình to, tên, ý hướng dẫn, gợi ý khởi động, số chỉnh máy, lý do, bảng hiệp, "Còn sức mấy lần?". */
 import { useCallback } from 'react';
 import { setupLine } from '../../../domain/health/sessionView';
 import type { Effort, Exercise, ExerciseLog, MachineSetup, Target } from '../../../domain/health/types';
@@ -17,8 +17,11 @@ export function ExercisePane({
   log,
   target,
   setups,
+  warmup,
+  step,
   onTick,
   onEdit,
+  onStep,
   onEffort,
   onSetup,
   onUnskip,
@@ -27,8 +30,13 @@ export function ExercisePane({
   log: ExerciseLog;
   target: Target | null;
   setups: readonly MachineSetup[];
+  /** "Khởi động: 1 hiệp 30 kg × 10" khi là bài có tạ đầu tiên của một vùng trong buổi (sessionWarmups); chỉ để hiện. */
+  warmup: string | null;
+  /** Bước của − / + ở hiệp hiện tại (stepOf). */
+  step: number;
   onTick: (j: number) => void;
   onEdit: (j: number, field: 'load' | 'reps') => void;
+  onStep: (j: number, delta: number) => void;
   onEffort: (e: Effort) => void;
   onSetup: () => void;
   onUnskip: () => void;
@@ -47,6 +55,11 @@ export function ExercisePane({
       {hasArt && exercise.cues.length > 0 && (
         <p className="m-0 mt-0.5 text-[13px] leading-5 text-chu-phu" data-testid="exercise-cues">
           {exercise.cues.join(' · ')}
+        </p>
+      )}
+      {warmup && (
+        <p className="m-0 mt-0.5 text-[13px] leading-[18px] text-chu-phu" data-testid="exercise-warmup">
+          {warmup}
         </p>
       )}
       {exercise.setup.length > 0 && (
@@ -72,7 +85,7 @@ export function ExercisePane({
         </div>
       ) : (
         <div className="mt-4">
-          <SetTable log={log} unit={exercise.unit} isSec={target?.sec !== undefined} previous={target?.previous ?? []} onTick={onTick} onEdit={onEdit} />
+          <SetTable log={log} unit={exercise.unit} isSec={target?.sec !== undefined} previous={target?.previous ?? []} step={step} onTick={onTick} onEdit={onEdit} onStep={onStep} />
           {lastDone && (
             <div ref={showEffort} className="mt-3 border-t border-ke-nhat pt-3" data-testid="effort">
               <p className="m-0 text-[13px] leading-[18px] font-semibold" id="effort-q">

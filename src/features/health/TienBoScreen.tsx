@@ -1,13 +1,15 @@
 /**
  * Tiến bộ của tracker Sức khỏe (D-120): số liệu từ nhật ký các buổi đã tập và cân nặng. Khối đầu: số buổi đã tập của chu kỳ,
- * độ đều theo tuần dương lịch. Dưới: Cân nặng (số, thay đổi, biểu đồ), Mức tạ từng bài (chạm xem từng buổi), Kỷ lục chu kỳ.
+ * độ đều theo tuần dương lịch. Dưới: chuỗi tuần đủ buổi (từ 2 tuần, v0.17.2), Cân nặng (số, thay đổi, biểu đồ), Mức tạ từng bài
+ * (chạm xem từng buổi), Kỷ lục chu kỳ.
  * Mọi phép tính ở src/domain/health/progress.ts. Chưa tập xong buổi nào thì phần theo bài chỉ có lời mời.
  */
 import { useMemo, useState } from 'react';
 import { useUI } from '../../app/ui';
 import { formatDMShort } from '../../domain/dates';
-import { consistency, cycleHero, cycleRecords, cycleStartDate, exerciseProgress } from '../../domain/health/progress';
+import { consistency, cycleHero, cycleRecords, cycleStartDate, exerciseProgress, weekStreak, weekStreakLine } from '../../domain/health/progress';
 import { Button, EmptyState, SectionTitle } from '../../ui/controls';
+import { Icon } from '../../ui/Icon';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { ExerciseHistorySheet } from './history/ExerciseHistorySheet';
@@ -51,6 +53,8 @@ export function TienBoScreen({ health, goTab }: HealthTabProps) {
 
   const hero = cycleHero(plan.plan, sessions);
   const steady = consistency(sessions, plan.plan.schedule.daysPerWeek, today);
+  // Chuỗi tính trên buổi của mọi lịch: đổi sang chu kỳ mới không làm đứt chuỗi.
+  const streak = weekStreakLine(weekStreak(plan.plan, health.history, today, health.plans));
   const viewed = viewing ? list.find((p) => p.exercise.id === viewing) : undefined;
 
   return (
@@ -67,13 +71,22 @@ export function TienBoScreen({ health, goTab }: HealthTabProps) {
               {hero.done}
             </span>
             <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold">buổi đã tập</p>
-            <p className="m-0 text-[13px] leading-[18px]" data-testid="health-steady">
-              {steady.text}
-            </p>
+            {/* Có chuỗi tuần thì thẻ chuỗi đã nói chuyện đều đặn: không nói hai lần. */}
+            {!streak && (
+              <p className="m-0 text-[13px] leading-[18px]" data-testid="health-steady">
+                {steady.text}
+              </p>
+            )}
           </>
         }
       >
         <StorageNotice error={health.storageError} />
+        {streak && (
+          <p className="m-0 mb-6 flex min-h-14 items-center gap-3 rounded-[20px] bg-cuc-quang-nhat px-4 py-3 text-[15px] leading-5 font-semibold" data-testid="health-streak">
+            <Icon name="flame" size={22} className="shrink-0 text-thu" />
+            {streak}
+          </p>
+        )}
         <WeightSection metrics={metrics} cycleStart={cycleStartDate(plan.plan, sessions)} />
         {list.length === 0 ? (
           <div className="mt-6">

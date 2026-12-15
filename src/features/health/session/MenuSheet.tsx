@@ -1,6 +1,7 @@
 /**
  * Menu ⋯ của bài đang tập: làm bài này sau (máy bận), đổi bài thay thế, bỏ bài (kèm lý do), bỏ cả buổi (xác nhận).
- * Mỗi nhánh là một "màn" trong cùng một bảng; Quay lại của hệ thống đóng bảng.
+ * Mỗi nhánh là một "màn" trong cùng một bảng; Quay lại của hệ thống đóng bảng. Mục không làm được vẫn hiện, mờ đi, kèm lý do
+ * ("Cầu mông đã có trong buổi"): người dùng biết vì sao, không phải đi tìm một mục biến mất.
  */
 import { type ReactNode, useState } from 'react';
 import type { Exercise } from '../../../domain/health/types';
@@ -32,6 +33,7 @@ export function DiscardSheet({ title, text, onDiscard, onClose }: { title: strin
 
 type View = 'menu' | 'swap' | 'skip' | 'discard';
 
+/** Mục mờ: chỉ tên mục nhạt đi; lý do bên dưới giữ màu chữ phụ cho đọc được (mờ cả hai thì lý do chỉ còn 2:1). */
 function Item({ children, onClick, disabled, danger, hint, testId }: { children: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean; hint?: string; testId?: string }) {
   return (
     <button
@@ -39,9 +41,9 @@ function Item({ children, onClick, disabled, danger, hint, testId }: { children:
       onClick={onClick}
       disabled={disabled}
       data-testid={testId}
-      className={`press flex min-h-12 w-full flex-col items-start justify-center border-b border-ke-nhat py-1.5 text-left last:border-b-0 disabled:opacity-40 ${danger ? 'text-vuot' : 'text-muc'}`}
+      className={`press flex min-h-12 w-full flex-col items-start justify-center border-b border-ke-nhat py-1.5 text-left last:border-b-0 ${danger ? 'text-vuot' : 'text-muc'}`}
     >
-      <span className="text-[15px] leading-5 font-semibold">{children}</span>
+      <span className={`text-[15px] leading-5 font-semibold ${disabled ? 'opacity-40' : ''}`}>{children}</span>
       {hint && <span className="text-[13px] leading-[18px] text-chu-phu">{hint}</span>}
     </button>
   );
@@ -50,6 +52,7 @@ function Item({ children, onClick, disabled, danger, hint, testId }: { children:
 export function MenuSheet({
   canLater,
   alternatives,
+  swapHint,
   onLater,
   onSwap,
   onSkip,
@@ -57,8 +60,10 @@ export function MenuSheet({
   onClose,
 }: {
   canLater: boolean;
-  /** Rỗng: không có mục "Đổi bài thay thế" (hết bài thay, hoặc đã tích hiệp). */
+  /** Rỗng: mục "Đổi bài thay thế" mờ đi, kèm `swapHint`. */
   alternatives: Exercise[];
+  /** Vì sao không đổi được (swapBlock): "Cầu mông đã có trong buổi", "Lịch không có bài thay thế", "Đã tích 1 hiệp". */
+  swapHint?: string;
   onLater: () => void;
   onSwap: (toId: string) => void;
   onSkip: (reason: 'đau' | 'khác') => void;
@@ -109,11 +114,9 @@ export function MenuSheet({
         <Item onClick={onLater} disabled={!canLater} hint={canLater ? undefined : 'Đây là bài cuối của buổi'} testId="menu-later">
           Máy đang bận: làm bài này sau
         </Item>
-        {alternatives.length > 0 && (
-          <Item onClick={() => setView('swap')} testId="menu-swap">
-            Đổi bài thay thế
-          </Item>
-        )}
+        <Item onClick={() => setView('swap')} disabled={alternatives.length === 0} hint={alternatives.length === 0 ? (swapHint ?? 'Không có bài thay thế') : undefined} testId="menu-swap">
+          Đổi bài thay thế
+        </Item>
         <Item onClick={() => setView('skip')} testId="menu-skip">
           Bỏ bài này
         </Item>

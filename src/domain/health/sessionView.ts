@@ -4,7 +4,7 @@
  * (rep, nghỉ, lý do, lần trước) không lưu, nên tính lại bằng `nextSession` rồi ghép về từng dòng nhật ký (`targetsForLogs`).
  * Mọi hàm sửa trả về buổi mới, không sửa buổi cũ.
  */
-import { nextSession, swapTarget, type HistoryScope } from './engine';
+import { nextSession, swapTarget, warmupHints, type HistoryScope } from './engine';
 import { prefillLog } from './storeCore';
 import type { Effort, Exercise, ExerciseLog, LoadUnit, MachineSetup, Plan, Session, SetLog, Target } from './types';
 
@@ -39,6 +39,27 @@ export function targetsForLogs(plan: Plan, history: readonly Session[], session:
     if (log.exercise === t.exercise) return t;
     return swapTarget(plan, finished, t, log.exercise, { readiness: session.readiness, today: session.date, why: 'máy bận' }, scope);
   });
+}
+
+/**
+ * Gợi ý khởi động của từng dòng nhật ký (cùng thứ tự `session.exercises`): "Khởi động: 1 hiệp 30 kg × 10" cho bài có tạ đầu
+ * tiên của mỗi vùng theo thứ tự tập hôm nay (`warmupHints` của engine), null cho các dòng khác. Chỉ xét bài có tạ còn tập: bài
+ * thân người, bài đã bỏ, dòng không có đề bài không chiếm vùng. Chỉ để hiện, không ghi vào nhật ký.
+ */
+export function sessionWarmups(plan: Plan, session: Session, targets: readonly (Target | null)[]): (string | null)[] {
+  const out: (string | null)[] = session.exercises.map(() => null);
+  const rows: number[] = [];
+  const list: Target[] = [];
+  session.exercises.forEach((log, i) => {
+    const t = targets[i];
+    if (!t || log.skipped || t.unit === 'thân') return;
+    rows.push(i);
+    list.push(t);
+  });
+  warmupHints(plan, list).forEach((hint, k) => {
+    out[rows[k]] = hint;
+  });
+  return out;
 }
 
 /** Chỉ số (trong `session.exercises`) của các bài hiện trên màn, theo thứ tự hiện. */
@@ -98,6 +119,28 @@ export function alternativesOf(plan: Plan, session: Session, li: number): Exerci
   });
 }
 
+/**
+ * Vì sao không đổi được bài thay thế, để mục "Đổi bài thay thế" mờ đi kèm lý do; đổi được thì null. Thứ tự: đã bỏ bài, đã tích
+ * hiệp, không có đề bài (`hasTarget` false: không tính lại được đề bài, hiếm), lịch không ghi bài thay thế nào, mọi bài thay
+ * thế đều đã có trong buổi ("Cầu mông đã có trong buổi").
+ */
+export function swapBlock(plan: Plan, session: Session, li: number, hasTarget = true): string | null {
+  const log = session.exercises[li];
+  if (!log) return 'Không đổi được lúc này';
+  if (log.skipped) return 'Đã bỏ bài này';
+  const done = log.sets.filter((s) => s.done).length;
+  if (done > 0) return `Đã tích ${done} hiệp`;
+  if (!hasTarget) return 'Không đổi được lúc này';
+  if (alternativesOf(plan, session, li).length > 0) return null;
+  const cur = plan.exercises.find((e) => e.id === log.exercise);
+  const known = (cur?.alternatives ?? []).flatMap((id) => {
+    const ex = id === log.exercise ? undefined : plan.exercises.find((e) => e.id === id);
+    return ex ? [ex] : [];
+  });
+  if (known.length === 0) return 'Lịch không có bài thay thế';
+  return `${known.map((e) => e.name).join(', ')} đã có trong buổi`;
+}
+
 /** Thay dòng nhật ký bằng bài thay thế: `exercise` mới, `planned` và `row` giữ, hiệp dựng lại từ đề bài đã đổi, bỏ effort. */
 export function swapLog(session: Session, li: number, target: Target): Session {
   return mapLog(session, li, (l) => {
@@ -120,19 +163,31 @@ export function toggleSet(session: Session, li: number, j: number): Session {
 }
 
 /**
- * Sửa số của một hiệp. Mức tạ đổi thì các hiệp sau CHƯA tích đang cùng mức cũ đổi theo (người tập hiếm khi đổi tạ giữa
- * chừng; đỡ phải chạm lại từng hiệp). Số lần chỉ đổi đúng hiệp đó.
+ * Sửa số của một hiệp. Hiệp đó thành "đã ghi" (`entered`: hết là số gợi ý). Mức tạ đổi thì các hiệp sau CHƯA tích đang cùng
+ * mức cũ đổi theo (người tập hiếm khi đổi tạ giữa chừng; đỡ phải chạm lại từng hiệp), nhưng các hiệp đó vẫn là gợi ý. Số lần
+ * chỉ đổi đúng hiệp đó.
  */
 export function setValue(session: Session, li: number, j: number, field: 'load' | 'reps', value: number): Session {
   return mapLog(session, li, (l) => {
     const old = l.sets[j]?.[field];
     const sets = l.sets.map((s, k): SetLog => {
-      if (k === j) return { ...s, [field]: value };
+      if (k === j) return { ...s, [field]: value, entered: true };
       if (field === 'load' && k > j && !s.done && s.load === old) return { ...s, load: value };
       return s;
     });
     return { ...l, sets };
   });
+}
+
+/** Nút −/+ của hiệp hiện tại: cộng `delta` vào số lần (hay số giây) của hiệp j, không xuống dưới 0, và hiệp thành "đã ghi". */
+export function nudgeReps(session: Session, li: number, j: number, delta: number): Session {
+  const set = session.exercises[li]?.sets[j];
+  return set ? setValue(session, li, j, 'reps', nudge(set.reps, delta)) : session;
+}
+
+/** Số của hiệp còn là gợi ý (điền sẵn, chưa tích, chưa sửa): màn hiện màu xám. */
+export function isSuggested(set: SetLog): boolean {
+  return !set.done && set.entered !== true;
 }
 
 /** Trả lời "Còn sức mấy lần?"; cùng giá trị lần nữa (hoặc undefined) thì xóa câu trả lời. */
@@ -228,12 +283,15 @@ export function loadBox(load: number | null, unit: LoadUnit): string {
   return unit === 'nấc' ? `nấc ${formatNum(load)}` : `${formatNum(load)} kg`;
 }
 
-/** Cột "Lần trước": "65 kg · 12", "nấc 7 · 10", "40 giây", "12" (bài thân người), "—" khi chưa có. */
+/**
+ * Cột "Lần trước", viết gọn mức × lần: "65 × 12", "7 × 10" (nấc); "40 giây", "12" (bài thân người), "—" khi chưa có. Không ghi
+ * đơn vị vì ô Mức ngay bên cạnh đã ghi; khoảng trắng hẹp không ngắt (U+202F) để "37,5 × 12" vừa cột ở màn 375 px.
+ */
 export function formatPrev(prev: SetLog | undefined, unit: LoadUnit, isSec: boolean): string {
   if (!prev) return '—';
   const reps = isSec ? `${formatNum(prev.reps)} giây` : formatNum(prev.reps);
   if (isSec || unit === 'thân' || prev.load === null) return reps;
-  return `${loadBox(prev.load, unit)} · ${reps}`;
+  return `${formatNum(prev.load)}\u202f×\u202f${reps}`;
 }
 
 /** Đồng hồ nghỉ: 72 giây thành "1:12". */

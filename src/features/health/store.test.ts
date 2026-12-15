@@ -252,6 +252,8 @@ describe('kho localStorage', () => {
   it('xóa sạch', async () => {
     const { storage, store } = setup();
     await seedDemo(TODAY, store);
+    storage.setItem('orbit.healthEarly', `${TODAY}|5`);
+    storage.setItem('orbit.healthPainLater', `${TODAY}|gối`);
     await store.clearAll();
     expect(storage.map.size).toBe(0);
     expect(store.plans()).toEqual([]);

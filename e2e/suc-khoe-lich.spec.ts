@@ -87,6 +87,8 @@ test('Tiến bộ với dữ liệu mẫu: số buổi, độ đều, cân nặn
   await goTab(page, 'Tiến bộ');
   await expect(page.getByTestId('health-done-total')).toHaveText('4');
   await expect(page.getByTestId('health-steady')).toHaveText('2 tuần gần đây: 1/3 và 3/3 buổi');
+  // Một tuần đủ buổi chưa phải chuỗi (v0.17.2).
+  await expect(page.getByTestId('health-streak')).toHaveCount(0);
 
   await expect(page.getByTestId('health-weight-latest')).toHaveText('71,8 kg');
   await expect(page.getByTestId('health-weight-change')).toHaveText('−0,6 kg từ 22/11');
@@ -101,6 +103,34 @@ test('Tiến bộ với dữ liệu mẫu: số buổi, độ đều, cân nặn
 
   await expect(page.getByTestId('health-record').first()).toContainText('Đạp đùi máy: 55 kg × 12 (29/11)');
   expect(await page.getByTestId('health-record').count()).toBeLessThanOrEqual(3);
+});
+
+test('Tiến bộ: ba tuần liền đủ buổi thì có thẻ chuỗi tuần, thay cho dòng đều đặn', async ({ app: page }) => {
+  await openHealth(page, { demo: true });
+  // 7 buổi: 16, 18, 20/11 · 23, 25, 27/11 · 30/11. Tuần này mới 1 buổi: chưa tính, cũng không làm đứt chuỗi (tuần chưa hết).
+  await page.evaluate(() => {
+    const key = 'orbit.health.sessions';
+    const env = JSON.parse(localStorage.getItem(key)!) as { v: number; data: Record<string, unknown>[] };
+    const dates = ['2026-11-16', '2026-11-18', '2026-11-20', '2026-11-23', '2026-11-25', '2026-11-27', '2026-11-30'];
+    env.data = dates.map((date, i) => ({ ...env.data[i % env.data.length], id: `chuoi-${i}`, index: i, date, startedAt: new Date(`${date}T18:00:00`).getTime(), finishedAt: new Date(`${date}T18:50:00`).getTime() }));
+    localStorage.setItem(key, JSON.stringify(env));
+  });
+  await page.reload();
+  await goTab(page, 'Tiến bộ');
+  await expect(page.getByTestId('health-streak')).toHaveText('2 tuần liền đủ buổi');
+  await expect(page.getByTestId('health-steady')).toHaveCount(0);
+
+  // Thêm hai buổi hôm nay: tuần này đủ 3 buổi nên được tính, chuỗi thành 3.
+  await page.evaluate(() => {
+    const key = 'orbit.health.sessions';
+    const env = JSON.parse(localStorage.getItem(key)!) as { v: number; data: Record<string, unknown>[] };
+    env.data.push({ ...env.data[0], id: 'chuoi-7', index: 7, date: '2026-12-01', startedAt: new Date('2026-12-01T07:00:00').getTime(), finishedAt: new Date('2026-12-01T07:50:00').getTime() });
+    env.data.push({ ...env.data[0], id: 'chuoi-8', index: 8, date: '2026-12-01', startedAt: new Date('2026-12-01T08:00:00').getTime(), finishedAt: new Date('2026-12-01T08:50:00').getTime() });
+    localStorage.setItem(key, JSON.stringify(env));
+  });
+  await page.reload();
+  await goTab(page, 'Tiến bộ');
+  await expect(page.getByTestId('health-streak')).toHaveText('3 tuần liền đủ buổi');
 });
 
 test('chạm một bài ở Tiến bộ liệt kê từng buổi, mới nhất trước', async ({ app: page }) => {

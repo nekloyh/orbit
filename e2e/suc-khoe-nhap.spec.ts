@@ -1,6 +1,8 @@
 /**
  * v0.17 tracker Sức khỏe (D-120): tab Kế hoạch và trang Nhập lịch tập. Dán lịch của Claude (mẫu ở bench/suc-khoe/mau), lỗi theo
  * tên buổi và bài, lịch bị cắt giữa chừng, so với lịch đang dùng, chọn file, xem các buổi, chép nhật ký, xóa lịch.
+ * v0.17.2: bảng Chép nhật ký (ba câu hỏi, xem trước), Nhờ Claude sửa lịch (ba chạm), ngày bắt đầu đã qua (một chạm), so với
+ * chu kỳ trước kèm mức mang sang, lời nhắc kèm mức đã tập.
  * Chỉ chạy trên Chromium: quyền đọc/ghi bộ nhớ tạm do Playwright cấp chỉ có ở đó.
  */
 import { readFileSync } from 'node:fs';
@@ -51,10 +53,13 @@ test('nhập lịch đầu tiên trong 5 chạm: Tạo lịch → Chép lời nh
   await tap(page.getByTestId('health-import-paste'));
   await expect(page.getByTestId('health-import-title')).toHaveText('Toàn thân 3 buổi, chủ yếu trên máy');
   await tap(useButton(page));
+  expect(taps).toBe(5);
 
+  // Ngày giả là thứ Ba, không có trong lịch mẫu: Hôm nay báo Nghỉ; "Tập sớm" mở buổi đầu (không tính vào 5 chạm nhập lịch).
+  await expect(page.getByTestId('health-status')).toHaveText('Nghỉ');
+  await page.getByTestId('health-early').click();
   await expect(page.getByTestId('health-day-name')).toHaveText('Buổi A');
   await expect(page.getByTestId('health-today-line')).toContainText('buổi 1/18');
-  expect(taps).toBe(5);
 });
 
 test('Chép lời nhắc: chữ chép có orbit.workout và id kho, nút đổi thành Đã chép 2 giây; bộ nhớ tạm từ chối thì hiện bảng chữ đã chọn', async ({ app: page }) => {
@@ -184,8 +189,10 @@ test('nhập lịch thứ hai khi đang dùng lịch: so sánh, hỏi vì mới 
   await openImportFromKeHoach(page);
   await setClip(page, mau('2a.txt'));
   await page.getByTestId('health-import-paste').click();
-  await expect(page.getByTestId('health-import-compare')).toHaveText(/^giữ \d+ bài/);
-  await expect(page.getByTestId('health-import-compare')).toContainText('thêm');
+  const compare = page.getByTestId('health-import-compare');
+  await expect(compare).toContainText('So với chu kỳ trước');
+  await expect(compare.getByTestId('health-import-added')).toHaveText(/^Thêm \d+/);
+  await expect(compare.getByTestId('health-import-kept')).toHaveText(/^Giữ \d+/);
 
   await useButton(page).click();
   const ask = page.getByRole('dialog', { name: 'Đổi lịch tập?' });
@@ -246,7 +253,9 @@ test('tab Kế hoạch với lịch mẫu: tóm tắt, ba buổi, mở buổi xe
   await expect(daySheet).toHaveCount(0);
 
   await page.getByTestId('health-copy-log').click();
-  await expect(page.getByTestId('health-copy-log')).toContainText('Đã chép');
+  const sheet = page.getByRole('dialog', { name: 'Chép nhật ký cho Claude' });
+  await sheet.getByTestId('health-log-copy').click();
+  await expect(sheet.getByTestId('health-log-copy')).toHaveText('Đã chép');
   const log = await getClip(page);
   expect(log).toContain('Toàn thân 3 buổi, chủ yếu trên máy');
   expect(log).toContain('Số buổi đã tập: 4 / 18');
@@ -265,10 +274,11 @@ test('sắp hết chu kỳ: "Chép nhật ký cho Claude" lên đầu thành th�
   await tabKeHoach(page).click();
   const card = page.getByTestId('health-log-card');
   await expect(card).toContainText('gửi nhật ký để Claude soạn chu kỳ sau');
-  await card.getByRole('button', { name: 'Chép nhật ký cho Claude' }).click();
-  expect(await getClip(page)).toContain('Số buổi đã tập: 17 / 18');
   // Chỉ còn một nút chép nhật ký (thẻ nhấn thay cho dòng việc).
   await expect(page.getByRole('button', { name: /^Chép nhật ký cho Claude/ })).toHaveCount(1);
+  await card.getByRole('button', { name: 'Chép nhật ký cho Claude' }).click();
+  await page.getByRole('dialog', { name: 'Chép nhật ký cho Claude' }).getByTestId('health-log-copy').click();
+  expect(await getClip(page)).toContain('Số buổi đã tập: 17 / 18');
 });
 
 test('xóa lịch: hỏi lại nói đúng việc sẽ mất, xóa xong về trạng thái chưa có lịch', async ({ app: page }) => {
@@ -300,10 +310,14 @@ test('hết chu kỳ: Hôm nay chép được nhật ký ngay và mở Nhập l�
   });
   await page.reload();
   await expect(page.getByTestId('health-done-count')).toHaveText('18/18');
+  // Hôm nay mở cùng bảng Chép nhật ký với Kế hoạch; chép xong thì "Nhập lịch Claude gửi" mở trang Nhập lịch.
   await page.getByTestId('health-copy-log').click();
-  await expect(page.getByTestId('health-copy-log')).toHaveText('Đã chép');
+  const sheet = page.getByRole('dialog', { name: 'Chép nhật ký cho Claude' });
+  await sheet.getByTestId('health-log-copy').click();
+  await expect(sheet.getByTestId('health-log-copy')).toHaveText('Đã chép');
   expect(await getClip(page)).toContain('Số buổi đã tập: 18 / 18');
-  await page.getByTestId('health-import-new').click();
+  await sheet.getByTestId('health-log-import').click();
+  await expect(sheet).toHaveCount(0);
   await expect(importText(page)).toBeVisible();
 });
 
@@ -317,4 +331,135 @@ test('mở Nhập lịch rồi quay lại không nhập: xóa lịch sau đó v�
   await expect(page.getByRole('heading', { name: 'Chưa có lịch tập' })).toBeVisible();
   await expect(tabKeHoach(page)).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('health-steps')).toBeVisible();
+});
+
+// ───────────────────────── v0.17.2 ─────────────────────────
+
+/** Mẫu 3a (chu kỳ kế tiếp, mọi mức để null) với ngày bắt đầu 24/11: đã qua 7 ngày so với giờ cố định 01/12 của test. */
+const mau3aStale = () => mau('3a.txt').replace('"startDate": "2026-12-14"', '"startDate": "2026-11-24"');
+
+test('Chép nhật ký: ba câu hỏi đi vào nhật ký, xem trước gập sẵn, chép xong mở Nhập lịch; nhập xong về Hôm nay', async ({ app: page }) => {
+  await openDemo(page);
+  await tabKeHoach(page).click();
+  await page.getByTestId('health-copy-log').click();
+  const sheet = page.getByRole('dialog', { name: 'Chép nhật ký cho Claude' });
+  await expect(sheet).toContainText('Nội dung này gửi cho Claude khi bạn dán.');
+  await expect(sheet.getByTestId('health-log-import')).toHaveCount(0);
+  // Bài nào cũng đã ghi mức: không có thẻ báo.
+  await expect(sheet.getByTestId('health-log-issues')).toHaveCount(0);
+
+  await expect(sheet.getByTestId('health-log-preview')).toHaveCount(0);
+  await sheet.getByTestId('health-log-preview-toggle').click();
+  await expect(sheet.getByTestId('health-log-preview')).toHaveText(/^4 buổi · \d tuần · cân [\d,]+ → [\d,]+ kg$/);
+
+  await sheet.getByLabel('Mục tiêu có đổi không?').fill('Muốn tăng cơ tay');
+  await sheet.getByLabel('Bài không thích').fill('Plank');
+  await sheet.getByTestId('health-log-copy').click();
+  await expect(sheet.getByTestId('health-log-copy')).toHaveText('Đã chép');
+  const log = await getClip(page);
+  expect(log).toContain('Tôi trả lời thêm:\nMục tiêu có đổi không: Muốn tăng cơ tay\nBài không thích: Plank');
+  expect(log).not.toContain('Chỗ đau mới');
+
+  // Sửa câu trả lời thì nút lại là "Chép cho Claude"; đóng rồi mở lại vẫn còn chữ đã gõ.
+  await sheet.getByLabel('Bài thích').fill('Đạp đùi');
+  await expect(sheet.getByTestId('health-log-copy')).toHaveText('Chép cho Claude');
+  await sheet.getByRole('button', { name: 'Đóng' }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.getByTestId('health-copy-log').click();
+  await expect(sheet.getByLabel('Bài thích')).toHaveValue('Đạp đùi');
+  await sheet.getByTestId('health-log-copy').click();
+  await sheet.getByTestId('health-log-import').click();
+  await expect(sheet).toHaveCount(0);
+  await setClip(page, mau('2a.txt'));
+  await page.getByTestId('health-import-paste').click();
+  await useButton(page).click();
+  await page.getByTestId('health-import-confirm').click();
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 1/24');
+});
+
+test('Nhờ Claude sửa lịch trong 3 chạm: mở, lý do, chép; nút chính thành Nhập lịch Claude gửi', async ({ app: page }) => {
+  await openDemo(page);
+  await tabKeHoach(page).click();
+  let taps = 0;
+  const tap = async (target: Locator) => {
+    await target.click();
+    taps++;
+  };
+  const open = page.getByTestId('health-revise-open');
+  // Thấy ngay dưới tóm tắt, không phải cuộn.
+  await expect(open).toBeInViewport();
+  await tap(open);
+  const sheet = page.getByRole('dialog', { name: 'Nhờ Claude sửa lịch' });
+  await expect(sheet.getByTestId('health-revise-copy')).toBeDisabled();
+  await tap(sheet.getByTestId('health-revise-reason-lịch bận'));
+  await expect(sheet.getByTestId('health-revise-reason-lịch bận')).toHaveAttribute('aria-pressed', 'true');
+  await tap(sheet.getByTestId('health-revise-copy'));
+  expect(taps).toBe(3);
+  const text = await getClip(page);
+  expect(text).toContain('Tôi đang tập dở chu kỳ "Toàn thân 3 buổi, chủ yếu trên máy": đã tập 4 / 18 buổi');
+  expect(text).toContain('lịch của tôi bận hơn');
+  expect(text).toContain('startDate: 2026-12-01');
+  await expect(sheet.getByTestId('health-revise-copy')).toHaveText('Đã chép');
+
+  // Đổi lý do và ghi thêm thì chép lại được, lời ghi đi vào yêu cầu.
+  await sheet.getByTestId('health-revise-reason-mục tiêu').click();
+  await sheet.getByLabel('Ghi thêm').fill('muốn tăng cơ tay');
+  await expect(sheet.getByTestId('health-revise-copy')).toHaveText('Chép yêu cầu');
+  await sheet.getByTestId('health-revise-copy').click();
+  expect(await getClip(page)).toContain('Lời của tôi: muốn tăng cơ tay');
+  await sheet.getByTestId('health-revise-import').click();
+  await expect(sheet).toHaveCount(0);
+  await expect(importText(page)).toBeVisible();
+});
+
+test('lời nhắc tạo lịch kèm hôm nay và mức đã tập', async ({ app: page }) => {
+  await openDemo(page);
+  await tabKeHoach(page).click();
+  await page.getByTestId('health-copy-prompt').click();
+  const prompt = await getClip(page);
+  expect(prompt).toContain('bắt đầu từ thứ Hai tới (2026-12-07) hay ngay hôm nay');
+  expect(prompt).toMatch(/Mức tôi đang tập, Orbit ghi từ các buổi gần nhất[^\n]*Đạp đùi máy [^;]*10–12 lần: \d+ kg/);
+});
+
+test('chu kỳ kế tiếp: ngày bắt đầu đã qua sửa bằng một chạm, hoàn tác được; so với chu kỳ trước kèm mức mang sang', async ({ app: page }) => {
+  await openDemo(page);
+  await openImportFromKeHoach(page);
+  await setClip(page, mau3aStale());
+  await page.getByTestId('health-import-paste').click();
+
+  const stale = page.getByTestId('health-import-stale');
+  await expect(stale).toContainText('Lịch bắt đầu 24/11, đã qua 7 ngày');
+  await expect(stale).toContainText('Tuần nhẹ và các tuần ở tab Lịch sẽ lệch theo.');
+  await expect(page.getByTestId('health-import-preview')).toContainText('bắt đầu 24/11');
+  await page.getByTestId('health-import-start-today').click();
+  await expect(stale).toHaveCount(0);
+  await expect(page.getByTestId('health-import-start-fixed')).toContainText('Bắt đầu hôm nay, thứ Ba 01/12');
+  await expect(page.getByTestId('health-import-preview')).toContainText('bắt đầu 01/12');
+  await page.getByTestId('health-import-start-undo').click();
+  await expect(stale).toBeVisible();
+  await expect(page.getByTestId('health-import-preview')).toContainText('bắt đầu 24/11');
+  await page.getByTestId('health-import-start-today').click();
+
+  // So với chu kỳ trước: chỉ bài có trong buổi tập; bài giữ nhận mức của lịch cũ (3a để mọi mức null).
+  const compare = page.getByTestId('health-import-compare');
+  await expect(compare.getByTestId('health-import-added')).toHaveText(/^Thêm \d+.*và \d+ bài khác$/);
+  await expect(compare.getByTestId('health-import-dropped')).toContainText('Đẩy vai máy');
+  await expect(compare.getByTestId('health-import-kept')).toHaveText(/^Giữ \d+mức tạ từ chu kỳ trước$/);
+  const loads = compare.getByTestId('health-import-kept-load');
+  await expect(loads).toHaveCount(5);
+  await expect(loads.filter({ hasText: 'Đẩy ngực máy' })).toHaveText(/^Đẩy ngực máy\d+ kg$/);
+  await compare.getByTestId('health-import-kept-more').click();
+  await expect(loads.filter({ hasText: 'Đạp đùi máy' })).toHaveText(/^Đạp đùi máy\d+ kg$/);
+  await expect(compare.getByTestId('health-import-added')).not.toContainText('bài khác');
+  // Thanh "Dùng lịch này" không che gì: cuộn hết xuống thì dòng cuối của xem trước nằm trên thanh.
+  await page.getByRole('region', { name: 'Nhập lịch tập' }).locator('main').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const bar = await page.getByTestId('health-import-bar').boundingBox();
+  const end = await page.getByTestId('health-import-caution').boundingBox();
+  expect(end!.y + end!.height).toBeLessThanOrEqual(bar!.y + 1);
+
+  await useButton(page).click();
+  await page.getByTestId('health-import-confirm').click();
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 1/30');
+  await tabKeHoach(page).click();
+  await expect(page.getByTestId('health-plan-span')).toHaveText('6 tuần · 30 buổi · bắt đầu 01/12');
 });

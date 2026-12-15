@@ -1,10 +1,12 @@
 /**
  * Tracker Sức khỏe (D-120): chữ và phép tính nhỏ cho tab Kế hoạch và trang Nhập lịch tập. Thuần, không React, không DOM.
  */
-import { formatDM, formatDMY, toISODate } from '../dates';
-import { formatTarget } from './engine';
-import { comingMonday, staleStart, totalSessions } from './plan';
-import { type Exercise, type Issue, LIMITS, type Plan, type PlanDay, type PlanItem } from './types';
+import { diffDays, formatDM, formatDMY, toISODate, WEEKDAYS_VI, weekday } from '../dates';
+import { formatLoad, formatTarget, nextSession } from './engine';
+import { comingMonday, comparePlansDetail, type PlanDiff, staleStart, totalSessions } from './plan';
+import { formatNum } from './sessionView';
+import type { LogIssue } from './texts';
+import { type BodyMetric, type Exercise, type Issue, LIMITS, type Plan, type PlanDay, type PlanItem, type Session } from './types';
 import { exerciseIn } from './view';
 
 /** Câu nhắc cố định ở bản xem trước: lịch do Claude soạn, chưa qua chuyên gia. */
@@ -85,6 +87,107 @@ export function staleStartChoice(plan: Plan, today: string): { question: string;
   if (!staleStart(plan, today)) return null;
   const monday = comingMonday(today);
   return { question: `Lịch ghi bắt đầu ${formatDM(plan.startDate)}, đã qua. Bắt đầu từ hôm nay (${formatDM(today)}) hay thứ Hai tới (${formatDM(monday)})?`, today, monday };
+}
+
+/**
+ * Dòng xem trước của nhật ký chép cho Claude, cùng số với `exportLog`: "24 buổi · 6 tuần · cân 78,4 → 77,6 kg". Tuần đếm từ
+ * buổi xong đầu tới buổi xong cuối; cân nặng lấy lần cân cũ nhất và mới nhất như nhật ký. Chưa có buổi xong thì nói thẳng.
+ */
+export function logPreviewLine(sessions: readonly Pick<Session, 'status' | 'date'>[], metrics: readonly Pick<BodyMetric, 'date' | 'kg'>[]): string {
+  const dates = sessions.filter((s) => s.status === 'xong').map((s) => s.date).sort();
+  const parts: string[] = [];
+  if (dates.length === 0) parts.push('Chưa có buổi nào tập xong');
+  else parts.push(`${dates.length} buổi`, `${Math.max(1, Math.ceil((diffDays(dates[dates.length - 1], dates[0]) + 1) / 7))} tuần`);
+  const kg = [...metrics].sort((a, b) => a.date.localeCompare(b.date)).map((m) => m.kg);
+  if (kg.length === 1) parts.push(`cân ${formatNum(kg[0])} kg`);
+  else if (kg.length > 1) parts.push(`cân ${formatNum(kg[0])} → ${formatNum(kg[kg.length - 1])} kg`);
+  return parts.join(' · ');
+}
+
+/** Thẻ trước khi chép nhật ký: "2 bài chưa ghi mức: Chèo cáp ngồi, Đẩy vai tạ đơn ngồi."; quá `max` + 1 tên thì "và N bài khác". Rỗng thì null. */
+export function logIssuesLine(issues: readonly Pick<LogIssue, 'name'>[], max = 4): string | null {
+  if (issues.length === 0) return null;
+  // "và 1 bài khác" dài hơn chính tên bài đó: thiếu đúng một thì kê hết.
+  const names = issues.slice(0, issues.length > max + 1 ? max : issues.length).map((i) => i.name);
+  const rest = issues.length - names.length;
+  return `${issues.length} bài chưa ghi mức: ${names.join(', ')}${rest > 0 ? ` và ${rest} bài khác` : ''}.`;
+}
+
+/** Thẻ ngày bắt đầu đã qua ở trang Nhập lịch: "Lịch bắt đầu 19/01, đã qua 7 ngày". Ngày chưa qua (hay ngày hỏng) thì null. */
+export function staleStartLine(plan: Plan, today: string): string | null {
+  if (!staleStart(plan, today)) return null;
+  return `Lịch bắt đầu ${formatDM(plan.startDate)}, đã qua ${diffDays(today, plan.startDate)} ngày`;
+}
+
+/** Dòng gập sau khi chọn "Bắt đầu từ hôm nay": "Bắt đầu hôm nay, thứ Ba 26/01" (Chủ nhật giữ chữ hoa). */
+export function startTodayLine(today: string): string {
+  const name = WEEKDAYS_VI[weekday(today)];
+  return `Bắt đầu hôm nay, ${name.startsWith('Thứ') ? name.replace('Thứ', 'thứ') : name} ${formatDM(today)}`;
+}
+
+/**
+ * So hai lịch chỉ theo các bài có trong buổi tập (bỏ bài chỉ nằm trong danh sách bài thay thế): "Thêm 3" là 3 bài mới người
+ * dùng sẽ tập, "Bỏ 2" là 2 bài thôi tập. Cách nhận bài như `comparePlansDetail` (cùng mã, hoặc cùng tên khi chắc chắn).
+ */
+export function scheduledDiff(oldPlan: Plan, newPlan: Plan): PlanDiff {
+  const only = (p: Plan): Plan => {
+    const used = new Set(p.days.flatMap((d) => d.items.map((it) => it.exercise)));
+    return { ...p, exercises: p.exercises.filter((e) => used.has(e.id)) };
+  };
+  return comparePlansDetail(only(oldPlan), only(newPlan));
+}
+
+/** "Đạp đùi máy, Kéo xô máy và 3 bài khác": tối đa `max` tên (thiếu đúng một thì kê hết), theo thứ tự đưa vào. */
+export function namesLine(list: readonly { name: string }[], max = Infinity): string {
+  const names = list.slice(0, list.length > max + 1 ? max : list.length).map((e) => e.name);
+  const rest = list.length - names.length;
+  return `${names.join(', ')}${rest > 0 ? ` và ${rest} bài khác` : ''}`;
+}
+
+/** Mức khởi đầu của một bài giữ lại khi đổi sang lịch mới. */
+export interface KeptLoad {
+  id: string;
+  name: string;
+  /** "60 kg", "nấc 7", "thân người", "chưa có mức". */
+  load: string;
+  /** Mức lấy từ đâu: buổi đã tập của lịch cũ (luật mang mức sang), số Claude ghi trong lịch mới, hay không có số. */
+  from: 'chu kỳ trước' | 'lịch mới' | null;
+}
+
+/** Mã lịch giả cho phép tính xem trước: không buổi nào mang mã này, nên mọi buổi đã tập đều là của lịch khác. */
+const PREVIEW_PLAN_ID = 'xem-truoc:lich-moi';
+
+/**
+ * Mức của buổi đầu tiên mỗi bài giữ lại sẽ nhận nếu dùng lịch mới, tính đúng bằng `nextSession` (mức trong lịch mới nếu Claude
+ * ghi, không thì mức mang sang từ buổi đã tập của lịch cũ, cùng khoảng lần), để trang Nhập lịch nói số thật. Mỗi buổi của lịch
+ * tính riêng như thể là buổi kế tiếp, bỏ tuần nhẹ, sức khỏe "khỏe", và "hôm nay" là ngày tập gần nhất để luật nghỉ dài không
+ * giảm mức. Bài có ở nhiều buổi lấy dòng đầu tiên theo thứ tự buổi. Không sửa `plan` (D-120).
+ */
+export function keptLoads(
+  plan: Plan,
+  kept: readonly Pick<Exercise, 'id' | 'name' | 'unit'>[],
+  history: readonly Session[],
+  plans: readonly { id: string; plan: Plan }[],
+): KeptLoad[] {
+  if (kept.length === 0) return [];
+  const done = history.filter((s) => s.status === 'xong');
+  const today = done.reduce((m, s) => (s.date > m ? s.date : m), done[0]?.date ?? plan.startDate);
+  const want = new Set(kept.map((e) => e.id));
+  const first = new Map<string, { load: number | null; carried: boolean }>();
+  for (const day of plan.days) {
+    if (!day.items.some((it) => want.has(it.exercise) && !first.has(it.exercise))) continue;
+    const one: Plan = { ...plan, days: [day], deloadWeeks: [] };
+    const next = nextSession(one, done, { kind: 'khỏe' }, today, { planId: PREVIEW_PLAN_ID, plans });
+    for (const t of next.targets) {
+      if (t.exercise !== t.planned || first.has(t.planned)) continue;
+      first.set(t.planned, { load: t.load, carried: t.reasons.some((r) => r.kind === 'mức cũ') });
+    }
+  }
+  return kept.map((e) => {
+    const f = first.get(e.id);
+    const load = e.unit === 'thân' ? null : (f?.load ?? null);
+    return { id: e.id, name: e.name, load: formatLoad(load, e.unit), from: load === null ? null : f?.carried ? 'chu kỳ trước' : 'lịch mới' };
+  });
 }
 
 /** Hết chu kỳ hoặc còn tối đa 2 buổi (và đã tập ít nhất một buổi): lúc này nên chép nhật ký cho Claude. */

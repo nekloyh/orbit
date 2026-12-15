@@ -12,17 +12,19 @@ import { type HistoryScope, swapTarget } from '../../domain/health/engine';
 import {
   alternativesOf,
   canMoveToEnd,
-  canSwap,
   doneSetCount,
   firstOpenPosition,
   logStatus,
   moveToEnd,
+  nudgeReps,
   sessionStats,
+  sessionWarmups,
   setEffort,
   setValue,
   skipLog,
   statsLine,
   stepOf,
+  swapBlock,
   swapLog,
   targetsForLogs,
   toggleSet,
@@ -91,6 +93,7 @@ function Live({
   const [sheet, setSheet] = useState<SheetState>(null);
   const visible = useMemo(() => visibleIndexes(session), [session]);
   const targets = useMemo(() => targetsForLogs(plan, history, session, scope.plans), [plan, history, session, scope.plans]);
+  const warmups = useMemo(() => sessionWarmups(plan, session, targets), [plan, session, targets]);
 
   /** Ghi một thay đổi lên buổi mới nhất trong kho (không lên bản chụp lúc vẽ), qua hàng đợi ghi: hai cú chạm liền nhau không đè nhau. */
   const write = (fn: (s: Session) => Session) => {
@@ -121,6 +124,7 @@ function Live({
   const exercise = exerciseIn(plan, log.exercise);
   const target = targets[li];
   const isLast = at === visible.length - 1;
+  const swapHint = swapBlock(plan, session, li, target !== null);
   const nextName = isLast ? null : exerciseIn(plan, session.exercises[visible[at + 1]].exercise).name;
 
   const segments = visible.map((i, k) => {
@@ -129,11 +133,20 @@ function Live({
     return { state, label: `Bài ${k + 1}: ${exerciseIn(plan, session.exercises[i].exercise).name}` };
   });
 
-  /** Tích (hoặc bỏ tích) hiệp j; tích thì đếm nghỉ, trừ hiệp cuối cùng của cả buổi. */
+  /**
+   * Tích (hoặc bỏ tích) hiệp j; tích thì đếm nghỉ (thay luôn lời báo hết giờ của lần nghỉ trước), trừ hiệp cuối cùng của cả
+   * buổi: khi đó chỉ ẩn lời báo. Số đang hiện (kể cả số gợi ý màu xám) là số được ghi.
+   */
   const toggle = (j: number, done: boolean) => {
     write((s) => toggleSet(s, li, j));
     const finalSet = isLast && log.sets.every((x, k) => k === j || x.done);
-    if (!done && !finalSet) timer.begin(target?.restSec ?? DEFAULT_REST_SEC);
+    if (done) return;
+    if (finalSet) timer.dismiss();
+    else timer.begin(target?.restSec ?? DEFAULT_REST_SEC);
+  };
+  const goNext = () => {
+    timer.dismiss();
+    setPos(at + 1);
   };
   const tick = (j: number) => {
     const set = log.sets[j];
@@ -197,12 +210,16 @@ function Live({
         segments={segments}
         onBack={onBack}
         onMenu={() => setSheet({ kind: 'menu' })}
-        onJump={setPos}
+        onJump={(i) => {
+          // Nhảy sang bài khác từ thanh tiến độ cũng như "Bài tiếp": ẩn lời báo hết giờ nghỉ, dải "Nghỉ quá".
+          timer.dismiss();
+          setPos(i);
+        }}
         scrollKey={`${li}-${log.exercise}`}
         footer={
           <>
             <RestPill timer={timer} />
-            <Button block onClick={isLast ? finish : () => setPos(at + 1)} data-testid="session-next">
+            <Button block onClick={isLast ? finish : goNext} data-testid="session-next">
               <span className="min-w-0 truncate">{isLast ? 'Xong buổi' : `Bài tiếp: ${nextName}`}</span>
             </Button>
           </>
@@ -213,8 +230,11 @@ function Live({
           log={log}
           target={target}
           setups={setups}
+          warmup={warmups[li] ?? null}
+          step={stepOf(exercise, target?.sec !== undefined ? 'sec' : 'reps')}
           onTick={tick}
           onEdit={(j, field) => setSheet({ kind: 'value', li, j, field })}
+          onStep={(j, delta) => write((s) => nudgeReps(s, li, j, delta))}
           onEffort={(e: Effort) => write((s) => setEffort(s, li, e))}
           onSetup={() => setSheet({ kind: 'setup' })}
           onUnskip={() => write((s) => unskipLog(s, li))}
@@ -226,7 +246,8 @@ function Live({
       {sheet?.kind === 'menu' && (
         <MenuSheet
           canLater={canMoveToEnd(session, li)}
-          alternatives={target && canSwap(log) ? alternativesOf(plan, session, li) : []}
+          alternatives={swapHint === null ? alternativesOf(plan, session, li) : []}
+          swapHint={swapHint ?? undefined}
           onLater={() => {
             write((s) => moveToEnd(s, li));
             close();

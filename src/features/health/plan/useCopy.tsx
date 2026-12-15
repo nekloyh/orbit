@@ -1,20 +1,21 @@
 /**
  * Chép chữ vào bộ nhớ tạm cho tracker Sức khỏe (lời nhắc cho Claude, nhật ký, lời nhờ sửa lỗi). `copy` gọi ngay trong lúc chạm
  * (iOS chỉ cho chép khi đang có cú chạm). Chép được thì `copied` mang khóa của nút 2 giây; bị từ chối thì mở bảng có sẵn chữ
- * đã chọn để người dùng giữ vào chữ mà chép tay.
+ * đã chọn để người dùng giữ vào chữ mà chép tay. `done` (không bắt buộc) chạy khi chữ đã tới tay người dùng: chép được, hoặc
+ * bảng chép tay đã mở; bảng Chép nhật ký và Nhờ Claude sửa lịch dùng nó để hiện bước kế ("Nhập lịch Claude gửi").
  */
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Sheet } from '../../../ui/Sheet';
 
 const COPIED_MS = 2000;
 
-export function useCopy(): { copied: string | null; copy: (key: string, text: string, sheetTitle: string) => void; sheet: ReactNode } {
+export function useCopy(): { copied: string | null; copy: (key: string, text: string, sheetTitle: string, done?: () => void) => void; sheet: ReactNode } {
   const [copied, setCopied] = useState<string | null>(null);
   const [fallback, setFallback] = useState<{ title: string; text: string } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const copy = useCallback((key: string, text: string, sheetTitle: string) => {
+  const copy = useCallback((key: string, text: string, sheetTitle: string, done?: () => void) => {
     // Không dùng async/await trước lệnh chép: writeText phải được gọi đồng bộ trong cú chạm.
     const write = typeof navigator.clipboard?.writeText === 'function' ? navigator.clipboard.writeText(text) : Promise.reject(new Error('Không có bộ nhớ tạm'));
     write.then(
@@ -22,8 +23,12 @@ export function useCopy(): { copied: string | null; copy: (key: string, text: st
         setCopied(key);
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => setCopied(null), COPIED_MS);
+        done?.();
       },
-      () => setFallback({ title: sheetTitle, text }),
+      () => {
+        setFallback({ title: sheetTitle, text });
+        done?.();
+      },
     );
   }, []);
 

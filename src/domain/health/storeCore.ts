@@ -10,6 +10,7 @@
  * - Mọi thứ đọc từ kho hay từ file nhập đều được dựng lại từ danh sách trường cho phép (như bộ đọc lịch, plan.ts).
  */
 import { isISODate } from '../dates';
+import { workLoad } from './engine';
 import { resolveImages } from './plan';
 import { sanitizeSvg } from './svg';
 import {
@@ -151,11 +152,16 @@ export function sessionsOf(d: HealthData, planId: string): Session[] {
 /**
  * Nhật ký điền sẵn của một bài lúc bắt đầu buổi: số lần lấy theo đúng hiệp đó của lần trước (người dùng thường lặp lại
  * số đã làm), chưa có thì lấy đáy khoảng lần (số dễ đạt, tránh khoe số chưa làm); bài giữ thì số giây. Mức tạ theo đề bài.
+ * Mức hôm nay khác mức làm việc lần trước (lý do "tăng", hay mức cao hơn hoặc thấp hơn) thì mọi hiệp lấy đáy khoảng lần: số lần
+ * của lần trước là ở mức khác. Mức giảm sau những buổi hụt mà vẫn điền số hụt cũ thì tích là ghi hụt lần nữa ở mức nhẹ hơn, và
+ * luật lại giảm tiếp. Số điền sẵn là gợi ý (không có `entered`), màn hiện màu xám tới khi tích hoặc sửa.
  */
 export function prefillLog(t: Target): ExerciseLog {
-  const fallback = t.reps ? t.reps[0] : (t.sec ?? 0);
+  const bottom = t.reps ? t.reps[0] : (t.sec ?? 0);
+  const lastLoad = workLoad(t.previous);
+  const changed = t.reasons.some((r) => r.kind === 'tăng') || (t.load !== null && lastLoad !== null && Math.abs(t.load - lastLoad) > 1e-9);
   const sets: SetLog[] = Array.from({ length: Math.max(1, t.sets) }, (_, i) => ({
-    reps: t.previous[i]?.reps ?? fallback,
+    reps: changed ? bottom : (t.previous[i]?.reps ?? bottom),
     load: t.load,
     done: false,
   }));
@@ -303,7 +309,9 @@ function readReadiness(x: unknown): Readiness | null {
 function readSetLog(x: unknown): SetLog | null {
   if (!isObj(x) || !isNum(x.reps) || typeof x.done !== 'boolean') return null;
   if (x.load !== null && !isNum(x.load)) return null;
-  return { reps: x.reps, load: x.load, done: x.done };
+  const out: SetLog = { reps: x.reps, load: x.load, done: x.done };
+  if (x.entered === true) out.entered = true;
+  return out;
 }
 
 function readExerciseLog(x: unknown): ExerciseLog | null {

@@ -2,24 +2,29 @@
  * Tab Kế hoạch của tracker Sức khỏe (D-120): vòng làm việc với Claude. Chưa có lịch: thẻ ba bước "Tạo lịch với Claude" (chép lời
  * nhắc, dán vào Claude, nhập lịch Claude gửi). Có lịch: tóm tắt (thời gian, thứ tập, tiến độ, tuần nhẹ, ghi chú), mỗi buổi một
  * thẻ (chạm xem các bài), rồi các việc: chép nhật ký cho Claude, nhập lịch mới, chép lời nhắc, lịch cũ, xóa lịch này. Hết chu kỳ
- * hoặc còn tối đa 2 buổi thì "Chép nhật ký" lên đầu thành thẻ nhấn. Nhập xong lịch mới (từ tab này) thì về Hôm nay.
+ * hoặc còn tối đa 2 buổi thì "Chép nhật ký" lên đầu thành thẻ nhấn; cả hai chỗ mở bảng Chép nhật ký (v0.17.2). Ngay dưới tóm tắt
+ * là "Nhờ Claude sửa lịch" (bảng chọn lý do, ba chạm). Lời nhắc tạo lịch kèm hôm nay và mức đã tập (`knownLoads`) để chu kỳ mới
+ * bắt đầu từ số thật. Nhập xong lịch mới (từ tab này hay từ hai bảng trên) thì về Hôm nay.
  * Xóa lịch xóa luôn các buổi đã tập theo nó (storeCore.deletePlan); lịch nhập gần nhất còn lại thành lịch đang dùng.
  */
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useUI } from '../../app/ui';
 import { CATALOG } from '../../domain/health/catalog';
 import { cycleProgress } from '../../domain/health/engine';
-import { buildPrompt, exportLog } from '../../domain/health/texts';
+import { buildPrompt, knownLoads } from '../../domain/health/texts';
 import { deleteQuestion, deloadLine, logFirst, spanLine, weekdaysLine } from '../../domain/health/planView';
 import type { Plan, PlanDay } from '../../domain/health/types';
 import { Button, SectionTitle } from '../../ui/controls';
+import { Icon } from '../../ui/Icon';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { type HealthTabProps, openImport } from './nav';
 import { ConfirmSheet } from './plan/ConfirmSheet';
 import { DayCard } from './plan/DayCard';
 import { DaySheet } from './plan/DaySheet';
+import { ExportLogSheet } from './plan/ExportLogSheet';
 import { OldPlansSheet } from './plan/OldPlansSheet';
+import { ReviseSheet } from './plan/ReviseSheet';
 import { ActionRow, SummaryRow } from './plan/rows';
 import { useAction } from './plan/useAction';
 import { useCopy } from './plan/useCopy';
@@ -28,14 +33,15 @@ import { StorageNotice } from './StorageNotice';
 import { HEALTH_TONE } from './tone';
 
 const PROMPT_TITLE = 'Chép lời nhắc';
-const LOG_TITLE = 'Chép nhật ký';
 const LOG_SUB = 'Gồm số buổi, mức tạ, cân nặng của bạn; sẽ gửi cho Claude khi bạn dán';
 
 export function KeHoachScreen({ health, goTab }: HealthTabProps) {
   const ui = useUI();
   const { copied, copy, sheet } = useCopy();
-  const { plan: stored, sessions, activeSession, metrics, setups } = health;
+  const { plan: stored, sessions, activeSession } = health;
   const [openDay, setOpenDay] = useState<PlanDay | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
+  const [reviseOpen, setReviseOpen] = useState(false);
   const [oldOpen, setOldOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const remove = useAction();
@@ -60,7 +66,8 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
     openImport(ui);
   };
 
-  const copyPrompt = () => copy('prompt', buildPrompt(CATALOG), PROMPT_TITLE);
+  // Chép trong cú chạm (iOS): tính lời nhắc ngay trong hàm này, không chờ gì trước writeText.
+  const copyPrompt = () => copy('prompt', buildPrompt(CATALOG, { today: ui.today, knownLoads: knownLoads(health.plans, health.history) }), PROMPT_TITLE);
   const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
   const note = (
     <p className="m-0 mt-6 mb-2 text-[13px] leading-[18px] text-chu-phu" data-testid="health-beta-note">
@@ -119,7 +126,7 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
   const others = health.plans.filter((p) => p.id !== stored.id);
   const oldCount = others.length;
   const successor = others.length ? others.reduce((a, b) => (b.importedAt > a.importedAt ? b : a)).plan.title : null;
-  const copyLog = () => copy('log', exportLog({ plan, sessions, metrics, setups }), LOG_TITLE);
+  const openLog = () => setLogOpen(true);
   const progressText = finished ? `Xong ${progress.total}/${progress.total} buổi` : `Buổi ${progress.total - progress.remaining + 1}/${progress.total}`;
 
   const doDelete = () =>
@@ -148,8 +155,8 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
           <section className="mb-4 flex flex-col items-start gap-2 rounded-[20px] bg-cuc-quang-nhat p-4" data-testid="health-log-card">
             <p className="m-0 text-[15px] leading-5 font-semibold">{finished ? 'Hết chu kỳ' : 'Sắp hết chu kỳ'}: gửi nhật ký để Claude soạn chu kỳ sau</p>
             <p className="m-0 text-[13px] leading-[18px] text-chu-phu">{LOG_SUB}</p>
-            <Button onClick={copyLog} data-testid="health-copy-log">
-              {copied === 'log' ? 'Đã chép' : 'Chép nhật ký cho Claude'}
+            <Button onClick={openLog} data-testid="health-copy-log">
+              Chép nhật ký cho Claude
             </Button>
           </section>
         )}
@@ -160,6 +167,10 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
           <SummaryRow label="Tiến độ" value={progressText} testId="health-plan-progress" />
           <SummaryRow label="Tuần nhẹ" value={deloadLine(plan)} />
         </section>
+        <Button variant="secondary" size="md" className="mt-3" onClick={() => setReviseOpen(true)} data-testid="health-revise-open">
+          <Icon name="chat" size={18} />
+          Nhờ Claude sửa lịch
+        </Button>
         {plan.notes && <p className="m-0 mt-2 text-[13px] leading-5 text-chu-phu [overflow-wrap:anywhere]">{plan.notes}</p>}
 
         <SectionTitle>Các buổi tập</SectionTitle>
@@ -171,7 +182,7 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
 
         <SectionTitle>Lịch và nhật ký</SectionTitle>
         <div className="flex flex-col">
-          {!logAtTop && <ActionRow label="Chép nhật ký cho Claude" sub={LOG_SUB} icon="copy" value={copied === 'log' ? 'Đã chép' : undefined} onClick={copyLog} testId="health-copy-log" />}
+          {!logAtTop && <ActionRow label="Chép nhật ký cho Claude" sub={LOG_SUB} icon="copy" onClick={openLog} testId="health-copy-log" />}
           <ActionRow label="Nhập lịch mới" icon="plus" onClick={startImport} testId="health-import-new" />
           <ActionRow label="Chép lời nhắc tạo lịch" sub="Để Claude soạn lịch mới" icon="copy" value={copied === 'prompt' ? 'Đã chép' : undefined} onClick={copyPrompt} testId="health-copy-prompt" />
           {oldCount > 0 && <ActionRow label="Lịch cũ" icon="forward" value={String(oldCount)} onClick={() => setOldOpen(true)} testId="health-old-plans" />}
@@ -180,6 +191,8 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
         {note}
       </TabScroll>
       {sheet}
+      <ExportLogSheet open={logOpen} onClose={() => setLogOpen(false)} onImport={startImport} />
+      <ReviseSheet open={reviseOpen} onClose={() => setReviseOpen(false)} onImport={startImport} />
       {openDay && <DaySheet plan={plan} day={openDay} onClose={() => setOpenDay(null)} />}
       {oldOpen && <OldPlansSheet plans={health.plans} current={health.current} history={health.history} onClose={() => setOldOpen(false)} />}
       {deleting && (

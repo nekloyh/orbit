@@ -150,6 +150,12 @@ export interface SetLog {
   reps: number;
   load: number | null;
   done: boolean;
+  /**
+   * Người dùng đã tự sửa số của hiệp này (bảng chỉnh số, −/+). Hiệp chưa tích và chưa sửa là số gợi ý (điền sẵn từ lần trước),
+   * hiện màu xám; đã tích hoặc đã sửa là số đã ghi, màu đen. Chỉ để hiện, luật không đọc. Dữ liệu cũ không có trường này thì
+   * đọc như trước: hiệp đã tích đen, hiệp chưa tích xám.
+   */
+  entered?: boolean;
 }
 
 /** Trả lời "Còn sức mấy lần?" sau hiệp cuối: 0 = hết sức, 1 = còn 1–2 lần, 2 = còn từ 3 lần. */

@@ -1,5 +1,5 @@
 /**
- * So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/: mười màn trên iPhone 12 mini (WebKit), ba màn trên Galaxy S9+
+ * So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/: mười ba màn trên iPhone 12 mini (WebKit, gồm ba màn Sức khỏe), ba màn trên Galaxy S9+
  * (Chromium 412 × 774). Bắt đổi bố cục, khoảng cách, màu mà các test theo vai trò và chữ không thấy.
  *
  * Chỉ chạy trong container Playwright chính thức: `pnpm e2e:screens` (cần `pnpm build` trước). Đổi giao diện có chủ ý thì tạo lại
@@ -7,7 +7,8 @@
  * chỉ có khi E2E_SCREENS=1; thẻ @iphone, @galaxy chọn ca cho từng máy.
  *
  * Dữ liệu cố định: kế hoạch tháng 12 và năm khoản chi hôm nay, giờ cố định bằng page.clock (NOW, 9:00 ngày 01/12/2026), nên
- * ngày, giờ, lời chào trên màn không đổi theo giờ thật. Chỉ số phiên bản (đổi mỗi lần phát hành) bị che.
+ * ngày, giờ, lời chào trên màn không đổi theo giờ thật. Chỉ số phiên bản (đổi mỗi lần phát hành) bị che. Sức khỏe dùng dữ liệu mẫu
+ * (`?suckhoe-demo=1`, bốn buổi đã tập tính lùi từ ngày cố định); thứ Ba 01/12 không có trong lịch mẫu nên Hôm nay là Nghỉ.
  */
 import { test as base, type Locator, type Page } from '@playwright/test';
 import {
@@ -17,6 +18,7 @@ import {
   onboardWithPlan,
   openAdd,
   openBackupPage,
+  openHealth,
   openSettings,
   openTab,
   pickCategory,
@@ -172,6 +174,27 @@ iphone.describe('iPhone 12 mini', () => {
     await expect(settings.locator('h1')).toBeVisible();
     // Số phiên bản đổi mỗi lần phát hành: che đi.
     await matches(page, 'cai-dat', { mask: [settings.getByText(/^\d+\.\d+\.\d+$/)] });
+  });
+
+  // Sức khỏe (v0.17.2): ngày nghỉ có hàng 7 ngày; buổi kế tiếp sau "Tập sớm" có nút Bắt đầu trên dải nền; màn Đang tập có số gợi ý
+  // màu xám và −/+ của hiệp hiện tại.
+  iphone('Sức khỏe: ngày nghỉ', { tag: '@iphone' }, async ({ app: page }) => {
+    await openHealth(page, { demo: true, rest: true });
+    await expect(page.getByTestId('health-week-strip')).toBeVisible();
+    await matches(page, 'suc-khoe-nghi');
+  });
+
+  iphone('Sức khỏe: bắt đầu buổi', { tag: '@iphone' }, async ({ app: page }) => {
+    await openHealth(page, { demo: true });
+    await expect(page.getByTestId('health-start')).toBeVisible();
+    await matches(page, 'suc-khoe-bat-dau');
+  });
+
+  iphone('Sức khỏe: đang tập', { tag: '@iphone' }, async ({ app: page }) => {
+    await openHealth(page, { demo: true });
+    await page.getByTestId('health-start').click();
+    await expect(page.getByTestId('set-stepper-0')).toBeVisible();
+    await matches(page, 'suc-khoe-dang-tap');
   });
 });
 

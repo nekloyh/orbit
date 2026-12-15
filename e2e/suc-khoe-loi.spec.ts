@@ -1,13 +1,15 @@
 /**
- * v0.17.1 tracker Sức khỏe: ba chỗ chưa có test giao diện. Đồng hồ nghỉ chạy tới 0, báo lỗi kho lưu trữ (bộ nhớ đầy,
- * dữ liệu hỏng), "Xóa toàn bộ dữ liệu" dọn cả kho Sức khỏe lẫn cờ tracker.
+ * v0.17.1 tracker Sức khỏe: ba chỗ chưa có test giao diện. Đồng hồ nghỉ chạy tới 0 (v0.17.2: dải nhấp nháy rồi "Nghỉ quá"),
+ * báo lỗi kho lưu trữ (bộ nhớ đầy, dữ liệu hỏng), "Xóa toàn bộ dữ liệu" dọn cả kho Sức khỏe lẫn cờ tracker.
  */
-import { test as pwTest } from '@playwright/test';
+import { type Page, test as pwTest } from '@playwright/test';
 import { NOW, expect, openHealth, test } from './fixtures';
 
 // Đồng hồ nghỉ so Date.now với giờ kết thúc: fixture `app` (setFixedTime) giữ giờ đứng yên nên không bao giờ hết giờ.
-// Ở đây dùng đồng hồ giả của Playwright (install) rồi tự chạy tới (runFor).
-pwTest('đồng hồ nghỉ chạy tới 0: hiện "Hết giờ nghỉ", rồi tự ẩn sau 3 giây', async ({ page }) => {
+// Ở đây dùng đồng hồ giả của Playwright (install) rồi tự chạy tới (runFor). runFor chạy mọi hẹn giờ trong khoảng nó đi qua,
+// nên mỗi pha (đếm, dải, "Nghỉ quá") được kiểm trong khoảng riêng của nó.
+async function restPage(page: Page, reducedMotion: 'reduce' | 'no-preference' = 'no-preference') {
+  await page.emulateMedia({ reducedMotion });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
     const safeArea = () => {
@@ -19,31 +21,90 @@ pwTest('đồng hồ nghỉ chạy tới 0: hiện "Hết giờ nghỉ", rồi t
   });
   await page.clock.install({ time: NOW });
   await openHealth(page, { demo: true });
-
   await page.getByTestId('health-start').click();
   await expect(page.getByRole('region', { name: 'Đang tập' })).toBeVisible();
-  await page.getByTestId('set-tick-0').click();
-  await expect(page.getByTestId('rest-pill')).toBeVisible();
-  await expect(page.getByTestId('rest-over')).toHaveCount(0);
+}
 
-  // Dừng đồng hồ để từng bước chạy tay, không phụ thuộc máy nhanh hay chậm. Bài đầu của buổi B nghỉ 75 giây.
+/** Tích hiệp j rồi dừng đồng hồ một giây sau đó, để từng bước chạy tay, không phụ thuộc máy nhanh hay chậm. */
+async function tickAndPause(page: Page, j: number) {
+  await page.getByTestId(`set-tick-${j}`).click();
+  await expect(page.getByTestId('rest-pill')).toBeVisible();
   const t = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(t + 1000);
+}
+
+/** Số hoạt cảnh đang chạy trên dải "Hết giờ nghỉ" (nhấp nháy). */
+const bandAnimations = (page: Page) =>
+  page.getByTestId('rest-over').evaluate((el) => el.getAnimations().map((a) => a.effect?.getComputedTiming().iterations ?? 0));
+
+pwTest('đồng hồ nghỉ chạy tới 0: dải "Hết giờ nghỉ" nhấp nháy 3 giây, rồi viên "Nghỉ quá" đếm tiếp tới khi sang bài', async ({ page }) => {
+  await restPage(page);
+  await tickAndPause(page, 0);
+  await expect(page.getByTestId('rest-over')).toHaveCount(0);
+
+  // Bài đầu của buổi B nghỉ 75 giây.
   await page.clock.runFor(30_000);
   await expect(page.getByTestId('rest-time')).toHaveText(/^Nghỉ 0:4[0-9]$/);
   await expect(page.getByTestId('rest-over')).toHaveCount(0);
 
-  // Tới giây 76: đã quá 75 giây nghỉ nhưng chưa tới lúc câu báo tự ẩn (giây 78). Chạy quá đà thì cả hai cùng xảy ra.
+  // Tới giây 76: đã quá 75 giây nghỉ nhưng dải chưa lặng (giây 78). Chạy quá đà thì cả hai cùng xảy ra.
   await page.clock.runFor(45_000);
-  await expect(page.getByTestId('rest-over')).toBeVisible();
-  await expect(page.getByTestId('rest-over')).toHaveText('Hết giờ nghỉ');
+  const band = page.getByTestId('rest-over');
+  await expect(band).toBeVisible();
+  await expect(band).toHaveText('Hết giờ nghỉ');
   await expect(page.getByTestId('rest-pill')).toHaveCount(0);
+  await expect(page.getByTestId('rest-overtime')).toHaveCount(0);
+  // Nhấp nháy đúng 3 nhịp (đổi độ đậm nhạt), có hồi kết.
+  expect(await bandAnimations(page)).toEqual([3]);
 
   await page.clock.runFor(1_000);
-  await expect(page.getByTestId('rest-over')).toBeVisible();
+  await expect(band).toBeVisible();
+
+  // Giây 79,5: dải đã lặng thành viên nhạt đếm giờ nghỉ quá (tính từ giờ kết thúc), không biến mất.
   await page.clock.runFor(2_500);
-  await expect(page.getByTestId('rest-over')).toHaveCount(0);
+  await expect(band).toHaveCount(0);
+  const pill = page.getByTestId('rest-overtime');
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveText(/^Nghỉ quá 0:0[45]$/);
   await expect(page.getByTestId('rest-pill')).toHaveCount(0);
+
+  await page.clock.runFor(10_000);
+  await expect(pill).toHaveText(/^Nghỉ quá 0:1[45]$/);
+  await page.clock.runFor(60_000);
+  await expect(pill).toHaveText(/^Nghỉ quá 1:1[45]$/);
+
+  // Sang bài thì viên ẩn.
+  await page.getByTestId('session-next').click();
+  await expect(page.getByTestId('session-title')).toHaveText('Bài 2/6');
+  await expect(pill).toHaveCount(0);
+  await page.clock.runFor(5_000);
+  await expect(page.getByTestId('rest-overtime')).toHaveCount(0);
+  await expect(page.getByTestId('rest-over')).toHaveCount(0);
+});
+
+pwTest('"Nghỉ quá" tắt khi tích hiệp kế (đếm nghỉ mới) hoặc khi chạm vào viên; Giảm chuyển động thì dải đứng yên', async ({ page }) => {
+  await restPage(page, 'reduce');
+  await tickAndPause(page, 0);
+  await page.clock.runFor(76_000);
+  await expect(page.getByTestId('rest-over')).toBeVisible();
+  expect(await bandAnimations(page)).toEqual([]);
+  await page.clock.runFor(4_000);
+  await expect(page.getByTestId('rest-overtime')).toBeVisible();
+
+  // Tích hiệp 2: đếm nghỉ mới thay viên "Nghỉ quá".
+  await page.getByTestId('set-tick-1').click();
+  await expect(page.getByTestId('rest-overtime')).toHaveCount(0);
+  await expect(page.getByTestId('rest-time')).toHaveText(/^Nghỉ 1:1[45]$/);
+
+  // Hết giờ lần nữa, rồi chạm viên để ẩn.
+  await page.clock.runFor(76_000);
+  await expect(page.getByTestId('rest-over')).toBeVisible();
+  await page.clock.runFor(4_000);
+  await page.getByTestId('rest-overtime').click();
+  await expect(page.getByTestId('rest-overtime')).toHaveCount(0);
+  await expect(page.getByTestId('rest-pill')).toHaveCount(0);
+  await page.clock.runFor(5_000);
+  await expect(page.getByTestId('rest-overtime')).toHaveCount(0);
 });
 
 test('bộ nhớ trình duyệt đầy: lần ghi hỏng và hiện lời báo "Bộ nhớ của trình duyệt đã đầy"', async ({ app: page }) => {

@@ -1,6 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { catalogEntry } from './catalog';
-import { bigDayName, cycleEndLine, estimateMinutes, exerciseSvg, formatDayLabel, formatKg, initialOf, kgError, painChipLabel, parseKg, sessionSummary, setupText } from './view';
+import { nextSession } from './engine';
+import { WORKOUT_FORMAT, WORKOUT_VERSION, type Exercise, type ExerciseLog, type Plan, type PlanItem, type Readiness, type Reason, type Session } from './types';
+import {
+  bigDayName,
+  cycleEndLine,
+  dayDate,
+  dayTitle,
+  doneSummary,
+  droppedNote,
+  estimateMinutes,
+  exerciseSvg,
+  formatDayLabel,
+  formatKg,
+  initialOf,
+  kgError,
+  nextTrainingDate,
+  painAlertText,
+  painChipLabel,
+  parseKg,
+  raisedLine,
+  raisedNext,
+  readinessLine,
+  sessionSummary,
+  setupText,
+  targetNotes,
+  todayState,
+  weekStrip,
+} from './view';
 
 describe('ước lượng buổi', () => {
   it('Σ hiệp × (40 giây + nghỉ), làm tròn tới 5 phút, ít nhất 5 phút', () => {
@@ -88,5 +115,223 @@ describe('cỡ tên buổi ở Hôm nay', () => {
     expect(bigDayName('Buổi B')).toBe(true);
     expect(bigDayName('Thân dưới A')).toBe(true);
     expect(bigDayName('Thứ Hai: ngực, vai giữa, tay sau')).toBe(false);
+  });
+});
+
+// ——— Hôm nay v0.17.2: ngày tập, nghỉ, đã xong ———
+// Tuần 14–20/12/2026: thứ Hai 14 … Chủ nhật 20. Lịch tập thứ Hai, Tư, Sáu.
+
+const ex = (id: string, name: string, p: Partial<Exercise> = {}): Exercise => ({ id, name, equipment: 'máy', unit: 'kg', step: 5, setup: [], regions: [], cues: [], alternatives: [], ...p });
+const item = (exercise: string, p: Partial<PlanItem> = {}): PlanItem => ({ exercise, sets: 3, reps: [10, 12], load: 40, restSec: 90, ...p });
+
+function plan(p: Partial<Plan> = {}): Plan {
+  return {
+    format: WORKOUT_FORMAT,
+    version: WORKOUT_VERSION,
+    title: 'Lịch thử',
+    weeks: 4,
+    startDate: '2026-12-14',
+    schedule: { daysPerWeek: 3, weekdays: [1, 3, 5] },
+    exercises: [
+      ex('dap-dui', 'Đạp đùi máy', { unit: 'nấc', step: 1, regions: ['gối'], alternatives: ['ep-nguc'] }),
+      ex('da-dui', 'Đá đùi máy', { regions: ['gối'] }),
+      ex('ep-nguc', 'Ép ngực máy', { regions: ['vai'] }),
+      ex('keo-xo', 'Kéo xô máy', { step: 2.5, regions: ['vai'] }),
+    ],
+    days: [
+      { id: 'A', name: 'Thân dưới', items: [item('dap-dui', { load: 5 }), item('da-dui')] },
+      { id: 'B', name: 'Thân trên', items: [item('ep-nguc'), item('keo-xo')] },
+    ],
+    deloadWeeks: [],
+    ...p,
+  };
+}
+
+const done = (exercise: string, reps: number, load: number, n = 3): ExerciseLog => ({ exercise, planned: exercise, sets: Array.from({ length: n }, () => ({ reps, load, done: true })), effort: 1 });
+
+function session(index: number, date: string, exercises: ExerciseLog[], p: Partial<Session> = {}): Session {
+  const startedAt = new Date(`${date}T18:00:00`).getTime();
+  return { id: `s${index}-${date}`, planId: 'p', index, date, readiness: { kind: 'khỏe' }, exercises, status: 'xong', startedAt, finishedAt: startedAt + 41 * 60_000, ...p };
+}
+
+describe('trạng thái Hôm nay', () => {
+  const P = plan();
+
+  it('thứ tập, chưa tập: bắt đầu; buổi tới là hôm nay', () => {
+    expect(todayState(P, [], '2026-12-14')).toEqual({ kind: 'start', nextDate: '2026-12-14', session: null });
+  });
+
+  it('không phải thứ tập: nghỉ, buổi tới là thứ tập kế tiếp', () => {
+    expect(todayState(P, [], '2026-12-15')).toMatchObject({ kind: 'rest', nextDate: '2026-12-16' });
+    // Cuối tuần sang tuần sau: thứ Bảy, Chủ nhật → thứ Hai 21/12.
+    expect(todayState(P, [], '2026-12-19')).toMatchObject({ kind: 'rest', nextDate: '2026-12-21' });
+    expect(todayState(P, [], '2026-12-20')).toMatchObject({ kind: 'rest', nextDate: '2026-12-21' });
+  });
+
+  it('đã lưu một buổi hôm nay: đã xong, buổi tới là thứ tập sau hôm nay (kể cả khi tập sớm vào ngày nghỉ)', () => {
+    const s = session(0, '2026-12-14', [done('dap-dui', 12, 5)]);
+    expect(todayState(P, [s], '2026-12-14')).toEqual({ kind: 'done', nextDate: '2026-12-16', session: s });
+    // Tập sớm thứ Ba (ngày nghỉ): buổi tới vẫn là thứ Tư.
+    const early = session(1, '2026-12-15', []);
+    expect(todayState(P, [s, early], '2026-12-15')).toMatchObject({ kind: 'done', nextDate: '2026-12-16', session: early });
+    // Thứ Sáu xong thì buổi tới là thứ Hai tuần sau.
+    expect(todayState(P, [session(2, '2026-12-18', [])], '2026-12-18')).toMatchObject({ kind: 'done', nextDate: '2026-12-21' });
+    // Buổi hôm qua không làm hôm nay thành đã xong.
+    expect(todayState(P, [s], '2026-12-15').kind).toBe('rest');
+  });
+
+  it('buổi bắt đầu trước nửa đêm, lưu sau nửa đêm: hôm sau vẫn là đã xong', () => {
+    const startedAt = new Date('2026-12-15T23:50:00').getTime();
+    const late = session(0, '2026-12-15', [], { startedAt, finishedAt: new Date('2026-12-16T00:40:00').getTime() });
+    // Thứ Tư 16/12 là thứ tập: không mời tập tiếp ngay sau buổi vừa lưu.
+    expect(todayState(P, [late], '2026-12-16')).toEqual({ kind: 'done', nextDate: '2026-12-18', session: late });
+    // Ngày sau nữa thì không còn tính.
+    expect(todayState(P, [late], '2026-12-18').kind).toBe('start');
+  });
+
+  it('hai buổi cùng ngày: lấy buổi xong sau cùng', () => {
+    const a = session(0, '2026-12-14', []);
+    const b = session(1, '2026-12-14', [], { finishedAt: (a.finishedAt ?? 0) + 3_600_000 });
+    expect(todayState(P, [b, a], '2026-12-14').session).toBe(b);
+  });
+
+  it('đang tập dở thì luôn bắt đầu (Tiếp tục buổi), kể cả ngày nghỉ hay đã xong một buổi', () => {
+    const cur = session(1, '2026-12-15', [], { status: 'đang tập', finishedAt: undefined });
+    expect(todayState(P, [cur], '2026-12-15').kind).toBe('start');
+    expect(todayState(P, [session(0, '2026-12-15', []), cur], '2026-12-15').kind).toBe('start');
+  });
+
+  it('lịch không ghi thứ: không bao giờ nghỉ; đã xong thì không biết ngày buổi tới', () => {
+    const free = plan({ schedule: { daysPerWeek: 3, weekdays: [] } });
+    for (const d of ['2026-12-14', '2026-12-15', '2026-12-19', '2026-12-20']) expect(todayState(free, [], d).kind).toBe('start');
+    expect(todayState(free, [session(0, '2026-12-15', [])], '2026-12-15')).toMatchObject({ kind: 'done', nextDate: null });
+    expect(nextTrainingDate(free, '2026-12-15')).toBeNull();
+  });
+
+  it('thứ ghi sai (ngoài 1–7) bị bỏ qua; chỉ một thứ thì buổi tới cách 7 ngày', () => {
+    const weekly = plan({ schedule: { daysPerWeek: 1, weekdays: [0, 6, 9] } });
+    expect(nextTrainingDate(weekly, '2026-12-19')).toBe('2026-12-26');
+    expect(todayState(weekly, [], '2026-12-19').kind).toBe('start');
+  });
+});
+
+describe('dải 7 ngày', () => {
+  const P = plan();
+
+  it('thứ Hai đến Chủ nhật: đã tập, buổi tới, thứ tập khác, ngày nghỉ; hôm nay có một nhãn đọc riêng', () => {
+    const history = [session(0, '2026-12-14', []), session(1, '2026-12-15', [], { planId: 'lich-cu' })];
+    const strip = weekStrip(P, history, '2026-12-16', '2026-12-18');
+    expect(strip.map((d) => d.label)).toEqual(['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']);
+    expect(strip.map((d) => d.mark)).toEqual(['done', 'done', 'planned', 'off', 'next', 'off', 'off']);
+    expect(strip.map((d) => d.today)).toEqual([false, false, true, false, false, false, false]);
+    expect(strip[0].a11y).toBe('thứ Hai, đã tập');
+    expect(strip[2].a11y).toBe('thứ Tư, ngày tập, hôm nay');
+    expect(strip[4].a11y).toBe('thứ Sáu, buổi tới');
+    expect(strip[6].a11y).toBe('Chủ nhật, nghỉ');
+  });
+
+  it('Chủ nhật vẫn thuộc tuần bắt đầu từ thứ Hai trước đó; buổi tới ở tuần sau thì không có vòng xanh', () => {
+    const strip = weekStrip(P, [], '2026-12-20', '2026-12-21');
+    expect(strip[0].date).toBe('2026-12-14');
+    expect(strip[6]).toMatchObject({ date: '2026-12-20', today: true, mark: 'off' });
+    expect(strip.some((d) => d.mark === 'next')).toBe(false);
+  });
+
+  it('buổi đang tập dở không tính là đã tập', () => {
+    const cur = session(0, '2026-12-14', [], { status: 'đang tập' });
+    expect(weekStrip(P, [cur], '2026-12-14', '2026-12-14')[0].mark).toBe('next');
+  });
+});
+
+describe('chữ của trạng thái Đã xong và Nghỉ', () => {
+  it('ngày giữa câu, thứ và tên buổi', () => {
+    expect(dayDate('2026-12-24', '2026-12-22')).toBe('thứ Năm 24/12');
+    expect(dayDate('2026-12-27', '2026-12-22')).toBe('Chủ nhật 27/12');
+    expect(dayDate('2027-01-04', '2026-12-31')).toBe('thứ Hai 4/1/2027');
+    expect(dayTitle('2026-12-24', 'Thân trên')).toBe('Thứ Năm: thân trên');
+    expect(dayTitle('2026-12-22', 'Buổi B')).toBe('Thứ Ba: buổi B');
+    // Tên viết tắt giữ nguyên; tên đã mở đầu bằng một thứ thì thay bằng thứ thật của ngày tập.
+    expect(dayTitle('2026-12-22', 'PPL đẩy')).toBe('Thứ Ba: PPL đẩy');
+    expect(dayTitle('2026-12-24', 'Thứ Hai: ngực, vai giữa')).toBe('Thứ Năm: ngực, vai giữa');
+    expect(dayTitle('2026-12-24', 'Thứ Hai')).toBe('Thứ Năm');
+    expect(dayTitle('2026-12-27', 'Chủ nhật - chạy bộ')).toBe('Chủ nhật: chạy bộ');
+    expect(doneSummary('Thứ Ba: thân dưới', { exercises: 4, minutes: 41 })).toBe('Thứ Ba: thân dưới · 4 bài · 41 phút');
+    expect(doneSummary('Thứ Ba: thân dưới', { exercises: 4, minutes: null })).toBe('Thứ Ba: thân dưới · 4 bài');
+  });
+
+  it('cảnh báo đau lặp lại, viết hoa chữ đầu vùng', () => {
+    expect(painAlertText({ region: 'gối', sessions: 2 })).toBe('Gối đau 2 buổi liền. Nên đi khám trước khi tập nặng.');
+    expect(painAlertText({ region: 'lưng dưới', sessions: 3 })).toBe('Lưng dưới đau 3 buổi liền. Nên đi khám trước khi tập nặng.');
+  });
+});
+
+describe('bài lên mức sau buổi hôm nay', () => {
+  const P = plan();
+
+  it('so đề bài của lần tập tới với buổi hôm nay: đủ đỉnh thì "lên nấc 6"; hụt thì không nói gì', () => {
+    // Hôm nay (buổi A): Đạp đùi đủ 3 × 12 ở nấc 5 (bước 1 nấc trên 5 = 20%: bước lớn, cần hai buổi liền); Đá đùi hụt.
+    const prev = session(0, '2026-12-14', [done('dap-dui', 12, 5), done('da-dui', 11, 40)]);
+    const first = session(1, '2026-12-16', [done('ep-nguc', 10, 40), done('keo-xo', 10, 40)]);
+    const today = session(2, '2026-12-18', [done('dap-dui', 12, 5), done('da-dui', 11, 40)]);
+    const history = [prev, first, today];
+    const up = raisedNext(P, history, today, '2026-12-18');
+    // Buổi kế tiếp là buổi B (không có Đạp đùi): phải đi tới buổi A sau đó mới thấy mức mới.
+    expect(nextSession(P, history, { kind: 'khỏe' }, '2026-12-18').day.id).toBe('B');
+    expect(up).toEqual([{ exercise: 'dap-dui', text: 'Đạp đùi máy lên nấc 6' }]);
+    expect(raisedLine(up)).toBe('Đạp đùi máy lên nấc 6');
+  });
+
+  it('nhiều bài lên: bài đầu theo thứ tự buổi, "thêm N bài"', () => {
+    // Ép ngực 5 kg trên 50 kg (10%), Kéo xô 2,5 kg trên 40 kg: bước thường, đủ đỉnh một buổi là tăng.
+    const today = session(0, '2026-12-14', [done('ep-nguc', 12, 50), done('keo-xo', 12, 40)], { index: 1 });
+    const prevA = session(0, '2026-12-11', [done('dap-dui', 10, 5), done('da-dui', 10, 40)]);
+    const up = raisedNext(P, [prevA, today], today, '2026-12-14');
+    expect(up.map((u) => u.text)).toEqual(['Ép ngực máy lên 55 kg', 'Kéo xô máy lên 42,5 kg']);
+    expect(raisedLine(up)).toBe('Ép ngực máy lên 55 kg, thêm 1 bài');
+    expect(raisedLine([])).toBeNull();
+  });
+
+  it('buổi hôm nay mệt, bài bỏ, hay hết chu kỳ trước lần tập tới: không có bài lên', () => {
+    const tired = session(1, '2026-12-14', [done('ep-nguc', 12, 40), { ...done('keo-xo', 12, 40), skipped: 'đau' }], { readiness: { kind: 'mệt' } });
+    expect(raisedNext(P, [session(0, '2026-12-11', []), tired], tired, '2026-12-14')).toEqual([]);
+    // Lịch 1 tuần × 2 buổi: buổi B là buổi cuối, không còn lần tập tới.
+    const short = plan({ weeks: 1, schedule: { daysPerWeek: 2, weekdays: [1, 4] } });
+    const last = session(1, '2026-12-14', [done('ep-nguc', 12, 40)]);
+    expect(raisedNext(short, [session(0, '2026-12-11', []), last], last, '2026-12-14')).toEqual([]);
+  });
+});
+
+describe('dòng chung dưới câu hỏi sẵn sàng và lời riêng từng bài', () => {
+  const P = plan();
+
+  it('Hơi mệt: một dòng chung, các bài không còn lý do lặp lại', () => {
+    const next = nextSession(P, [], { kind: 'mệt' }, '2026-12-14');
+    expect(readinessLine(next, { kind: 'mệt' })).toBe('Bớt 1 hiệp mỗi bài: hôm nay hơi mệt');
+    expect(next.targets.flatMap((t) => targetNotes(P, t))).toEqual([]);
+    const deload = nextSession(plan({ deloadWeeks: [1] }), [], { kind: 'mệt' }, '2026-12-14');
+    expect(readinessLine(deload, { kind: 'mệt' })).toBe('Tuần nhẹ đã bớt hiệp, không bớt thêm');
+    expect(readinessLine(next, { kind: 'khỏe' })).toBeNull();
+    expect(readinessLine(next, { kind: 'đau', regions: [] })).toBeNull();
+  });
+
+  it('Đau: đếm bài đổi, bài bỏ; chỉ bài đổi, bài bỏ có lời riêng', () => {
+    const r: Readiness = { kind: 'đau', regions: ['gối'] };
+    const next = nextSession(P, [], r, '2026-12-14');
+    // Đạp đùi đổi sang Ép ngực (bài thay thế không chạm gối), Đá đùi không có bài thay thế nên bỏ.
+    expect(readinessLine(next, r)).toBe('Đổi 1 bài, bỏ 1 bài: đang đau gối');
+    expect(targetNotes(P, next.targets[0])).toEqual(['Thay cho Đạp đùi máy']);
+    expect(next.dropped.map((d) => droppedNote(P, d))).toEqual(['Bỏ Đá đùi máy: không có bài thay thế hợp']);
+    const none = nextSession(P, [], { kind: 'đau', regions: ['cổ'] }, '2026-12-14');
+    expect(readinessLine(none, { kind: 'đau', regions: ['cổ'] })).toBe('Không bài nào chạm cổ');
+    const onlyDrop = { deload: false, targets: [], dropped: next.dropped };
+    expect(readinessLine(onlyDrop, r)).toBe('Bỏ 1 bài: đang đau gối');
+  });
+
+  it('lý do riêng của bài (tăng, giữ bước lớn) vẫn hiện ở bài đó', () => {
+    const reasons: Reason[] = [
+      { kind: 'tăng', text: 'Tăng 5 kg: buổi trước đủ 3 × 12' },
+      { kind: 'tuần nhẹ', text: 'Bớt 1 hiệp: tuần nhẹ' },
+    ];
+    expect(targetNotes(P, { exercise: 'ep-nguc', planned: 'ep-nguc', reasons })).toEqual(['Tăng 5 kg: buổi trước đủ 3 × 12']);
   });
 });

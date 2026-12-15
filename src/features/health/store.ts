@@ -28,6 +28,11 @@ const KEYS = {
   metrics: 'orbit.health.metrics',
   setups: 'orbit.health.setups',
 } as const satisfies Record<keyof HealthData, string>;
+/**
+ * Cờ của màn Hôm nay, ngoài kho Sức khỏe (không đặt dưới `orbit.health.` để kho không coi là dữ liệu, không vào file xuất):
+ * "Tập sớm" (`ngày|số buổi`) và "Để sau" của thẻ đau (`ngày|vùng`). Xóa toàn bộ dữ liệu thì xóa cả hai.
+ */
+export const UI_KEYS = { early: 'orbit.healthEarly', painLater: 'orbit.healthPainLater' } as const;
 type Part = keyof typeof KEYS;
 const PARTS = Object.keys(KEYS) as Part[];
 /**
@@ -365,7 +370,7 @@ export function createLocalHealthStore(
       return enqueue(() => {
         if (storage) {
           try {
-            for (const k of [...brokenKeys(), ...PARTS.map((p) => KEYS[p])]) storage.removeItem(k);
+            for (const k of [...brokenKeys(), ...PARTS.map((p) => KEYS[p]), ...Object.values(UI_KEYS)]) storage.removeItem(k);
           } catch (e) {
             throw new HealthWriteError('unavailable', e);
           }

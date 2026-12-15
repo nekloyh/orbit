@@ -1,7 +1,9 @@
 /**
  * v0.17.1 tracker Sức khỏe: giữ dữ liệu. Dữ liệu Sức khỏe chưa vào file sao lưu (M-32), nên trang Sao lưu có mục Sức khỏe
  * xuất / nhập file riêng; và tích một hiệp chưa có mức tạ thì hỏi mức trước, không lưu hiệp thiếu mức.
+ * v0.17.2: lịch nhập có ngày bắt đầu đã qua, chọn "Bắt đầu từ hôm nay" thì lưu ngày hôm nay (bản sao, D-120) và giữ sau khi tải lại.
  */
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, openHealth, test } from './fixtures';
@@ -136,4 +138,40 @@ test('tích hiệp chưa có mức tạ: hỏi mức trước, Xong thì ghi m�
   await page.getByTestId('health-start').click();
   await expect(page.getByTestId('set-load-0')).toHaveText('30 kg');
   await expect(page.getByTestId('set-tick-1')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('lịch có ngày bắt đầu đã qua: "Bắt đầu từ hôm nay" lưu ngày hôm nay, tải lại vẫn còn; Hoàn tác thì lưu đúng ngày Claude ghi', async ({ app: page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'dán bằng quyền bộ nhớ tạm chỉ cấp được trên Chromium');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const sample = readFileSync(new URL('../bench/suc-khoe/mau/1a.txt', import.meta.url), 'utf8');
+  const stale = (date: string) => sample.replace('"startDate": "2026-12-14"', `"startDate": "${date}"`);
+  const storedStarts = () =>
+    page.evaluate(() => (JSON.parse(localStorage.getItem('orbit.health.plans') ?? '{"data":[]}') as { data: { plan: { startDate: string } }[] }).data.map((p) => p.plan.startDate));
+  const importText = async (text: string) => {
+    await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+    await page.getByTestId('health-import-paste').click();
+    await expect(page.getByTestId('health-import-title')).toBeVisible();
+  };
+
+  await openHealth(page);
+  await page.getByRole('button', { name: 'Tạo lịch với Claude' }).click();
+  await page.getByTestId('health-open-import').click();
+  await importText(stale('2026-11-30'));
+  await expect(page.getByTestId('health-import-stale')).toContainText('Lịch bắt đầu 30/11, đã qua 1 ngày');
+  await page.getByTestId('health-import-start-today').click();
+  await page.getByTestId('health-import-use').click();
+  await expect(page.getByTestId('health-import-text')).toHaveCount(0);
+  expect(await storedStarts()).toEqual(['2026-12-01']);
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: 'Kế hoạch' }).click();
+  await expect(page.getByTestId('health-plan-span')).toHaveText('6 tuần · 18 buổi · bắt đầu 01/12');
+
+  // Lần sau: chọn rồi Hoàn tác thì lưu đúng ngày trong lịch.
+  await page.getByTestId('health-import-new').click();
+  await importText(stale('2026-11-23'));
+  await page.getByTestId('health-import-start-today').click();
+  await page.getByTestId('health-import-start-undo').click();
+  await page.getByTestId('health-import-use').click();
+  await expect(page.getByTestId('health-import-text')).toHaveCount(0);
+  expect(await storedStarts()).toEqual(['2026-12-01', '2026-11-23']);
 });

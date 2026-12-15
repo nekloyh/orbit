@@ -1,28 +1,77 @@
 /**
- * Hôm nay của tracker Sức khỏe (D-120): buổi tập tiếp theo theo số buổi đã tập (không theo lịch ngày), đã qua năm luật.
- * Khối đầu: ngày, "buổi 7/18", tên buổi bằng số chính, số bài và phút ước; câu hỏi sẵn sàng (Khỏe · Hơi mệt · Đau…), đổi là
- * tính lại ngay. Dưới: mỗi đề bài một dòng (hình, tên, số hiệp × lần · mức, số chỉnh máy, lý do màu Cực quang), bài bị bỏ ở
- * cuối. Một nút Đêm "Bắt đầu buổi" / "Tiếp tục buổi" nổi trên thanh tab.
+ * Hôm nay của tracker Sức khỏe (D-120, v0.17.2): buổi tập tiếp theo theo số buổi đã tập, đã qua năm luật. Ba trạng thái
+ * (src/domain/health/view.ts, todayState):
+ * - Bắt đầu (thứ tập, hoặc đang tập dở): ngày, "buổi 7/18", tên buổi bằng số chính, số bài và phút ước; câu hỏi sẵn sàng (Khỏe ·
+ *   Hơi mệt · Đau…), đổi là tính lại ngay, kèm một dòng chung nói hệ quả. Dưới: mỗi đề bài một dòng, bài bị bỏ ở cuối. Nút Đêm
+ *   "Bắt đầu buổi" / "Tiếp tục buổi" nổi trên thanh tab, có dải nền đất phía sau.
+ * - Đã xong (đã lưu một buổi hôm nay): "Đã xong", tóm tắt buổi, bài lên mức, buổi tới kèm "Tập sớm ›", dải 7 ngày; dưới là "Buổi
+ *   vừa tập". Không có nút chính.
+ * - Nghỉ (hôm nay không thuộc thứ tập của lịch): "Nghỉ", buổi tới kèm "Tập sớm ›", dải 7 ngày; dưới là đề bài của buổi tới.
+ * "Tập sớm" chuyển sang trạng thái Bắt đầu cho buổi kế tiếp (hai chạm tới Đang tập), nhớ trên máy tới hết hôm nay hoặc tới khi tập
+ * xong buổi đó. Thẻ đau lặp lại (D-122) nằm đầu danh sách ở cả ba trạng thái. Hết chu kỳ: mở bảng Chép nhật ký cho Claude.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSaveFailed } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { dayHeadingParts } from '../../domain/dates';
-import { formatTarget, nextSession } from '../../domain/health/engine';
-import { exportLog } from '../../domain/health/texts';
+import { nextSession } from '../../domain/health/engine';
+import { sessionLines, sessionStats } from '../../domain/health/progress';
 import { logStatus, targetsForLogs, visibleIndexes } from '../../domain/health/sessionView';
 import type { Exercise, Readiness, Region, Session, Target } from '../../domain/health/types';
-import { bigDayName, cycleEndLine, exerciseIn, painChipLabel, sessionSummary, setupText } from '../../domain/health/view';
-import { Button, EmptyState, TextAction } from '../../ui/controls';
+import {
+  bigDayName,
+  cycleEndLine,
+  dayDate,
+  dayTitle,
+  doneSummary,
+  droppedNote,
+  exerciseIn,
+  painChipLabel,
+  planDayAt,
+  raisedLine,
+  raisedNext,
+  readinessLine,
+  sessionSummary,
+  todayState,
+  weekStrip,
+} from '../../domain/health/view';
+import { Button, EmptyState, SectionTitle, TextAction } from '../../ui/controls';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
-import { ExerciseThumb } from './ExerciseThumb';
 import { type HealthTabProps, openImport, openSession } from './nav';
-import { useCopy } from './plan/useCopy';
+import { ExportLogSheet } from './plan/ExportLogSheet';
 import { RegionSheet } from './RegionSheet';
-import { healthStore } from './store';
+import { UI_KEYS, healthStore } from './store';
 import { StorageNotice } from './StorageNotice';
+import { PainAlertCard } from './today/PainAlertCard';
+import { CtaBand, CtaSpacer, DoneList, NextDayHead, NextLine, RaisedLine, TargetList, type TargetRow } from './today/TodayParts';
+import { WeekStrip } from './today/WeekStrip';
 import { HEALTH_TONE } from './tone';
+
+const KHOE: Readiness = { kind: 'khỏe' };
+
+/**
+ * "Tập sớm": `ngày|thứ tự buổi`, nhớ trên máy (ngoài kho Sức khỏe, như trạng thái gập mục). Ngày nghỉ: đã chạm hôm nay là tập
+ * (đổi lịch, xóa buổi trong ngày vẫn giữ). Đã xong: chỉ cho đúng buổi kế tiếp lúc chạm, nên tập xong buổi đó thì về Đã xong.
+ * Sang ngày khác thì hết hiệu lực.
+ */
+const EARLY_KEY = UI_KEYS.early;
+
+function readEarly(): string | null {
+  try {
+    return localStorage.getItem(EARLY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeEarly(v: string): void {
+  try {
+    localStorage.setItem(EARLY_KEY, v);
+  } catch {
+    /* trình duyệt chặn lưu trữ: vẫn tập sớm được trong lần mở này */
+  }
+}
 
 export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTabProps & { readiness: Readiness; onReadiness: (r: Readiness) => void }) {
   const ui = useUI();
@@ -31,12 +80,40 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   // Buổi đang tập dở thì đề bài theo câu trả lời lúc bắt đầu: danh sách ở đây khớp với màn Đang tập.
   const asked = activeSession?.readiness ?? readiness;
   // Buổi của mọi lịch: nghỉ dài tính trên mọi lịch, mức tạ mang qua chu kỳ trước (luật tự lọc theo `scope`).
-  const next = useMemo(() => (plan ? nextSession(plan.plan, history, asked, today, scope) : null), [plan, history, asked, today, scope]);
+  // `base`: đề bài khi Khỏe (trạng thái Nghỉ, thứ tự buổi, cảnh báo đau); `next`: theo câu trả lời sẵn sàng (trạng thái Bắt đầu).
+  const base = useMemo(() => (plan ? nextSession(plan.plan, history, KHOE, today, scope) : null), [plan, history, today, scope]);
+  const next = useMemo(() => (plan && base && asked.kind !== 'khỏe' ? nextSession(plan.plan, history, asked, today, scope) : base), [plan, base, history, asked, today, scope]);
+  const state = useMemo(() => (plan ? todayState(plan.plan, sessions, today) : null), [plan, sessions, today]);
+  const doneSession = state?.kind === 'done' ? state.session : null;
+  const raised = useMemo(() => (plan && doneSession ? raisedLine(raisedNext(plan.plan, history, doneSession, today, scope)) : null), [plan, doneSession, history, today, scope]);
+  const [early, setEarly] = useState(readEarly);
   const [regionsOpen, setRegionsOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const failed = useSaveFailed();
-  const { copied, copy, sheet: copySheet } = useCopy();
   const { detail } = dayHeadingParts(today, today);
+  const dayNameRef = useRef<HTMLHeadingElement>(null);
+  const statusRef = useRef<HTMLHeadingElement>(null);
+  const focusDayName = useRef(false);
+
+  const earlyKey = base ? `${today}|${base.index}` : null;
+  const earlyToday = early !== null && early.split('|')[0] === today;
+  const kind = !state ? 'start' : (state.kind === 'rest' && earlyToday) || (state.kind === 'done' && early === earlyKey) ? 'start' : state.kind;
+
+  // Sau "Tập sớm" nút vừa chạm biến mất: đưa tiêu điểm tới tên buổi để trình đọc màn hình đọc buổi sắp tập.
+  useEffect(() => {
+    if (kind === 'start' && focusDayName.current) {
+      focusDayName.current = false;
+      dayNameRef.current?.focus({ preventScroll: true });
+    }
+  }, [kind]);
+
+  const goEarly = () => {
+    if (!earlyKey) return;
+    writeEarly(earlyKey);
+    focusDayName.current = true;
+    setEarly(earlyKey);
+  };
 
   const start = async () => {
     if (!plan || !next || starting) return;
@@ -52,10 +129,16 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   };
 
   const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
+  const todayLine = (
+    <div className="mt-0.5 text-[15px] leading-5" data-testid="health-today-line">
+      Hôm nay · {detail}
+      {kind === 'start' && next && !next.finished ? ` · buổi ${next.index + 1}/${next.total}` : ''}
+    </div>
+  );
 
   if (!health.ready) return <TabScroll testId="health-homnay-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 
-  if (!plan || !next) {
+  if (!plan || !next || !base || !state) {
     return (
       <TabScroll
         testId="health-homnay-scroll"
@@ -64,7 +147,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
         band={
           <>
             {header}
-            <div className="mt-0.5 text-[15px] leading-5">Hôm nay · {detail}</div>
+            {todayLine}
           </>
         }
       >
@@ -80,6 +163,55 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
 
   if (next.finished) {
     return (
+      <>
+        <TabScroll
+          testId="health-homnay-scroll"
+          tone={HEALTH_TONE}
+          paperClassName="pt-3"
+          band={
+            <>
+              {header}
+              {todayLine}
+              <span className="so-lon tabular" data-testid="health-done-count">
+                {next.total}/{next.total}
+              </span>
+              <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold">Hết chu kỳ</p>
+            </>
+          }
+        >
+          <StorageNotice error={health.storageError} />
+          <EmptyState
+            title="Soạn chu kỳ sau với Claude"
+            text="Chép nhật ký cả chu kỳ, dán vào Claude, rồi nhập lịch Claude gửi."
+            action={
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <Button onClick={() => setLogOpen(true)} data-testid="health-copy-log">
+                  Chép nhật ký cho Claude
+                </Button>
+                <TextAction onClick={() => openImport(ui)} data-testid="health-import-new">
+                  Nhập lịch mới
+                </TextAction>
+              </div>
+            }
+          />
+        </TabScroll>
+        <ExportLogSheet open={logOpen} onClose={() => setLogOpen(false)} />
+      </>
+    );
+  }
+
+  // "Để sau" ẩn thẻ cùng nút vừa chạm: đưa tiêu điểm về tiêu đề của màn (tên buổi, hay Đã xong / Nghỉ).
+  const painCard = base.painAlert ? (
+    <PainAlertCard alert={base.painAlert} today={today} onLater={() => (kind === 'start' ? dayNameRef : statusRef).current?.focus({ preventScroll: true })} />
+  ) : null;
+  const exercise = (id: string) => exerciseIn(plan.plan, id);
+
+  // ── Đã xong, Nghỉ: không có nút chính; "Tập sớm" chuyển sang Bắt đầu cho buổi kế tiếp. ──
+  if (kind === 'done' || kind === 'rest') {
+    const strip = weekStrip(plan.plan, history, today, state.nextDate);
+    const when = state.nextDate ? dayDate(state.nextDate, today) : base.day.name;
+    const doneDay = doneSession ? planDayAt(plan.plan, doneSession.index) : undefined;
+    return (
       <TabScroll
         testId="health-homnay-scroll"
         tone={HEALTH_TONE}
@@ -87,40 +219,49 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
         band={
           <>
             {header}
-            <div className="mt-0.5 text-[15px] leading-5">Hôm nay · {detail}</div>
-            <span className="so-lon tabular" data-testid="health-done-count">
-              {next.total}/{next.total}
-            </span>
-            <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold">Hết chu kỳ</p>
+            {todayLine}
+            <h1 ref={statusRef} tabIndex={-1} className="so-lon m-0 outline-none" data-testid="health-status">
+              {kind === 'done' ? 'Đã xong' : 'Nghỉ'}
+            </h1>
+            {doneSession && (
+              <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold [overflow-wrap:anywhere]" data-testid="health-done-summary">
+                {doneSummary(dayTitle(doneSession.date, doneDay?.name ?? ''), sessionStats(doneSession))}
+              </p>
+            )}
+            <div className={kind === 'done' ? 'mt-3' : 'mt-1'}>
+              {kind === 'done' && raised && <RaisedLine text={raised} />}
+              <NextLine when={when} onEarly={goEarly} />
+            </div>
+            <WeekStrip days={strip} />
           </>
         }
       >
         <StorageNotice error={health.storageError} />
-        <EmptyState
-          title="Soạn chu kỳ sau với Claude"
-          text="Chép nhật ký cả chu kỳ, dán vào Claude, rồi nhập lịch Claude gửi."
-          action={
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <Button onClick={() => copy('log', exportLog({ plan: plan.plan, sessions, metrics: health.metrics, setups }), 'Chép nhật ký')} data-testid="health-copy-log">
-                {copied === 'log' ? 'Đã chép' : 'Chép nhật ký cho Claude'}
-              </Button>
-              <TextAction onClick={() => openImport(ui)} data-testid="health-import-new">
-                Nhập lịch mới
-              </TextAction>
-            </div>
-          }
-        />
-        {copySheet}
+        {painCard}
+        {doneSession ? (
+          <section className="flex flex-col" aria-labelledby="health-done-title">
+            <SectionTitle>
+              <span id="health-done-title">Buổi vừa tập</span>
+            </SectionTitle>
+            <DoneList plan={plan.plan} lines={sessionLines(plan.plan, doneSession)} />
+          </section>
+        ) : (
+          <section className="flex flex-col" aria-labelledby="health-next-day-title">
+            <NextDayHead title={dayTitle(state.nextDate ?? today, base.day.name)} summary={sessionSummary(base.targets)} />
+            <TargetList plan={plan.plan} rows={base.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }))} setups={setups} />
+          </section>
+        )}
       </TabScroll>
     );
   }
 
-  const exercise = (id: string) => exerciseIn(plan.plan, id);
+  // ── Bắt đầu ──
   const endLine = cycleEndLine(next.index, next.total);
   const busy = activeSession !== null;
   const pain = asked.kind === 'đau' ? asked.regions : [];
+  const shared = readinessLine(next, asked);
   // Đang tập dở: danh sách theo chính buổi đó (bài đã đổi, đã dời xuống cuối, đã bỏ, số hiệp đã tích), khớp màn Đang tập.
-  const rows: Row[] = activeSession
+  const rows: TargetRow[] = activeSession
     ? sessionRows(activeSession, targetsForLogs(plan.plan, history, activeSession, health.plans), exercise)
     : next.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }));
 
@@ -133,10 +274,8 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
         band={
           <>
             {header}
-            <div className="mt-0.5 text-[15px] leading-5" data-testid="health-today-line">
-              Hôm nay · {detail} · buổi {next.index + 1}/{next.total}
-            </div>
-            <h1 className={`${bigDayName(next.day.name) ? 'so-lon' : 'ten-man mt-1'} m-0 [overflow-wrap:anywhere]`} data-testid="health-day-name">
+            {todayLine}
+            <h1 ref={dayNameRef} tabIndex={-1} className={`${bigDayName(next.day.name) ? 'so-lon' : 'ten-man mt-1'} m-0 outline-none [overflow-wrap:anywhere]`} data-testid="health-day-name">
               {next.day.name}
             </h1>
             <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold" data-testid="health-summary">
@@ -162,51 +301,35 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
         }
       >
         <StorageNotice error={health.storageError} />
+        {painCard}
+        {/* Hệ quả của câu trả lời sẵn sàng, một lần cho cả buổi, ngay trên danh sách (chữ thu trên nền đất: tương phản 4,7:1).
+            Vùng đọc luôn có mặt (rỗng khi Khỏe) để VoiceOver đọc lời mới khi đổi câu trả lời. */}
+        <p className={shared ? 'm-0 mb-1 text-[13px] leading-[18px] font-semibold text-thu' : 'sr-only'} role="status" data-testid="health-ready-line">
+          {shared ?? ''}
+        </p>
         {endLine && (
           <p className="phu m-0 mb-1 text-chu-phu" data-testid="health-cycle-end">
             {endLine}
           </p>
         )}
-        <ul className="m-0 flex list-none flex-col p-0" aria-label="Bài hôm nay">
-          {rows.map(({ key, exercise: ex, target: t, status }) => {
-            const setup = setupText(ex, setups);
-            const line = [t ? formatTarget(t) : null, setup, status].filter(Boolean).join(' · ');
-            return (
-              <li key={key} className="flex gap-3 py-2.5" data-testid="health-target">
-                <ExerciseThumb exercise={ex} decorative />
-                <div className="flex min-w-0 flex-1 flex-col justify-center">
-                  <span className="text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{ex.name}</span>
-                  {line && <span className="text-[13px] leading-[18px] text-chu-phu tabular">{line}</span>}
-                  {t?.reasons.map((r, j) => (
-                    <span key={j} className="text-[13px] leading-[18px] font-semibold text-thu" data-testid="health-reason">
-                      {r.text}
-                    </span>
-                  ))}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <TargetList plan={plan.plan} rows={rows} setups={setups} />
         {next.dropped.length > 0 && (
           <section className="mt-3 flex flex-col gap-1 border-t border-ke-nhat pt-3" aria-label="Bỏ hôm nay" data-testid="health-dropped">
             {next.dropped.map((d, i) => (
               <p key={`${d.planned}-${i}`} className="m-0 text-[13px] leading-[18px] text-chu-phu">
-                {d.reason.text}
+                {droppedNote(plan.plan, d)}
               </p>
             ))}
           </section>
         )}
-        {/* Chỗ cho nút nổi: dòng cuối dừng trên nút, không bị nút che. */}
-        <div aria-hidden="true" className="h-16 shrink-0" />
+        {next.targets.length > 0 && <CtaSpacer />}
       </TabScroll>
       {next.targets.length > 0 && (
-        <div className="pointer-events-none absolute inset-x-0 z-20 px-4" style={{ bottom: 'calc(var(--nav-bottom) + 68px)' }}>
-          <div className="pointer-events-auto mx-auto max-w-lg">
-            <Button block disabled={starting} onClick={() => void start()} data-testid="health-start">
-              {busy ? 'Tiếp tục buổi' : 'Bắt đầu buổi'}
-            </Button>
-          </div>
-        </div>
+        <CtaBand>
+          <Button block disabled={starting} onClick={() => void start()} data-testid="health-start">
+            {busy ? 'Tiếp tục buổi' : 'Bắt đầu buổi'}
+          </Button>
+        </CtaBand>
       )}
       {regionsOpen && (
         <RegionSheet
@@ -222,16 +345,8 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   );
 }
 
-interface Row {
-  key: string;
-  exercise: Exercise;
-  target: Target | null;
-  /** Buổi đang tập dở: "xong", "2/3 hiệp", "đã bỏ". */
-  status?: string;
-}
-
 /** Các dòng của buổi đang tập dở, theo thứ tự trong buổi; bài bị bỏ vì đau lúc bắt đầu không hiện (như màn Đang tập). */
-function sessionRows(session: Session, targets: (Target | null)[], exercise: (id: string) => Exercise): Row[] {
+function sessionRows(session: Session, targets: (Target | null)[], exercise: (id: string) => Exercise): TargetRow[] {
   return visibleIndexes(session).map((i) => {
     const log = session.exercises[i];
     const st = logStatus(log);
