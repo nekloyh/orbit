@@ -46,7 +46,7 @@ test('chạm buổi đã tập mở Nhật ký buổi: ngày, từng bài với 
   const sheet = page.getByRole('dialog', { name: 'Nhật ký buổi' });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByTestId('health-log-head')).toContainText('Chủ nhật 29/11');
-  await expect(sheet.getByTestId('health-log-head')).toContainText('Buổi A · buổi 4/18');
+  await expect(sheet.getByTestId('health-log-head')).toContainText('Buổi A · 4/18');
   const lines = sheet.getByTestId('health-log-line');
   await expect(lines).toHaveCount(6);
   await expect(lines.first()).toContainText('Đạp đùi máy');
@@ -65,7 +65,7 @@ test('xóa buổi đã tập từ Nhật ký buổi: hỏi lại nói tiến đ�
   const sheet = page.getByRole('dialog', { name: 'Nhật ký buổi' });
   await sheet.getByTestId('health-log-delete').click();
   const ask = page.getByRole('dialog', { name: 'Xóa buổi này?' });
-  await expect(ask).toContainText('Buổi kế tiếp lùi về Buổi A (buổi 4)');
+  await expect(ask).toContainText('Buổi kế tiếp lùi về Buổi A (số 4)');
   // Quay lại của Android (D-75; iPhone không có nút này) đóng lớp hỏi trước, Nhật ký buổi còn nguyên.
   if (testInfo.project.name === 'galaxy-s9plus') {
     await page.goBack();
@@ -92,7 +92,7 @@ test('xóa buổi đã tập rồi Hoàn tác: buổi về đúng chỗ, tiến 
   await sheet.getByTestId('health-log-delete').click();
   const ask = page.getByRole('dialog', { name: 'Xóa buổi này?' });
   // Hỏi lại vẫn nói tiến độ đổi thế nào, nhưng không còn hứa "Không hoàn tác được".
-  await expect(ask).toContainText('Buổi kế tiếp lùi về Buổi A (buổi 4)');
+  await expect(ask).toContainText('Buổi kế tiếp lùi về Buổi A (số 4)');
   await expect(ask).not.toContainText('Không hoàn tác được');
   await ask.getByTestId('health-log-delete-confirm').click();
   await expect(page.getByTestId('health-cycle-count')).toHaveText('3/18');
@@ -106,7 +106,7 @@ test('xóa buổi đã tập rồi Hoàn tác: buổi về đúng chỗ, tiến 
   expect(await stored()).toBe(before);
 
   await page.locator('[data-testid="health-slot-done"]:visible').first().click();
-  await expect(sheet.getByTestId('health-log-head')).toContainText('Buổi A · buổi 4/18');
+  await expect(sheet.getByTestId('health-log-head')).toContainText('Buổi A · 4/18');
   await expect(sheet.getByTestId('health-log-line').first()).toContainText('55 kg × 12, 12, 12');
   await sheet.getByRole('button', { name: 'Đóng' }).click();
   // "Tập sớm" của openHealth còn hiệu lực hôm nay: Hôm nay mở thẳng buổi kế tiếp, lại là buổi 5.

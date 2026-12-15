@@ -182,7 +182,10 @@ export function deleteSessionText(plan: Plan, history: readonly Session[], sessi
   if (finished.at(-1)?.id === session.id) {
     const prev = finished.at(-2);
     const next = prev ? prev.index + 1 : 0;
-    parts.push(`Buổi kế tiếp lùi về ${dayAt(plan, next)?.name ?? `Buổi ${next + 1}`} (buổi ${next + 1}).`);
+    // Tên buổi đã mở đầu bằng "Buổi" ("Buổi A") thì không lặp chữ: "lùi về Buổi A (số 4)"; tên khác: "lùi về Thân trên (buổi 4)".
+    const name = dayAt(plan, next)?.name.trim() || `Buổi ${next + 1}`;
+    const tag = /^buổi(?![\p{L}\p{N}])/iu.test(name.normalize('NFC')) ? 'số' : 'buổi';
+    parts.push(`Buổi kế tiếp lùi về ${name} (${tag} ${next + 1}).`);
   } else {
     parts.push('Buổi này thành chưa tập; các buổi sau giữ nguyên.');
   }

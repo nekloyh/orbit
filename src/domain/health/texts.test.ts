@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parsePlan, parsePlanText } from './plan';
 import { sanitizeSvg } from './svg';
-import { FIND_LOAD_CUE, LOG_SESSIONS_CAP, buildPrompt, exportLog, fixRequest, injuryRequest, knownLoads, logIssues, reviseRequest } from './texts';
+import { CATALOG } from './catalog';
+import { FIND_LOAD_CUE, LEAD_RULE, LOG_SESSIONS_CAP, PLAN_RULES, buildPrompt, exportLog, fixRequest, injuryRequest, knownLoads, logIssues, reviseRequest } from './texts';
 import { LIMITS, REGIONS, type BodyMetric, type Issue, type MachineSetup, type Plan, type Session } from './types';
 import { BIG_DAY_NAME_CHARS, dayHero } from './view';
 
@@ -104,10 +105,11 @@ describe('buildPrompt', () => {
     });
   });
 
-  it('không kể kho thì dưới 6000 ký tự', () => {
-    expect(buildPrompt([]).length).toBeLessThan(6000);
+  // v0.17.4: trần nâng từ 6000 lên 6300 cho ba luật mới (bài máy không có bài thay, mức đã biết, chữ trước khối json).
+  it('không kể kho thì dưới 6300 ký tự', () => {
+    expect(buildPrompt([]).length).toBeLessThan(6300);
     const listing = catalog.map((c) => `${c.id} · ${c.name} · ${c.equipment}`).join('\n');
-    expect(prompt.length - listing.length).toBeLessThan(6100);
+    expect(prompt.length - listing.length).toBeLessThan(6400);
   });
 
   it('kho trống vẫn dùng được, không lẫn undefined', () => {
@@ -348,7 +350,7 @@ describe('v0.17.2: buildPrompt có hôm nay, mức đã biết, artifact, ảnh 
   });
 
   it('kê mức đã biết gọn một dòng; không có thì không có dòng đó', () => {
-    expect(p).toContain('quy đổi cho hợp): Đạp đùi máy 60 kg; Kéo xô máy nấc 7.');
+    expect(p).toContain('khỏi hỏi lại): Đạp đùi máy 60 kg; Kéo xô máy nấc 7.');
     expect(buildPrompt(catalog, { today: '2026-12-15', knownLoads: [] })).not.toContain('Mức tôi đang tập');
     const junk = buildPrompt(catalog, {
       today: '2026-12-15',
@@ -359,7 +361,7 @@ describe('v0.17.2: buildPrompt có hôm nay, mức đã biết, artifact, ảnh 
         { name: 'dap dui MAY', load: 65, unit: 'kg' },
       ],
     });
-    expect(junk).toContain('quy đổi cho hợp): Đạp đùi máy 60 kg.');
+    expect(junk).toContain('khỏi hỏi lại): Đạp đùi máy 60 kg.');
     const many = Array.from({ length: 50 }, (_, i) => ({ name: `Máy ${i}`, load: 10, unit: 'kg' as const }));
     expect((buildPrompt(catalog, { today: '2026-12-15', knownLoads: many }).match(/Máy \d+ 10 kg/g) ?? []).length).toBe(30);
   });
@@ -386,11 +388,11 @@ describe('v0.17.2: buildPrompt có hôm nay, mức đã biết, artifact, ảnh 
     expect(r.ok && r.plan.exercises[0].cues).toContain(FIND_LOAD_CUE);
   });
 
-  it('ví dụ vẫn đọc được với bối cảnh; không bối cảnh vẫn dưới 6000 ký tự, có bối cảnh dưới 6200', () => {
+  it('ví dụ vẫn đọc được với bối cảnh; không bối cảnh vẫn dưới 6300 ký tự, có bối cảnh dưới 6500', () => {
     const opts = { catalogIds: new Set(catalog.map((c) => c.id)), sanitizeSvg };
     expect(parsePlanText(p, opts).ok).toBe(true);
-    expect(buildPrompt([]).length).toBeLessThan(6000);
-    expect(buildPrompt([], { today: '2026-12-15' }).length).toBeLessThan(6200);
+    expect(buildPrompt([]).length).toBeLessThan(6300);
+    expect(buildPrompt([], { today: '2026-12-15' }).length).toBeLessThan(6500);
     expect(p).not.toContain('undefined');
   });
 });
@@ -475,7 +477,7 @@ describe('v0.17.2: reviseRequest, injuryRequest', () => {
     expect(t.split('\n')[0]).toBe('Tôi đang tập dở chu kỳ "Toàn thân 3 buổi trên máy": đã tập 3 / 18 buổi, còn khoảng 5 tuần. Hãy sửa lịch này vì lịch của tôi bận hơn, cần ít buổi hơn hoặc buổi ngắn hơn.');
     expect(t).toContain('Lời của tôi: Chỉ còn 2 buổi');
     expect(t).toContain('giữ nguyên id');
-    expect(t).toContain('load của bài giữ lại để null');
+    expect(t).toContain('bài giữ lại mà khoảng lần không đổi thì để load null');
     expect(t).toContain('weeks: số tuần còn lại (khoảng 5)');
     expect(t).toContain('startDate: 2026-12-21 nếu tôi tập tiếp ngay');
     expect(t).toContain('  18/12 42,5×10,9,8');
@@ -545,6 +547,114 @@ describe('v0.17.2 sửa sau soát chéo: mức đã biết theo từng khoảng 
       ],
     });
     expect(p).toContain('Đạp đùi máy 12–15 lần: 50 kg, 6–8 lần: 80 kg; Xách tạ 30 giây: 16 kg; Kéo xô máy nấc 7.');
-    expect(p).toContain('lấy mức của đúng khoảng lần đó');
+    expect(p).toContain('Đã có mức tôi đang tập ở cùng khoảng lần: dùng đúng mức đó.');
+  });
+});
+
+// ——— v0.17.4: lời nhờ sau thử đóng vai Claude web (bench/suc-khoe/mau/4a–4f) ———
+
+describe('v0.17.4: bốn lời nhờ viết lịch dùng chung luật, kho hình và ngày hôm nay', () => {
+  const today = '2026-12-15';
+  const alert = { region: 'gối' as const, sessions: 2, dates: ['2026-12-16', '2026-12-18'] };
+  /** Ba lời nhờ đã kèm lịch hay nhật ký, với cùng một bối cảnh. */
+  const three = (ctx?: Parameters<typeof reviseRequest>[4]) => ({
+    exportLog: exportLog({ plan, sessions, metrics, setups }, ctx),
+    reviseRequest: reviseRequest(plan, sessions, 'lịch bận', 'Chỉ còn 2 buổi, mỗi buổi 45 phút', ctx),
+    injuryRequest: injuryRequest(plan, sessions, alert, 'Đau khi gập sâu', ctx),
+  });
+  const withCtx = three({ today });
+  const all = { buildPrompt: buildPrompt(catalog, { today }), ...withCtx };
+  /** Các dòng kê kho gọn: từ dòng tiêu đề tới dòng luật "Chỉ ghi catalog". */
+  const listingOf = (t: string) => t.slice(t.indexOf('Kho hình của ứng dụng (id theo dụng cụ):'), t.indexOf('Chỉ ghi "catalog"'));
+
+  it('ba lời nhờ kê kho hình gọn (mỗi dụng cụ một dòng id), mặc định là kho thật của app, kèm luật chỉ dùng id trong kho', () => {
+    for (const [name, t] of Object.entries(withCtx)) {
+      const listing = listingOf(t);
+      for (const c of CATALOG) expect(listing, `${name}: ${c.id}`).toContain(c.id);
+      expect(listing, name).toContain(`máy: ${CATALOG.filter((c) => c.equipment === 'máy').map((c) => c.id).join(', ')}\n`);
+      // Gọn: không kê tên và dụng cụ từng bài như lời nhờ đầu.
+      expect(t, name).not.toContain(' · ');
+      expect(t, name).toContain('Chỉ ghi "catalog" bằng id có trong danh sách này, không đoán id khác. Bài không có trong kho thì bỏ trường "catalog" và thêm trường "image"');
+      expect(t, name).toContain("viewBox '0 0 240 140'");
+    }
+  });
+
+  it('kho truyền qua ctx.catalog thay kho thật; kho trống thì bảo vẽ "image"', () => {
+    for (const [name, t] of Object.entries(three({ today, catalog }))) {
+      expect(t, name).toContain('Kho hình của ứng dụng (id theo dụng cụ):\nmáy: dap-dui-may\ncáp: keo-xo-cap\ntạ đơn: goblet-squat\n');
+      expect(t, name).not.toContain('hack-squat-may');
+    }
+    for (const [name, t] of Object.entries(three({ today, catalog: [] }))) {
+      expect(t, name).toContain('Kho hình của ứng dụng đang trống, nên bài nào cũng phải vẽ "image".');
+      expect(t, name).not.toContain('Chỉ ghi "catalog"');
+    }
+  });
+
+  it('dòng hôm nay: nhật ký hết chu kỳ ưu tiên thứ Hai tới, sửa lịch ưu tiên hôm nay; không có hay hỏng ngày thì không có dòng đó', () => {
+    expect(withCtx.exportLog).toContain('- startDate: ngày có thật, dạng YYYY-MM-DD. Hôm nay là thứ Ba 2026-12-15; ghi thứ Hai tới (2026-12-21), hoặc hôm nay nếu tôi muốn bắt đầu ngay.');
+    for (const t of [withCtx.reviseRequest, withCtx.injuryRequest]) {
+      expect(t).toContain('- startDate: 2026-12-15 nếu tôi tập tiếp ngay (hôm nay là thứ Ba), hoặc thứ Hai tới (2026-12-21); dạng YYYY-MM-DD.');
+    }
+    const none = three();
+    for (const [name, t] of Object.entries(none)) expect(t, name).not.toMatch(/hôm nay là/i);
+    expect(none.exportLog).toContain('- startDate: ngày có thật, dạng YYYY-MM-DD, nên là thứ Hai của tuần bắt đầu tập.');
+    expect(none.reviseRequest).toContain('- startDate: ngày tôi tập tiếp, dạng YYYY-MM-DD.');
+    expect(three({ today: 'mai' })).toEqual(none);
+  });
+
+  it('mọi luật viết lịch dùng chung và luật chữ trước khối json có nguyên văn trong cả bốn lời nhờ', () => {
+    expect(PLAN_RULES).toHaveLength(4);
+    for (const [name, t] of Object.entries(all)) {
+      const lines = t.split('\n');
+      for (const rule of PLAN_RULES) expect(lines, `${name}: ${rule.slice(0, 40)}`).toContain(rule);
+      expect(t, name).toContain(LEAD_RULE);
+    }
+  });
+
+  it('nội dung các luật dùng chung: tên buổi, mức đã biết, bài máy không có bài thay, giữ id; chữ trước khối json chỉ là lưu ý sức khỏe', () => {
+    const text = PLAN_RULES.join('\n');
+    expect(text).toContain(`- name của buổi: tên ngắn tối đa ${BIG_DAY_NAME_CHARS} ký tự`);
+    expect(text).toContain('Đã có mức tôi đang tập ở cùng khoảng lần: dùng đúng mức đó.');
+    expect(text).toContain(`Chưa biết mức: load null và thêm vào cues ý "${FIND_LOAD_CUE}"`);
+    expect(text).toContain('Khác khoảng lần với mức đã biết: ước thận trọng và cũng thêm ý đó.');
+    expect(text).toContain('Mỗi bài máy và cáp có ít nhất một bài thay thế (dùng khi máy bận), trừ khi thật sự không có bài nào thay được; khi đó để [].');
+    expect(text).toContain('giữ nguyên id: Orbit nối lịch sử và mức tạ theo id');
+    expect(text).toContain('"image": "same"');
+    expect(LEAD_RULE).toContain('Trước khối json chỉ viết lưu ý sức khỏe (nếu có');
+    expect(LEAD_RULE).toContain('những gì đã đổi thì ghi vào notes');
+    // Lời nhờ đầu không còn câu "bài máy và cáp đều có bài thay thế" trái với luật trên.
+    expect(all.buildPrompt).not.toContain('bài máy và cáp đều có bài thay thế');
+  });
+
+  it('nhật ký hết chu kỳ: luật đứng sau lời nhờ và trước số liệu, có số tuần 4 đến 6; lịch hiện tại vẫn là khối json đầu tiên', () => {
+    const t = withCtx.exportLog;
+    expect(t.indexOf('Khi viết:')).toBeGreaterThan(0);
+    expect(t.indexOf('Khi viết:')).toBeLessThan(t.indexOf('Chu kỳ: Toàn thân 3 buổi trên máy'));
+    expect(t).toContain('- weeks: 4 đến 6 tuần.');
+    expect(t).toContain('- Gửi TOÀN BỘ lịch mới, cùng định dạng orbit.workout version 1 như lịch hiện tại, trong MỘT khối ```json');
+    expect(JSON.parse(/```json\n([\s\S]*?)\n```/.exec(t)![1]).title).toBe(plan.title);
+  });
+
+  it('sửa lịch: "Lời của tôi" đã nói thì viết lịch luôn, không bảo hỏi lại; chưa có lời ghi thì mới bảo hỏi trước', () => {
+    const said = withCtx.reviseRequest;
+    expect(said).toContain('Lời của tôi: Chỉ còn 2 buổi, mỗi buổi 45 phút');
+    expect(said).toContain('- Điều "Lời của tôi" đã nói thì dùng luôn, không hỏi lại: đủ thông tin thì viết lịch ngay. Chỉ hỏi điều còn thiếu, mỗi lần một câu.');
+    expect(said).not.toContain('hỏi tôi trước');
+    expect(said).toContain('bớt buổi cho vừa lịch tôi nói ở trên');
+    const bare = reviseRequest(plan, sessions, 'lịch bận', undefined, { today });
+    expect(bare).toContain('Tôi chưa nói còn rảnh mấy buổi mỗi tuần, mỗi buổi bao nhiêu phút: hỏi tôi trước.');
+    expect(bare).toContain('- Thiếu thông tin thì hỏi tôi trước, mỗi lần một câu, rồi mới viết lịch.');
+    expect(reviseRequest(plan, sessions, 'mục tiêu', 'Muốn tăng cơ tay')).not.toContain('hỏi tôi trước');
+    expect(reviseRequest(plan, sessions, 'mục tiêu')).toContain('Tôi chưa nói mục tiêu mới: hỏi tôi trước.');
+  });
+
+  it('phần luật của ba lời nhờ (kể cả kho thật) dưới 3.300 ký tự, để lời nhờ đã kèm lịch không dài thêm quá', () => {
+    const span = (t: string, from: string, to: string) => t.indexOf(to) - t.indexOf(from);
+    expect(span(withCtx.exportLog, 'Khi viết:', 'Số liệu cả chu kỳ:')).toBeLessThan(3300);
+    expect(span(withCtx.reviseRequest, 'Khi sửa:', 'Số liệu đến nay:')).toBeLessThan(3300);
+    for (const [name, t] of Object.entries(all)) {
+      expect(t, name).not.toContain('undefined');
+      expect(t, name).not.toContain('[object');
+    }
   });
 });

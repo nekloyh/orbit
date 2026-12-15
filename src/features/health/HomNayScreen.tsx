@@ -10,6 +10,8 @@
  * - Nghỉ (hôm nay không thuộc thứ tập của lịch): "Nghỉ", buổi tới kèm "Tập sớm ›", dải 7 ngày; dưới là đề bài của buổi tới.
  * "Tập sớm" chuyển sang trạng thái Bắt đầu cho buổi kế tiếp (hai chạm tới Đang tập), nhớ trên máy tới hết hôm nay hoặc tới khi tập
  * xong buổi đó. Thẻ đau lặp lại (D-122) nằm đầu danh sách ở cả ba trạng thái. Hết chu kỳ: mở bảng Chép nhật ký cho Claude.
+ * v0.17.4: lịch chưa có buổi nào xong mà có ghi chú (gồm lời lưu ý Claude viết quanh khối lịch) thì dòng "Claude lưu ý: …" nằm đầu
+ * danh sách ở Bắt đầu, dưới hàng tên buổi tới ở Nghỉ (view.ts cycleNote); tập xong buổi đầu thì ẩn.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSaveFailed } from '../../app/once';
@@ -21,6 +23,7 @@ import { logStatus, targetsForLogs, visibleIndexes } from '../../domain/health/s
 import type { Exercise, Readiness, Region, Session, Target } from '../../domain/health/types';
 import {
   cycleEndLine,
+  cycleNote,
   dayDate,
   dayHero,
   dayTitle,
@@ -45,7 +48,7 @@ import { RegionSheet } from './RegionSheet';
 import { UI_KEYS, healthStore } from './store';
 import { StorageNotice } from './StorageNotice';
 import { PainAlertCard } from './today/PainAlertCard';
-import { CtaBand, CtaSpacer, DoneList, NextDayHead, NextLine, RaisedLine, TargetList, type TargetRow } from './today/TodayParts';
+import { ClaudeNote, CtaBand, CtaSpacer, DoneList, NextDayHead, NextLine, RaisedLine, TargetList, type TargetRow } from './today/TodayParts';
 import { WeekStrip } from './today/WeekStrip';
 import { HEALTH_TONE } from './tone';
 
@@ -206,6 +209,9 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
     <PainAlertCard alert={base.painAlert} today={today} onLater={() => (kind === 'start' ? dayNameRef : statusRef).current?.focus({ preventScroll: true })} />
   ) : null;
   const exercise = (id: string) => exerciseIn(plan.plan, id);
+  // Lưu ý của Claude chỉ trong buổi đầu của chu kỳ (key: lịch khác thì gập lại từ đầu).
+  const note = cycleNote(plan.plan, sessions);
+  const noteLine = note ? <ClaudeNote key={note} text={note} /> : null;
 
   // ── Đã xong, Nghỉ: không có nút chính; "Tập sớm" chuyển sang Bắt đầu cho buổi kế tiếp. ──
   if (kind === 'done' || kind === 'rest') {
@@ -249,6 +255,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
         ) : (
           <section className="flex flex-col" aria-labelledby="health-next-day-title">
             <NextDayHead title={dayTitle(state.nextDate ?? today, base.day.name)} summary={sessionSummary(base.targets)} />
+            {noteLine}
             <TargetList plan={plan.plan} rows={base.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }))} setups={setups} />
           </section>
         )}
@@ -319,6 +326,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
       >
         <StorageNotice error={health.storageError} />
         {painCard}
+        {noteLine}
         {/* Hệ quả của câu trả lời sẵn sàng, một lần cho cả buổi, ngay trên danh sách (chữ thu trên nền đất: tương phản 4,7:1).
             Vùng đọc luôn có mặt (rỗng khi Khỏe) để VoiceOver đọc lời mới khi đổi câu trả lời. */}
         <p className={shared ? 'm-0 mb-1 text-[13px] leading-[18px] font-semibold text-thu' : 'sr-only'} role="status" data-testid="health-ready-line">

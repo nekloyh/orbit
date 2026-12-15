@@ -1,0 +1,82 @@
+{
+  "format": "orbit.workout", "version": 1,
+  "title": "Trên dưới 4 buổi, tăng cơ", "weeks": 6, "startDate": "2026-12-21",
+  "schedule": { "daysPerWeek":4, "weekdays":[1,2,4,5] },
+  "deloadWeeks": [6],
+  "exercises": [
+    { "id": "dap-dui-may", "name": "Đạp đùi máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","tựa lưng"], "regions": ["gối","hông"], "cues": ["Lưng áp đệm","Không khóa gối khi duỗi"],
+      "alternatives": ["hack-squat-may"], "catalog": "dap-dui-may" },
+    { "id": "hack-squat-may", "name": "Hack squat máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["bệ chân","tựa lưng"], "regions": ["gối","hông"], "cues": ["Lưng áp đệm","Gối theo hướng mũi chân","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["dap-dui-may"], "catalog": "hack-squat-may" },
+    { "id": "moc-dui-may", "name": "Móc đùi máy ngồi", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["tựa lưng","đệm đùi"], "regions": ["gối"], "cues": ["Hông áp ghế","Kéo gót về mông, thả chậm","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["dap-dui-may"], "catalog": "moc-dui-may" },
+    { "id": "da-dui-may", "name": "Đá đùi máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["tựa lưng","đệm đùi"], "regions": ["gối"], "cues": ["Duỗi chậm, siết đùi","Hạ có kiểm soát","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["dap-dui-may"], "catalog": "da-dui-may" },
+    { "id": "day-ngoi-bap-chan", "name": "Đẩy bắp chân ngồi", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","bàn đạp"], "regions": ["cổ chân"], "cues": ["Đẩy lên bằng mũi chân","Hạ gót hết tầm","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["moc-dui-may"], "catalog": "day-ngoi-bap-chan" },
+    { "id": "day-nguc-may", "name": "Đẩy ngực máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","tay nắm"], "regions": ["vai","khuỷu"], "cues": ["Bả vai ép về sau","Không khóa khuỷu"],
+      "alternatives": ["day-nguc-ta-don"], "catalog": "day-nguc-may" },
+    { "id": "day-nguc-ta-don", "name": "Đẩy ngực tạ đơn trên ghế", "equipment": "tạ đơn", "unit": "kg", "step": 2,
+      "setup": [], "regions": ["vai","khuỷu"], "cues": ["Bả vai ép xuống ghế","Hạ tạ chậm tới ngang ngực","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": [], "catalog": "day-nguc-ta-don" },
+    { "id": "keo-xo-may", "name": "Kéo xô máy", "equipment": "máy", "unit": "nấc", "step": 1,
+      "setup": ["ghế","đệm đùi"], "regions": ["vai","khuỷu"], "cues": ["Kéo xuống ngực trên","Không ngả người"],
+      "alternatives": ["cheo-may-ngoi"], "catalog": "keo-xo-may" },
+    { "id": "cheo-may-ngoi", "name": "Chèo máy ngồi", "equipment": "máy", "unit": "nấc", "step": 1,
+      "setup": ["ghế","đệm ngực"], "regions": ["lưng trên","khuỷu"], "cues": ["Ngực áp đệm","Ép bả vai ở cuối động tác","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["keo-xo-may"], "catalog": "cheo-may-ngoi" },
+    { "id": "day-vai-ta-don", "name": "Đẩy vai tạ đơn ngồi", "equipment": "tạ đơn", "unit": "kg", "step": 2,
+      "setup": [], "regions": ["vai"], "cues": ["Lưng áp tựa ghế","Không ưỡn lưng"],
+      "alternatives": [], "catalog": "day-vai-ta-don" },
+    { "id": "nang-ta-ngang-vai", "name": "Nâng tạ ngang vai", "equipment": "tạ đơn", "unit": "kg", "step": 2,
+      "setup": [], "regions": ["vai"], "cues": ["Khuỷu hơi gập","Thả chậm","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": [], "catalog": "nang-ta-ngang-vai" },
+    { "id": "day-tay-sau-cap", "name": "Đẩy tay sau cáp", "equipment": "cáp", "unit": "kg", "step": 5,
+      "setup": ["độ cao ròng rọc","tay cầm"], "regions": ["khuỷu"], "cues": ["Khuỷu kẹp sát thân","Duỗi hết tầm","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["hit-dat"], "catalog": "day-tay-sau-cap" },
+    { "id": "cuon-tay-truoc-cap", "name": "Cuốn tay trước cáp", "equipment": "cáp", "unit": "kg", "step": 5,
+      "setup": ["độ cao ròng rọc"], "regions": ["khuỷu"], "cues": ["Khuỷu cố định","Không vung người","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["cuon-tay-ta-don"], "catalog": "cuon-tay-truoc-cap" },
+    { "id": "cuon-tay-ta-don", "name": "Cuốn tay tạ đơn", "equipment": "tạ đơn", "unit": "kg", "step": 2,
+      "setup": [], "regions": ["khuỷu"], "cues": ["Khuỷu sát thân","Thả chậm"],
+      "alternatives": [], "catalog": "cuon-tay-ta-don" },
+    { "id": "hit-dat", "name": "Hít đất", "equipment": "thân người", "unit": "thân", "step": 0,
+      "setup": [], "regions": ["vai","cổ tay"], "cues": ["Thân thẳng","Hạ ngực gần sàn"],
+      "alternatives": [], "catalog": "hit-dat" }
+  ],
+  "days": [
+    { "id": "A", "name": "Thân trên A", "items": [
+      { "exercise": "day-nguc-may", "sets": 4, "reps": [8,10], "load": 40, "restSec": 120 },
+      { "exercise": "keo-xo-may", "sets": 4, "reps": [10,12], "load": 7, "restSec": 90 },
+      { "exercise": "day-vai-ta-don", "sets": 3, "reps": [8,10], "load": 14, "restSec": 90 },
+      { "exercise": "cheo-may-ngoi", "sets": 3, "reps": [10,12], "load": null, "restSec": 90 },
+      { "exercise": "day-tay-sau-cap", "sets": 3, "reps": [12,15], "load": null, "restSec": 60 }
+    ] },
+    { "id": "B", "name": "Thân dưới A", "items": [
+      { "exercise": "dap-dui-may", "sets": 4, "reps": [8,10], "load": 80, "restSec": 120 },
+      { "exercise": "moc-dui-may", "sets": 3, "reps": [10,12], "load": null, "restSec": 90 },
+      { "exercise": "day-ngoi-bap-chan", "sets": 4, "reps": [12,15], "load": null, "restSec": 60 },
+      { "exercise": "hack-squat-may", "sets": 2, "reps": [10,12], "load": null, "restSec": 90 }
+    ] },
+    { "id": "C", "name": "Thân trên B", "items": [
+      { "exercise": "day-nguc-ta-don", "sets": 4, "reps": [8,10], "load": null, "restSec": 120 },
+      { "exercise": "keo-xo-may", "sets": 3, "reps": [10,12], "load": 7, "restSec": 90 },
+      { "exercise": "nang-ta-ngang-vai", "sets": 3, "reps": [12,15], "load": null, "restSec": 60 },
+      { "exercise": "cuon-tay-truoc-cap", "sets": 3, "reps": [10,12], "load": null, "restSec": 60 },
+      { "exercise": "hit-dat", "sets": 3, "reps": [8,12], "load": null, "restSec": 60 }
+    ] },
+    { "id": "D", "name": "Thân dưới B", "items": [
+      { "exercise": "hack-squat-may", "sets": 4, "reps": [8,10], "load": null, "restSec": 120 },
+      { "exercise": "da-dui-may", "sets": 3, "reps": [10,12], "load": null, "restSec": 90 },
+      { "exercise": "moc-dui-may", "sets": 3, "reps": [10,12], "load": null, "restSec": 90 },
+      { "exercise": "day-ngoi-bap-chan", "sets": 3, "reps": [12,15], "load": null, "restSec": 60 },
+      { "exercise": "dap-dui-may", "sets": 2, "reps": [10,12], "load": 80, "restSec": 90 }
+    ] }
+  ]
+}

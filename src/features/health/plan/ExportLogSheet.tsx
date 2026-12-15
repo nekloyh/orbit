@@ -44,7 +44,7 @@ function ExportLogBody({
   const [sent, setSent] = useState(false);
 
   const plan = stored?.plan ?? null;
-  const text = useMemo(() => (plan ? exportLog({ plan, sessions, metrics, setups, answers }) : ''), [plan, sessions, metrics, setups, answers]);
+  const text = useMemo(() => (plan ? exportLog({ plan, sessions, metrics, setups, answers }, { today: ui.today }) : ''), [plan, sessions, metrics, setups, answers, ui.today]);
   const issues = useMemo(() => (plan ? logIssuesLine(logIssues(plan, sessions)) : null), [plan, sessions]);
   const set = (k: keyof LogAnswers) => (v: string) => setAnswers({ ...answers, [k]: v });
 

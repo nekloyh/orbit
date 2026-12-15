@@ -4,7 +4,7 @@
  * +30 giây, Bỏ qua, kiểm bù khi màn hiện lại sau lúc khóa máy, và nhớ lần nghỉ qua lần tải lại trang (M-34).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RESTORE_OVERTIME_MS, type RestEnv, type RestMemory, type RestState, type SavedRest, createRestTimer, restoreRest } from './useRestTimer';
+import { BEEPS, BEEP_GAIN, RESTORE_OVERTIME_MS, type RestEnv, type RestMemory, type RestState, type SavedRest, beep, createRestTimer, restoreRest } from './useRestTimer';
 
 const IDLE: RestState = { remaining: null, over: false, overtime: null };
 const counting = (remaining: number): RestState => ({ remaining, over: false, overtime: null });
@@ -387,5 +387,98 @@ describe('đồng hồ nghỉ nhớ qua lần tải lại trang', () => {
     const mem = memory();
     open(mem);
     expect(mem.write).not.toHaveBeenCalled();
+  });
+});
+
+describe('tiếng bíp hết giờ nghỉ (v0.17.4): ba tiếng, to hơn, sáng hơn, dưới 1 giây, không vỡ tiếng', () => {
+  /** AudioContext giả: ghi lại mọi bộ dao động, mọi lệnh đặt mức to và lúc bắt đầu, dừng. */
+  function fakeAudio() {
+    const oscs: { type: string; hz: number; start: number; stop: number; gain: { at: number; v: number }[] }[] = [];
+    const ctx = {
+      currentTime: 10,
+      destination: {},
+      resume: vi.fn(() => Promise.resolve()),
+      createGain() {
+        const steps: { at: number; v: number }[] = [];
+        const param = {
+          setValueAtTime: (v: number, at: number) => steps.push({ at, v }),
+          exponentialRampToValueAtTime: (v: number, at: number) => steps.push({ at, v }),
+        };
+        return { gain: param, steps, connect: () => undefined };
+      },
+      createOscillator() {
+        const o = { type: 'sine', hz: 0, start: -1, stop: -1, gain: [] as { at: number; v: number }[] };
+        oscs.push(o);
+        return {
+          set type(t: string) {
+            o.type = t;
+          },
+          frequency: {
+            set value(v: number) {
+              o.hz = v;
+            },
+          },
+          connect: (g: { steps: { at: number; v: number }[] }) => {
+            o.gain = g.steps;
+          },
+          start: (t: number) => {
+            o.start = t;
+          },
+          stop: (t: number) => {
+            o.stop = t;
+          },
+        };
+      },
+    };
+    return { ctx: ctx as unknown as AudioContext, oscs, resume: ctx.resume };
+  }
+
+  it('ba tiếng, cao hơn 880 Hz, sóng tam giác, mức to 0,6–0,8; tiếng cuối cao nhất', () => {
+    const { ctx, oscs, resume } = fakeAudio();
+    beep(ctx);
+    expect(resume).toHaveBeenCalled();
+    expect(oscs).toHaveLength(3);
+    expect(BEEP_GAIN).toBeGreaterThanOrEqual(0.6);
+    expect(BEEP_GAIN).toBeLessThanOrEqual(0.8);
+    for (const o of oscs) {
+      expect(o.type).toBe('triangle');
+      expect(o.hz).toBeGreaterThan(880);
+      expect(Math.max(...o.gain.map((g) => g.v))).toBe(BEEP_GAIN);
+    }
+    expect(oscs[2].hz).toBe(Math.max(...oscs.map((o) => o.hz)));
+  });
+
+  it('các tiếng không chồng nhau (mức to cộng lại không vượt 1), lên và tắt dần, xong trong dưới 1 giây', () => {
+    const { ctx, oscs } = fakeAudio();
+    beep(ctx);
+    for (let i = 1; i < oscs.length; i++) expect(oscs[i].start).toBeGreaterThanOrEqual(oscs[i - 1].stop);
+    expect(BEEP_GAIN).toBeLessThanOrEqual(1);
+    expect(Math.max(...oscs.map((o) => o.stop)) - ctx.currentTime).toBeLessThan(1);
+    for (const o of oscs) {
+      // Bắt đầu và kết thúc gần như im lặng: không có tiếng lách cách.
+      expect(o.gain[0]).toEqual({ at: o.start, v: 0.0001 });
+      expect(o.gain[o.gain.length - 1].v).toBe(0.0001);
+      expect(o.gain[o.gain.length - 1].at).toBeLessThanOrEqual(o.stop);
+    }
+    oscs.forEach((o, i) => expect(o.start - ctx.currentTime).toBeCloseTo(BEEPS[i].at, 9));
+  });
+
+  it('trình duyệt ném lỗi khi phát: nuốt lỗi, không làm hỏng đồng hồ', () => {
+    const ctx = { currentTime: 0, resume: () => Promise.resolve(), createOscillator: () => { throw new Error('không có loa'); } } as unknown as AudioContext;
+    expect(() => beep(ctx)).not.toThrow();
+  });
+
+  it('hết giờ: phát bíp một lần trên âm thanh đã tạo lúc tích hiệp, kèm rung 200 ms', () => {
+    const { env } = fakeEnv();
+    const audio = { resume: () => Promise.resolve(), close: () => Promise.resolve() } as unknown as AudioContext;
+    const timer = createRestTimer({ ...env, makeAudio: () => audio });
+    timer.attach();
+    timer.begin(5);
+    vi.advanceTimersByTime(5_000);
+    expect(env.beep).toHaveBeenCalledTimes(1);
+    expect(env.beep).toHaveBeenCalledWith(audio);
+    expect(env.vibrate).toHaveBeenCalledWith(200);
+    vi.advanceTimersByTime(30_000);
+    expect(env.beep).toHaveBeenCalledTimes(1);
   });
 });

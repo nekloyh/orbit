@@ -1,7 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isISODate } from '../dates';
 import { SVG_OK, fullPlan, minimalPlan, pretty } from './fixtures/plans';
-import { comingMonday, comparePlans, comparePlansDetail, matchExercise, nameKey, parsePlan, parsePlanText, resolveImages, staleStart, totalSessions, withStart, type ParseOptions } from './plan';
+import { readFileSync } from 'node:fs';
+import {
+  comingMonday,
+  comparePlans,
+  comparePlansDetail,
+  isHealthSentence,
+  LEAD_MIN_CHARS,
+  LEAD_RAW_MAX,
+  leadText,
+  matchExercise,
+  mergeNotes,
+  nameKey,
+  parsePlan,
+  parsePlanText,
+  resolveImages,
+  staleStart,
+  totalSessions,
+  withLead,
+  withStart,
+  type ParseOptions,
+} from './plan';
+import { CATALOG } from './catalog';
+import { buildPrompt } from './texts';
 import { EQUIPMENTS, LIMITS, LOAD_UNITS, REGIONS, type Plan, type ParseResult } from './types';
 
 const catalogIds = new Set(['dap-dui-may', 'plank', 'chong-day']);
@@ -840,5 +862,314 @@ describe('v0.17.2: nhập chu kỳ kế tiếp', () => {
     p.exercises[0].cues.push('sửa bản sao');
     expect(JSON.stringify(FULL_PLAN)).toBe(before);
     expect(withStart(FULL_PLAN, '2026-02-30').startDate).toBe(FULL_PLAN.startDate);
+  });
+});
+
+// ───────────────────────── v0.17.4: lời lưu ý Claude viết quanh khối lịch ─────────────────────────
+
+const mauText = (name: string) => readFileSync(new URL(`../../../bench/suc-khoe/mau/${name}.txt`, import.meta.url), 'utf8');
+
+describe('Lời lưu ý quanh khối lịch (lead)', () => {
+  const fenced = (lead: string, after = '') => `${lead}\n\n\`\`\`json\n${FULL}\n\`\`\`${after ? `\n\n${after}` : ''}`;
+  const leadOf = (text: string) => {
+    const r = parse(text);
+    okPlan(r);
+    return r.ok ? r.lead : 'lỗi';
+  };
+  const KNEE = 'Bạn đang đau gối phải, hãy hỏi bác sĩ trước khi tập chân. Dừng lại nếu gối đau nhói.';
+
+  it('chữ trước hàng rào ```json thành lead; lịch đọc ra y như không có lời', () => {
+    const r = parse(fenced(KNEE));
+    expect(okPlan(r)).toEqual(FULL_PLAN);
+    expect(r.ok && r.lead).toBe(KNEE);
+  });
+
+  it('không có hàng rào: chữ trước dấu { mở lịch', () => {
+    expect(leadOf(`${KNEE}\n${FULL}`)).toBe(KNEE);
+    expect(leadOf(`${KNEE} ${FULL}`)).toBe(KNEE);
+  });
+
+  it('chỉ là lời dẫn, lời chào hay lời kể việc: không có lead', () => {
+    expect(leadOf(fenced('Đây là lịch của bạn:'))).toBeUndefined();
+    expect(leadOf(`Here is your plan\n${FULL}`)).toBeUndefined();
+    expect(leadOf(fenced('Chúc bạn tập tốt!'))).toBeUndefined();
+    expect(leadOf(fenced('Here is your plan.'))).toBeUndefined();
+    expect(leadOf(fenced('Đây là lịch tập 6 tuần của bạn.'))).toBeUndefined();
+    expect(leadOf('Lịch của bạn:\n```json\n' + FULL + '\n```\nHết.')).toBeUndefined();
+    expect(leadOf(FULL)).toBeUndefined();
+    expect(leadOf('```json\n' + FULL + '\n```')).toBeUndefined();
+  });
+
+  it('câu lưu ý: từ sức khỏe đủ một mình; vùng cơ thể và khởi động phải đi cùng lời dặn', () => {
+    // Lời lưu ý thật, kể cả không có "bác sĩ" hay "đau".
+    for (const s of [
+      'Ngưng ngay nếu tức ngực hoặc hụt hơi.',
+      'Nếu thấy tê lan xuống chân thì báo mình.',
+      'Bị chuột rút thì giãn cơ rồi nghỉ.',
+      'Hiệp cuối đừng cố quá.',
+      'Be careful with the last set and check with your GP first.',
+      'ĐAU GỐI THÌ DỪNG LẠI NGAY.',
+      'Nhớ khởi động kỹ 5–10 phút trước mỗi buổi.',
+      'Tránh xuống sâu ở các bài gối.',
+      'Hôm nào sốt hay mệt thì nghỉ hẳn.',
+    ])
+      expect(isHealthSentence(s), s).toBe(true);
+    // Câu kể việc: vùng cơ thể, khởi động hay "nhẹ" mà không có lời dặn.
+    for (const s of [
+      'Mình đã giảm tạ nhẹ hơn ở vài bài và thêm phần khởi động.',
+      'Mình đã thay đẩy ngực máy bằng ép ngực cáp.',
+      'Buổi B có hai bài lưng và một bài vai.',
+      'Tuần đầu tập thật nhẹ để làm quen với máy.',
+      'Mình tìm được lịch phù hợp với thời gian của bạn rồi.',
+      'Mình đã sửa các chỗ bạn nêu và gửi lại toàn bộ file.',
+    ])
+      expect(isHealthSentence(s), s).toBe(false);
+  });
+
+  it('chỉ giữ đoạn từ câu lưu ý đầu tới câu lưu ý cuối: lời chào trước và câu kể việc sau bị bỏ, câu xen giữa giữ', () => {
+    expect(leadText('Mình đã có đủ thông tin rồi. Gối trái hay đau thì nên đi khám cơ xương khớp.')).toBe('Gối trái hay đau thì nên đi khám cơ xương khớp.');
+    expect(leadText('Hỏi bác sĩ về huyết áp trước khi tập. Trong lúc chờ, cứ tập các bài thân trên. Nếu chóng mặt thì dừng. Lịch có 3 buổi.')).toBe(
+      'Hỏi bác sĩ về huyết áp trước khi tập. Trong lúc chờ, cứ tập các bài thân trên. Nếu chóng mặt thì dừng.',
+    );
+    // 834 ký tự chuyện phiếm, câu lưu ý ở cuối: câu lưu ý không bị cắt mất.
+    const chat = Array.from({ length: 12 }, (_, i) => `Câu chuyện số ${i + 1} kể về giờ giấc và phòng tập gần nhà của bạn, khá vui.`).join(' ');
+    expect(chat.length).toBeGreaterThan(800);
+    expect(leadText(`${chat} Gối phải còn sưng thì hãy đi khám trước khi tập chân.`)).toBe('Gối phải còn sưng thì hãy đi khám trước khi tập chân.');
+  });
+
+  it('mỗi dòng là một câu: gạch đầu dòng, tiêu đề không có dấu chấm vẫn giữ; dòng cuối kết bằng ":" là lời dẫn, bỏ', () => {
+    const text = fenced('**Lưu ý sức khỏe**\n- Gối đau: nên đi khám trước\n- Thở đều, đừng nín thở\nDưới đây là lịch:');
+    expect(leadOf(text)).toBe('Lưu ý sức khỏe. Gối đau: nên đi khám trước. Thở đều, đừng nín thở.');
+    expect(leadText('Hỏi bác sĩ trước khi tập')).toBe('Hỏi bác sĩ trước khi tập.');
+    expect(leadText('Hỏi bác sĩ trước khi tập. Lịch như sau\njson\n')).toBe('Hỏi bác sĩ trước khi tập.');
+    expect(leadText('Gối của bạn cần bác sĩ xem trước khi tập nặng. Đây là lịch:\n')).toBe('Gối của bạn cần bác sĩ xem trước khi tập nặng.');
+  });
+
+  it('câu bị xuống dòng giữa chừng (dấu phẩy, dòng sau viết thường) được nối lại; markdown bị bỏ', () => {
+    const text = fenced('## Lưu ý\n**Gối phải** thoái hóa nhẹ,\n  hỏi bác sĩ trước khi tập.\n- Thở đều, `không nín thở`.\n1. Dừng khi đau ngực');
+    expect(leadOf(text)).toBe('Gối phải thoái hóa nhẹ, hỏi bác sĩ trước khi tập. Thở đều, không nín thở. Dừng khi đau ngực.');
+    expect(leadText('Nếu đau lưng khi kéo xô\nthì giảm tạ và hỏi bác sĩ.')).toBe('Nếu đau lưng khi kéo xô thì giảm tạ và hỏi bác sĩ.');
+  });
+
+  it('lời lưu ý viết SAU khối lịch cũng được lấy; có cả hai thì trước rồi sau, câu lặp bỏ', () => {
+    expect(leadOf(fenced('Đây là lịch của bạn:', 'Lưu ý: nếu gối đau nhói thì dừng bài đó và đi khám. Chúc bạn tập tốt!'))).toBe(
+      'Lưu ý: nếu gối đau nhói thì dừng bài đó và đi khám.',
+    );
+    expect(leadOf(fenced(KNEE, 'Nhớ: dừng lại nếu gối đau nhói. Thở đều, không nín thở.'))).toBe(`${KNEE} Nhớ: dừng lại nếu gối đau nhói. Thở đều, không nín thở.`);
+    expect(leadOf(fenced(KNEE, 'Dừng lại nếu gối đau nhói!'))).toBe(KNEE);
+    // Khối mã khác sau khối lịch: chỉ đọc chữ trước khối đó.
+    expect(leadOf(fenced('Đây là lịch:', 'Hỏi bác sĩ trước khi tập.\n```\nđau đau đau\n```'))).toBe('Hỏi bác sĩ trước khi tập.');
+  });
+
+  it('dấu chấm giữa số không cắt câu; ngoặc, nháy đóng sau dấu chấm vẫn là cuối câu', () => {
+    expect(leadText('Bắt đầu ở 2.5 kg cho máy đẩy vai, đừng tăng khi vai trái còn đau. Ok')).toBe('Bắt đầu ở 2.5 kg cho máy đẩy vai, đừng tăng khi vai trái còn đau.');
+    expect(leadText('Tránh squat sâu (gối phải thoái hóa nhẹ.) Đây là lịch:')).toBe('Tránh squat sâu (gối phải thoái hóa nhẹ.)');
+  });
+
+  it('đoạn quá ngắn là mẩu vụn; chữ rỗng hay chỉ có dấu câu: không có lead', () => {
+    expect('Đau.'.length).toBeLessThan(LEAD_MIN_CHARS);
+    expect(leadText('Đau.')).toBeUndefined();
+    expect(leadText('Đau thì dừng.')).toBe('Đau thì dừng.');
+    expect(leadText('… ! ?')).toBeUndefined();
+    expect(leadText('')).toBeUndefined();
+  });
+
+  it('dài quá 500 đơn vị: giữ trọn các câu đầu; một câu dài quá thì cắt giữa chừng có "…"', () => {
+    const sentence = (i: number) => `Câu lưu ý số ${i} nói rằng nên hỏi bác sĩ về gối và huyết áp trước khi tập các bài nặng ở phòng tập này.`;
+    const many = Array.from({ length: 8 }, (_, i) => sentence(i + 1)).join(' ');
+    const lead = leadOf(fenced(many))!;
+    expect(lead.length).toBeLessThanOrEqual(LIMITS.notesChars);
+    expect(lead.startsWith(sentence(1))).toBe(true);
+    expect(lead.endsWith('này.')).toBe(true);
+    const one = `Hỏi bác sĩ ${'rất '.repeat(170)}kỹ trước khi tập.`;
+    expect(one.length).toBeGreaterThan(LIMITS.notesChars);
+    const cut = leadOf(fenced(one))!;
+    expect(cut.length).toBe(LIMITS.notesChars);
+    expect(cut.endsWith('…')).toBe(true);
+  });
+
+  it('đoạn lưu ý dài quá 1.000 ký tự (dán cả cuộc trò chuyện): không có lead, lịch vẫn đọc được', () => {
+    const chat = Array.from({ length: 30 }, (_, i) => `Câu hỏi ${i + 1}: bạn tập mấy buổi mỗi tuần và có đau chỗ nào không?`).join('\n');
+    expect(chat.length).toBeGreaterThan(LEAD_RAW_MAX);
+    expect(leadOf(fenced(chat))).toBeUndefined();
+    expect(leadOf(fenced('x'.repeat(10 * LEAD_RAW_MAX) + '.'))).toBeUndefined();
+  });
+
+  it('nháy cong trong lời giữ nguyên, kể cả khi khối lịch phải đổi nháy cong mới đọc được', () => {
+    let n = 0;
+    const curlyJson = FULL.replace(/"/g, () => (n++ % 2 ? '”' : '“'));
+    const lead = 'Bài “đạp đùi” chỉ gập gối tới 90 độ vì gối phải còn đau.';
+    const r = parse(`${lead}\n${curlyJson}`);
+    expect(okPlan(r).title).toBe(FULL_PLAN.title);
+    expect(r.ok && r.lead).toBe(lead);
+  });
+
+  it('dấu { và chữ "format" trong lời không làm lệch lịch hay lead', () => {
+    const lead = 'Tránh bài {squat sâu} vì gối, và đừng sửa “format”: “orbit.workout” trong file.';
+    const r = parse(fenced(lead));
+    expect(okPlan(r)).toEqual(FULL_PLAN);
+    expect(r.ok && r.lead).toBe(lead);
+    // Dấu hiệu thật (nháy thẳng) trong lời SAU khối: không phải khối, không làm lệch lịch.
+    const r2 = parse(fenced(KNEE, 'Đừng sửa dòng "format": "orbit.workout" nhé, hãy hỏi bác sĩ nếu đau.'));
+    expect(okPlan(r2)).toEqual(FULL_PLAN);
+  });
+
+  it('dán nối hai phần: lead lấy từ phần đầu', () => {
+    const text = fenced(KNEE);
+    const cut = text.indexOf('"days"');
+    expect(leadOf(`${text.slice(0, cut)}\n(còn tiếp)\n${text.slice(cut)}`)).toBe(KNEE);
+  });
+
+  it('lịch không đọc được: không có lead, lời báo lỗi như cũ', () => {
+    const r = parse(fenced(KNEE).replace('"weeks": 6', '"weeks": 0'));
+    expect(r.ok).toBe(false);
+    expect('lead' in r).toBe(false);
+  });
+
+  it('mẫu 2b (năm câu, 531 ký tự): giữ bốn câu lưu ý, bỏ câu cuối nói về lịch', () => {
+    const r = parsePlan(mauText('2b'));
+    expect(r.ok).toBe(true);
+    const lead = r.ok ? r.lead! : '';
+    expect(lead.startsWith('Trước khi tập: bạn đang dùng thuốc huyết áp')).toBe(true);
+    expect(lead.endsWith('thì dừng lại và báo bác sĩ.')).toBe(true);
+    expect(lead).not.toContain('squat sâu');
+    expect(lead.length).toBeLessThanOrEqual(LIMITS.notesChars);
+  });
+
+  it('mẫu 4a, 4d giữ lời lưu ý, bỏ câu chào và câu kể việc; 4c, 4f chỉ có câu kể việc: không có lead', () => {
+    const lead = (n: string) => {
+      const r = parsePlan(mauText(n));
+      return r.ok ? r.lead : 'lỗi';
+    };
+    expect(lead('4a')).toMatch(/^Một lưu ý nhỏ về gối trái: .* dừng bài đó ngay\.$/);
+    expect(lead('4d')).toMatch(/^Đau cùng một gối hai buổi liền .* trước khi tập tiếp\.$/);
+    expect(lead('4c')).toBeUndefined();
+    expect(lead('4f')).toBeUndefined();
+  });
+});
+
+describe('Nhiều khối lịch: khối cuối thắng', () => {
+  const ANSWER = `Gối phải còn đau thì hỏi bác sĩ trước khi tập chân.\n\`\`\`json\n${FULL}\n\`\`\``;
+
+  it('dán cả cuộc trò chuyện (lời nhắc của app có khối ví dụ, rồi câu trả lời): nhập câu trả lời, không nhập khối ví dụ', () => {
+    const prompt = buildPrompt(CATALOG, { today: '2026-12-15' });
+    expect(prompt).toContain('"format": "orbit.workout"');
+    const chat = `${prompt}\n\nClaude: Bạn bao nhiêu tuổi, tập bao lâu rồi?\n\nTôi: 35 tuổi, gối phải hay đau.\n\n${ANSWER}`;
+    const r = parse(chat);
+    expect(okPlan(r)).toEqual(FULL_PLAN);
+    // Đoạn từ câu sức khỏe trong lời nhắc tới lời Claude dài quá 1.000 ký tự: không đoán lead.
+    expect(r.ok && r.lead).toBeUndefined();
+    // Chỉ dán lời nhắc (khối ví dụ là khối duy nhất): vẫn đọc khối đó như trước.
+    expect(okPlan(parse(prompt)).title).toBe('Toàn thân 3 buổi trên máy');
+  });
+
+  it('lời nhắc rồi câu trả lời bị cắt hay lỗi chữ: báo lỗi của câu trả lời, không lặng lẽ nhập khối ví dụ', () => {
+    const prompt = buildPrompt(CATALOG, { today: '2026-12-15' });
+    const cut = parse(`${prompt}\n\n\`\`\`json\n${FULL.slice(0, FULL.indexOf('"days"'))}`);
+    expect(cut.ok).toBe(false);
+    expect(!cut.ok && cut.truncated).toBe(true);
+    const bad = parse(`${prompt}\n\n\`\`\`json\n${FULL.replace('"weeks": 6,', '"weeks": 6')}\n\`\`\``);
+    expect(errorsOf(bad).map((e) => e.code)).toEqual(['bad-json']);
+  });
+
+  it('câu trả lời rồi một mẩu nhỏ phía sau (khối chỉ có "format", hay JSON không có dấu hiệu): vẫn nhập câu trả lời', () => {
+    expect(okPlan(parse(`${ANSWER}\n\nNếu muốn, dán thêm dòng này: { "format": "orbit.workout", "version": 1 }`))).toEqual(FULL_PLAN);
+    expect(okPlan(parse(`${ANSWER}\n\nVí dụ đổi bài: { "exercise": "dap-dui-may", "sets": 2 }`))).toEqual(FULL_PLAN);
+  });
+
+  it('Claude gửi bản sửa sau bản cũ: lấy bản sau', () => {
+    const fixed = pretty({ ...fullPlan(), title: 'Bản đã sửa' });
+    expect(okPlan(parse(`${ANSWER}\n\nXin lỗi, đây là bản sửa:\n\`\`\`json\n${fixed}\n\`\`\``)).title).toBe('Bản đã sửa');
+  });
+
+  it('một khối: như cũ', () => {
+    expect(okPlan(parse(ANSWER))).toEqual(FULL_PLAN);
+    expect(okPlan(parse(FULL))).toEqual(FULL_PLAN);
+  });
+});
+
+describe('Ghép lời lưu ý vào ghi chú khi lưu (mergeNotes, withLead)', () => {
+  const LEAD = 'Hỏi bác sĩ về gối phải trước khi tập. Dừng nếu đau nhói.';
+
+  it('không có lời lưu ý: ghi chú giữ nguyên; cả hai rỗng: undefined', () => {
+    expect(mergeNotes(undefined, 'Khởi động 5 phút.')).toBe('Khởi động 5 phút.');
+    expect(mergeNotes('', 'Khởi động 5 phút.\nGiãn cơ sau buổi.')).toBe('Khởi động 5 phút.\nGiãn cơ sau buổi.');
+    expect(mergeNotes(undefined, undefined)).toBeUndefined();
+    expect(mergeNotes('  ', '')).toBeUndefined();
+  });
+
+  it('chỉ có lời lưu ý: thành ghi chú; có cả hai: lời lưu ý đứng trước', () => {
+    expect(mergeNotes(LEAD, undefined)).toBe(LEAD);
+    expect(mergeNotes(LEAD, 'Khởi động 5 phút trước mỗi buổi.')).toBe(`${LEAD} Khởi động 5 phút trước mỗi buổi.`);
+  });
+
+  it('Claude nói lặp: bỏ câu của ghi chú trùng hẳn một câu của lời lưu ý (không kể hoa thường, dấu câu)', () => {
+    expect(mergeNotes(LEAD, 'Dừng nếu đau nhói! Khởi động 5 phút.')).toBe(`${LEAD} Khởi động 5 phút.`);
+    expect(mergeNotes(LEAD, 'hỏi bác sĩ về gối phải trước khi tập')).toBe(LEAD);
+    expect(mergeNotes(LEAD, LEAD)).toBe(LEAD);
+    expect(mergeNotes(LEAD, `Lưu ý chung. ${LEAD} Tuần 5 tập nhẹ.`)).toBe(`${LEAD} Lưu ý chung. Tuần 5 tập nhẹ.`);
+  });
+
+  it('so cả câu, không so mẩu chữ: "Tập nhẹ." không bị bỏ vì lời lưu ý có "tập nhẹ tay"', () => {
+    expect(mergeNotes('Gối còn đau thì tập nhẹ tay.', 'Tập nhẹ.')).toBe('Gối còn đau thì tập nhẹ tay. Tập nhẹ.');
+  });
+
+  it('ghép xong tối đa 500 đơn vị, giữ trọn các câu đầu', () => {
+    const long = Array.from({ length: 6 }, (_, i) => `Ghi chú số ${i + 1} về cách khởi động và giãn cơ trước, sau mỗi buổi tập trên máy.`).join(' ');
+    const merged = mergeNotes(LEAD, long)!;
+    expect(merged.length).toBeLessThanOrEqual(LIMITS.notesChars);
+    expect(merged.startsWith(`${LEAD} Ghi chú số 1`)).toBe(true);
+    expect(merged.endsWith('máy.')).toBe(true);
+  });
+
+  it('lời lưu ý dài không đẩy mất ghi chú: ghi chú luôn còn ít nhất nửa trần (hay cả ghi chú nếu ngắn hơn)', () => {
+    const lead = Array.from({ length: 6 }, (_, i) => `Lưu ý ${i + 1}: hỏi bác sĩ về gối và huyết áp trước khi tập các bài nặng ở máy.`).join(' ');
+    const notes = Array.from({ length: 6 }, (_, i) => `Ghi chú ${i + 1} của Claude về cách tập và nghỉ giữa các hiệp trên máy.`).join(' ');
+    expect(lead.length + notes.length).toBeGreaterThan(LIMITS.notesChars);
+    const merged = mergeNotes(lead, notes)!;
+    expect(merged.length).toBeLessThanOrEqual(LIMITS.notesChars);
+    expect(merged.startsWith('Lưu ý 1:')).toBe(true);
+    const ownPart = merged.slice(merged.indexOf('Ghi chú 1'));
+    expect(ownPart.length).toBeGreaterThanOrEqual(LIMITS.notesChars / 2 - 80);
+    // Ghi chú ngắn: còn nguyên, lời lưu ý lấy phần còn lại.
+    expect(mergeNotes(lead, 'Tuần 5 tập nhẹ.')!.endsWith(' Tuần 5 tập nhẹ.')).toBe(true);
+    expect(mergeNotes(lead, 'Tuần 5 tập nhẹ.')!.length).toBeLessThanOrEqual(LIMITS.notesChars);
+  });
+
+  it('đếm bằng đơn vị UTF-16 như bộ đọc: có emoji vẫn không quá 500, không cắt đôi emoji; nhập lại không đổi', () => {
+    const lead = Array.from({ length: 12 }, (_, i) => `💪 Lưu ý ${i + 1}: hỏi bác sĩ trước khi tập nặng 🏋️.`).join(' ');
+    const notes = Array.from({ length: 12 }, (_, i) => `🔥 Ghi chú ${i + 1} về nghỉ giữa hiệp.`).join(' ');
+    const merged = mergeNotes(lead, notes)!;
+    expect(merged.length).toBeLessThanOrEqual(LIMITS.notesChars);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(merged)).toBe(false);
+    const again = okPlan(parse(pretty({ ...fullPlan(), notes: merged })));
+    expect(again.notes).toBe(merged);
+    // Bộ đọc cắt ghi chú quá dài không cắt đôi emoji.
+    const cut = okPlan(parse(pretty({ ...fullPlan(), notes: `${'a'.repeat(LIMITS.notesChars - 1)}💪 thêm` }))).notes!;
+    expect(cut).toBe('a'.repeat(LIMITS.notesChars - 1));
+  });
+
+  it('withLead: bản sao sâu có ghi chú đã ghép, lịch đọc được không bị sửa (D-120)', () => {
+    const before = JSON.stringify(FULL_PLAN);
+    const p = withLead(FULL_PLAN, LEAD);
+    expect(p).not.toBe(FULL_PLAN);
+    expect(p.notes).toBe(`${LEAD} Khởi động 5 phút trước mỗi buổi.`);
+    expect({ ...p, notes: FULL_PLAN.notes }).toEqual(FULL_PLAN);
+    p.exercises[0].cues.push('sửa bản sao');
+    expect(JSON.stringify(FULL_PLAN)).toBe(before);
+    // Không có lời lưu ý: bản sao y như lịch đọc được; lịch không có ghi chú vẫn không có trường notes.
+    const same = withLead(FULL_PLAN, undefined);
+    expect(same).not.toBe(FULL_PLAN);
+    expect(same).toEqual(FULL_PLAN);
+    const { notes: _n, ...noNotes } = FULL_PLAN;
+    expect('notes' in withLead(noNotes, undefined)).toBe(false);
+    expect(withLead(noNotes, LEAD).notes).toBe(LEAD);
+  });
+
+  it('đọc rồi lưu: lead của lịch dán vào thành phần đầu ghi chú của bản sẽ lưu', () => {
+    const r = parse(`${LEAD}\n\`\`\`json\n${FULL}\n\`\`\``);
+    if (!r.ok) throw new Error('mong đọc được');
+    expect(withLead(r.plan, r.lead).notes).toBe(`${LEAD} Khởi động 5 phút trước mỗi buổi.`);
+    expect(r.plan.notes).toBe('Khởi động 5 phút trước mỗi buổi.');
   });
 });

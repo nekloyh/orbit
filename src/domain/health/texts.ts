@@ -4,10 +4,13 @@
  * 2. `fixRequest`: nhờ Claude sửa file JSON mà bộ đọc từ chối.
  * 3. `exportLog`: nhật ký cả chu kỳ để Claude viết chu kỳ kế tiếp; `logIssues` cho màn xem trước.
  * 4. `reviseRequest`, `injuryRequest`: nhờ Claude sửa lịch giữa chu kỳ, giữ mã bài để lịch sử nối tiếp.
+ * Bốn lời nhờ viết lịch (1, 3, 4) dùng chung luật viết lịch (`PLAN_RULES`), luật lời trước khối json (`LEAD_RULE`), phần hình
+ * minh họa (`imageGuide`) và dòng ngày bắt đầu (`startLine`), để không lệch nhau (v0.17.4).
  * Thuần: không đồng hồ, không đụng React, Dexie hay DOM.
  */
 
 import { WEEKDAYS_VI, formatDM, isISODate, weekday } from '../dates';
+import { CATALOG } from './catalog';
 import { logGoal, workLoad } from './engine';
 import { comingMonday, nameKey } from './plan';
 import { sessionStats } from './progress';
@@ -50,16 +53,45 @@ export const EXAMPLE_JSON = `{
   ]
 }`;
 
-/** Kho hình theo nhóm dụng cụ, mỗi dòng `id · tên · dụng cụ`. */
-function catalogListing(catalog: readonly Pick<CatalogEntry, 'id' | 'name' | 'equipment'>[]): string {
+/** Một bài của kho hình, đủ để kê trong lời nhờ. */
+type CatalogRef = Pick<CatalogEntry, 'id' | 'name' | 'equipment'>;
+
+/**
+ * Kho hình theo nhóm dụng cụ. `full`: mỗi bài một dòng `id · tên · dụng cụ` (lời nhờ đầu tiên). `ids`: mỗi nhóm một dòng chỉ có
+ * id (`máy: dap-dui-may, da-dui-may`), cho lời nhờ đã kèm lịch hay nhật ký, vốn đã dài.
+ */
+function catalogListing(catalog: readonly CatalogRef[], form: 'full' | 'ids'): string {
   const lines: string[] = [];
   for (const eq of EQUIPMENTS) {
     const group = catalog.filter((c) => c.equipment === eq);
     if (group.length === 0) continue;
+    if (form === 'ids') {
+      lines.push(`${eq}: ${group.map((c) => c.id).join(', ')}`);
+      continue;
+    }
     lines.push(`${eq}:`);
     for (const c of group) lines.push(`${c.id} · ${c.name} · ${c.equipment}`);
   }
   return lines.join('\n');
+}
+
+/** Luật vẽ hình cho bài ngoài kho: chuỗi SVG mà bộ lọc của app nhận, cùng một kiểu nét với hình trong kho. */
+const SVG_RULE =
+  "Bài không có trong kho thì bỏ trường \"catalog\" và thêm trường \"image\" vào chính bài đó, giá trị là một chuỗi SVG theo đúng luật: viewBox '0 0 240 140'; MỌI thuộc tính đặt trong dấu nháy đơn để chuỗi JSON khỏi cần escape; chỉ dùng thẻ svg, g, path, circle, rect; không text, không style, không script, không id; vẽ hai tư thế nhìn nghiêng, tư thế bắt đầu ở nửa trái, tư thế kết thúc ở nửa phải; người nét #17172B rộng 7, mút nét bo tròn, đầu là hình tròn đặc r 9; khung máy nét #A5A7B8 rộng 5; bộ phận chuyển động và mũi tên giữa hai tư thế màu #0F7553; đường sàn #DFDCD4; dưới 1500 ký tự.";
+
+/**
+ * Phần hình minh họa, chung cho bốn lời nhờ viết lịch: ưu tiên kho, kê kho (`form` như `catalogListing`), chỉ dùng id có trong
+ * kho, bài ngoài kho thì vẽ "image". Mẫu 4d của bench: không có danh sách thì Claude đoán id kho ("cau-mong") và mất hình.
+ */
+function imageGuide(catalog: readonly CatalogRef[], form: 'full' | 'ids'): string[] {
+  const listing = catalogListing(catalog, form);
+  const head = 'Hình minh họa: ưu tiên bài có trong kho hình của ứng dụng, ghi "catalog": "<id>" (id của bài có thể trùng id kho) và không cần "image".';
+  if (listing === '') return [head, 'Kho hình của ứng dụng đang trống, nên bài nào cũng phải vẽ "image".', SVG_RULE];
+  return [
+    head,
+    form === 'full' ? `Kho hình của ứng dụng (id · tên · dụng cụ):\n${listing}` : `Kho hình của ứng dụng (id theo dụng cụ):\n${listing}`,
+    `Chỉ ghi "catalog" bằng id có trong danh sách này, không đoán id khác. ${SVG_RULE}`,
+  ];
 }
 
 /** Mức đã biết của một bài (từ nhật ký của app), để chu kỳ mới bắt đầu từ số thật. */
@@ -90,6 +122,51 @@ function weekdayName(date: string): string {
 }
 
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * Luật viết lịch dùng chung cho bốn lời nhờ viết lịch (`buildPrompt`, `exportLog`, `reviseRequest`, `injuryRequest`), mỗi luật
+ * một dòng: một chỗ sửa để các lời nhờ không lệch nhau. `buildPrompt` đặt từng dòng vào chỗ của nó trong "Luật từng trường",
+ * ba lời nhờ kia kê cả danh sách `PLAN_RULES`.
+ */
+const RULE = {
+  /** Mức đã biết cùng khoảng lần thì dùng; khác khoảng thì ước thận trọng; chưa biết thì null. Kèm ý tìm mức trong cues (D-121). */
+  load: `- load: mức khởi đầu theo unit của bài, số không âm. Đã có mức tôi đang tập ở cùng khoảng lần: dùng đúng mức đó. Chưa biết mức: load null và thêm vào cues ý "${FIND_LOAD_CUE}"; Orbit sẽ hỏi mức khi tập. Khác khoảng lần với mức đã biết: ước thận trọng và cũng thêm ý đó.`,
+  /** Máy nào cũng có bài thay, trừ máy không có bài tương đương (gập bụng máy, cuốn tay trước cáp): khi đó [] chứ không bịa. */
+  alternatives: `- alternatives: id các bài khác trong CÙNG file này, tối đa ${LIMITS.alternatives}. Mỗi bài máy và cáp có ít nhất một bài thay thế (dùng khi máy bận), trừ khi thật sự không có bài nào thay được; khi đó để []. Bài tạ đơn, tạ đòn, thân người được để []. Bài thay thế cũng phải được khai trong exercises.`,
+  /** Chữ lớn của Hôm nay tối đa `BIG_DAY_NAME_CHARS` ký tự; nhóm cơ sau dấu hai chấm (`dayHero`). */
+  dayName: `- name của buổi: tên ngắn tối đa ${BIG_DAY_NAME_CHARS} ký tự, vì app in tên này bằng chữ rất lớn (ví dụ "Thân trên", "Đẩy", "Buổi A"). Nhóm cơ ghi sau dấu hai chấm, không tính vào ${BIG_DAY_NAME_CHARS} ký tự: "Thân trên: ngực, lưng". Không mở đầu bằng thứ trong tuần: tiến độ đếm theo số buổi nên buổi có thể rơi vào thứ khác.`,
+  /** Lịch sử và mức tạ nối theo id; hình của bài ngoài kho mang sang bằng "same". */
+  keepIds: '- Bài tập tiếp từ lịch trước (nếu có) giữ nguyên id: Orbit nối lịch sử và mức tạ theo id. Bài đó không có trong kho hình thì ghi "image": "same". Bài mới đặt id mới.',
+} as const;
+
+/** Mọi luật viết lịch dùng chung, theo thứ tự kê trong lời nhờ sửa lịch và nhật ký hết chu kỳ. */
+export const PLAN_RULES: readonly string[] = [RULE.load, RULE.alternatives, RULE.dayName, RULE.keepIds];
+
+/**
+ * Chữ trước khối json: chỉ lưu ý sức khỏe. Bộ đọc giữ lời đó vào ghi chú khi có từ nói về sức khỏe (`leadText`), lời kể việc thì
+ * bỏ; mẫu 4c của bench viết một câu tóm tắt những gì đã đổi ở đó, nên nói rõ chỗ của nó là notes.
+ */
+export const LEAD_RULE = `Trước khối json chỉ viết lưu ý sức khỏe (nếu có, tối đa ba câu, ví dụ khuyên tôi hỏi bác sĩ trước); những gì đã đổi thì ghi vào notes (dưới ${LIMITS.notesChars} ký tự). Ngoài ra không thêm chữ nào.`;
+
+/** Lời tự kiểm tra cuối các lời nhờ viết lịch: đúng những chỗ bộ đọc hay từ chối hoặc cảnh báo (mẫu 4d, 4f-loi của bench). */
+const SELF_CHECK =
+  'Trước khi gửi, tự kiểm tra: mọi id được nhắc đến đều có trong exercises; mọi "catalog" đều có trong kho hình; mỗi mục có đúng một trong reps và sec; bài máy và cáp có bài thay thế nếu có bài thay được; JSON hợp lệ, không chú thích, không dấu phẩy thừa.';
+
+/** Cách gửi lịch viết lại (sửa giữa chu kỳ, chu kỳ kế tiếp): cả lịch trong một khối json, rồi luật chữ trước khối. */
+const RESEND = `- Gửi TOÀN BỘ lịch mới, cùng định dạng orbit.workout version 1 như lịch hiện tại, trong MỘT khối \`\`\`json (đặt trong một artifact cũng được, tôi bấm nút sao chép). ${LEAD_RULE}`;
+
+/**
+ * Dòng startDate theo hôm nay (YYYY-MM-DD). Lịch mới (`thứ Hai`) ưu tiên thứ Hai tới; lịch sửa giữa chu kỳ (`hôm nay`) ưu tiên
+ * hôm nay. Không có ngày hợp lệ thì một dòng chung không có ngày.
+ */
+function startLine(today: string | undefined, prefer: 'thứ Hai' | 'hôm nay'): string {
+  if (!isISODate(today)) {
+    return prefer === 'thứ Hai' ? '- startDate: ngày có thật, dạng YYYY-MM-DD, nên là thứ Hai của tuần bắt đầu tập.' : '- startDate: ngày tôi tập tiếp, dạng YYYY-MM-DD.';
+  }
+  const monday = comingMonday(today);
+  if (prefer === 'hôm nay') return `- startDate: ${today} nếu tôi tập tiếp ngay (hôm nay là ${weekdayName(today)}), hoặc thứ Hai tới (${monday}); dạng YYYY-MM-DD.`;
+  return `- startDate: ngày có thật, dạng YYYY-MM-DD. Hôm nay là ${weekdayName(today)} ${today}; ghi thứ Hai tới (${monday}), hoặc hôm nay nếu tôi muốn bắt đầu ngay.`;
+}
 
 /** "12–15 lần", "12 lần", "30 giây"; không biết khoảng thì "". */
 function rangeLabel(k: Pick<KnownLoad, 'reps' | 'sec'>): string {
@@ -154,12 +231,7 @@ export function knownLoads(plans: readonly { id: string; plan: Plan }[], session
  * Lời nhờ đầu tiên: Claude hỏi năm nhóm câu, rồi trả đúng một đối tượng JSON. Có `ctx` thì nói hôm nay và thứ Hai tới để Claude
  * đặt `startDate`, và kê mức đã biết (`knownLoads`) để chu kỳ mới bắt đầu từ số thật.
  */
-export function buildPrompt(catalog: readonly Pick<CatalogEntry, 'id' | 'name' | 'equipment'>[], ctx?: PromptContext): string {
-  const listing = catalogListing(catalog);
-  const catalogPart =
-    listing === ''
-      ? 'Kho hình của ứng dụng đang trống, nên bài nào cũng phải vẽ "image".'
-      : `Kho hình của ứng dụng (id · tên · dụng cụ):\n${listing}`;
+export function buildPrompt(catalog: readonly CatalogRef[], ctx?: PromptContext): string {
   const today = isISODate(ctx?.today) ? ctx.today : null;
   const monday = today ? comingMonday(today) : null;
   const known = ctx?.knownLoads ? knownLine(ctx.knownLoads) : '';
@@ -172,9 +244,9 @@ export function buildPrompt(catalog: readonly Pick<CatalogEntry, 'id' | 'name' |
       : '3. Mấy buổi mỗi tuần, mỗi buổi bao nhiêu phút, rảnh những thứ nào trong tuần.',
     '4. Phòng tập có những máy nào, chồng tạ ghi kg hay chỉ đánh số nấc, mỗi nấc bao nhiêu kg nếu biết; mức đang tập được ở các máy đã quen (ví dụ đạp đùi 60 kg × 12), máy chưa biết mức thì cứ nói chưa biết. Mời tôi gửi ảnh máy và ảnh nhãn chồng tạ nếu tiện, để bạn đặt đúng unit và step.',
     '5. Chấn thương, chỗ hay đau, bệnh nền, thuốc đang dùng. Nếu có điều gì cần bác sĩ đồng ý trước khi tập, hãy nói thẳng và khuyên tôi đi khám trước.',
-    ...(known ? [`Mức tôi đang tập, Orbit ghi từ các buổi gần nhất (bài có trong lịch mới thì lấy mức của đúng khoảng lần đó làm load, khỏi hỏi lại; khoảng lần khác thì quy đổi cho hợp): ${known}.`] : []),
+    ...(known ? [`Mức tôi đang tập, Orbit ghi từ các buổi gần nhất (đặt load theo luật load bên dưới, khỏi hỏi lại): ${known}.`] : []),
     '',
-    `Có đủ câu trả lời thì viết một chu kỳ 4 đến 6 tuần, ưu tiên bài trên máy. Trả lời bằng MỘT đối tượng JSON trong một khối \`\`\`json, định dạng orbit.workout, version 1 (đặt JSON trong một artifact cũng được: tôi bấm nút sao chép của artifact, trên iPhone cách này dễ nhất). Trước khối đó bạn được viết tối đa ba câu lưu ý về sức khỏe nếu cần (ví dụ khuyên tôi hỏi bác sĩ trước); ngoài ra không thêm chữ nào. Ví dụ đúng:`,
+    `Có đủ câu trả lời thì viết một chu kỳ 4 đến 6 tuần, ưu tiên bài trên máy. Trả lời bằng MỘT đối tượng JSON trong một khối \`\`\`json, định dạng orbit.workout, version 1 (đặt JSON trong một artifact cũng được: tôi bấm nút sao chép của artifact, trên iPhone cách này dễ nhất). ${LEAD_RULE} Ví dụ đúng:`,
     '```json',
     EXAMPLE_JSON,
     '```',
@@ -187,27 +259,24 @@ export function buildPrompt(catalog: readonly Pick<CatalogEntry, 'id' | 'name' |
     `- setup: chỉ TÊN các chỗ chỉnh của máy (ghế, tựa lưng, đệm đùi), tối đa ${LIMITS.setup}, không ghi số.`,
     `- regions: chỉ chọn trong chín vùng: ${REGIONS.join(', ')}.`,
     `- cues: 2 đến 3 ý ngắn (thêm ý tìm mức nếu cần), mỗi ý dưới ${LIMITS.cueChars} ký tự.`,
-    `- alternatives: id các bài khác trong CÙNG file này, tối đa ${LIMITS.alternatives}. Mỗi bài máy và cáp có ít nhất một bài thay thế (dùng khi máy bận); bài tạ đơn, tạ đòn, thân người được để []. Bài thay thế cũng phải được khai đầy đủ trong exercises.`,
-    `- items: sets là số nguyên từ 1 đến ${LIMITS.sets}. reps là [đáy, đỉnh], số nguyên từ 1 đến 100, đáy không lớn hơn đỉnh; hoặc sec là số giây nguyên từ 5 đến 600 với bài giữ tư thế; chỉ ghi đúng một trong hai. load là mức khởi đầu theo unit của bài (số không âm). Bài chưa biết mức: load null và thêm vào cues ý "${FIND_LOAD_CUE}"; Orbit sẽ hỏi mức khi tập. restSec là số giây nghỉ nguyên từ 0 đến 600.`,
+    RULE.alternatives,
+    `- items: sets là số nguyên từ 1 đến ${LIMITS.sets}. reps là [đáy, đỉnh], số nguyên từ 1 đến 100, đáy không lớn hơn đỉnh; hoặc sec là số giây nguyên từ 5 đến 600 với bài giữ tư thế; chỉ ghi đúng một trong hai. load theo luật ngay dưới. restSec là số giây nghỉ nguyên từ 0 đến 600.`,
+    RULE.load,
     '- weekdays: 1 là thứ Hai, 7 là Chủ nhật; số phần tử bằng daysPerWeek.',
     '- days: mỗi phần tử là một buổi tập. Ứng dụng đi lần lượt qua các buổi theo thứ tự rồi quay vòng, mỗi tuần tập daysPerWeek buổi.',
-    `- name của buổi: tên ngắn tối đa ${BIG_DAY_NAME_CHARS} ký tự (ví dụ "Thân trên", "Đẩy", "Buổi A"), vì app in tên này bằng chữ rất lớn. Muốn ghi nhóm cơ thì thêm sau dấu hai chấm (phần trước dấu hai chấm vẫn tối đa ${BIG_DAY_NAME_CHARS} ký tự), app in phần sau ở dòng dưới: "Thân trên: ngực, lưng". Không mở đầu bằng thứ trong tuần: tiến độ đếm theo số buổi nên buổi có thể rơi vào thứ khác.`,
-    '- notes (không bắt buộc): một đoạn ghi chú chung cho cả chu kỳ, dưới 500 ký tự. Lưu ý sức khỏe dài hơn ba câu thì viết vào đây, không viết vào title hay cues.',
-    today && monday
-      ? `- startDate: ngày có thật, dạng YYYY-MM-DD. Hôm nay là ${weekdayName(today)} ${today}; ghi thứ Hai tới (${monday}), hoặc hôm nay nếu tôi muốn bắt đầu ngay.`
-      : '- startDate: ngày có thật, dạng YYYY-MM-DD, nên là thứ Hai của tuần bắt đầu tập.',
+    RULE.dayName,
+    `- notes (không bắt buộc): một đoạn ghi chú chung cho cả chu kỳ, dưới ${LIMITS.notesChars} ký tự. Lưu ý sức khỏe dài hơn ba câu thì viết vào đây, không viết vào title hay cues.`,
+    startLine(ctx?.today, 'thứ Hai'),
     '- deloadWeeks: số thứ tự các tuần nên nhẹ hơn. Ứng dụng tự giảm số hiệp, bạn không viết bài nhẹ.',
     `- Giới hạn: tối đa ${LIMITS.exercises} bài, ${LIMITS.days} buổi, ${LIMITS.itemsPerDay} bài mỗi buổi, ${LIMITS.weeks} tuần; tên bài tối đa ${LIMITS.nameChars} ký tự.`,
     '- Ứng dụng tự lo việc tăng giảm tạ theo từng buổi, đừng ghi quy tắc tiến triển.',
+    RULE.keepIds,
     '',
-    'Hình minh họa: ưu tiên bài có trong kho hình của ứng dụng và ghi "catalog": "<id>" (id của bài có thể trùng id kho). Bài đã có "catalog" thì không cần "image".',
-    catalogPart,
-    "Bài không có trong kho thì bỏ trường \"catalog\" và thêm trường \"image\" vào chính bài đó, giá trị là một chuỗi SVG theo đúng luật: viewBox '0 0 240 140'; MỌI thuộc tính đặt trong dấu nháy đơn để chuỗi JSON khỏi cần escape; chỉ dùng thẻ svg, g, path, circle, rect; không text, không style, không script, không id; vẽ hai tư thế nhìn nghiêng, tư thế bắt đầu ở nửa trái, tư thế kết thúc ở nửa phải; người nét #17172B rộng 7, mút nét bo tròn, đầu là hình tròn đặc r 9; khung máy nét #A5A7B8 rộng 5; bộ phận chuyển động và mũi tên giữa hai tư thế màu #0F7553; đường sàn #DFDCD4; dưới 1500 ký tự.",
-    'Nếu tôi gửi nhật ký của chu kỳ trước: bài giữ lại từ đó mà không có trong kho thì ghi "image": "same".',
+    ...imageGuide(catalog, 'full'),
     '',
     'Nếu câu trả lời quá dài cho một tin nhắn: dừng ở cuối một bài hoặc một mục, đóng khối mã rồi viết "còn tiếp" trên một dòng riêng. Khi tôi nhắn "tiếp", mở một khối \`\`\`json mới và viết nối từ đúng ký tự kế tiếp của JSON: không lặp lại chữ đã gửi, không bắt đầu lại đối tượng từ đầu.',
     '',
-    'Trước khi gửi, tự kiểm tra: mọi id được nhắc đến đều có trong exercises; mỗi mục có đúng một trong reps và sec; bài máy và cáp đều có bài thay thế; JSON hợp lệ, không chú thích, không dấu phẩy thừa.',
+    SELF_CHECK,
   ].join('\n');
 }
 
@@ -550,6 +619,21 @@ function planBlock(plan: Plan): string[] {
   return ['', 'Lịch hiện tại (hình đã thay bằng "catalog" hoặc "same", giữ nguyên khi dùng lại bài):', '```json', JSON.stringify(planForExport(plan)), '```'];
 }
 
+/** Bối cảnh của lời nhờ viết lại lịch (sửa giữa chu kỳ, chu kỳ kế tiếp): hôm nay (YYYY-MM-DD) và kho hình (mặc định kho của app). */
+export interface RewriteContext {
+  today?: string;
+  catalog?: readonly CatalogRef[];
+}
+
+/**
+ * Phần luật của lời nhờ viết lại lịch, sau câu dẫn `head`: cách gửi, các dòng riêng của lời nhờ (`own`), ngày bắt đầu, luật viết
+ * lịch chung (`PLAN_RULES`) và hình minh họa với kho kê gọn chỉ id. Không kèm lời tự kiểm tra của `buildPrompt`: lời nhờ đã mang
+ * lịch hay nhật ký nên dài sẵn, và hai chỗ hay sai (bài thay thế chưa khai, id kho đoán) đã có trong luật.
+ */
+function rewriteRules(head: string, own: readonly string[], start: string, catalog: readonly CatalogRef[]): string[] {
+  return ['', head, RESEND, ...own, start, ...PLAN_RULES, '', ...imageGuide(catalog, 'ids')];
+}
+
 /** Câu trả lời thêm lúc chép nhật ký hết chu kỳ. Ô để trống thì không chép. */
 export interface LogAnswers {
   goalChanged?: string;
@@ -565,14 +649,20 @@ const ANSWER_LABELS: [keyof LogAnswers, string][] = [
   ['dislikes', 'Bài không thích'],
 ];
 
-/** Nhật ký cả chu kỳ ở dạng chữ thường, kèm lịch hiện tại, để Claude viết chu kỳ kế tiếp. */
-export function exportLog(input: {
-  plan: Plan;
-  sessions: Session[];
-  metrics: BodyMetric[];
-  setups: MachineSetup[];
-  answers?: LogAnswers;
-}): string {
+/**
+ * Nhật ký cả chu kỳ ở dạng chữ thường, kèm lịch hiện tại, để Claude viết chu kỳ kế tiếp: lời nhờ, luật viết lịch (như
+ * `buildPrompt`, kho kê gọn), số liệu, lịch hiện tại. `ctx.today` (YYYY-MM-DD) để Claude đặt startDate là thứ Hai tới.
+ */
+export function exportLog(
+  input: {
+    plan: Plan;
+    sessions: Session[];
+    metrics: BodyMetric[];
+    setups: MachineSetup[];
+    answers?: LogAnswers;
+  },
+  ctx?: RewriteContext,
+): string {
   const { plan } = input;
   const done = doneOf(input.sessions);
   const total = plan.weeks * plan.schedule.daysPerWeek;
@@ -580,7 +670,9 @@ export function exportLog(input: {
 
   out.push(
     'Hãy viết chu kỳ tập kế tiếp cho tôi, cùng định dạng orbit.workout như lịch hiện tại, dựa trên các số liệu thật dưới đây. Giữ những bài đã tiến bộ, cân nhắc lại những bài đứng yên hoặc làm tôi đau.',
+    ...rewriteRules('Khi viết:', ['- weeks: 4 đến 6 tuần.'], startLine(ctx?.today, 'thứ Hai'), ctx?.catalog ?? CATALOG),
     '',
+    'Số liệu cả chu kỳ:',
     `Chu kỳ: ${plan.title}`,
   );
   if (done.length === 0) {
@@ -627,19 +719,31 @@ const REVISE_WHY: Record<ReviseReason, string> = {
   khác: 'lý do tôi ghi dưới đây',
 };
 
-const REVISE_EXTRA: Record<ReviseReason, string | null> = {
-  'mục tiêu': 'Tôi chưa nói rõ mục tiêu mới thì hỏi tôi trước.',
-  'chấn thương':
-    'Nếu đau kéo dài, sưng, tê, hay đau tăng khi tập: nói thẳng và khuyên tôi đi khám trước khi tập tiếp. Bỏ hoặc thay các bài dồn lực lên chỗ đau, chỉ giữ bài không làm đau.',
-  'lịch bận': 'Giữ các bài chính, bớt bài phụ hoặc bớt buổi; tôi chưa nói còn rảnh mấy buổi, mỗi buổi bao nhiêu phút thì hỏi tôi trước.',
-  khác: null,
-};
+/**
+ * Lời dặn riêng của từng lý do. `said`: đã có "Lời của tôi"; khi đó không bảo Claude hỏi lại điều có thể đã nói ở đó (mẫu 4c của
+ * bench: lời ghi đã nói 2 buổi, 45 phút mà lời nhờ vẫn bảo "chưa nói thì hỏi tôi trước").
+ */
+function reviseExtra(reason: ReviseReason, said: boolean): string | null {
+  switch (reason) {
+    case 'mục tiêu':
+      return said ? null : 'Tôi chưa nói mục tiêu mới: hỏi tôi trước.';
+    case 'chấn thương':
+      return 'Nếu đau kéo dài, sưng, tê, hay đau tăng khi tập: nói thẳng và khuyên tôi đi khám trước khi tập tiếp. Bỏ hoặc thay các bài dồn lực lên chỗ đau, chỉ giữ bài không làm đau.';
+    case 'lịch bận':
+      return said
+        ? 'Giữ các bài chính, bớt bài phụ hoặc bớt buổi cho vừa lịch tôi nói ở trên.'
+        : 'Giữ các bài chính, bớt bài phụ hoặc bớt buổi. Tôi chưa nói còn rảnh mấy buổi mỗi tuần, mỗi buổi bao nhiêu phút: hỏi tôi trước.';
+    default:
+      return null;
+  }
+}
 
 /**
- * Lời nhờ Claude sửa lịch đang dùng giữa chu kỳ: lý do, luật giữ mã bài (lịch sử và mức tạ nối theo mã), số liệu đến nay (như
- * nhật ký hết chu kỳ, không cân nặng) và lịch hiện tại. `ctx.today` (YYYY-MM-DD) để gợi ý ngày bắt đầu của lịch đã sửa.
+ * Lời nhờ Claude sửa lịch đang dùng giữa chu kỳ: lý do, luật viết lịch (như `buildPrompt`, kèm luật giữ mã bài và giữ mức, kho
+ * kê gọn), số liệu đến nay (như nhật ký hết chu kỳ, không cân nặng) và lịch hiện tại. `ctx.today` (YYYY-MM-DD) để gợi ý ngày bắt
+ * đầu của lịch đã sửa; `ctx.catalog` mặc định là kho của app.
  */
-export function reviseRequest(plan: Plan, sessions: readonly Session[], reason: ReviseReason, note?: string, ctx?: { today?: string }): string {
+export function reviseRequest(plan: Plan, sessions: readonly Session[], reason: ReviseReason, note?: string, ctx?: RewriteContext): string {
   const done = doneOf(sessions);
   const per = Math.max(1, Math.floor(plan.schedule.daysPerWeek) || 1);
   const total = plan.weeks * per;
@@ -651,18 +755,17 @@ export function reviseRequest(plan: Plan, sessions: readonly Session[], reason: 
     `Tôi đang tập dở chu kỳ "${plan.title}": đã tập ${done.length} / ${total} buổi${leftWeeks > 0 ? `, còn khoảng ${leftWeeks} tuần` : ''}. Hãy sửa lịch này vì ${reason === 'khác' && !said ? 'một lý do khác (hỏi tôi trước khi sửa)' : why}.`,
   ];
   if (said) out.push(`Lời của tôi: ${said}`);
-  const extra = REVISE_EXTRA[reason];
+  const extra = reviseExtra(reason, said !== '');
   if (extra) out.push(extra);
-  const start = isISODate(ctx?.today) ? `startDate: ${ctx.today} nếu tôi tập tiếp ngay` : 'startDate: ngày tôi tập tiếp, dạng YYYY-MM-DD';
-  out.push(
-    '',
-    'Khi sửa:',
-    '- Gửi lại TOÀN BỘ lịch, cùng định dạng orbit.workout version 1 như lịch hiện tại, trong MỘT khối ```json (đặt trong một artifact cũng được, tôi bấm nút sao chép).',
-    '- Bài vẫn tập thì giữ nguyên id: Orbit nối lịch sử và mức tạ theo id. Bài mới thì đặt id mới. Bài giữ lại mà không có trong kho thì "image": "same".',
-    '- load của bài giữ lại để null: Orbit tự lấy mức đã tập gần nhất. Chỉ ghi số khi muốn đổi mức.',
-    `- weeks: ${leftWeeks > 0 ? `số tuần còn lại (khoảng ${leftWeeks})` : 'số tuần của đợt mới'}, hoặc 4 đến 6 tuần nếu đổi nhiều. ${start}.`,
-    '- Thiếu thông tin thì hỏi tôi trước, mỗi lần một câu, rồi mới viết lịch.',
-  );
+  const own = [
+    said
+      ? '- Điều "Lời của tôi" đã nói thì dùng luôn, không hỏi lại: đủ thông tin thì viết lịch ngay. Chỉ hỏi điều còn thiếu, mỗi lần một câu.'
+      : '- Thiếu thông tin thì hỏi tôi trước, mỗi lần một câu, rồi mới viết lịch.',
+    // Ngoại lệ có chủ ý của RULE.load: bài giữ lại cùng khoảng lần thì Orbit mang mức đã tập sang (carriedLoad), nên null là đúng.
+    '- Riêng khi sửa, khác với luật load bên dưới: bài giữ lại mà khoảng lần không đổi thì để load null và không cần thêm ý tìm mức, vì Orbit tự lấy mức đã tập gần nhất. Chỉ ghi số khi muốn đổi mức.',
+    `- weeks: ${leftWeeks > 0 ? `số tuần còn lại (khoảng ${leftWeeks})` : 'số tuần của đợt mới'}, hoặc 4 đến 6 tuần nếu đổi nhiều.`,
+  ];
+  out.push(...rewriteRules('Khi sửa:', own, startLine(ctx?.today, 'hôm nay'), ctx?.catalog ?? CATALOG));
   if (done.length > 0) {
     out.push('', 'Số liệu đến nay:');
     const minutes = minutesLine(plan, done);
@@ -676,7 +779,7 @@ export function reviseRequest(plan: Plan, sessions: readonly Session[], reason: 
 }
 
 /** Lời nhờ sửa lịch khi một vùng đau nhiều buổi liền (`NextSession.painAlert`): `reviseRequest` lý do chấn thương, kèm vùng và ngày. */
-export function injuryRequest(plan: Plan, sessions: readonly Session[], alert: PainAlert, note?: string, ctx?: { today?: string }): string {
+export function injuryRequest(plan: Plan, sessions: readonly Session[], alert: PainAlert, note?: string, ctx?: RewriteContext): string {
   const days = alert.dates.map(formatDM).join(', ');
   const head = `Tôi bị đau ${alert.region} ${alert.sessions} buổi liền${days ? ` (${days})` : ''}.`;
   return reviseRequest(plan, sessions, 'chấn thương', note ? `${head} ${note}` : head, ctx);

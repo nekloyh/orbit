@@ -1,6 +1,6 @@
 /**
  * M-34: bảng trượt làm mọi thứ bên dưới trơ (inert), dù bên dưới là tab, trang chồng, màn Ghi hay một bảng khác; chỉ bảng trên
- * cùng dùng được (src/ui/inert.ts). Thanh thông báo và vùng đọc giờ nghỉ (`data-inert-keep`) không trơ để vẫn được đọc. Đóng bảng thì phần bên dưới
+ * cùng dùng được (src/ui/inert.ts). v0.17.4: trang cũng là một lớp, trang mở chồng lên trang thì trang dưới trơ. Thanh thông báo và vùng đọc giờ nghỉ (`data-inert-keep`) không trơ để vẫn được đọc. Đóng bảng thì phần bên dưới
  * dùng lại được và tiêu điểm về nút đã mở bảng.
  * Bảng mở bằng bàn phím (focus rồi Enter): WebKit không đặt tiêu điểm lên nút khi bấm chuột, nên "nút đã mở bảng" chỉ chắc chắn
  * khi đi bằng phím. Tên file kết thúc bằng `a11y.spec.ts` nên chạy ở cả hai project (iPhone 12 mini và Galaxy S9+).
@@ -164,4 +164,64 @@ test('Sức khỏe: bảng trên màn Đang tập làm màn trơ trừ vùng đ�
   await expect(item).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(daySheet).toHaveCount(0);
+});
+
+test('trang trên trang (Cài đặt rồi Sao lưu): trang dưới trơ, chỉ trang trên cùng dùng được; đóng thì Cài đặt dùng lại được và tiêu điểm về dòng đã mở', async ({
+  app: page,
+}) => {
+  await finishOnboarding(page);
+  await openSettings(page);
+  const settings = page.getByRole('region', { name: 'Cài đặt' });
+  await expect(settings).toBeVisible();
+  const settingsBack = settings.getByRole('button', { name: 'Quay lại' });
+  const row = settings.getByRole('button', { name: /Sao lưu và khôi phục/ });
+  expect(await inInert(settings)).toBe(false);
+
+  await byKeyboard(page, row);
+  const backup = page.getByRole('region', { name: 'Sao lưu', exact: true });
+  await expect(backup).toBeVisible();
+  // Tiêu điểm vào trang mới, không ở lại dòng đã mở trang (dòng đó đã trơ).
+  await expect(backup).toBeFocused();
+  expect(await inInert(settings)).toBe(true);
+  expect(await inInert(backup)).toBe(false);
+  expect(await takesFocus(row)).toBe(false);
+  expect(await takesFocus(settingsBack)).toBe(false);
+  const backupBack = backup.getByRole('button', { name: 'Quay lại' });
+  expect(await takesFocus(backupBack)).toBe(true);
+  // Nền vẫn trơ như khi chỉ có một trang.
+  await expect(page.getByTestId('app-background')).toHaveAttribute('inert', '');
+
+  await page.keyboard.press('Enter');
+  await expect(backup).toHaveCount(0);
+  await expect(row).toBeFocused();
+  expect(await inInert(settings)).toBe(false);
+  await expect(page.getByTestId('app-background')).toHaveAttribute('inert', '');
+
+  // Đóng nốt Cài đặt: hết lớp, tiêu điểm về nút đã mở Cài đặt (mở bằng chuột thì WebKit không đặt tiêu điểm lên nút đó).
+  await byKeyboard(page, settingsBack);
+  await expect(settings).toHaveCount(0);
+  await expect(page.locator('[inert]')).toHaveCount(0);
+});
+
+test('Sức khỏe: màn Đang tập là một lớp: mở thì tiêu điểm vào màn, mọi thứ ngoài màn trơ trừ thanh thông báo; vùng đọc giờ nghỉ dùng được; đóng thì tiêu điểm về nút Bắt đầu', async ({
+  app: page,
+}) => {
+  await openHealth(page, { demo: true });
+  const start = page.getByTestId('health-start');
+  await byKeyboard(page, start);
+  const session = page.getByRole('region', { name: 'Đang tập' });
+  await expect(session).toBeVisible();
+  await expect(session).toBeFocused();
+  // Cả #root (tab, thanh tab và mọi thứ vẽ tại chỗ) trơ, không chỉ khung nền.
+  expect(await inInert(page.locator('#root'))).toBe(true);
+  expect(await inInert(session)).toBe(false);
+  await page.getByTestId('set-tick-0').click();
+  await expect(page.getByTestId('rest-pill')).toBeVisible();
+  expect(await inInert(page.getByTestId('rest-live'))).toBe(false);
+  expect(await takesFocus(page.getByTestId('rest-skip'))).toBe(true);
+
+  await byKeyboard(page, session.getByRole('button', { name: 'Quay lại' }));
+  await expect(session).toHaveCount(0);
+  await expect(page.locator('[inert]')).toHaveCount(0);
+  await expect(start).toBeFocused();
 });

@@ -42,9 +42,9 @@ describe('D-63 khung tab', () => {
     expect(src).toContain('HOLD_MS = 500');
   });
 
-  it('thông báo nổi cách thanh tab 10 pt: đáy = --nav-bottom + 56 + 10', () => {
+  it('thông báo nổi cách thanh tab 10 pt: đáy = --nav-bottom + 56 + 10 (trừ khi bảng bật toastAbove đặt --toast-bottom)', () => {
     const src = read('app/Overlays.tsx');
-    expect(src).toContain("bottom: 'calc(var(--nav-bottom) + 66px)'");
+    expect(src).toContain("bottom: 'var(--toast-bottom, calc(var(--nav-bottom) + 66px))'");
     expect(src).not.toContain('insight-card');
     const css = read('index.css');
     expect(css).toMatch(/--nav-bottom: max\(22px, calc\(var\(--safe-bottom\) - 12px\)\);/);

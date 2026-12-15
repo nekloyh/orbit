@@ -1,6 +1,6 @@
 /**
  * Đồng hồ nghỉ giữa hiệp. Lưu GIỜ KẾT THÚC (mốc thời gian), không lưu số giây còn lại: màn tắt, tab ngủ hay vẽ lại cũng không làm
- * đồng hồ lệch; quay lại màn thì kiểm ngay. Hết giờ: bíp ngắn (WebAudio, tạo ngay trong cú chạm ✓ để qua luật tự phát của
+ * đồng hồ lệch; quay lại màn thì kiểm ngay. Hết giờ: ba tiếng bíp dưới 1 giây (WebAudio, tạo ngay trong cú chạm ✓ để qua luật tự phát của
  * trình duyệt), rung 200 ms, dải "Hết giờ nghỉ" 3 giây, rồi lặng thành viên "Nghỉ quá 0:12" đếm giờ nghỉ quá tới khi người dùng
  * tích hiệp (begin), sang bài (dismiss) hay chạm để ẩn. Mọi bước âm thanh nằm trong try/catch.
  *
@@ -28,23 +28,46 @@ function makeAudio(): AudioContext | null {
   }
 }
 
-/** Hai tiếng bíp 880 Hz, mỗi tiếng 0,18 giây. */
-function beep(ctx: AudioContext): void {
+/**
+ * Ba tiếng bíp báo hết giờ nghỉ (v0.17.4): `at` giây tính từ lúc phát, dài `dur` giây, tần số `hz`. Hai tiếng 1.320 Hz rồi một
+ * tiếng 1.760 Hz dài hơn, như "sẵn sàng, đi". Cao hơn 880 Hz cũ và dùng sóng tam giác (thêm họa âm lẻ nhỏ) nên sáng hơn, nghe rõ
+ * hơn giữa nhạc phòng tập vốn nặng âm trầm. Các tiếng không chồng nhau, nên mức to nhất là `BEEP_GAIN`, không vượt 1 (không vỡ
+ * tiếng). Tổng cộng dưới 1 giây.
+ */
+export const BEEPS = [
+  { at: 0, dur: 0.16, hz: 1320 },
+  { at: 0.24, dur: 0.16, hz: 1320 },
+  { at: 0.48, dur: 0.3, hz: 1760 },
+] as const;
+/** Mức to của mỗi tiếng (cũ 0,25). Sóng tam giác của Web Audio có đỉnh 1, nên đỉnh tín hiệu là 0,7. */
+export const BEEP_GAIN = 0.7;
+/** Lên tiếng trong 10 ms, tắt dần trong 60 ms cuối: không có tiếng lách cách ở đầu và cuối mỗi tiếng bíp. */
+const BEEP_ATTACK = 0.01;
+const BEEP_RELEASE = 0.06;
+
+/**
+ * Phát ba tiếng bíp. Chỉ dùng Web Audio thường như trước, không đụng `navigator.audioSession`: không xin quyền phát riêng nên
+ * không làm dừng nhạc người dùng đang nghe.
+ */
+export function beep(ctx: AudioContext): void {
   try {
     void ctx.resume();
     const t0 = ctx.currentTime;
-    for (const off of [0, 0.25]) {
+    for (const { at, dur, hz } of BEEPS) {
+      const start = t0 + at;
+      const end = start + dur;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 880;
-      gain.gain.setValueAtTime(0.0001, t0 + off);
-      gain.gain.exponentialRampToValueAtTime(0.25, t0 + off + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.18);
+      osc.type = 'triangle';
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(BEEP_GAIN, start + BEEP_ATTACK);
+      gain.gain.setValueAtTime(BEEP_GAIN, end - BEEP_RELEASE);
+      gain.gain.exponentialRampToValueAtTime(0.0001, end);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(t0 + off);
-      osc.stop(t0 + off + 0.2);
+      osc.start(start);
+      osc.stop(end + 0.02);
     }
   } catch {
     /* không phát được thì thôi: còn rung và chữ */

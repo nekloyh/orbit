@@ -5,13 +5,15 @@
  * qua thì có thẻ "Bắt đầu từ hôm nay" (một chạm, hoàn tác được; lưu `withStart`, lịch đọc được không bị sửa, D-120). Có lịch
  * đang dùng thì "So với chu kỳ trước": bài thêm, bỏ, giữ, và mức buổi đầu của bài giữ (`keptLoads`, đúng như luật sẽ cho).
  * savePlan bỏ buổi đang tập dở và cho lịch cũ nằm lại ở "Lịch cũ"; đổi lịch giữa chu kỳ hoặc khi có buổi dở thì hỏi lại.
+ * v0.17.4: lời lưu ý sức khỏe Claude viết quanh khối lịch (bộ đọc trả `lead`) hiện trong "Claude lưu ý" cùng ghi chú, và được ghép
+ * vào ghi chú của bản sao sẽ lưu (`withLead`).
  * Thoát khi còn chữ chưa lưu thì hỏi "Bỏ lịch đang nhập?".
  */
 import { type ChangeEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { onceGuard, SAVE_FAILED_TEXT } from '../../app/once';
 import { useUI } from '../../app/ui';
 import { cycleProgress } from '../../domain/health/engine';
-import { parsePlan, resolveImages, withStart } from '../../domain/health/plan';
+import { parsePlan, type PlanReadResult, resolveImages, withLead, withStart } from '../../domain/health/plan';
 import {
   appendPasted,
   CAUTION_LINE,
@@ -29,7 +31,7 @@ import {
   weekdaysLine,
 } from '../../domain/health/planView';
 import { fixRequest } from '../../domain/health/texts';
-import type { Issue, ParseResult, Plan, Session } from '../../domain/health/types';
+import type { Issue, Plan, Session } from '../../domain/health/types';
 import { Button, SectionTitle, TextAction } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
@@ -51,7 +53,7 @@ export function ImportPage({ onBack }: { onBack: () => void }) {
   const { copied, copy, sheet } = useCopy();
   const [startToday, setStartToday] = useState(false);
   const [text, setTextState] = useState('');
-  const [parsed, setParsed] = useState<{ source: string; result: ParseResult } | null>(null);
+  const [parsed, setParsed] = useState<{ source: string; result: PlanReadResult } | null>(null);
   const [fileNote, setFileNote] = useState('');
   const [saveError, setSaveError] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -97,8 +99,13 @@ export function ImportPage({ onBack }: { onBack: () => void }) {
   const truncated = result !== null && !result.ok && result.truncated;
   const readPlan = result?.ok ? result.plan : null;
   const stale = readPlan ? staleStartLine(readPlan, today) : null;
-  // Lịch sẽ lưu: bản sao đổi ngày bắt đầu khi đã chọn "Bắt đầu từ hôm nay"; lịch đọc được giữ nguyên (D-120).
-  const plan = useMemo(() => (readPlan && stale && startToday ? withStart(readPlan, today) : readPlan), [readPlan, stale, startToday, today]);
+  const lead = result?.ok ? result.lead : undefined;
+  // Lịch sẽ lưu: bản sao đổi ngày bắt đầu khi đã chọn "Bắt đầu từ hôm nay", có lời lưu ý Claude viết quanh khối lịch ghép vào ghi
+  // chú (withLead); lịch đọc được giữ nguyên (D-120). Xem trước hiện đúng bản này, nên "Claude lưu ý" là đúng chữ sẽ lưu.
+  const plan = useMemo(() => {
+    if (!readPlan) return null;
+    return withLead(stale && startToday ? withStart(readPlan, today) : readPlan, lead);
+  }, [readPlan, stale, startToday, today, lead]);
 
   // Dán hoặc chọn file xong thì kết quả hiện ngay đầu màn, không bắt người dùng cuộn qua ô chữ dài.
   useEffect(() => {
@@ -413,8 +420,9 @@ function Preview({ plan, warnings, compareTo, history, plans }: { plan: Plan; wa
       <p className="m-0 mt-3 text-[13px] leading-[18px] text-chu-phu" data-testid="health-import-caution">
         {CAUTION_LINE}
       </p>
+      {/* Ghi chú của lịch, đã gồm lời lưu ý Claude viết quanh khối lịch (withLead, bỏ câu lặp): đúng chữ sẽ lưu và hiện ở Hôm nay. */}
       {plan.notes && (
-        <div className="mt-3 flex flex-col gap-0.5">
+        <div className="mt-3 flex flex-col gap-0.5" data-testid="health-import-notes">
           <span className="text-[13px] leading-[18px] font-semibold">Claude lưu ý</span>
           <p className="m-0 text-[13px] leading-5 text-chu-phu [overflow-wrap:anywhere]">{plan.notes}</p>
         </div>

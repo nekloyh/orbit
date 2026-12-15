@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from './controls';
 import { useDragDismiss } from './gestures';
@@ -52,6 +52,28 @@ function useSheetFocus(panel: RefObject<HTMLDivElement | null>) {
 }
 
 /**
+ * Thông báo nổi ngay trên mép bảng (v0.17.4): đặt `--toast-bottom` (đọc ở ToastView, src/app/Overlays.tsx) bằng chiều cao
+ * khung bảng + 8 px, đo lại khi bảng cao thấp (xóa một dòng). Bảng quá cao thì thông báo dừng dưới mép trên an toàn, đè lên
+ * đầu bảng chứ không đè ô nhập. Gỡ biến trong lượt dọn trước khi vẽ (useLayoutEffect): bảng đóng cùng lúc hiện thông báo
+ * ("Đã ghi 78,4 kg") thì thông báo hiện ngay ở chỗ thường, không nhảy.
+ */
+function useToastAbove(panel: RefObject<HTMLDivElement | null>, on: boolean) {
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!on || !el) return;
+    const root = document.documentElement;
+    const lift = () => root.style.setProperty('--toast-bottom', `min(${Math.round(el.offsetHeight) + 8}px, calc(100dvh - var(--top) - 64px))`);
+    lift();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(lift);
+    watch?.observe(el);
+    return () => {
+      watch?.disconnect();
+      root.style.removeProperty('--toast-bottom');
+    };
+  }, [panel, on]);
+}
+
+/**
  * Hỏi trước khi bỏ dữ liệu đang nhập (v0.16.3). Trả về hàm đóng cho mọi đường đóng không phải nút Lưu (chạm nền, kéo,
  * Quay lại, Esc, ✕) và lớp hỏi để vẽ kèm. `dirty` tắt thì đóng ngay. Lớp hỏi là một bảng trượt nên Quay lại, chạm nền
  * hay Esc ở đó nghĩa là "Tiếp tục sửa"; đang hỏi thì hàm đóng không làm gì.
@@ -86,6 +108,8 @@ export function useAskClose(dirty: boolean | undefined, close: () => void, quest
  * Bảng trượt từ dưới lên (thiết kế "Chọn tracker"): nền trắng, tay nắm 40×4,
  * tên 22px một dòng (D-53). Không có `footer` thì có nút "Đóng" viền ở cuối; có `footer` thì nút ✕ nằm ở tiêu đề.
  * Đóng thêm được bằng chạm nền tối hoặc kéo tay nắm/tiêu đề xuống. `dirty`: đã nhập khác lúc mở, đóng mà không lưu thì hỏi.
+ * `toastAbove`: thông báo hiện lúc bảng đang mở nổi trên mép bảng, không che ô nhập hay dòng cuối (bảng Ghi nhanh của Sức khỏe:
+ * "Đã xóa 72,5 kg · Hoàn tác" khi bảng vẫn mở). Tắt thì thông báo ở chỗ thường.
  */
 export function Sheet({
   title,
@@ -93,12 +117,14 @@ export function Sheet({
   children,
   footer,
   dirty,
+  toastAbove,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   dirty?: boolean;
+  toastAbove?: boolean;
 }) {
   const [close, ask] = useAskClose(dirty, onClose);
   useBackClose(close);
@@ -112,6 +138,7 @@ export function Sheet({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   useSheetFocus(panel);
+  useToastAbove(panel, !!toastAbove);
   const drag = useDragDismiss('y', close, () => panel.current?.offsetHeight ?? 400, false, dirty);
 
   return (

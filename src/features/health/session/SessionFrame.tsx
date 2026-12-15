@@ -2,12 +2,15 @@
  * Khung toàn màn hình của màn Đang tập, cùng cách dựng với ui/Page (trượt từ phải, vuốt mép trái để quay lại, Quay lại của
  * Android) nhưng thanh trên khác: ✕ · "Bài 2/5" · ⋯, rồi hàng thanh tiến độ mỗi bài một đoạn. Đóng không cần hỏi: buổi vẫn đang
  * tập, mở lại từ Hôm nay là tiếp tục. Chân màn (viên nghỉ, nút Đêm) nằm ngoài vùng cuộn nên không che gì.
+ * Là một lớp tầng trang như ui/Page (src/ui/inert.ts, v0.17.4): mọi thứ bên dưới trơ, trừ thanh thông báo; vùng đọc "Hết giờ
+ * nghỉ" nằm trong màn nên luôn đọc được. Các bảng của màn (số lần, tùy chọn bài) là lớp bảng, nằm trên màn.
  */
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackClose } from '../../../app/backStack';
 import { useDragDismiss } from '../../../ui/gestures';
 import { Icon } from '../../../ui/Icon';
+import { LAYER, useLayer } from '../../../ui/inert';
 
 export type SegmentState = 'xong' | 'hiện tại' | 'chưa' | 'bỏ';
 
@@ -45,8 +48,10 @@ export function SessionFrame({
 }) {
   const drag = useDragDismiss('x', onBack, () => window.innerWidth, true);
   useBackClose(onBack);
+  const root = useRef<HTMLDivElement>(null);
+  useLayer(root, LAYER.page, true);
   return createPortal(
-    <div className="anim-page-in fixed inset-0 z-30 flex flex-col bg-giay" role="region" aria-label="Đang tập" style={drag.style}>
+    <div ref={root} tabIndex={-1} className="anim-page-in fixed inset-0 z-30 flex flex-col bg-giay outline-none" role="region" aria-label="Đang tập" style={drag.style}>
       <header className="pt-safe shrink-0 bg-giay px-4">
         <div className="mx-auto max-w-lg">
           <div className="flex h-11 items-center justify-between">

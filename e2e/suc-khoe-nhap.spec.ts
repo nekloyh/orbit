@@ -3,6 +3,7 @@
  * tên buổi và bài, lịch bị cắt giữa chừng, so với lịch đang dùng, chọn file, xem các buổi, chép nhật ký, xóa lịch.
  * v0.17.2: bảng Chép nhật ký (ba câu hỏi, xem trước), Nhờ Claude sửa lịch (ba chạm), ngày bắt đầu đã qua (một chạm), so với
  * chu kỳ trước kèm mức mang sang, lời nhắc kèm mức đã tập.
+ * v0.17.4: lời lưu ý Claude viết trước khối lịch hiện ở trang nhập, được lưu vào ghi chú và hiện ở Hôm nay tới khi xong buổi đầu.
  * Chỉ chạy trên Chromium: quyền đọc/ghi bộ nhớ tạm do Playwright cấp chỉ có ở đó.
  */
 import { readFileSync } from 'node:fs';
@@ -462,4 +463,88 @@ test('chu kỳ kế tiếp: ngày bắt đầu đã qua sửa bằng một chạ
   await expect(page.getByTestId('health-today-line')).toContainText('buổi 1/30');
   await tabKeHoach(page).click();
   await expect(page.getByTestId('health-plan-span')).toHaveText('6 tuần · 30 buổi · bắt đầu 01/12');
+});
+
+// ───────────────────────── v0.17.4 ─────────────────────────
+
+test('lời lưu ý Claude viết trước khối lịch: hiện ở trang nhập, lưu vào ghi chú, hiện ở Hôm nay tới khi xong buổi đầu', async ({ app: page }) => {
+  await openEmpty(page);
+  await page.getByRole('button', { name: 'Tạo lịch với Claude' }).click();
+  await page.getByTestId('health-open-import').click();
+  // Mẫu 2b: năm câu lưu ý (thuốc huyết áp, gối) trước khối ```json; lịch tập thứ Ba nên hôm nay (thứ Ba 01/12) là ngày tập.
+  await setClip(page, mau('2b.txt'));
+  await page.getByTestId('health-import-paste').click();
+  const notes = page.getByTestId('health-import-notes');
+  await expect(notes).toContainText('Claude lưu ý');
+  await expect(notes).toContainText('Trước khi tập: bạn đang dùng thuốc huyết áp');
+  // Trần 500 ký tự giữ trọn câu: câu thứ năm (531 ký tự cả đoạn) bị bỏ, không cắt giữa chừng.
+  await expect(notes).toContainText('thì dừng lại và báo bác sĩ.');
+  await expect(notes).not.toContainText('squat sâu');
+  await useButton(page).click();
+
+  // Lưu vào ghi chú của bản sao sẽ lưu.
+  const stored = await page.evaluate(() => (JSON.parse(localStorage.getItem('orbit.health.plans')!) as { data: { plan: { notes?: string } }[] }).data[0].plan.notes ?? '');
+  expect(stored.startsWith('Trước khi tập: bạn đang dùng thuốc huyết áp')).toBe(true);
+  expect([...stored].length).toBeLessThanOrEqual(500);
+
+  // Hôm nay, buổi đầu: một dòng "Claude lưu ý: …" gập 2 dòng, "Xem" mở tại chỗ, "Thu gọn" gập lại.
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 1/24');
+  await expect(page.getByTestId('health-start')).toHaveText('Bắt đầu buổi');
+  const line = page.getByTestId('health-claude-note');
+  await expect(line).toContainText('Claude lưu ý: Trước khi tập: bạn đang dùng thuốc huyết áp');
+  const more = line.getByTestId('health-claude-note-more');
+  await expect(more).toHaveText('Xem');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  const collapsed = (await line.boundingBox())!.height;
+  await more.click();
+  await expect(more).toHaveText('Thu gọn');
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  expect((await line.boundingBox())!.height).toBeGreaterThan(collapsed);
+  await more.click();
+  await expect(more).toHaveText('Xem');
+  await page.reload();
+  await expect(line).toContainText('Claude lưu ý: Trước khi tập');
+
+  // Xong một buổi (thứ Bảy 28/11, trước hôm nay, để Hôm nay vẫn là ngày tập): dòng lưu ý không còn.
+  await page.evaluate(() => {
+    type Item = { exercise: string; sets: number; reps?: [number, number]; sec?: number; load: number | null };
+    const plans = (JSON.parse(localStorage.getItem('orbit.health.plans')!) as { data: { id: string; plan: { days: { items: Item[] }[] } }[] }).data;
+    const env = (JSON.parse(localStorage.getItem('orbit.health.sessions') ?? 'null') as { v: number; data: unknown[] } | null) ?? { v: 1, data: [] };
+    const start = new Date('2026-11-28T07:10:00+07:00').getTime();
+    env.data.push({
+      id: 'buoi-dau',
+      planId: plans[0].id,
+      index: 0,
+      date: '2026-11-28',
+      readiness: { kind: 'khỏe' },
+      status: 'xong',
+      startedAt: start,
+      finishedAt: start + 40 * 60_000,
+      exercises: plans[0].plan.days[0].items.map((it, row) => ({
+        exercise: it.exercise,
+        planned: it.exercise,
+        row,
+        effort: 1,
+        sets: Array.from({ length: it.sets }, () => ({ reps: it.reps ? it.reps[0] : it.sec, load: it.load, done: true })),
+      })),
+    });
+    localStorage.setItem('orbit.health.sessions', JSON.stringify(env));
+  });
+  await page.reload();
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 2/24');
+  await expect(page.getByTestId('health-start')).toHaveText('Bắt đầu buổi');
+  await expect(line).toHaveCount(0);
+});
+
+test('lịch chỉ có lời dẫn "Đây là lịch của bạn:" trước khối lịch: không có "Claude lưu ý", Hôm nay không có dòng lưu ý', async ({ app: page }) => {
+  await openEmpty(page);
+  await page.getByRole('button', { name: 'Tạo lịch với Claude' }).click();
+  await page.getByTestId('health-open-import').click();
+  await setClip(page, `Đây là lịch của bạn:\n\n${mau('1a.txt')}`);
+  await page.getByTestId('health-import-paste').click();
+  await expect(page.getByTestId('health-import-preview')).toBeVisible();
+  await expect(page.getByTestId('health-import-notes')).toHaveCount(0);
+  await useButton(page).click();
+  await expect(page.getByTestId('health-status')).toHaveText('Nghỉ');
+  await expect(page.getByTestId('health-claude-note')).toHaveCount(0);
 });

@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useDragDismiss } from './gestures';
 import { useBackClose } from '../app/backStack';
 import { Icon } from './Icon';
+import { LAYER, useLayer } from './inert';
 import { useAskClose } from './Sheet';
 
 /**
  * Trang toàn màn hình trượt từ phải sang (thiết kế "Cài đặt"): mũi tên quay lại và tên 40px canh trái.
  * `dirty`: đã nhập khác lúc mở, quay lại (nút, vuốt mép, Quay lại của Android) mà không lưu thì hỏi "Bỏ thay đổi?".
+ * Trang là một lớp (src/ui/inert.ts, v0.17.4): trang mở chồng lên trang khác thì trang dưới trơ, VoiceOver và phím Tab chỉ đi
+ * trong trang trên cùng. Mở thì tiêu điểm vào khung trang (VoiceOver đọc tên trang), đóng thì về nút đã mở trang.
  */
 export function Page({
   title,
@@ -25,10 +28,12 @@ export function Page({
   const [back, ask] = useAskClose(dirty, onBack);
   const drag = useDragDismiss('x', back, () => window.innerWidth, true, dirty);
   useBackClose(back);
+  const root = useRef<HTMLDivElement>(null);
+  useLayer(root, LAYER.page, true);
   return (
     <>
       {createPortal(
-        <div className="anim-page-in fixed inset-0 z-30 flex flex-col bg-giay" role="region" aria-label={title} style={drag.style}>
+        <div ref={root} tabIndex={-1} className="anim-page-in fixed inset-0 z-30 flex flex-col bg-giay outline-none" role="region" aria-label={title} style={drag.style}>
           <header className="pt-safe shrink-0 bg-giay px-4">
             <div className="flex h-11 items-center justify-between gap-2">
               <div className="flex min-w-0 items-center">

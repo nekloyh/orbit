@@ -152,6 +152,16 @@ export function dayHero(name: string, position: number): DayHero {
   return { big: `Buổi ${label}`, line: upperFirst(rest) };
 }
 
+/**
+ * Dòng tên buổi và số buổi ở bảng Nhật ký buổi, không lặp chữ "buổi": tên dài rút như chữ lớn của Hôm nay (`dayHero`); tên mở đầu
+ * bằng "Buổi" thì chỉ thêm số ("Buổi A · 4/18"), tên khác thì thêm "buổi" ("Thân trên · buổi 4/18"). `n` đếm từ 1.
+ */
+export function sessionDayLine(name: string, position: number, n: number, total: number): string {
+  const big = dayHero(name, position).big;
+  if (!big) return `Buổi ${n}/${total}`;
+  return /^buổi(?=\s|$)/iu.test(big) ? `${big} · ${n}/${total}` : `${big} · buổi ${n}/${total}`;
+}
+
 /** Chữ cái đầu của tên bài, viết hoa, cho ô hình khi bài không có hình. */
 export function initialOf(name: string): string {
   const first = [...name.trim()][0];
@@ -254,6 +264,17 @@ export function dayTitle(date: string, dayName: string): string {
   if (!rest) return head;
   const lower = rest.length > 1 && rest[1] === rest[1].toLocaleUpperCase('vi') && rest[1] !== rest[1].toLocaleLowerCase('vi') ? rest : rest[0].toLocaleLowerCase('vi') + rest.slice(1);
   return `${head}: ${lower}`;
+}
+
+/**
+ * Lời lưu ý của Claude trên Hôm nay (v0.17.4): ghi chú của lịch đang dùng (đã gồm lời lưu ý Claude viết quanh khối lịch, plan.ts
+ * `withLead`), chỉ trong buổi đầu của chu kỳ, tức là khi lịch chưa có buổi nào xong (buổi đang tập dở vẫn tính là buổi đầu). Tập
+ * xong một buổi thì ẩn. Lịch không có ghi chú: null. `sessions` là các buổi của lịch đang dùng.
+ */
+export function cycleNote(plan: Pick<Plan, 'notes'>, sessions: readonly Pick<Session, 'status'>[]): string | null {
+  const notes = typeof plan.notes === 'string' ? plan.notes.replace(/\s+/g, ' ').trim() : '';
+  if (!notes || sessions.some((s) => s.status === 'xong')) return null;
+  return notes;
 }
 
 /** "Thứ Ba: thân dưới · 4 bài · 41 phút" (không có số phút thì bỏ đoạn cuối). */

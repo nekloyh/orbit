@@ -1,9 +1,9 @@
 /**
  * Ngăn lớp và phần trơ (M-34, src/ui/inert.ts): phần thuần chạy trên cây giả (vitest chạy môi trường node, không có DOM).
- * Phần gắn với DOM thật (tiêu điểm, MutationObserver) kiểm bằng e2e/a11y-sheet.spec.ts.
+ * Phần gắn với DOM thật (tiêu điểm, MutationObserver) kiểm bằng e2e/sheet-a11y.spec.ts.
  */
 import { describe, expect, it } from 'vitest';
-import { outside, syncInert, topOf } from './inert';
+import { LAYER, outside, syncInert, topOf } from './inert';
 
 /** Nút giả có `children`, `contains` (tính cả chính nó, như DOM) và `inert`. */
 class N {
@@ -63,6 +63,75 @@ describe('topOf: lớp trên cùng', () => {
     expect(topOf([a, ghi])?.id).toBe('a');
     // Hết vòng (z 45) hiện khi đang có bảng: Hết vòng ở trên.
     expect(topOf([a, vong, b])?.id).toBe('vong');
+  });
+});
+
+describe('trang chồng là một lớp (v0.17.4)', () => {
+  it('tầng trang dưới màn Ghi, màn Ghi dưới bảng, bảng dưới Hết vòng, như z-index', () => {
+    expect(LAYER.page).toBeLessThan(LAYER.add);
+    expect(LAYER.add).toBeLessThan(LAYER.sheet);
+    expect(LAYER.sheet).toBeLessThan(LAYER.round);
+  });
+
+  it('hai trang cùng tầng: trang mở sau ở trên; màn Ghi và bảng mở trên trang thì ở trên trang', () => {
+    const caiDat = { id: 'cai-dat', level: LAYER.page };
+    const saoLuu = { id: 'sao-luu', level: LAYER.page };
+    const ghi = { id: 'ghi', level: LAYER.add };
+    const bang = { id: 'bang', level: LAYER.sheet };
+    expect(topOf([caiDat, saoLuu])?.id).toBe('sao-luu');
+    expect(topOf([caiDat])?.id).toBe('cai-dat');
+    // Trang Ví mở màn Chuyển ví: màn Ghi trên trang dù trang đăng ký sau (trang tải gói chậm).
+    expect(topOf([ghi, caiDat])?.id).toBe('ghi');
+    expect(topOf([caiDat, saoLuu, bang])?.id).toBe('bang');
+  });
+
+  /** body: #root (nền), trang Cài đặt, trang Sao lưu, thông báo; cả hai trang ở cổng. */
+  function pages() {
+    const bg = new N('nen');
+    const root = new N('root', [bg]);
+    const caiDat = new N('cai-dat', [new N('dong-sao-luu')]);
+    const saoLuu = new N('sao-luu');
+    const toast = new N('thong-bao');
+    const body = new N('body', [root, caiDat, saoLuu, toast]);
+    return { body, root, bg, caiDat, saoLuu, toast };
+  }
+
+  it('trang trên trang: trang dưới và #root trơ cả khối, thông báo (vùng giữ) để yên', () => {
+    const t = pages();
+    expect(names(outside(t.body, t.saoLuu, [t.toast], () => false))).toEqual(['root', 'cai-dat']);
+  });
+
+  it('một trang: chỉ #root trơ; trang trên đóng thì trang dưới hết trơ, các phần tử trơ từ trước để yên', () => {
+    const t = pages();
+    const ours = new Set<N>();
+    const layers: { el: N; level: number }[] = [];
+    const apply = () => {
+      const top = topOf(layers)?.el;
+      syncInert(new Set(top ? outside(t.body, top, [t.toast], (n) => n.inert && !ours.has(n)) : []), ours);
+    };
+    layers.push({ el: t.caiDat, level: LAYER.page });
+    apply();
+    expect([t.root.inert, t.caiDat.inert, t.toast.inert]).toEqual([true, false, false]);
+    layers.push({ el: t.saoLuu, level: LAYER.page });
+    apply();
+    expect([t.root.inert, t.caiDat.inert, t.saoLuu.inert, t.toast.inert]).toEqual([true, true, false, false]);
+    // Đóng Sao lưu (Quay lại): gỡ lớp, phần tử ra khỏi cây. Cài đặt dùng lại được.
+    layers.pop();
+    t.saoLuu.remove();
+    apply();
+    expect([t.root.inert, t.caiDat.inert]).toEqual([true, false]);
+    layers.pop();
+    apply();
+    expect(t.root.inert).toBe(false);
+    expect(ours.size).toBe(0);
+  });
+
+  it('màn Ghi (trong #root) mở trên hai trang: cả hai trang và nền trơ, màn Ghi thì không', () => {
+    const t = pages();
+    const add = new N('man-ghi');
+    t.root.children.push(add);
+    add.parent = t.root;
+    expect(names(outside(t.body, add, [t.toast], () => false))).toEqual(['nen', 'cai-dat', 'sao-luu']);
   });
 });
 

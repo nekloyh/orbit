@@ -1,0 +1,52 @@
+Đã gộp ba buổi thành hai buổi khoảng 45 phút, giữ các bài chính và cắt bài phụ. Mức tạ để null cho Orbit tự lấy mức gần nhất.
+
+```json
+{
+  "format": "orbit.workout", "version": 1,
+  "title": "Toàn thân 2 buổi, 45 phút", "weeks": 5, "startDate": "2026-12-15",
+  "schedule": { "daysPerWeek":2, "weekdays":[2,5] },
+  "deloadWeeks": [5],
+  "exercises": [
+    { "id": "dap-dui-may", "name": "Đạp đùi máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","tựa lưng"], "regions": ["gối","hông"], "cues": ["Lưng áp đệm","Không khóa gối khi duỗi"],
+      "alternatives": ["moc-dui-may"], "catalog": "dap-dui-may" },
+    { "id": "moc-dui-may", "name": "Móc đùi máy ngồi", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["tựa lưng","đệm đùi"], "regions": ["gối"], "cues": ["Hông áp ghế","Kéo gót về phía mông, thả chậm"],
+      "alternatives": ["dap-dui-may"], "catalog": "moc-dui-may" },
+    { "id": "day-nguc-may", "name": "Đẩy ngực máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","tay nắm"], "regions": ["vai","khuỷu"], "cues": ["Bả vai ép về sau","Đẩy ra, không khóa khuỷu"],
+      "alternatives": ["day-vai-may"], "catalog": "day-nguc-may" },
+    { "id": "keo-xo-may", "name": "Kéo xô máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","đệm đùi"], "regions": ["vai","khuỷu"], "cues": ["Kéo xuống ngực trên","Ngực mở, không ngả người"],
+      "alternatives": ["cheo-may-ngoi"], "catalog": "keo-xo-may" },
+    { "id": "cheo-may-ngoi", "name": "Chèo máy ngồi", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","đệm ngực"], "regions": ["lưng trên","khuỷu"], "cues": ["Ngực áp đệm","Kéo khuỷu ra sau, ép bả vai"],
+      "alternatives": ["keo-xo-may"], "catalog": "cheo-may-ngoi" },
+    { "id": "day-vai-may", "name": "Đẩy vai máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế"], "regions": ["vai"], "cues": ["Lưng áp đệm","Đẩy lên, không nhún vai"],
+      "alternatives": ["day-nguc-may"], "catalog": "day-vai-may" },
+    { "id": "day-tay-sau-cap", "name": "Đẩy tay sau cáp", "equipment": "cáp", "unit": "kg", "step": 5,
+      "setup": ["độ cao ròng rọc","tay cầm"], "regions": ["khuỷu"], "cues": ["Khuỷu kẹp sát thân","Duỗi hết tầm, thả chậm"],
+      "alternatives": [], "catalog": "day-tay-sau-cap" },
+    { "id": "plank", "name": "Plank", "equipment": "thân người", "unit": "thân", "step": 0,
+      "setup": [], "regions": ["lưng dưới","vai"], "cues": ["Thân thẳng từ đầu tới gót","Siết bụng, thở đều"],
+      "alternatives": [], "catalog": "plank" }
+  ],
+  "days": [
+    { "id": "A", "name": "Buổi A: chân, đẩy", "items": [
+      { "exercise": "dap-dui-may", "sets": 3, "reps": [10,12], "load": null, "restSec": 90 },
+      { "exercise": "day-nguc-may", "sets": 3, "reps": [10,12], "load": null, "restSec": 90 },
+      { "exercise": "keo-xo-may", "sets": 3, "reps": [10,12], "load": null, "restSec": 90 },
+      { "exercise": "day-tay-sau-cap", "sets": 2, "reps": [12,15], "load": null, "restSec": 60 },
+      { "exercise": "plank", "sets": 2, "sec": 30, "load": null, "restSec": 45 }
+    ] },
+    { "id": "B", "name": "Buổi B: kéo, vai", "items": [
+      { "exercise": "moc-dui-may", "sets": 3, "reps": [12,15], "load": null, "restSec": 75 },
+      { "exercise": "cheo-may-ngoi", "sets": 3, "reps": [10,12], "load": null, "restSec": 90 },
+      { "exercise": "day-vai-may", "sets": 3, "reps": [10,12], "load": null, "restSec": 90 },
+      { "exercise": "dap-dui-may", "sets": 2, "reps": [12,15], "load": null, "restSec": 75 },
+      { "exercise": "plank", "sets": 2, "sec": 30, "load": null, "restSec": 45 }
+    ] }
+  ]
+}
+```

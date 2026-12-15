@@ -1,8 +1,9 @@
 /**
  * Mảnh dùng chung của màn Hôm nay (v0.17.2): dòng "Buổi tới" kèm "Tập sớm ›", dòng bài lên mức, danh sách đề bài (trạng thái Bắt
  * đầu và Nghỉ), danh sách "Buổi vừa tập" (trạng thái Đã xong) và dải nền sau nút nổi. Chữ dựng ở src/domain/health/view.ts.
+ * v0.17.4: dòng "Claude lưu ý: …" ở buổi đầu của chu kỳ.
  */
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { formatTarget } from '../../../domain/health/engine';
 import type { LogLine } from '../../../domain/health/progress';
 import type { Exercise, MachineSetup, Plan, Target } from '../../../domain/health/types';
@@ -52,6 +53,44 @@ export interface TargetRow {
   target: Target | null;
   /** Buổi đang tập dở: "xong", "2/3 hiệp", "đã bỏ". */
   status?: string;
+}
+
+/**
+ * "Claude lưu ý: …" ở buổi đầu của chu kỳ (v0.17.4, view.ts cycleNote): một dòng chữ phụ màu trung tính, không vàng không đỏ, gập
+ * còn 2 dòng. Chữ dài hơn 2 dòng thì có "Xem" mở ngay tại chỗ (nhẹ hơn mở trang Kế hoạch), mở rồi là "Thu gọn". Gập chỉ là cách
+ * vẽ: trình đọc màn hình luôn đọc đủ chữ.
+ */
+export function ClaudeNote({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const box = useRef<HTMLParagraphElement>(null);
+  // Đo khi đang gập: chữ bị cắt thì cao thật lớn hơn cao hiện. Đo lại khi bề ngang đổi (xoay máy, nút "Xem" hiện ra).
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || open) return;
+    const measure = () => setLong(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, open]);
+  return (
+    <div className="mb-2 flex items-end gap-2" data-testid="health-claude-note">
+      <p
+        ref={box}
+        id="health-claude-note-text"
+        className={`m-0 min-w-0 flex-1 text-[13px] leading-[18px] text-chu-phu [overflow-wrap:anywhere] ${open ? '' : 'line-clamp-2'}`}
+      >
+        <span className="font-semibold text-muc">Claude lưu ý:</span> {text}
+      </p>
+      {(long || open) && (
+        <TextAction aria-expanded={open} aria-controls="health-claude-note-text" onClick={() => setOpen((o) => !o)} data-testid="health-claude-note-more">
+          {open ? 'Thu gọn' : 'Xem'}
+        </TextAction>
+      )}
+    </div>
+  );
 }
 
 /** Mỗi đề bài một dòng: hình, tên, "3 × 10–12 · 25 kg · ghế 4", rồi lời riêng của bài (nếu có) màu thu. */

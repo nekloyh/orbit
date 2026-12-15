@@ -1,6 +1,8 @@
 /**
  * Ghi nhanh của tracker Sức khỏe (D-120), mở từ nút +: cân nặng một ngày (mặc định hôm nay), nhận dấu phẩy thập phân,
  * 20–300 kg. Ngày đã có số thì thay số đó. Dưới ô nhập là 5 lần cân gần nhất, xóa được, có hoàn tác.
+ * Thông báo nổi trên mép bảng (`toastAbove`, v0.17.4): ở chỗ thường nó che dòng cuối của danh sách, và khi xóa lần cân duy nhất
+ * (bảng thấp lại) thì che cả ô cân nặng; khi bàn phím đang mở nó còn nằm khuất dưới bàn phím.
  */
 import { useState } from 'react';
 import { useOnce, useSaveFailed } from '../../app/once';
@@ -50,6 +52,7 @@ export function QuickLogSheet({ onClose }: { onClose: () => void }) {
       title="Ghi nhanh"
       onClose={onClose}
       dirty={dirty}
+      toastAbove
       footer={
         <Button block disabled={saving.busy} onClick={save} data-testid="health-kg-save">
           Lưu cân nặng

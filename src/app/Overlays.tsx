@@ -3,10 +3,10 @@
  * B-05: trang ít dùng (cài đặt, sao lưu kèm Zod, kế hoạch, tổng kết, vay nợ, quỹ, ví) tách thành gói riêng.
  * Mọi gói đều nằm trong bộ nhớ offline của service worker.
  */
-import { type ComponentType, type ReactNode, Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, Suspense, lazy, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
-import { LAYER, holdLayer, returnFocusLater, useHoldBackground } from '../ui/inert';
+import { LAYER, useHoldBackground, useLayer } from '../ui/inert';
 import { type PageRoute, type SheetRoute, UNDO_FAILED, useUI } from './ui';
 
 const LOADERS = {
@@ -94,22 +94,12 @@ const MonthSheet = named(LOADERS.month, 'MonthSheet');
 
 /**
  * Gốc lớp (src/ui/inert.ts) cho màn vẽ tại chỗ, không qua cổng: màn Ghi và Hết vòng. Khung `contents` không thêm hộp nào vào bố
- * cục. Mở thì trang chồng, bảng và nền bên dưới trơ (Hết vòng z 45 hiện khi đang có bảng thì bảng cũng trơ). Đăng ký trong hiệu
- * ứng như bảng trượt: lúc gỡ, màn đã ra khỏi trang. Đóng thì tiêu điểm về nút đã mở (lấy lúc vẽ lần đầu), như bảng trượt: nút
- * trên trang chồng (Chuyển ví ở trang Ví) mất tiêu điểm vì trang trơ suốt lúc màn Ghi mở.
+ * cục. Mở thì trang chồng, bảng và nền bên dưới trơ (Hết vòng z 45 hiện khi đang có bảng thì bảng cũng trơ). Đóng thì tiêu điểm
+ * về nút đã mở (`useLayer`): nút trên trang chồng (Chuyển ví ở trang Ví) mất tiêu điểm vì trang trơ suốt lúc màn Ghi mở.
  */
 function LayerBox({ level, children }: { level: number; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const [opener] = useState(() => document.activeElement);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const release = holdLayer(el, level);
-    return () => {
-      release();
-      returnFocusLater(opener);
-    };
-  }, [level, opener]);
+  useLayer(box, level);
   return (
     <div className="contents" ref={box}>
       {children}
@@ -206,6 +196,8 @@ function SheetView({ route, onClose }: { route: SheetRoute; onClose: () => void 
  * Thông báo v0.7 (D-63): viên Đêm cao 48, chữ 13 đậm màu Trăng, "Hoàn tác" màu Nắng; nổi cách mép trên thanh tab 10 pt
  * (22 + 56 + 10 = 88 pt từ đáy màn) nên không bao giờ chồng lên thanh. Câu dài (báo lỗi) xuống hai dòng chứ không bị cắt.
  * Lời khuyên sau giao dịch không nằm trong thông báo: nó ở mục Lưu ý của Ngân sách và trên dải Trăng của Tổng quan.
+ * v0.17.4: bảng trượt bật `toastAbove` (src/ui/Sheet.tsx) đặt biến `--toast-bottom` trên <html> suốt lúc mở, thông báo nổi
+ * ngay trên mép bảng thay vì che phần dưới bảng. Không bảng nào đặt biến thì `bottom` tính ra đúng như cũ.
  */
 function ToastView() {
   const { toast, hideToast, showToast, add, card } = useUI();
@@ -224,7 +216,7 @@ function ToastView() {
   return createPortal(
     // data-inert-keep: thông báo nằm trên mọi lớp (z 50) và chạm được cả khi bảng đang mở, nên không trơ theo lớp: trình đọc màn
     // hình vẫn đọc "Đã lưu", và "Hoàn tác" vẫn tới được như với người nhìn thấy (src/ui/inert.ts).
-    <div className="pointer-events-none fixed inset-x-0 z-50 px-4" style={{ bottom: 'calc(var(--nav-bottom) + 66px)' }} data-inert-keep="">
+    <div className="pointer-events-none fixed inset-x-0 z-50 px-4" style={{ bottom: 'var(--toast-bottom, calc(var(--nav-bottom) + 66px))' }} data-inert-keep="">
       <div
         key={toast.id}
         role="status"
@@ -255,8 +247,9 @@ function ToastView() {
 export function Overlays() {
   const { add, closeAdd, pages, pop, sheet, closeSheet, round, setRound } = useUI();
   usePrefetchPages();
-  // Trang chồng (kể cả màn Đang tập) che kín tab: nền trơ để VoiceOver và Tab không lọt ra sau. Màn Ghi, Hết vòng (khung lớp ở
-  // dưới) và bảng trượt (src/ui/Sheet.tsx) là lớp: mở là nền trơ, cùng với mọi thứ khác bên dưới lớp.
+  // Trang chồng (kể cả màn Đang tập) che kín tab: nền trơ để VoiceOver và Tab không lọt ra sau, kể cả lúc gói của trang còn
+  // đang tải (chưa có gốc trang để đăng ký lớp). Trang (src/ui/Page.tsx, SessionFrame), màn Ghi, Hết vòng (khung lớp ở dưới) và
+  // bảng trượt (src/ui/Sheet.tsx) là lớp: mở là nền trơ, cùng với mọi thứ khác bên dưới lớp, kể cả trang bên dưới.
   useHoldBackground(pages.length > 0);
   return (
     <>

@@ -16,6 +16,8 @@
  *    Cả văn bản: bỏ BOM và dấu cách độ rộng 0, đổi CRLF thành LF, dấu cách không ngắt (NBSP) thành dấu cách.
  * 2. Kiểm và dựng lại từ danh sách trường cho phép: gom mọi lỗi một lượt theo thứ tự trong file,
  *    chỉ chỗ bằng tên buổi, tên bài, lời tiếng Việt cho người không lập trình.
+ * Nhiều khối lịch thì khối cuối thắng (`extract`). Đọc được thì kèm lời lưu ý sức khỏe Claude viết trước hay sau khối lịch
+ * (`leadText`, v0.17.4); khi lưu, lời này ghép vào ghi chú của bản sao sẽ lưu (`withLead`).
  */
 import { addDays, isISODate, weekday } from '../dates';
 import { CATALOG_IDS } from './catalog';
@@ -103,6 +105,8 @@ const JOIN_RE = /[0-9A-Za-z.+-]/;
 interface Scan {
   closed: boolean;
   json: string;
+  /** Vị trí ngay sau dấu `}` đóng khối (khi `closed`): chữ sau đó là lời Claude viết sau khối lịch. */
+  end: number;
 }
 
 /** Số ký tự còn được quét, chung cho mọi lần thử: chữ cố tình phá (nghìn dấu `{` lồng nhau) không làm treo máy. */
@@ -171,17 +175,18 @@ function scanObject(t: string, start: number, marker: number, budget: Budget): S
       depth--;
       if (depth === 0) {
         out.push(c);
-        return markerSeen ? { closed: true, json: out.join('') } : null;
+        return markerSeen ? { closed: true, json: out.join(''), end: i + 1 } : null;
       }
     }
     out.push(c);
     i++;
   }
-  return { closed: false, json: '' };
+  return { closed: false, json: '', end: t.length };
 }
 
 type Extracted =
-  | { kind: 'ok'; value: unknown }
+  /** `start`, `end`: vị trí dấu `{` mở và ngay sau dấu `}` đóng khối lịch; chữ hai bên là lời của Claude (`leadText`). */
+  | { kind: 'ok'; value: unknown; start: number; end: number }
   | { kind: 'truncated' }
   | { kind: 'bad-json'; line: number; snippet: string }
   | { kind: 'none' };
@@ -204,9 +209,9 @@ function errorPosition(json: string, message: string): number | null {
   return Math.min(at + Number(lc[2]) - 1, json.length);
 }
 
-function tryParse(json: string): Extracted {
+function tryParse(json: string, start: number, end: number): Extracted {
   try {
-    return { kind: 'ok', value: JSON.parse(json) as unknown };
+    return { kind: 'ok', value: JSON.parse(json) as unknown, start, end };
   } catch (e) {
     const pos = errorPosition(json, e instanceof Error ? e.message : '');
     if (pos === null) return { kind: 'bad-json', line: 0, snippet: '' };
@@ -220,40 +225,60 @@ function tryParse(json: string): Extracted {
 }
 
 const MARKER_RE = /"format"\s*:\s*"orbit\.workout"/g;
+/** Số dấu hiệu "format" được xét (các dấu hiệu cuối cùng): chặn chữ cố tình phá. */
+const MAX_MARKERS = 10;
 
-function extract(t: string): Extracted {
-  let firstBad: Extracted | null = null;
-  let sawOpen = false;
-  const budget: Budget = { left: 8 * t.length + 100_000 };
-  const markers = [...t.matchAll(MARKER_RE)].slice(0, 10);
-  for (const m of markers) {
-    const at = m.index;
-    // Dấu `{` gần "format" nhất trước; dấu `{` trong lời hoặc trong chuỗi sẽ trượt phép thử độ sâu hoặc JSON.parse.
-    // Khối con đứng trước "format" đóng lại trước khi tới nó nên bị loại nhanh; trần số lần thử chỉ chặn chữ cố tình phá.
-    let s = t.lastIndexOf('{', at);
-    for (let tries = 0; s >= 0 && tries < 2000 && budget.left > 0; tries++) {
-      const scan = scanObject(t, s, at, budget);
-      if (scan && !scan.closed) {
-        sawOpen = true;
-        break;
-      }
-      if (scan) {
-        const parsed = tryParse(scan.json);
-        if (parsed.kind === 'ok') return parsed;
-        firstBad ??= parsed;
-      }
-      s = s > 0 ? t.lastIndexOf('{', s - 1) : -1;
+/**
+ * Khối JSON chứa dấu hiệu ở `at`. Dấu `{` gần "format" nhất trước; dấu `{` trong lời hoặc trong chuỗi sẽ trượt phép thử độ sâu
+ * hoặc JSON.parse. Khối con đứng trước "format" đóng lại trước khi tới nó nên bị loại nhanh; trần số lần thử chỉ chặn chữ cố tình
+ * phá. Không khối nào đọc được: lỗi chữ JSON đầu tiên, hay "bị cắt" nếu khối chưa đóng, hay `none`.
+ */
+function blockAt(t: string, at: number, budget: Budget): Extracted {
+  let bad: Extracted | null = null;
+  let s = t.lastIndexOf('{', at);
+  for (let tries = 0; s >= 0 && tries < 2000 && budget.left > 0; tries++) {
+    const scan = scanObject(t, s, at, budget);
+    if (scan && !scan.closed) return bad ?? { kind: 'truncated' };
+    if (scan) {
+      const parsed = tryParse(scan.json, s, scan.end);
+      if (parsed.kind === 'ok') return parsed;
+      bad ??= parsed;
     }
+    s = s > 0 ? t.lastIndexOf('{', s - 1) : -1;
   }
-  if (firstBad) return firstBad;
-  if (sawOpen) return { kind: 'truncated' };
+  return bad ?? { kind: 'none' };
+}
+
+/** Khối có dáng một lịch đủ (có `days` hay `exercises`), không phải mẩu nhỏ chỉ ghi "format". */
+const looksFull = (v: unknown): boolean => isObj(v) && (!absent(get(v, 'days')) || !absent(get(v, 'exercises')));
+
+/**
+ * Chọn khối lịch trong chữ dán vào. Có nhiều khối "format": "orbit.workout" thì khối CUỐI thắng: dán cả cuộc trò chuyện thì khối
+ * ví dụ trong lời nhắc của app đứng trước câu trả lời của Claude, và bản Claude sửa lại đứng sau bản cũ. Xét từ cuối lên:
+ * - khối đọc được, có dáng lịch đủ: lấy;
+ * - khối đọc được mà chỉ là mẩu nhỏ (không có days, exercises): nhớ làm dự phòng, xét tiếp khối trước;
+ * - khối bị cắt hay lỗi chữ: báo lỗi của nó, không lùi về khối cũ hơn (không thì chữ dán thiếu đuôi lặng lẽ nhập khối ví dụ).
+ * Mỗi dấu hiệu một phần ngân sách quét, để một dấu hiệu lạc (trong lời sau khối) không ăn hết phần của khối thật.
+ */
+function extract(t: string): Extracted {
+  const markers = [...t.matchAll(MARKER_RE)].slice(-MAX_MARKERS);
+  const share = Math.floor((8 * t.length + 100_000) / Math.max(1, markers.length));
+  let small: Extracted | null = null;
+  for (let k = markers.length - 1; k >= 0; k--) {
+    const r = blockAt(t, markers[k].index, { left: share });
+    if (r.kind === 'none') continue;
+    if (r.kind !== 'ok') return r;
+    if (looksFull(r.value)) return r;
+    small ??= r;
+  }
+  if (small) return small;
   // Không thấy "format": "orbit.workout" (bị cắt trước đó, hoặc dấu hiệu bị cắt đôi ở chỗ nối): lấy khối JSON đầu tiên.
   const first = /\{\s*(?="|$)/.exec(t);
   if (!first) return { kind: 'none' };
   const scan = scanObject(t, first.index, -1, { left: 2 * t.length + 100_000 });
   if (!scan) return { kind: 'none' };
   if (!scan.closed) return { kind: 'truncated' };
-  return tryParse(scan.json);
+  return tryParse(scan.json, first.index, scan.end);
 }
 
 // ───────────────────────── Bước 2: kiểm và dựng lại ─────────────────────────
@@ -793,11 +818,238 @@ function readPlan(c: Ctx, root: Obj): Plan | null {
   };
   const notes = str(get(root, 'notes'));
   // Ghi chú dài thì cắt, không báo lỗi: đây là chữ cho người đọc, không ảnh hưởng buổi tập.
-  if (notes) plan.notes = notes.slice(0, LIMITS.notesChars);
+  if (notes) plan.notes = sliceUnits(notes, LIMITS.notesChars);
   return plan;
 }
 
+// ───────────────────────── Lời lưu ý quanh khối lịch (v0.17.4) ─────────────────────────
+// Độ dài ở đây đếm như bộ đọc cắt ghi chú: đơn vị UTF-16 (`String.length`), để ghi chú đã ghép không bao giờ quá 500 đơn vị và
+// nhập lại không cắt đôi một ký tự ngoài BMP (emoji).
+
+/**
+ * Đoạn lưu ý dài hơn chừng này không thể là "tối đa ba câu lưu ý" như lời nhắc dặn (mẫu 2b viết năm câu, 531 ký tự): thường là
+ * dán cả cuộc trò chuyện, lời nhắc của app có câu nói về sức khỏe cách xa lời Claude. Bỏ cả.
+ */
+export const LEAD_RAW_MAX = 2 * LIMITS.notesChars;
+/** Đoạn lưu ý ngắn hơn chừng này là mẩu vụn ("Đau."), không phải lời khuyên. */
+export const LEAD_MIN_CHARS = 10;
+/** Mỗi phía của khối lịch chỉ đọc chừng này ký tự sát khối: lời lưu ý nằm ngay cạnh khối, và chữ rất dài không làm chậm máy. */
+const LEAD_SCAN = 20_000;
+
+const wordsRe = (words: readonly string[]): RegExp =>
+  new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map((w) => w.replace(/[-\s]+/g, '[-\\s]+')).join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+
+/**
+ * Từ nói về sức khỏe, đủ để một câu là câu lưu ý (so nguyên từ, có dấu, không kể hoa thường): triệu chứng, bệnh, thuốc, khám,
+ * lời dặn an toàn. Danh sách rộng có chủ ý: bỏ sót một lời lưu ý thật hại hơn giữ một câu kể việc.
+ */
+const HEALTH_WORDS: readonly string[] = [
+  'bác sĩ', 'khám', 'y tế', 'chuyên gia', 'vật lý trị liệu', 'phẫu thuật', 'mổ', 'thuốc', 'bệnh', 'bệnh nền',
+  'đau', 'nhói', 'nhức', 'tê', 'sưng', 'viêm', 'chuột rút', 'sốt', 'mệt', 'chóng mặt', 'choáng', 'ngất', 'buồn nôn',
+  'tức ngực', 'khó thở', 'hụt hơi', 'thở', 'tim', 'huyết áp', 'tiểu đường', 'đường huyết', 'hen', 'suyễn',
+  'chấn thương', 'thoát vị', 'thoái hóa', 'thoái hoá', 'mang thai', 'có thai', 'sau sinh',
+  'sức khỏe', 'sức khoẻ', 'an toàn', 'cẩn thận', 'khó chịu', 'quá sức', 'cố quá', 'gắng sức',
+  'doctor', 'gp', 'physician', 'physio', 'medical', 'medication', 'pain', 'painful', 'hurt', 'hurts', 'injury', 'injured',
+  'numb', 'numbness', 'cramp', 'cramps', 'fever', 'dizzy', 'dizziness', 'faint', 'chest pain', 'short of breath', 'breathe',
+  'breathing', 'heart', 'blood pressure', 'pregnant', 'pregnancy', 'careful', 'safe', 'safety', 'overdo',
+];
+/**
+ * Từ chỉ là câu lưu ý khi đi cùng một lời dặn (`ADVICE_WORDS`): vùng cơ thể và khởi động hay có trong câu kể việc ("Mình đã bỏ
+ * đẩy vai, thêm phần khởi động", "Đẩy ngực máy thay ép ngực"), nhưng "Nhớ khởi động kỹ", "Tránh xuống sâu ở gối" là lời dặn.
+ */
+const BODY_WORDS: readonly string[] = [
+  ...REGIONS, 'lưng', 'ngực', 'đầu gối', 'mắt cá', 'khớp', 'xương', 'gân', 'dây chằng', 'sụn', 'cột sống', 'khởi động',
+  'knee', 'knees', 'back', 'shoulder', 'hip', 'neck', 'wrist', 'ankle', 'elbow', 'chest', 'warm up', 'warm-up',
+];
+const ADVICE_WORDS: readonly string[] = [
+  'nên', 'hãy', 'đừng', 'tránh', 'cần', 'nhớ', 'lưu ý', 'ngưng', 'ngừng', 'dừng', 'không được',
+  'should', 'avoid', "don't", 'don’t', 'do not', 'make sure', 'stop', 'never',
+];
+const HEALTH_RE = wordsRe(HEALTH_WORDS);
+const BODY_RE = wordsRe(BODY_WORDS);
+const ADVICE_RE = wordsRe(ADVICE_WORDS);
+
+/** Câu lưu ý sức khỏe: có từ sức khỏe, hoặc có từ vùng cơ thể (hay khởi động) đi cùng một lời dặn. */
+export function isHealthSentence(sentence: string): boolean {
+  const t = sentence.normalize('NFC');
+  return HEALTH_RE.test(t) || (BODY_RE.test(t) && ADVICE_RE.test(t));
+}
+
+/** Cuối câu: . ! ? … (có thể kèm nháy, ngoặc đóng) rồi khoảng trắng hay hết chữ; dấu chấm trong "2.5 kg" không phải cuối câu. */
+const SENTENCE_END_RE = /[.!?…]+["'”’)\]»]*(?=\s|$)/gu;
+/** Câu đã có dấu kết (kể cả ":" của dòng tiêu đề, ";"), có thể kèm nháy, ngoặc đóng. */
+const ENDED_RE = /[.!?…:;]["'”’)\]»]*$/u;
+const HAS_WORD_RE = /[\p{L}\p{N}]/u;
+/** Dòng hàng rào ``` hay ~~~ (như `FENCE_RE`, cho cả chữ nhiều dòng). */
+const LEAD_FENCE_RE = /^[ \t]*(?:```|~~~)[\w-]*[ \t]*$/gm;
+
+/** Các câu trọn (có dấu cuối câu, có chữ hoặc số) và phần đuôi chưa hết câu. */
+function splitSentences(s: string): { sentences: string[]; tail: string } {
+  const sentences: string[] = [];
+  let from = 0;
+  for (const m of s.matchAll(SENTENCE_END_RE)) {
+    const end = m.index + m[0].length;
+    const piece = s.slice(from, end).trim();
+    if (HAS_WORD_RE.test(piece)) sentences.push(piece);
+    from = end;
+  }
+  return { sentences, tail: s.slice(from).trim() };
+}
+
+/** Các câu và phần đuôi của một đoạn, theo thứ tự. */
+function pieces(s: string): string[] {
+  const { sentences, tail } = splitSentences(s);
+  return HAS_WORD_RE.test(tail) ? [...sentences, tail] : sentences;
+}
+
+/** Cắt tối đa `n` đơn vị UTF-16, không cắt đôi một cặp thay thế (emoji). */
+function sliceUnits(s: string, n: number): string {
+  const cut = s.slice(0, n);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+/** Tối đa `max` đơn vị: giữ trọn các câu đầu vừa trần; câu đầu đã dài quá thì cắt giữa chừng, thêm "…". */
+function capText(s: string, max: number): string {
+  if (s.length <= max) return s;
+  let out = '';
+  for (const p of pieces(s)) {
+    const next = out ? `${out} ${p}` : p;
+    if (next.length > max) break;
+    out = next;
+  }
+  return out || (max > 1 ? `${sliceUnits(s, max - 1)}…` : '');
+}
+
+/** Bỏ dấu markdown hay gặp trong lời của Claude: tiêu đề #, trích >, gạch đầu dòng, số thứ tự, chữ đậm, nghiêng, mã. */
+function plainLine(line: string): string {
+  return line.replace(/^\s*(?:#{1,6}\s+|>\s*|[-*•]\s+|\d{1,2}[.)]\s+)/u, '').replace(/[*`]+|__/g, '');
+}
+
+/** Dòng mở một mục riêng: gạch đầu dòng, số thứ tự, tiêu đề #, trích >. */
+const ITEM_START_RE = /^\s*(?:#{1,6}\s|>|[-*•]\s|\d{1,2}[.)]\s)/u;
+
+/**
+ * Các câu của một vùng chữ: mỗi dòng không rỗng là một câu (gạch đầu dòng, tiêu đề không có dấu chấm), dòng dài tách theo dấu cuối
+ * câu. Ngoại lệ: dòng kết bằng dấu phẩy, hay chưa có dấu kết mà dòng sau viết thường và không mở mục mới, là một câu bị xuống dòng
+ * giữa chừng: nối với dòng sau. Câu chưa có dấu kết được thêm dấu chấm, để các câu ghép lại vẫn đọc được. Các câu cuối kết bằng ":"
+ * là lời dẫn vào khối lịch ("Đây là lịch của bạn:"), bỏ.
+ */
+function leadUnits(region: string): string[] {
+  const lines: string[] = [];
+  let open = false;
+  for (const raw of region.split('\n')) {
+    const line = plainLine(raw).replace(/\s+/g, ' ').trim();
+    if (!HAS_WORD_RE.test(line)) {
+      open = false;
+      continue;
+    }
+    const prev = lines[lines.length - 1];
+    const joins = open && !ITEM_START_RE.test(raw) && (prev.endsWith(',') || /^\p{Ll}/u.test(line));
+    if (joins) lines[lines.length - 1] = `${prev} ${line}`;
+    else lines.push(line);
+    open = !ENDED_RE.test(lines[lines.length - 1]);
+  }
+  const out = lines.flatMap(pieces);
+  while (out.length && /:["'”’)\]»]*$/u.test(out[out.length - 1])) out.pop();
+  return out.map((u) => (ENDED_RE.test(u) ? u : `${u}.`));
+}
+
+/**
+ * Đoạn lưu ý của một vùng chữ: từ câu lưu ý đầu tiên tới câu lưu ý cuối cùng (`isHealthSentence`); câu xen giữa là ngữ cảnh của
+ * lời lưu ý nên giữ, câu kể việc trước và sau đoạn đó bỏ. Đoạn dài quá `LEAD_RAW_MAX` hay ngắn hơn `LEAD_MIN_CHARS`: không có.
+ */
+function cautionSpan(region: string): string[] {
+  const units = leadUnits(region);
+  const first = units.findIndex(isHealthSentence);
+  if (first < 0) return [];
+  let last = units.length - 1;
+  while (!isHealthSentence(units[last])) last--;
+  const span = units.slice(first, last + 1);
+  const len = span.join(' ').length;
+  return len > LEAD_RAW_MAX || len < LEAD_MIN_CHARS ? [] : span;
+}
+
+/** Khóa so câu: chữ thường, mọi thứ không phải chữ hay số thành một dấu cách. */
+const noteKey = (s: string): string =>
+  s
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/**
+ * Lời lưu ý Claude viết quanh khối lịch (lời nhắc cho phép tối đa ba câu lưu ý sức khỏe trước khối; Claude có khi viết sau).
+ * `before`: chữ trước dấu `{` mở khối; `after`: chữ sau dấu `}` đóng khối. Luật:
+ * 1. Vùng trước: chữ giữa hàng rào đóng của khối trước đó (nếu có, ví dụ khối ví dụ trong lời nhắc) và hàng rào mở của khối lịch.
+ *    Vùng sau: chữ từ sau hàng rào đóng của khối lịch tới hàng rào kế tiếp hay hết chữ. Mỗi vùng chỉ đọc 20.000 ký tự sát khối.
+ * 2. Bỏ dấu markdown. Mỗi dòng không rỗng là một câu; dòng dài tách theo dấu cuối câu. Các câu cuối kết bằng ":" là lời dẫn, bỏ.
+ * 3. Câu lưu ý: có từ sức khỏe (`HEALTH_WORDS`: bác sĩ, khám, đau, tê, tức ngực, thuốc, cẩn thận…), hoặc từ vùng cơ thể hay khởi
+ *    động (`BODY_WORDS`) đi cùng một lời dặn (`ADVICE_WORDS`: nên, hãy, đừng, tránh, dừng…). Mỗi vùng giữ đoạn từ câu lưu ý đầu tới
+ *    câu lưu ý cuối; lời chào, câu kể việc ("Mình đã sửa các chỗ bạn nêu") trước và sau đoạn đó bỏ.
+ * 4. Đoạn dài quá 1.000 ký tự (dán cả cuộc trò chuyện) hay ngắn hơn 10 ký tự: bỏ.
+ * 5. Ghép đoạn trước rồi đoạn sau, bỏ câu lặp (cùng khóa câu), trần 500 đơn vị (`LIMITS.notesChars`), giữ trọn các câu đầu.
+ * Không có lưu ý thì undefined. Không bao giờ ném, không làm việc đọc lịch thất bại.
+ */
+export function leadText(before: string, after = ''): string | undefined {
+  // Vùng trước: bỏ hàng rào mở của khối lịch, rồi chỉ lấy chữ sau hàng rào cuối cùng còn lại.
+  let pre = before.slice(-LEAD_SCAN).replace(/(?:^|\n)[ \t]*(?:```|~~~)[\w-]*[ \t]*\s*$/, '');
+  const fences = [...pre.matchAll(LEAD_FENCE_RE)];
+  if (fences.length) pre = pre.slice(fences[fences.length - 1].index + fences[fences.length - 1][0].length);
+  // Vùng sau: bỏ hàng rào đóng của khối lịch, rồi chỉ lấy chữ trước hàng rào kế tiếp.
+  let post = after.slice(0, LEAD_SCAN).replace(/^[ \t]*\n?[ \t]*(?:```|~~~)[ \t]*(?=\n|$)/, '');
+  const next = /^[ \t]*(?:```|~~~)[\w-]*[ \t]*$/m.exec(post);
+  if (next) post = post.slice(0, next.index);
+
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const u of [...cautionSpan(pre), ...cautionSpan(post)]) {
+    const k = noteKey(u);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    kept.push(u);
+  }
+  return kept.length ? capText(kept.join(' '), LIMITS.notesChars) : undefined;
+}
+
+/**
+ * Lời lưu ý quanh khối lịch (`lead`) ghép với ghi chú của lịch (`notes`) thành ghi chú sẽ lưu, tối đa 500 đơn vị:
+ * - Câu của ghi chú trùng hẳn một câu của lời lưu ý (cùng khóa câu, không so mẩu chữ) thì bỏ: Claude nói lặp.
+ * - Lời lưu ý đứng trước: đó là lời Claude viết riêng ra ngoài file để cảnh báo, và Hôm nay chỉ hiện 2 dòng đầu.
+ * - Ghi chú của Claude luôn còn ít nhất nửa trần (hay cả ghi chú nếu ngắn hơn), để lời lưu ý dài không đẩy mất ghi chú.
+ * - Mỗi phần cắt thì giữ trọn các câu đầu.
+ * Không có lời lưu ý: trả nguyên ghi chú. Cả hai rỗng: undefined.
+ */
+export function mergeNotes(lead: string | undefined, notes: string | undefined): string | undefined {
+  const max = LIMITS.notesChars;
+  const a = lead?.trim() ?? '';
+  const b = notes?.trim() ?? '';
+  if (!a) return b || undefined;
+  if (!b) return capText(a, max);
+  const leadKeys = new Set(pieces(a).map(noteKey));
+  const own = pieces(b);
+  const rest = own.filter((p) => !leadKeys.has(noteKey(p)));
+  const extra = rest.length === own.length ? b : rest.join(' ');
+  if (!extra) return capText(a, max);
+  if (a.length + 1 + extra.length <= max) return `${a} ${extra}`;
+  const head = capText(a, max - 1 - Math.min(extra.length, Math.floor(max / 2)));
+  return `${head} ${capText(extra, max - 1 - head.length)}`;
+}
+
+/**
+ * Lịch sẽ lưu khi nhập: bản sao sâu có lời lưu ý quanh khối lịch ghép vào ghi chú (`mergeNotes`). Như `withStart`, lịch đọc được
+ * không bị sửa, lịch đã lưu cũng không (D-120). Không có lời lưu ý thì bản sao giữ nguyên ghi chú.
+ */
+export function withLead(plan: Plan, lead: string | undefined): Plan {
+  const copy = structuredClone(plan);
+  const notes = mergeNotes(lead, plan.notes);
+  if (notes !== undefined) copy.notes = notes;
+  return copy;
+}
+
 // ───────────────────────── API ─────────────────────────
+
+/** Kết quả đọc lịch; đọc được thì kèm lời lưu ý Claude viết quanh khối lịch (`leadText`), nếu có. */
+export type PlanReadResult = ParseResult & { lead?: string };
 
 const fail = (errors: Issue[], warnings: Issue[], truncated = false): ParseResult => ({
   ok: false,
@@ -806,8 +1058,11 @@ const fail = (errors: Issue[], warnings: Issue[], truncated = false): ParseResul
   truncated,
 });
 
-/** Đọc chữ người dùng dán (cả câu trả lời của Claude, có thể là hai phần nối nhau). Không bao giờ ném lỗi. */
-export function parsePlanText(text: string, opts: ParseOptions): ParseResult {
+/**
+ * Đọc chữ người dùng dán (cả câu trả lời của Claude, có thể là hai phần nối nhau). Không bao giờ ném lỗi. Đọc được thì `lead` là
+ * lời lưu ý quanh khối lịch (`leadText`), lấy từ chữ gốc (giữ nháy cong) vì đổi nháy không đổi vị trí ký tự.
+ */
+export function parsePlanText(text: string, opts: ParseOptions): PlanReadResult {
   if (typeof text !== 'string') return fail([{ code: 'no-plan', where: TOP, message: 'chưa có chữ nào được dán vào' }], []);
   if (utf8Bytes(text, LIMITS.textBytes) > LIMITS.textBytes)
     return fail([{ code: 'too-large', where: TOP, message: `chữ dán vào quá dài (hơn ${LIMITS.textBytes / 1_000_000} MB); một lịch tập thường dưới 100 kB` }], []);
@@ -854,11 +1109,17 @@ export function parsePlanText(text: string, opts: ParseOptions): ParseResult {
   const c: Ctx = { errors: [], warnings: [], opts };
   const plan = readPlan(c, found.value);
   if (!plan) return fail(c.errors, c.warnings);
-  return { ok: true, plan, warnings: capIssues(c.warnings) };
+  let lead: string | undefined;
+  try {
+    lead = leadText(norm.slice(0, found.start), norm.slice(found.end));
+  } catch {
+    lead = undefined;
+  }
+  return lead ? { ok: true, plan, warnings: capIssues(c.warnings), lead } : { ok: true, plan, warnings: capIssues(c.warnings) };
 }
 
 /** Đọc chữ dán vào với bộ lọc SVG thật và kho hình của app: hàm giao diện gọi. */
-export function parsePlan(text: string): ParseResult {
+export function parsePlan(text: string): PlanReadResult {
   return parsePlanText(text, { catalogIds: CATALOG_IDS, sanitizeSvg: realSanitizeSvg });
 }
 

@@ -1,0 +1,72 @@
+Mình đã có đủ thông tin rồi. Một lưu ý nhỏ về gối trái: nếu bạn hay đau khi xuống cầu thang kéo dài trên 2 tuần, hoặc có sưng, kẹt gối, nên đi khám cơ xương khớp để loại trừ tổn thương sụn chêm. Trong lúc đó, các bài chân đều để tầm gập nông, bạn thấy nhói thì dừng bài đó ngay.
+
+```json
+{
+  "format": "orbit.workout", "version": 1,
+  "title": "Toàn thân 3 buổi, nhẹ cho gối", "weeks": 6, "startDate": "2026-12-21",
+  "schedule": { "daysPerWeek":3, "weekdays":[1,3,5] },
+  "deloadWeeks": [6],
+  "notes": "Gối trái hay đau khi xuống cầu thang nên các bài chân giữ tầm gập nông, không xuống sâu, không bật nhảy. Đau nhói, sưng hoặc kẹt gối thì dừng bài đó và đi khám cơ xương khớp.",
+  "exercises": [
+    { "id": "dap-dui-may", "name": "Đạp đùi máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","tựa lưng"], "regions": ["gối","hông"], "cues": ["Gập gối tới 90 độ, không xuống sâu hơn","Lưng áp đệm, không khóa gối"],
+      "alternatives": ["moc-dui-may","khep-hong-may"], "catalog": "dap-dui-may" },
+    { "id": "moc-dui-may", "name": "Móc đùi máy ngồi", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["tựa lưng","đệm đùi"], "regions": ["gối"], "cues": ["Hông áp ghế","Kéo gót về mông, thả chậm","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["dap-dui-may"], "catalog": "moc-dui-may" },
+    { "id": "khep-hong-may", "name": "Khép hông máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","độ rộng chân"], "regions": ["hông"], "cues": ["Ngồi thẳng, khép chậm","Mở ra có kiểm soát","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["dang-hong-may"], "catalog": "khep-hong-may" },
+    { "id": "dang-hong-may", "name": "Dạng hông máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","độ rộng chân"], "regions": ["hông"], "cues": ["Lưng áp đệm","Đẩy gối ra ngoài, không giật","Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối"],
+      "alternatives": ["khep-hong-may"], "catalog": "dang-hong-may" },
+    { "id": "day-nguc-may", "name": "Đẩy ngực máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","tay nắm"], "regions": ["vai","khuỷu"], "cues": ["Bả vai ép về sau","Đẩy ra, không khóa khuỷu"],
+      "alternatives": ["ep-nguc-may"], "catalog": "day-nguc-may" },
+    { "id": "ep-nguc-may", "name": "Ép ngực máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","tay nắm"], "regions": ["vai"], "cues": ["Khuỷu hơi gập, ép hai tay vào giữa","Mở vừa tầm, không giật vai"],
+      "alternatives": ["day-nguc-may"], "catalog": "ep-nguc-may" },
+    { "id": "keo-xo-may", "name": "Kéo xô máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","đệm đùi"], "regions": ["vai","khuỷu"], "cues": ["Kéo xuống ngực trên","Ngực mở, không ngả người"],
+      "alternatives": ["cheo-may-ngoi"], "catalog": "keo-xo-may" },
+    { "id": "cheo-may-ngoi", "name": "Chèo máy ngồi", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","đệm ngực"], "regions": ["lưng trên","khuỷu"], "cues": ["Ngực áp đệm","Kéo khuỷu ra sau, ép bả vai"],
+      "alternatives": ["keo-xo-may"], "catalog": "cheo-may-ngoi" },
+    { "id": "day-vai-may", "name": "Đẩy vai máy", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế"], "regions": ["vai"], "cues": ["Lưng áp đệm","Đẩy lên, không nhún vai"],
+      "alternatives": ["day-vai-ta-don"], "catalog": "day-vai-may" },
+    { "id": "day-vai-ta-don", "name": "Đẩy vai tạ đơn ngồi", "equipment": "tạ đơn", "unit": "kg", "step": 2,
+      "setup": [], "regions": ["vai"], "cues": ["Lưng áp tựa ghế","Đẩy thẳng lên, không ưỡn lưng"],
+      "alternatives": [], "catalog": "day-vai-ta-don" },
+    { "id": "day-ngoi-bap-chan", "name": "Đẩy bắp chân ngồi", "equipment": "máy", "unit": "kg", "step": 5,
+      "setup": ["ghế","bàn đạp"], "regions": ["cổ chân"], "cues": ["Đẩy lên bằng mũi chân","Hạ gót chậm, thả hết tầm"],
+      "alternatives": ["moc-dui-may"], "catalog": "day-ngoi-bap-chan" },
+    { "id": "plank", "name": "Plank", "equipment": "thân người", "unit": "thân", "step": 0,
+      "setup": [], "regions": ["lưng dưới","vai"], "cues": ["Thân thẳng từ đầu tới gót","Siết bụng, thở đều"],
+      "alternatives": [], "catalog": "plank" }
+  ],
+  "days": [
+    { "id": "A", "name": "Buổi A: chân, đẩy", "items": [
+      { "exercise": "dap-dui-may", "sets": 3, "reps": [12,15], "load": 50, "restSec": 90 },
+      { "exercise": "day-nguc-may", "sets": 3, "reps": [10,12], "load": 25, "restSec": 90 },
+      { "exercise": "khep-hong-may", "sets": 3, "reps": [12,15], "load": null, "restSec": 75 },
+      { "exercise": "day-vai-may", "sets": 2, "reps": [10,12], "load": 20, "restSec": 75 },
+      { "exercise": "plank", "sets": 3, "sec": 30, "load": null, "restSec": 45 }
+    ] },
+    { "id": "B", "name": "Buổi B: kéo, hông", "items": [
+      { "exercise": "keo-xo-may", "sets": 3, "reps": [10,12], "load": 35, "restSec": 90 },
+      { "exercise": "moc-dui-may", "sets": 3, "reps": [12,15], "load": 30, "restSec": 75 },
+      { "exercise": "cheo-may-ngoi", "sets": 3, "reps": [10,12], "load": 35, "restSec": 90 },
+      { "exercise": "dang-hong-may", "sets": 3, "reps": [12,15], "load": null, "restSec": 75 },
+      { "exercise": "day-ngoi-bap-chan", "sets": 3, "reps": [12,15], "load": null, "restSec": 60 }
+    ] },
+    { "id": "C", "name": "Buổi C: toàn thân", "items": [
+      { "exercise": "dap-dui-may", "sets": 3, "reps": [12,15], "load": 50, "restSec": 90 },
+      { "exercise": "ep-nguc-may", "sets": 3, "reps": [12,15], "load": 25, "restSec": 75 },
+      { "exercise": "keo-xo-may", "sets": 3, "reps": [10,12], "load": 35, "restSec": 90 },
+      { "exercise": "day-vai-ta-don", "sets": 2, "reps": [10,12], "load": 8, "restSec": 75 },
+      { "exercise": "plank", "sets": 3, "sec": 30, "load": null, "restSec": 45 }
+    ] }
+  ]
+}
+```

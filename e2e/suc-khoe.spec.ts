@@ -2,6 +2,7 @@
  * v0.17 tracker Sức khỏe (D-120): chọn tracker, Hôm nay (trống, dữ liệu mẫu, sẵn sàng, đau), Ghi nhanh cân nặng.
  * v0.17.2: ba trạng thái của Hôm nay (Bắt đầu, Đã xong, Nghỉ) và "Tập sớm", dải 7 ngày, thẻ đau lặp lại, dải nền sau nút nổi.
  * Giờ cố định thứ Ba 01/12/2026; lịch mẫu tập T2, T4, T6 nên hôm nay là ngày nghỉ (openHealth chạm "Tập sớm", trừ khi `rest`).
+ * v0.17.4: dòng tên buổi của Nhật ký buổi không lặp chữ "buổi".
  */
 import type { Page } from '@playwright/test';
 import { expect, fab, finishOnboarding, openHealth, openTrackerSheet, switchTracker, test } from './fixtures';
@@ -274,4 +275,31 @@ test('dải nền sau nút Bắt đầu buổi và thanh tab: chỉ ở Sức kh
   await switchTracker(page, 'Tài chính');
   await expect(page.getByTestId('edge-fade')).toHaveCount(1);
   await expect(page.getByTestId('nav-band')).toHaveCount(0);
+});
+
+// ───────────────────────── v0.17.4 ─────────────────────────
+
+test('Nhật ký buổi không lặp chữ "buổi": "Buổi A · 4/18"; tên khác thì "Thân trên · buổi 4/18", tên dài rút như Hôm nay', async ({ app: page }) => {
+  await openHealth(page, { demo: true });
+  await goTab(page, 'Lịch');
+  await page.locator('[data-testid="health-slot-done"]:visible').first().click();
+  const sheet = page.getByRole('dialog', { name: 'Nhật ký buổi' });
+  const head = sheet.getByTestId('health-log-head');
+  await expect(head).toContainText('Buổi A · 4/18');
+  await expect(head).not.toContainText('buổi 4/18');
+  await sheet.getByRole('button', { name: 'Đóng' }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Tên buổi dài có phần đầu ngắn: dòng in phần đầu (như chữ lớn của Hôm nay) kèm "buổi".
+  await page.evaluate(() => {
+    const key = 'orbit.health.plans';
+    const env = JSON.parse(localStorage.getItem(key)!) as { v: number; data: { plan: { days: { name: string }[] } }[] };
+    env.data[0].plan.days[0].name = 'Thân trên: ngực, lưng';
+    localStorage.setItem(key, JSON.stringify(env));
+  });
+  await page.reload();
+  await goTab(page, 'Lịch');
+  await page.locator('[data-testid="health-slot-done"]:visible').first().click();
+  await expect(head).toContainText('Thân trên · buổi 4/18');
+  await expect(head).not.toContainText('ngực, lưng');
 });

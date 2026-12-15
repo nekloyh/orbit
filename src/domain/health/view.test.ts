@@ -4,6 +4,7 @@ import { nextSession } from './engine';
 import { WORKOUT_FORMAT, WORKOUT_VERSION, type Exercise, type ExerciseLog, type Plan, type PlanItem, type Readiness, type Reason, type Session } from './types';
 import {
   cycleEndLine,
+  cycleNote,
   dayDate,
   dayHero,
   dayTitle,
@@ -22,6 +23,7 @@ import {
   raisedLine,
   raisedNext,
   readinessLine,
+  sessionDayLine,
   sessionSummary,
   setupText,
   targetNotes,
@@ -375,5 +377,55 @@ describe('dòng chung dưới câu hỏi sẵn sàng và lời riêng từng bà
       { kind: 'tuần nhẹ', text: 'Bớt 1 hiệp: tuần nhẹ' },
     ];
     expect(targetNotes(P, { exercise: 'ep-nguc', planned: 'ep-nguc', reasons })).toEqual(['Tăng 5 kg: buổi trước đủ 3 × 12']);
+  });
+});
+
+// ——— v0.17.4 ———
+
+describe('dòng tên buổi ở Nhật ký buổi (sessionDayLine)', () => {
+  it('tên mở đầu bằng "Buổi" không lặp chữ "buổi"', () => {
+    expect(sessionDayLine('Buổi A', 0, 4, 18)).toBe('Buổi A · 4/18');
+    expect(sessionDayLine('buổi B', 1, 5, 18)).toBe('buổi B · 5/18');
+    expect(sessionDayLine('BUỔI C', 2, 6, 18)).toBe('BUỔI C · 6/18');
+    expect(sessionDayLine('Buổi A'.normalize('NFD'), 0, 4, 18)).toBe('Buổi A · 4/18');
+  });
+
+  it('tên khác thì thêm "buổi" trước số; "Buổitập" không phải chữ "Buổi"', () => {
+    expect(sessionDayLine('Thân trên', 0, 4, 18)).toBe('Thân trên · buổi 4/18');
+    expect(sessionDayLine('Đẩy', 1, 2, 24)).toBe('Đẩy · buổi 2/24');
+    expect(sessionDayLine('Buổitập', 0, 1, 18)).toBe('Buổitập · buổi 1/18');
+  });
+
+  it('tên dài rút như chữ lớn của Hôm nay (dayHero)', () => {
+    expect(sessionDayLine('Thân trên: ngực, lưng', 0, 4, 18)).toBe('Thân trên · buổi 4/18');
+    expect(sessionDayLine('Thứ Hai: ngực, vai giữa, tay sau', 0, 1, 18)).toBe('Buổi A · 1/18');
+    expect(sessionDayLine('Thứ Bảy: thân dưới và bụng', 2, 9, 18)).toBe('Buổi C · 9/18');
+    expect(sessionDayLine('Thứ Năm: thân trên', 1, 5, 18)).toBe('Thân trên · buổi 5/18');
+  });
+
+  it('tên rỗng: "Buổi 4/18"', () => {
+    expect(sessionDayLine('  ', 0, 4, 18)).toBe('Buổi 4/18');
+  });
+});
+
+describe('lời lưu ý của Claude trên Hôm nay (cycleNote)', () => {
+  const s = (status: Session['status']) => ({ status });
+
+  it('chưa có buổi nào xong và lịch có ghi chú: hiện ghi chú, gộp khoảng trắng', () => {
+    expect(cycleNote({ notes: 'Hỏi bác sĩ về gối trước khi tập.\nTập nhẹ tuần đầu.' }, [])).toBe('Hỏi bác sĩ về gối trước khi tập. Tập nhẹ tuần đầu.');
+  });
+
+  it('buổi đầu đang tập dở vẫn là buổi đầu: còn hiện', () => {
+    expect(cycleNote({ notes: 'Hỏi bác sĩ trước khi tập.' }, [s('đang tập')])).toBe('Hỏi bác sĩ trước khi tập.');
+  });
+
+  it('đã xong một buổi của lịch: ẩn', () => {
+    expect(cycleNote({ notes: 'Hỏi bác sĩ trước khi tập.' }, [s('xong')])).toBeNull();
+    expect(cycleNote({ notes: 'Hỏi bác sĩ trước khi tập.' }, [s('xong'), s('đang tập')])).toBeNull();
+  });
+
+  it('không có ghi chú, hay ghi chú chỉ có khoảng trắng: không có dòng', () => {
+    expect(cycleNote({}, [])).toBeNull();
+    expect(cycleNote({ notes: '   ' }, [])).toBeNull();
   });
 });
