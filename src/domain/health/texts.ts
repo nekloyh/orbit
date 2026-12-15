@@ -1,11 +1,16 @@
 /**
- * Tracker Sức khỏe: ba đoạn chữ để dán vào Claude (claude.ai).
- * 1. `buildPrompt`: lời nhờ Claude hỏi rồi viết lịch tập.
+ * Tracker Sức khỏe: các đoạn chữ để dán vào Claude (claude.ai).
+ * 1. `buildPrompt`: lời nhờ Claude hỏi rồi viết lịch tập (kèm hôm nay và mức đã biết nếu có).
  * 2. `fixRequest`: nhờ Claude sửa file JSON mà bộ đọc từ chối.
- * 3. `exportLog`: nhật ký cả chu kỳ để Claude viết chu kỳ kế tiếp.
+ * 3. `exportLog`: nhật ký cả chu kỳ để Claude viết chu kỳ kế tiếp; `logIssues` cho màn xem trước.
+ * 4. `reviseRequest`, `injuryRequest`: nhờ Claude sửa lịch giữa chu kỳ, giữ mã bài để lịch sử nối tiếp.
  * Thuần: không đồng hồ, không đụng React, Dexie hay DOM.
  */
 
+import { WEEKDAYS_VI, formatDM, isISODate, weekday } from '../dates';
+import { logGoal, workLoad } from './engine';
+import { comingMonday, nameKey } from './plan';
+import { sessionStats } from './progress';
 import {
   EQUIPMENTS,
   LIMITS,
@@ -14,12 +19,15 @@ import {
   type CatalogEntry,
   type Exercise,
   type Issue,
+  type LoadUnit,
   type MachineSetup,
+  type PainAlert,
   type Plan,
   type PlanItem,
   type Session,
   type SetLog,
 } from './types';
+import { estimateMinutes } from './view';
 
 /** Ví dụ đúng định dạng, đưa nguyên văn vào lời nhờ: cách chặn lỗi định dạng tốt nhất. */
 export const EXAMPLE_JSON = `{
@@ -54,22 +62,119 @@ function catalogListing(catalog: readonly Pick<CatalogEntry, 'id' | 'name' | 'eq
   return lines.join('\n');
 }
 
-/** Lời nhờ đầu tiên: Claude hỏi năm nhóm câu, rồi trả đúng một đối tượng JSON. */
-export function buildPrompt(catalog: readonly Pick<CatalogEntry, 'id' | 'name' | 'equipment'>[]): string {
+/** Mức đã biết của một bài (từ nhật ký của app), để chu kỳ mới bắt đầu từ số thật. */
+export interface KnownLoad {
+  name: string;
+  load: number;
+  unit: LoadUnit;
+  /** Khoảng lần của dòng lịch đã tập ở mức này; bài giữ thì `sec`. Không có cả hai là không biết khoảng. */
+  reps?: [number, number];
+  sec?: number;
+}
+
+/** Bối cảnh của lời nhờ: hôm nay (YYYY-MM-DD) và mức đã biết. */
+export interface PromptContext {
+  today: string;
+  knownLoads?: readonly KnownLoad[];
+}
+
+/** Trần số mức đã biết đưa vào lời nhờ: đủ cho một phòng tập, không làm lời nhờ dài quá. */
+const KNOWN_CAP = 30;
+
+/** Ý ghi vào cues của bài chưa biết mức: tuần đầu tìm mức. Bộ đọc nhận load null, app hỏi mức khi tập (D-121). */
+export const FIND_LOAD_CUE = 'Tuần 1: tìm mức tạ, còn dư 1–2 lần ở hiệp cuối';
+
+/** "thứ Ba", "Chủ nhật". */
+function weekdayName(date: string): string {
+  return WEEKDAYS_VI[weekday(date)].replace('Thứ', 'thứ');
+}
+
+const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** "12–15 lần", "12 lần", "30 giây"; không biết khoảng thì "". */
+function rangeLabel(k: Pick<KnownLoad, 'reps' | 'sec'>): string {
+  if (k.reps) return k.reps[0] === k.reps[1] ? `${num(k.reps[1])} lần` : `${num(k.reps[0])}–${num(k.reps[1])} lần`;
+  return typeof k.sec === 'number' && Number.isFinite(k.sec) ? `${num(k.sec)} giây` : '';
+}
+
+/**
+ * "Đạp đùi máy 12–15 lần: 50 kg, 6–8 lần: 80 kg; Kéo xô máy nấc 7": mỗi bài một cụm, mỗi khoảng lần một mức, không gộp hai khoảng
+ * thành một số. Bỏ bài thân người, mức hỏng, mục trùng (cùng tên bỏ dấu, đơn vị, khoảng); tối đa `KNOWN_CAP` mục.
+ */
+function knownLine(list: readonly KnownLoad[]): string {
+  const seen = new Set<string>();
+  const groups = new Map<string, { name: string; parts: string[] }>();
+  let count = 0;
+  for (const k of list) {
+    const name = flat(k.name).slice(0, LIMITS.nameChars);
+    const label = rangeLabel(k);
+    const group = `${nameKey(name)}|${k.unit}`;
+    const key = `${group}|${label}`;
+    if (!name || k.unit === 'thân' || !Number.isFinite(k.load) || k.load < 0 || seen.has(key)) continue;
+    seen.add(key);
+    const g = groups.get(group) ?? { name, parts: [] };
+    g.parts.push(label ? `${label}: ${loadText(k.unit, k.load)}` : loadText(k.unit, k.load));
+    groups.set(group, g);
+    if (++count >= KNOWN_CAP) break;
+  }
+  return [...groups.values()].map((g) => `${g.name} ${g.parts.join(', ')}`).join('; ');
+}
+
+/**
+ * Mức làm việc gần nhất của từng bài có tạ, theo từng khoảng lần, từ buổi đã xong của mọi lịch (mới nhất trước), để đưa vào
+ * `buildPrompt`. Tên, đơn vị và khoảng lần (dòng lịch của buổi đó, `logGoal`) lấy theo lịch của buổi; buổi của lịch không có trong
+ * `plans` bị bỏ. Mỗi (bài cùng tên và đơn vị, khoảng lần) một mục: 12–15 lần 50 kg và 6–8 lần 80 kg là hai mục.
+ */
+export function knownLoads(plans: readonly { id: string; plan: Plan }[], sessions: readonly Session[]): KnownLoad[] {
+  const byPlan = new Map(plans.map((p) => [p.id, p.plan]));
+  const start = (s: Session) => (Number.isFinite(s.startedAt) ? s.startedAt : -Infinity);
+  const sorted = sessions.filter((s) => s.status === 'xong').sort((a, b) => (a.date === b.date ? start(b) - start(a) : a.date < b.date ? 1 : -1));
+  const seen = new Set<string>();
+  const out: KnownLoad[] = [];
+  for (const s of sorted) {
+    const plan = byPlan.get(s.planId);
+    if (!plan) continue;
+    s.exercises.forEach((log, i) => {
+      const ex = plan.exercises.find((e) => e.id === log.exercise);
+      if (!ex || ex.unit === 'thân' || log.skipped) return;
+      const g = logGoal(plan, s, i);
+      const range: Pick<KnownLoad, 'reps' | 'sec'> = g?.reps ? { reps: [g.reps[0], g.reps[1]] } : g?.sec !== undefined ? { sec: g.sec } : {};
+      const key = `${nameKey(ex.name)}|${ex.unit}|${rangeLabel(range)}`;
+      if (seen.has(key)) return;
+      const load = workLoad(log.sets.filter((x) => x.done));
+      if (load === null) return;
+      seen.add(key);
+      out.push({ name: ex.name, load, unit: ex.unit, ...range });
+    });
+  }
+  return out;
+}
+
+/**
+ * Lời nhờ đầu tiên: Claude hỏi năm nhóm câu, rồi trả đúng một đối tượng JSON. Có `ctx` thì nói hôm nay và thứ Hai tới để Claude
+ * đặt `startDate`, và kê mức đã biết (`knownLoads`) để chu kỳ mới bắt đầu từ số thật.
+ */
+export function buildPrompt(catalog: readonly Pick<CatalogEntry, 'id' | 'name' | 'equipment'>[], ctx?: PromptContext): string {
   const listing = catalogListing(catalog);
   const catalogPart =
     listing === ''
       ? 'Kho hình của ứng dụng đang trống, nên bài nào cũng phải vẽ "image".'
       : `Kho hình của ứng dụng (id · tên · dụng cụ):\n${listing}`;
+  const today = isISODate(ctx?.today) ? ctx.today : null;
+  const monday = today ? comingMonday(today) : null;
+  const known = ctx?.knownLoads ? knownLine(ctx.knownLoads) : '';
   return [
     'Bạn là huấn luyện viên thể lực. Tôi tập ở phòng gym và muốn một lịch tập chủ yếu trên máy. Hãy hỏi tôi lần lượt năm nhóm câu dưới đây. Mỗi lần chỉ hỏi MỘT nhóm, đợi tôi trả lời rồi mới hỏi nhóm kế tiếp.',
     '1. Tuổi, giới, chiều cao, cân nặng, đã tập đều bao lâu.',
     '2. Mục tiêu chính: khỏe chung, tăng cơ, giảm mỡ hay sức bền.',
-    '3. Mấy buổi mỗi tuần, mỗi buổi bao nhiêu phút, rảnh những thứ nào trong tuần.',
-    '4. Phòng tập có những máy nào, chồng tạ ghi kg hay chỉ đánh số nấc, mỗi nấc bao nhiêu kg nếu biết.',
+    monday
+      ? `3. Mấy buổi mỗi tuần, mỗi buổi bao nhiêu phút, rảnh những thứ nào trong tuần; bắt đầu từ thứ Hai tới (${monday}) hay ngay hôm nay.`
+      : '3. Mấy buổi mỗi tuần, mỗi buổi bao nhiêu phút, rảnh những thứ nào trong tuần.',
+    '4. Phòng tập có những máy nào, chồng tạ ghi kg hay chỉ đánh số nấc, mỗi nấc bao nhiêu kg nếu biết; mức đang tập được ở các máy đã quen (ví dụ đạp đùi 60 kg × 12), máy chưa biết mức thì cứ nói chưa biết. Mời tôi gửi ảnh máy và ảnh nhãn chồng tạ nếu tiện, để bạn đặt đúng unit và step.',
     '5. Chấn thương, chỗ hay đau, bệnh nền, thuốc đang dùng. Nếu có điều gì cần bác sĩ đồng ý trước khi tập, hãy nói thẳng và khuyên tôi đi khám trước.',
+    ...(known ? [`Mức tôi đang tập, Orbit ghi từ các buổi gần nhất (bài có trong lịch mới thì lấy mức của đúng khoảng lần đó làm load, khỏi hỏi lại; khoảng lần khác thì quy đổi cho hợp): ${known}.`] : []),
     '',
-    `Có đủ câu trả lời thì viết một chu kỳ 4 đến 6 tuần, ưu tiên bài trên máy. Trả lời bằng MỘT đối tượng JSON trong một khối \`\`\`json, định dạng orbit.workout, version 1. Trước khối đó bạn được viết tối đa ba câu lưu ý về sức khỏe nếu cần (ví dụ khuyên tôi hỏi bác sĩ trước); ngoài ra không thêm chữ nào. Ví dụ đúng:`,
+    `Có đủ câu trả lời thì viết một chu kỳ 4 đến 6 tuần, ưu tiên bài trên máy. Trả lời bằng MỘT đối tượng JSON trong một khối \`\`\`json, định dạng orbit.workout, version 1 (đặt JSON trong một artifact cũng được: tôi bấm nút sao chép của artifact, trên iPhone cách này dễ nhất). Trước khối đó bạn được viết tối đa ba câu lưu ý về sức khỏe nếu cần (ví dụ khuyên tôi hỏi bác sĩ trước); ngoài ra không thêm chữ nào. Ví dụ đúng:`,
     '```json',
     EXAMPLE_JSON,
     '```',
@@ -81,13 +186,15 @@ export function buildPrompt(catalog: readonly Pick<CatalogEntry, 'id' | 'name' |
     '- step: một bước tăng của máy theo unit, lớn hơn 0 (ví dụ 5 kg hoặc 1 nấc).',
     `- setup: chỉ TÊN các chỗ chỉnh của máy (ghế, tựa lưng, đệm đùi), tối đa ${LIMITS.setup}, không ghi số.`,
     `- regions: chỉ chọn trong chín vùng: ${REGIONS.join(', ')}.`,
-    `- cues: 2 đến 3 ý ngắn, mỗi ý dưới ${LIMITS.cueChars} ký tự.`,
+    `- cues: 2 đến 3 ý ngắn (thêm ý tìm mức nếu cần), mỗi ý dưới ${LIMITS.cueChars} ký tự.`,
     `- alternatives: id các bài khác trong CÙNG file này, tối đa ${LIMITS.alternatives}. Mỗi bài máy và cáp có ít nhất một bài thay thế (dùng khi máy bận); bài tạ đơn, tạ đòn, thân người được để []. Bài thay thế cũng phải được khai đầy đủ trong exercises.`,
-    `- items: sets là số nguyên từ 1 đến ${LIMITS.sets}. reps là [đáy, đỉnh], số nguyên từ 1 đến 100, đáy không lớn hơn đỉnh; hoặc sec là số giây nguyên từ 5 đến 600 với bài giữ tư thế; chỉ ghi đúng một trong hai. load là mức khởi đầu theo unit của bài (số không âm), hoặc null nếu chưa biết. restSec là số giây nghỉ nguyên từ 0 đến 600.`,
+    `- items: sets là số nguyên từ 1 đến ${LIMITS.sets}. reps là [đáy, đỉnh], số nguyên từ 1 đến 100, đáy không lớn hơn đỉnh; hoặc sec là số giây nguyên từ 5 đến 600 với bài giữ tư thế; chỉ ghi đúng một trong hai. load là mức khởi đầu theo unit của bài (số không âm). Bài chưa biết mức: load null và thêm vào cues ý "${FIND_LOAD_CUE}"; Orbit sẽ hỏi mức khi tập. restSec là số giây nghỉ nguyên từ 0 đến 600.`,
     '- weekdays: 1 là thứ Hai, 7 là Chủ nhật; số phần tử bằng daysPerWeek.',
     '- days: mỗi phần tử là một buổi tập. Ứng dụng đi lần lượt qua các buổi theo thứ tự rồi quay vòng, mỗi tuần tập daysPerWeek buổi.',
     '- notes (không bắt buộc): một đoạn ghi chú chung cho cả chu kỳ, dưới 500 ký tự. Lưu ý sức khỏe dài hơn ba câu thì viết vào đây, không viết vào title hay cues.',
-    '- startDate: ngày có thật, dạng YYYY-MM-DD, nên là thứ Hai của tuần bắt đầu tập.',
+    today && monday
+      ? `- startDate: ngày có thật, dạng YYYY-MM-DD. Hôm nay là ${weekdayName(today)} ${today}; ghi thứ Hai tới (${monday}), hoặc hôm nay nếu tôi muốn bắt đầu ngay.`
+      : '- startDate: ngày có thật, dạng YYYY-MM-DD, nên là thứ Hai của tuần bắt đầu tập.',
     '- deloadWeeks: số thứ tự các tuần nên nhẹ hơn. Ứng dụng tự giảm số hiệp, bạn không viết bài nhẹ.',
     `- Giới hạn: tối đa ${LIMITS.exercises} bài, ${LIMITS.days} buổi, ${LIMITS.itemsPerDay} bài mỗi buổi, ${LIMITS.weeks} tuần; tên bài tối đa ${LIMITS.nameChars} ký tự.`,
     '- Ứng dụng tự lo việc tăng giảm tạ theo từng buổi, đừng ghi quy tắc tiến triển.',
@@ -149,9 +256,9 @@ function loadText(unit: Exercise['unit'], load: number): string {
   return `${num(load)} kg`;
 }
 
-function trimNote(note: string): string {
-  const flat = note.replace(/\s+/g, ' ').trim();
-  return flat.length > 200 ? `${flat.slice(0, 199)}…` : flat;
+function trimNote(note: string, cap = 200): string {
+  const f = flat(note);
+  return f.length > cap ? `${f.slice(0, cap - 1)}…` : f;
 }
 
 /** Lịch ở dạng file, không hình: SVG thành "same", hình kho thành "catalog". */
@@ -202,9 +309,260 @@ interface Perf {
   sets: SetLog[];
   load: number | null;
   effort?: 0 | 1 | 2;
+  /** Bài giữ tư thế (tính bằng giây) ở lần này. */
+  timed: boolean;
+  /** Tên bài theo lịch khi lần này là bài làm thay. */
+  replaced?: string;
 }
 
 const SKIP_ORDER = ['đau', 'máy bận', 'khác'] as const;
+/** Mỗi bài chép tối đa bấy nhiêu buổi gần nhất, để nhật ký cả chu kỳ không quá dài. */
+export const LOG_SESSIONS_CAP = 12;
+const ANSWER_CAP = 300;
+
+/** Buổi đã xong, theo thứ tự buổi. */
+const doneOf = (sessions: readonly Session[]): Session[] => sessions.filter((s) => s.status === 'xong').sort((a, b) => a.index - b.index);
+
+const hasLoadValue = (l: number | null | undefined): l is number => typeof l === 'number' && Number.isFinite(l) && l >= 0;
+
+/** Các hiệp của một lần tập, gọn: "40×12,12,11", đổi mức giữa chừng "40×12,12; 35×10", hiệp chưa ghi mức "?×12", thân người "12,11". */
+function compactSets(sets: readonly SetLog[], unit: LoadUnit, timed: boolean): string {
+  const tail = timed ? ' giây' : '';
+  if (unit === 'thân') return `${sets.map((x) => num(x.reps)).join(',')}${tail}`;
+  const runs: { load: number | null; reps: number[] }[] = [];
+  for (const x of sets) {
+    const load = hasLoadValue(x.load) ? x.load : null;
+    const last = runs.at(-1);
+    if (last && last.load === load) last.reps.push(x.reps);
+    else runs.push({ load, reps: [x.reps] });
+  }
+  return `${runs.map((r) => `${r.load === null ? '?' : num(r.load)}×${r.reps.map(num).join(',')}`).join('; ')}${tail}`;
+}
+
+/** Lần đổi bài đã lưu là vì đau khi buổi đó báo đau ở vùng của bài theo lịch (như nextSession), còn lại là máy bận (màn Đang tập chỉ đổi vì máy bận). */
+function swapWhy(session: Session, planned: Exercise | undefined): 'đau' | 'máy bận' {
+  const r = session.readiness;
+  return r.kind === 'đau' && !!planned && planned.regions.some((x) => r.regions.includes(x)) ? 'đau' : 'máy bận';
+}
+
+/** Mỗi bài đã tập có tạ mà chưa lần nào ghi mức. */
+export interface LogIssue {
+  kind: 'chưa ghi mức';
+  exercise: string;
+  name: string;
+  /** Số buổi đã tập bài đó (đều không ghi mức). */
+  sessions: number;
+  /** "Kéo xô máy: 3 buổi chưa ghi mức". */
+  text: string;
+}
+
+/** Chỗ thiếu của nhật ký trước khi chép cho Claude: bài có tạ đã tập mà chưa lần nào ghi mức (theo thứ tự trong lịch). */
+export function logIssues(plan: Plan, sessions: readonly Session[]): LogIssue[] {
+  const count = new Map<string, number>();
+  const loaded = new Set<string>();
+  for (const s of doneOf(sessions)) {
+    const seen = new Set<string>();
+    for (const log of s.exercises) {
+      const sets = log.skipped ? [] : log.sets.filter((x) => x.done);
+      if (sets.length === 0) continue;
+      if (sets.some((x) => hasLoadValue(x.load))) loaded.add(log.exercise);
+      if (!seen.has(log.exercise)) count.set(log.exercise, (count.get(log.exercise) ?? 0) + 1);
+      seen.add(log.exercise);
+    }
+  }
+  return plan.exercises
+    .filter((e) => e.unit !== 'thân' && count.has(e.id) && !loaded.has(e.id))
+    .map((e) => {
+      const n = count.get(e.id) as number;
+      return { kind: 'chưa ghi mức' as const, exercise: e.id, name: e.name, sessions: n, text: `${e.name}: ${n} buổi chưa ghi mức` };
+    });
+}
+
+/** Phút ước của một buổi theo lịch (số hiệp và giờ nghỉ), như màn Hôm nay. */
+function plannedMinutes(plan: Plan, index: number): number | null {
+  if (plan.days.length === 0) return null;
+  const m = estimateMinutes(plan.days[index % plan.days.length].items);
+  return m > 0 ? m : null;
+}
+
+/** "Thời gian mỗi buổi: trung bình 52 phút (8 buổi có giờ); lịch ước khoảng 45 phút". Không buổi nào có giờ thì null. */
+function minutesLine(plan: Plan, done: readonly Session[]): string | null {
+  const real = done.map((s) => sessionStats(s).minutes).filter((m): m is number => m !== null);
+  if (real.length === 0) return null;
+  const avg = Math.round(real.reduce((a, b) => a + b, 0) / real.length);
+  const planned = done.map((s) => plannedMinutes(plan, s.index)).filter((m): m is number => m !== null);
+  const est = planned.length ? Math.round(planned.reduce((a, b) => a + b, 0) / planned.length / 5) * 5 : 0;
+  return `Thời gian mỗi buổi: trung bình ${avg} phút (${real.length} buổi có giờ)${est > 0 ? `; lịch ước khoảng ${est} phút (theo số hiệp và giờ nghỉ)` : ''}`;
+}
+
+/**
+ * Phần số liệu dùng chung cho nhật ký hết chu kỳ và lời nhờ sửa lịch: từng bài (mỗi buổi một dòng, tối đa `LOG_SESSIONS_CAP`
+ * buổi gần nhất), số lần bỏ bài và đổi bài, bài chưa tập lần nào, sức khỏe các buổi, ghi chú. `done` khác rỗng.
+ */
+function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineSetup[]): string[] {
+  const out: string[] = ['', 'Từng bài đã tập (mỗi buổi một dòng: ngày, mức×số lần từng hiệp; ? là hiệp chưa ghi mức):'];
+  const byId = new Map(plan.exercises.map((e) => [e.id, e]));
+  const holds = new Set<string>();
+  for (const d of plan.days) for (const it of d.items) if (it.sec !== undefined) holds.add(it.exercise);
+
+  const perfs = new Map<string, Perf[]>();
+  const skips = new Map<string, Record<string, number>>();
+  const swaps = new Map<string, Record<string, number>>();
+  const order: string[] = [];
+  const note = (id: string) => {
+    if (perfs.has(id)) return;
+    perfs.set(id, []);
+    order.push(id);
+  };
+  for (const s of done) {
+    s.exercises.forEach((log, i) => {
+      if (log.planned !== log.exercise) note(log.planned);
+      note(log.exercise);
+      if (log.skipped) {
+        const m = skips.get(log.exercise) ?? {};
+        m[log.skipped] = (m[log.skipped] ?? 0) + 1;
+        skips.set(log.exercise, m);
+        return;
+      }
+      const sets = log.sets.filter((x) => x.done);
+      if (sets.length === 0) return;
+      if (log.planned !== log.exercise) {
+        const why = swapWhy(s, byId.get(log.planned));
+        const m = swaps.get(log.planned) ?? {};
+        m[why] = (m[why] ?? 0) + 1;
+        swaps.set(log.planned, m);
+      }
+      const goal = logGoal(plan, s, i);
+      const loads = sets.map((x) => x.load).filter(hasLoadValue);
+      const perf: Perf = {
+        session: s,
+        sets,
+        load: loads.length > 0 ? Math.max(...loads) : null,
+        effort: log.effort,
+        timed: goal ? goal.sec !== undefined && !goal.reps : holds.has(log.exercise),
+      };
+      if (log.planned !== log.exercise) perf.replaced = byId.get(log.planned)?.name ?? log.planned;
+      perfs.get(log.exercise)!.push(perf);
+    });
+  }
+
+  for (const id of order) {
+    const ex = byId.get(id);
+    const unit = ex?.unit ?? 'kg';
+    const hold = holds.has(id);
+    const list = perfs.get(id) ?? [];
+    const word = hold ? 'giây' : 'lần';
+    out.push(`- ${ex?.name ?? id} (${id})`, `  Số buổi tập: ${list.length}`);
+
+    if (list.length > 0) {
+      if (unit === 'thân') {
+        out.push('  Mức: thân người');
+      } else {
+        const loaded = list.filter((p) => p.load !== null);
+        if (loaded.length === 0) {
+          out.push('  Mức: chưa ghi mức (hỏi tôi mức thật trước khi đặt load)');
+        } else {
+          const a = loadText(unit, loaded[0].load as number);
+          const b = loadText(unit, loaded[loaded.length - 1].load as number);
+          out.push(`  Mức: ${a === b ? `${a} (không đổi)` : `${a} → ${b}`}`);
+        }
+      }
+
+      // Hiệp tốt nhất: mức cao nhất, cùng mức thì nhiều lần nhất.
+      let best: SetLog | null = null;
+      for (const p of list) {
+        for (const x of p.sets) {
+          if (
+            best === null ||
+            (x.load ?? -1) > (best.load ?? -1) ||
+            ((x.load ?? -1) === (best.load ?? -1) && x.reps > best.reps)
+          ) {
+            best = x;
+          }
+        }
+      }
+      if (best) {
+        const at = best.load !== null && unit !== 'thân' ? ` × ${loadText(unit, best.load)}` : '';
+        out.push(`  Hiệp tốt nhất: ${num(best.reps)} ${word}${at}`);
+      }
+
+      if (list.length > LOG_SESSIONS_CAP) out.push(`  (${list.length - LOG_SESSIONS_CAP} buổi đầu không chép)`);
+      for (const p of list.slice(-LOG_SESSIONS_CAP)) {
+        const extra = `${p.replaced ? ` (thay ${p.replaced})` : ''}${p.effort === 0 ? ' hết sức' : ''}`;
+        out.push(`  ${formatDM(p.session.date)} ${compactSets(p.sets, unit, p.timed)}${extra}`);
+      }
+
+      const all = list.filter((p) => p.effort !== undefined);
+      if (all.length > 0) {
+        out.push(`  Hiệp cuối hết sức: ${all.filter((p) => p.effort === 0).length} / ${list.length} buổi`);
+      }
+    }
+
+    const sk = skips.get(id);
+    if (sk) {
+      const n = Object.values(sk).reduce((a, b) => a + b, 0);
+      const why = SKIP_ORDER.filter((r) => sk[r]).map((r) => `${r} ${sk[r]}`);
+      out.push(`  Bỏ bài: ${n} lần (${why.join(', ')})`);
+    }
+    const sw = swaps.get(id);
+    if (sw) {
+      const n = Object.values(sw).reduce((a, b) => a + b, 0);
+      const why = (['máy bận', 'đau'] as const).filter((r) => sw[r]).map((r) => `${r} ${sw[r]}`);
+      out.push(`  Đổi sang bài khác: ${n} lần (${why.join(', ')})`);
+    }
+
+    const setup = setups.find((x) => x.exercise === id);
+    const vals = setup ? Object.entries(setup.values).filter(([, v]) => v !== '') : [];
+    if (vals.length > 0) out.push(`  Chỉnh máy: ${vals.map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  }
+
+  const never: string[] = [];
+  for (const d of plan.days) {
+    for (const it of d.items) {
+      if (perfs.has(it.exercise) || never.includes(it.exercise)) continue;
+      never.push(it.exercise);
+    }
+  }
+  if (never.length > 0) out.push(`Bài trong lịch chưa tập lần nào: ${never.map((id) => byId.get(id)?.name ?? id).join(', ')}`);
+
+  const tired = done.filter((s) => s.readiness.kind === 'mệt');
+  const pain = done.filter((s) => s.readiness.kind === 'đau');
+  out.push('', 'Sức khỏe các buổi:');
+  out.push(`Mệt: ${tired.length} buổi${tired.length ? ` (${tired.map((s) => s.date).join(', ')})` : ''}`);
+  if (pain.length === 0) {
+    out.push('Đau: 0 buổi');
+  } else {
+    const parts = pain.map((s) => `${s.date}: ${s.readiness.kind === 'đau' ? s.readiness.regions.join(', ') : ''}`);
+    out.push(`Đau: ${pain.length} buổi (${parts.join('; ')})`);
+  }
+
+  const notes = done.filter((s) => s.note && trimNote(s.note) !== '');
+  if (notes.length > 0) {
+    out.push('', 'Ghi chú của tôi:');
+    for (const s of notes) out.push(`${s.date}: ${trimNote(s.note as string)}`);
+  }
+  return out;
+}
+
+/** Lịch hiện tại nhúng cuối lời nhờ, dạng file một dòng. */
+function planBlock(plan: Plan): string[] {
+  return ['', 'Lịch hiện tại (hình đã thay bằng "catalog" hoặc "same", giữ nguyên khi dùng lại bài):', '```json', JSON.stringify(planForExport(plan)), '```'];
+}
+
+/** Câu trả lời thêm lúc chép nhật ký hết chu kỳ. Ô để trống thì không chép. */
+export interface LogAnswers {
+  goalChanged?: string;
+  newPain?: string;
+  likes?: string;
+  dislikes?: string;
+}
+
+const ANSWER_LABELS: [keyof LogAnswers, string][] = [
+  ['goalChanged', 'Mục tiêu có đổi không'],
+  ['newPain', 'Chỗ đau mới'],
+  ['likes', 'Bài thích'],
+  ['dislikes', 'Bài không thích'],
+];
 
 /** Nhật ký cả chu kỳ ở dạng chữ thường, kèm lịch hiện tại, để Claude viết chu kỳ kế tiếp. */
 export function exportLog(input: {
@@ -212,9 +570,10 @@ export function exportLog(input: {
   sessions: Session[];
   metrics: BodyMetric[];
   setups: MachineSetup[];
+  answers?: LogAnswers;
 }): string {
   const { plan } = input;
-  const done = input.sessions.filter((s) => s.status === 'xong').sort((a, b) => a.index - b.index);
+  const done = doneOf(input.sessions);
   const total = plan.weeks * plan.schedule.daysPerWeek;
   const out: string[] = [];
 
@@ -230,6 +589,8 @@ export function exportLog(input: {
       `Buổi đầu: ${done[0].date}. Buổi cuối: ${done[done.length - 1].date}`,
       `Số buổi đã tập: ${done.length} / ${total}`,
     );
+    const minutes = minutesLine(plan, done);
+    if (minutes) out.push(minutes);
   }
 
   const metrics = [...input.metrics].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -241,119 +602,81 @@ export function exportLog(input: {
     out.push(`Cân nặng: ${num(first.kg)} kg (${first.date}) → ${num(last.kg)} kg (${last.date})`);
   }
 
-  if (done.length > 0) {
-    out.push('', 'Từng bài đã tập:');
-    const byId = new Map(plan.exercises.map((e) => [e.id, e]));
-    const holds = new Set<string>();
-    for (const d of plan.days) for (const it of d.items) if (it.sec !== undefined) holds.add(it.exercise);
+  if (done.length > 0) out.push(...logBody(plan, done, input.setups));
 
-    const perfs = new Map<string, Perf[]>();
-    const skips = new Map<string, Record<string, number>>();
-    const order: string[] = [];
-    for (const s of done) {
-      for (const log of s.exercises) {
-        if (!perfs.has(log.exercise)) {
-          perfs.set(log.exercise, []);
-          order.push(log.exercise);
-        }
-        if (log.skipped) {
-          const m = skips.get(log.exercise) ?? {};
-          m[log.skipped] = (m[log.skipped] ?? 0) + 1;
-          skips.set(log.exercise, m);
-          continue;
-        }
-        const sets = log.sets.filter((x) => x.done);
-        if (sets.length === 0) continue;
-        const loads = sets.map((x) => x.load).filter((l): l is number => l !== null);
-        perfs.get(log.exercise)!.push({
-          session: s,
-          sets,
-          load: loads.length > 0 ? Math.max(...loads) : null,
-          effort: log.effort,
-        });
-      }
-    }
-
-    for (const id of order) {
-      const ex = byId.get(id);
-      const unit = ex?.unit ?? 'kg';
-      const hold = holds.has(id);
-      const list = perfs.get(id) ?? [];
-      const word = hold ? 'giây' : 'lần';
-      out.push(`- ${ex?.name ?? id} (${id})`, `  Số buổi tập: ${list.length}`);
-
-      if (list.length > 0) {
-        if (unit === 'thân') {
-          out.push('  Mức: thân người');
-        } else {
-          const loaded = list.filter((p) => p.load !== null);
-          if (loaded.length === 0) {
-            out.push('  Mức: chưa ghi');
-          } else {
-            const a = loadText(unit, loaded[0].load as number);
-            const b = loadText(unit, loaded[loaded.length - 1].load as number);
-            out.push(`  Mức: ${a === b ? `${a} (không đổi)` : `${a} → ${b}`}`);
-          }
-        }
-
-        // Hiệp tốt nhất: mức cao nhất, cùng mức thì nhiều lần nhất.
-        let best: SetLog | null = null;
-        for (const p of list) {
-          for (const x of p.sets) {
-            if (
-              best === null ||
-              (x.load ?? -1) > (best.load ?? -1) ||
-              ((x.load ?? -1) === (best.load ?? -1) && x.reps > best.reps)
-            ) {
-              best = x;
-            }
-          }
-        }
-        if (best) {
-          const at = best.load !== null && unit !== 'thân' ? ` × ${loadText(unit, best.load)}` : '';
-          out.push(`  Hiệp tốt nhất: ${num(best.reps)} ${word}${at}`);
-        }
-
-        const lastPerf = list[list.length - 1];
-        out.push(`  Buổi cuối (${lastPerf.session.date}): ${lastPerf.sets.map((x) => num(x.reps)).join(', ')} ${word}`);
-
-        const all = list.filter((p) => p.effort !== undefined);
-        if (all.length > 0) {
-          out.push(`  Hiệp cuối hết sức: ${all.filter((p) => p.effort === 0).length} / ${list.length} buổi`);
-        }
-      }
-
-      const sk = skips.get(id);
-      if (sk) {
-        const n = Object.values(sk).reduce((a, b) => a + b, 0);
-        const why = SKIP_ORDER.filter((r) => sk[r]).map((r) => `${r} ${sk[r]}`);
-        out.push(`  Bỏ bài: ${n} lần (${why.join(', ')})`);
-      }
-
-      const setup = input.setups.find((x) => x.exercise === id);
-      const vals = setup ? Object.entries(setup.values).filter(([, v]) => v !== '') : [];
-      if (vals.length > 0) out.push(`  Chỉnh máy: ${vals.map(([k, v]) => `${k} ${v}`).join(', ')}`);
-    }
-
-    const tired = done.filter((s) => s.readiness.kind === 'mệt');
-    const pain = done.filter((s) => s.readiness.kind === 'đau');
-    out.push('', 'Sức khỏe các buổi:');
-    out.push(`Mệt: ${tired.length} buổi${tired.length ? ` (${tired.map((s) => s.date).join(', ')})` : ''}`);
-    if (pain.length === 0) {
-      out.push('Đau: 0 buổi');
-    } else {
-      const parts = pain.map((s) => `${s.date}: ${s.readiness.kind === 'đau' ? s.readiness.regions.join(', ') : ''}`);
-      out.push(`Đau: ${pain.length} buổi (${parts.join('; ')})`);
-    }
-
-    const notes = done.filter((s) => s.note && trimNote(s.note) !== '');
-    if (notes.length > 0) {
-      out.push('', 'Ghi chú của tôi:');
-      for (const s of notes) out.push(`${s.date}: ${trimNote(s.note as string)}`);
-    }
+  const answers = ANSWER_LABELS.map(([k, label]) => [label, trimNote(input.answers?.[k] ?? '', ANSWER_CAP)] as const).filter(([, v]) => v !== '');
+  if (answers.length > 0) {
+    out.push('', 'Tôi trả lời thêm:');
+    for (const [label, v] of answers) out.push(`${label}: ${v}`);
   }
 
-  out.push('', 'Lịch hiện tại (hình đã thay bằng "catalog" hoặc "same", giữ nguyên khi dùng lại bài):', '```json');
-  out.push(JSON.stringify(planForExport(plan)), '```');
+  out.push(...planBlock(plan));
   return out.join('\n');
+}
+
+// ───────────────────────── Sửa lịch giữa chu kỳ ─────────────────────────
+
+export type ReviseReason = 'mục tiêu' | 'chấn thương' | 'lịch bận' | 'khác';
+export const REVISE_REASONS: readonly ReviseReason[] = ['mục tiêu', 'chấn thương', 'lịch bận', 'khác'];
+
+const REVISE_WHY: Record<ReviseReason, string> = {
+  'mục tiêu': 'mục tiêu của tôi đã đổi',
+  'chấn thương': 'tôi đang bị đau hoặc chấn thương',
+  'lịch bận': 'lịch của tôi bận hơn, cần ít buổi hơn hoặc buổi ngắn hơn',
+  khác: 'lý do tôi ghi dưới đây',
+};
+
+const REVISE_EXTRA: Record<ReviseReason, string | null> = {
+  'mục tiêu': 'Tôi chưa nói rõ mục tiêu mới thì hỏi tôi trước.',
+  'chấn thương':
+    'Nếu đau kéo dài, sưng, tê, hay đau tăng khi tập: nói thẳng và khuyên tôi đi khám trước khi tập tiếp. Bỏ hoặc thay các bài dồn lực lên chỗ đau, chỉ giữ bài không làm đau.',
+  'lịch bận': 'Giữ các bài chính, bớt bài phụ hoặc bớt buổi; tôi chưa nói còn rảnh mấy buổi, mỗi buổi bao nhiêu phút thì hỏi tôi trước.',
+  khác: null,
+};
+
+/**
+ * Lời nhờ Claude sửa lịch đang dùng giữa chu kỳ: lý do, luật giữ mã bài (lịch sử và mức tạ nối theo mã), số liệu đến nay (như
+ * nhật ký hết chu kỳ, không cân nặng) và lịch hiện tại. `ctx.today` (YYYY-MM-DD) để gợi ý ngày bắt đầu của lịch đã sửa.
+ */
+export function reviseRequest(plan: Plan, sessions: readonly Session[], reason: ReviseReason, note?: string, ctx?: { today?: string }): string {
+  const done = doneOf(sessions);
+  const per = Math.max(1, Math.floor(plan.schedule.daysPerWeek) || 1);
+  const total = plan.weeks * per;
+  const left = Math.max(0, total - done.length);
+  const leftWeeks = Math.ceil(left / per);
+  const why = REVISE_WHY[reason] ?? REVISE_WHY.khác;
+  const said = note ? trimNote(note, ANSWER_CAP) : '';
+  const out: string[] = [
+    `Tôi đang tập dở chu kỳ "${plan.title}": đã tập ${done.length} / ${total} buổi${leftWeeks > 0 ? `, còn khoảng ${leftWeeks} tuần` : ''}. Hãy sửa lịch này vì ${reason === 'khác' && !said ? 'một lý do khác (hỏi tôi trước khi sửa)' : why}.`,
+  ];
+  if (said) out.push(`Lời của tôi: ${said}`);
+  const extra = REVISE_EXTRA[reason];
+  if (extra) out.push(extra);
+  const start = isISODate(ctx?.today) ? `startDate: ${ctx.today} nếu tôi tập tiếp ngay` : 'startDate: ngày tôi tập tiếp, dạng YYYY-MM-DD';
+  out.push(
+    '',
+    'Khi sửa:',
+    '- Gửi lại TOÀN BỘ lịch, cùng định dạng orbit.workout version 1 như lịch hiện tại, trong MỘT khối ```json (đặt trong một artifact cũng được, tôi bấm nút sao chép).',
+    '- Bài vẫn tập thì giữ nguyên id: Orbit nối lịch sử và mức tạ theo id. Bài mới thì đặt id mới. Bài giữ lại mà không có trong kho thì "image": "same".',
+    '- load của bài giữ lại để null: Orbit tự lấy mức đã tập gần nhất. Chỉ ghi số khi muốn đổi mức.',
+    `- weeks: ${leftWeeks > 0 ? `số tuần còn lại (khoảng ${leftWeeks})` : 'số tuần của đợt mới'}, hoặc 4 đến 6 tuần nếu đổi nhiều. ${start}.`,
+    '- Thiếu thông tin thì hỏi tôi trước, mỗi lần một câu, rồi mới viết lịch.',
+  );
+  if (done.length > 0) {
+    out.push('', 'Số liệu đến nay:');
+    const minutes = minutesLine(plan, done);
+    if (minutes) out.push(minutes);
+    out.push(...logBody(plan, done, []));
+  } else {
+    out.push('', 'Chưa có buổi nào tập xong theo lịch này.');
+  }
+  out.push(...planBlock(plan));
+  return out.join('\n');
+}
+
+/** Lời nhờ sửa lịch khi một vùng đau nhiều buổi liền (`NextSession.painAlert`): `reviseRequest` lý do chấn thương, kèm vùng và ngày. */
+export function injuryRequest(plan: Plan, sessions: readonly Session[], alert: PainAlert, note?: string, ctx?: { today?: string }): string {
+  const days = alert.dates.map(formatDM).join(', ');
+  const head = `Tôi bị đau ${alert.region} ${alert.sessions} buổi liền${days ? ` (${days})` : ''}.`;
+  return reviseRequest(plan, sessions, 'chấn thương', note ? `${head} ${note}` : head, ctx);
 }

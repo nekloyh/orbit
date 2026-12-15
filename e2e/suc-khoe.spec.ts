@@ -38,15 +38,15 @@ test('chọn Sức khỏe từ Cài đặt: màu riêng, trống thì mời tạ
   expect(await page.evaluate(() => document.documentElement.dataset.tracker)).toBeUndefined();
 });
 
-test('Hôm nay với dữ liệu mẫu: buổi 5/18, lý do tăng tạ, Hơi mệt bớt hiệp, Đau gối bỏ bài, bắt đầu rồi tiếp tục', async ({ app: page }) => {
+test('Hôm nay với dữ liệu mẫu: buổi 5/18, lý do giữ mức (bước lớn), Hơi mệt bớt hiệp, Đau gối bỏ bài, bắt đầu rồi tiếp tục', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   await expect(page.getByTestId('health-today-line')).toContainText('buổi 5/18');
   await expect(page.getByTestId('health-summary')).toHaveText(/^6 bài · khoảng \d+ phút$/);
   await expect(targets(page)).toHaveCount(6);
   const first = targets(page).first();
   await expect(first).toContainText('Đá đùi máy');
-  await expect(first).toContainText('3 × 12–15 · 35 kg · tựa lưng 4, đệm đùi 2');
-  await expect(first.getByTestId('health-reason')).toHaveText('Tăng 5 kg: buổi trước đủ 3 × 15');
+  await expect(first).toContainText('3 × 12–15 · 30 kg · tựa lưng 4, đệm đùi 2');
+  await expect(first.getByTestId('health-reason')).toHaveText('Giữ 30 kg: bước 5 kg là bước lớn, cần đủ đỉnh hai buổi liền');
   // Hình của bài là <img> có alt rỗng (tên đã ở cạnh), không phải SVG chèn vào trang.
   await expect(first.locator('img')).toHaveAttribute('alt', '');
   await expect(first.locator('img')).toHaveAttribute('src', /^data:image\/svg\+xml/);

@@ -56,6 +56,23 @@ export const RULES = {
   longBreakLoadFactor: 0.9,
   /** Mức sau khi làm tròn thấp hơn mức cũ nhân hệ số này (bước máy quá thô) thì giữ mức, tập nhẹ tay. */
   longBreakMinFactor: 0.85,
+  /** Bước lớn: bước tăng chia cho mức hiện tại lớn hơn tỉ lệ này (5 kg trên 40 kg là 12,5%). */
+  bigStepRatio: 0.12,
+  /** Bước lớn chỉ tăng khi bấy nhiêu lần tập liền nhau đều đạt đỉnh khoảng lần. */
+  bigStepConfirm: 2,
+  /** Lần đầu ở mức mới ngay sau một bước tăng lớn: hụt đáy không quá bấy nhiêu lần thì chưa tính là hụt. */
+  bigStepGrace: 2,
+  /**
+   * Mang mức từ lịch cũ khi không có dòng cùng khoảng lần: chỉ lấy khoảng gần nhất nếu hai khoảng cách nhau không quá bấy nhiêu
+   * lần (chồng lên nhau là 0). Xa hơn thì để trống, app hỏi mức: mức của 6–8 lần đem sang 12–15 lần là quá nặng.
+   */
+  carryRepsGap: 2,
+  /** Cùng một vùng bị báo đau ở bấy nhiêu buổi đã xong liền nhau thì khuyên đi khám. */
+  painAlertSessions: 2,
+  /** Gợi ý khởi động: mức làm việc nhân hệ số này, làm tròn tới bước của máy. */
+  warmupFactor: 0.5,
+  /** Gợi ý khởi động: số lần của hiệp khởi động. */
+  warmupReps: 10,
 } as const;
 
 /** Hình của một bài: lấy từ kho của app, SVG đã qua bộ đọc tập con chặt, hoặc "giữ hình của lịch trước". */
@@ -181,7 +198,8 @@ export interface MachineSetup {
   values: Record<string, string>;
 }
 
-export type ReasonKind = 'tăng' | 'giảm' | 'mệt' | 'đau' | 'tuần nhẹ' | 'nghỉ dài' | 'biến thể' | 'máy bận' | 'mức cũ';
+/** `bước lớn`: giữ mức vì bước tăng của máy lớn so với mức (chờ đủ đỉnh thêm buổi, hoặc buổi đầu sau khi tăng được hụt ít). */
+export type ReasonKind = 'tăng' | 'giảm' | 'mệt' | 'đau' | 'tuần nhẹ' | 'nghỉ dài' | 'biến thể' | 'máy bận' | 'mức cũ' | 'bước lớn';
 
 /** Lý do của một thay đổi so với lịch hoặc so với buổi trước, viết sẵn để hiện: "Tăng 5 kg: buổi trước đủ 3 × 12". */
 export interface Reason {
@@ -219,6 +237,15 @@ export interface NextSession {
   targets: Target[];
   /** Bài bị bỏ khỏi buổi (đau mà không có bài thay thế hợp). */
   dropped: { planned: string; /** Chỉ số dòng lịch trong `day.items`. */ row: number; reason: Reason }[];
+  /** Một vùng bị báo đau ở `RULES.painAlertSessions` buổi đã xong liền nhau trở lên: nên khuyên đi khám. Không có thì không có trường này. */
+  painAlert?: PainAlert;
+}
+
+/** Đau lặp lại: vùng, số buổi đã xong liền nhau gần nhất có báo đau vùng đó, và ngày các buổi ấy (cũ trước). */
+export interface PainAlert {
+  region: Region;
+  sessions: number;
+  dates: string[];
 }
 
 /** Một bài trong kho hình có sẵn của app. File nhập trỏ tới bằng `"catalog": "<id>"`. */

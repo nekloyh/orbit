@@ -17,7 +17,7 @@
  * 2. Kiểm và dựng lại từ danh sách trường cho phép: gom mọi lỗi một lượt theo thứ tự trong file,
  *    chỉ chỗ bằng tên buổi, tên bài, lời tiếng Việt cho người không lập trình.
  */
-import { isISODate } from '../dates';
+import { addDays, isISODate, weekday } from '../dates';
 import { CATALOG_IDS } from './catalog';
 import { sanitizeSvg as realSanitizeSvg, utf8Bytes, type SanitizeResult } from './svg';
 import { EQUIPMENTS, LIMITS, LOAD_UNITS, REGIONS, WORKOUT_FORMAT, WORKOUT_VERSION } from './types';
@@ -886,6 +886,81 @@ export function comparePlans(next: Plan, previous: Plan): { kept: string[]; adde
     added: next.exercises.filter((e) => !prevIds.has(e.id)).map((e) => e.id),
     removed: previous.exercises.filter((e) => !nextIds.has(e.id)).map((e) => e.id),
   };
+}
+
+/** Tên bài để so giữa hai lịch: bỏ dấu (đ thành d), chữ thường, mọi ký tự khác chữ và số thành một dấu cách. */
+export function nameKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Bài của lịch `other` ứng với bài `ex` của lịch `own`: cùng mã thì là nó. Không có mã đó thì nhận bài cùng tên (bỏ dấu) chỉ
+ * khi chắc chắn: tên là duy nhất trong cả hai lịch, cùng dụng cụ, cùng đơn vị, và mã của bài kia không có trong `own`
+ * (không thì một bài cũ có thể ứng với hai bài mới). Không chắc thì undefined.
+ */
+export function matchExercise(ex: Exercise, own: Plan, other: Plan): Exercise | undefined {
+  const byId = other.exercises.find((e) => e.id === ex.id);
+  if (byId) return byId;
+  const key = nameKey(ex.name);
+  if (key === '') return undefined;
+  const theirs = other.exercises.filter((e) => nameKey(e.name) === key);
+  if (theirs.length !== 1 || own.exercises.filter((e) => nameKey(e.name) === key).length !== 1) return undefined;
+  const o = theirs[0];
+  if (o.unit !== ex.unit || o.equipment !== ex.equipment || own.exercises.some((e) => e.id === o.id)) return undefined;
+  return o;
+}
+
+export interface PlanDiff {
+  /** Bài của lịch mới có trong lịch cũ (cùng mã, hoặc cùng tên theo `matchExercise`), theo thứ tự lịch mới. */
+  kept: Exercise[];
+  /** Bài mới hẳn, theo thứ tự lịch mới. */
+  added: Exercise[];
+  /** Bài của lịch cũ không còn, theo thứ tự lịch cũ. */
+  dropped: Exercise[];
+  /** Phần của `kept` nhận theo tên vì Claude đổi mã: lịch sử theo mã không tự nối, nên nói cho người dùng biết. */
+  renamed: { from: Exercise; to: Exercise }[];
+}
+
+/** So lịch cũ với lịch mới, chi tiết hơn `comparePlans`: trả về chính các bài (không sao chép, không sửa hai lịch). */
+export function comparePlansDetail(oldPlan: Plan, newPlan: Plan): PlanDiff {
+  const out: PlanDiff = { kept: [], added: [], dropped: [], renamed: [] };
+  const matched = new Set<string>();
+  for (const e of newPlan.exercises) {
+    const o = matchExercise(e, newPlan, oldPlan);
+    if (!o) {
+      out.added.push(e);
+      continue;
+    }
+    out.kept.push(e);
+    matched.add(o.id);
+    if (o.id !== e.id) out.renamed.push({ from: o, to: e });
+  }
+  out.dropped = oldPlan.exercises.filter((e) => !matched.has(e.id));
+  return out;
+}
+
+/** Thứ Hai đầu tiên sau `today` (hôm nay là thứ Hai thì thứ Hai tuần sau). */
+export function comingMonday(today: string): string {
+  const wd = weekday(today);
+  return addDays(today, wd === 1 ? 7 : (8 - wd) % 7);
+}
+
+/** Ngày bắt đầu ghi trong lịch đã qua (trước `today`): nên hỏi người dùng đổi thành hôm nay hoặc thứ Hai tới. Ngày hỏng thì false. */
+export function staleStart(plan: Plan, today: string): boolean {
+  return isISODate(plan.startDate) && isISODate(today) && plan.startDate < today;
+}
+
+/** Bản sao sâu của lịch với ngày bắt đầu mới; lịch đã nhập không bị sửa (D-120). Ngày hỏng thì giữ ngày cũ. */
+export function withStart(plan: Plan, date: string): Plan {
+  const copy = structuredClone(plan);
+  if (isISODate(date)) copy.startDate = date;
+  return copy;
 }
 
 /** Số buổi của cả chu kỳ: tuần × buổi mỗi tuần. */

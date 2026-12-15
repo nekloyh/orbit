@@ -470,6 +470,48 @@ export function consistency(history: readonly Session[], perWeek: number, today:
   return { text, steady, weeks };
 }
 
+/**
+ * Chuỗi tuần đủ buổi: số tuần dương lịch (thứ Hai đến Chủ nhật, theo ngày đã lưu) liền nhau, tính lùi từ tuần này, mà số buổi đã
+ * xong đạt số buổi mỗi tuần của lịch. Tuần này chỉ được tính khi đã đủ; chưa đủ thì không làm đứt chuỗi (tuần chưa hết).
+ * Buổi tính theo ngày tập, không theo thứ gợi ý của lịch: tập bù muộn hơn trong cùng tuần vẫn tính cho tuần đó.
+ * `sessions` có thể gồm buổi của mọi lịch; mỗi (lịch, thứ tự) tính một buổi (trùng thì buổi bắt đầu sau thắng). Buổi sau hôm nay bị bỏ.
+ * Mỗi tuần xét theo `daysPerWeek` của lịch có buổi sau cùng trong tuần đó (tra trong `plans`); không đưa `plans`, hay lịch không có
+ * trong đó, thì theo `plan`.
+ */
+export function weekStreak(plan: Plan, sessions: readonly Session[], today: string, plans?: readonly { id: string; plan: Plan }[]): number {
+  const byId = new Map((plans ?? []).map((p) => [p.id, p.plan]));
+  const byKey = new Map<string, Session>();
+  for (const s of sessions) {
+    if (s.status !== 'xong' || typeof s.date !== 'string' || s.date > today) continue;
+    const key = `${s.planId}|${s.index}`;
+    const cur = byKey.get(key);
+    if (!cur || startOf(s) > startOf(cur) || (startOf(s) === startOf(cur) && s.id > cur.id)) byKey.set(key, s);
+  }
+  const later = (a: Session, b: Session): boolean => a.date > b.date || (a.date === b.date && (startOf(a) > startOf(b) || (startOf(a) === startOf(b) && a.id > b.id)));
+  const weeks = new Map<string, { count: number; last: Session }>();
+  for (const s of byKey.values()) {
+    const w = weeks.get(weekStart(s.date));
+    if (!w) weeks.set(weekStart(s.date), { count: 1, last: s });
+    else {
+      w.count++;
+      if (later(s, w.last)) w.last = s;
+    }
+  }
+  const met = (start: string): boolean => {
+    const w = weeks.get(start);
+    return !!w && w.count >= daysPerWeek(byId.get(w.last.planId) ?? plan);
+  };
+  const thisWeek = weekStart(today);
+  let streak = met(thisWeek) ? 1 : 0;
+  for (let w = addDays(thisWeek, -7); met(w); w = addDays(w, -7)) streak++;
+  return streak;
+}
+
+/** "3 tuần liền đủ buổi"; dưới 2 tuần thì null (một tuần chưa phải chuỗi). */
+export function weekStreakLine(streak: number): string | null {
+  return streak >= 2 ? `${streak} tuần liền đủ buổi` : null;
+}
+
 // ───────────────────────── Cân nặng ─────────────────────────
 
 /** Ngày bắt đầu chu kỳ để so cân: sớm hơn của `startDate` trong lịch và ngày buổi đầu đã tập. */

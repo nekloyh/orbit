@@ -1,9 +1,63 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from './controls';
 import { useDragDismiss } from './gestures';
 import { useBackClose } from '../app/backStack';
 import { Icon } from './Icon';
+import { holdBackground, isTextEntry } from './inert';
+
+/** Bảng đang mở, bảng mở sau cùng ở cuối: chỉ bảng trên cùng giữ phím Tab. */
+const openPanels: HTMLElement[] = [];
+
+const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]';
+
+/** Phần tử Tab đi qua được trong bảng, theo thứ tự tài liệu: bỏ phần tử tắt, ẩn, tabindex âm, hay nằm trong vùng trơ. */
+function tabbables(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0 && !el.closest('[inert]'),
+  );
+}
+
+/**
+ * Tiêu điểm của bảng (v0.17.2): mở thì tiêu điểm vào khung bảng (trừ khi phần bên trong đã tự focus một ô, như ô tên có
+ * autoFocus), Tab và Shift+Tab đi vòng trong bảng trên cùng, đóng thì về lại nút đã mở bảng. Khung bảng nhận tiêu điểm chứ
+ * không phải nút đầu tiên: focus() vào ô số là bật bàn phím Android và chọn hết chữ. Nền (tab, thanh tab) trơ suốt lúc mở.
+ * `opener` lấy lúc vẽ lần đầu, trước khi ô autoFocus bên trong giành tiêu điểm.
+ */
+function useSheetFocus(panel: RefObject<HTMLDivElement | null>) {
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    const release = holdBackground();
+    openPanels.push(el);
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.defaultPrevented || openPanels[openPanels.length - 1] !== el) return;
+      const items = tabbables(el);
+      const active = document.activeElement;
+      const first = items[0] ?? el;
+      const last = items[items.length - 1] ?? el;
+      if (!el.contains(active) || active === el || (e.shiftKey ? active === first : active === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      openPanels.splice(openPanels.indexOf(el), 1);
+      release();
+      // Chờ hết lượt dọn của lần vẽ này: bảng hỏi "Bỏ thay đổi?" đóng cùng lúc thì nền mới hết trơ. Tiêu điểm đã được đặt chỗ
+      // khác (màn tự focus một ô, hay StrictMode gắn lại bảng) thì thôi.
+      queueMicrotask(() => {
+        const now = document.activeElement;
+        if (now && now !== document.body) return;
+        if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected && !isTextEntry(opener)) opener.focus({ preventScroll: true });
+      });
+    };
+  }, [panel, opener]);
+}
 
 /**
  * Hỏi trước khi bỏ dữ liệu đang nhập (v0.16.3). Trả về hàm đóng cho mọi đường đóng không phải nút Lưu (chạm nền, kéo,
@@ -56,12 +110,15 @@ export function Sheet({
 }) {
   const [close, ask] = useAskClose(dirty, onClose);
   useBackClose(close);
+  // Gắn một lần; hàm đóng mới nhất đọc qua useEffectEvent (trước đây gỡ rồi gắn lại sau mỗi lần vẽ).
+  const onEscape = useEffectEvent(() => close());
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onEscape();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [close]);
+  }, []);
   const panel = useRef<HTMLDivElement>(null);
+  useSheetFocus(panel);
   const drag = useDragDismiss('y', close, () => panel.current?.offsetHeight ?? 400, false, dirty);
 
   return (
@@ -74,8 +131,9 @@ export function Sheet({
             aria-modal="true"
             aria-label={title}
             ref={panel}
+            tabIndex={-1}
             style={drag.style}
-            className="anim-sheet-in pb-home relative mx-auto flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col bg-giay"
+            className="anim-sheet-in pb-home relative mx-auto flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col bg-giay outline-none"
           >
             <div className="relative touch-none px-4" {...drag.handlers} data-testid="sheet-grab">
               <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-vien-dut" aria-hidden="true" />

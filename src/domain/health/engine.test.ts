@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, diffDays } from '../dates';
-import { cycleProgress, formatLoad, formatTarget, logGoal, nextSession, swapTarget, workLoad } from './engine';
+import { cycleProgress, firstOfRegion, formatLoad, formatTarget, isBigStep, logGoal, nextSession, painAlertOf, painStreak, swapTarget, warmupHint, warmupHints, workLoad } from './engine';
 import { fullPlan, minimalPlan, pretty } from './fixtures/plans';
 import { parsePlan } from './plan';
 import { alternativesOf, moveToEnd, swapLog, targetsForLogs } from './sessionView';
@@ -301,16 +301,42 @@ const SCENARIOS: Scenario[] = [
     expect: { targets: [{ exercise: 'dap-dui', sets: 3, load: null, kinds: [] }] },
   },
   {
-    name: 'mức trống, người dùng điền 40 và đủ đỉnh → 45',
+    // v0.17.2: 5 kg trên 40 kg là bước lớn (D-122), nên ca này dùng 50 kg để vẫn tăng sau một buổi.
+    name: 'mức trống, người dùng điền 50 và đủ đỉnh → 55',
     plan: plan([day('A', [item('dap-dui', { load: null })])]),
-    history: [session(0, [hit('dap-dui', 40)])],
-    expect: { targets: [{ exercise: 'dap-dui', sets: 3, load: 45, kinds: ['tăng'] }] },
+    history: [session(0, [hit('dap-dui', 50)])],
+    expect: { targets: [{ exercise: 'dap-dui', sets: 3, load: 55, kinds: ['tăng'] }] },
   },
   {
-    name: 'máy theo nấc: tăng 1 nấc',
+    name: 'máy theo nấc: tăng 1 nấc (nấc 9, bước 11%)',
+    plan: plan([day('A', [item('keo-xo', { load: 9 })])]),
+    history: [session(0, [hit('keo-xo', 9)])],
+    expect: { targets: [{ exercise: 'keo-xo', sets: 3, load: 10, kinds: ['tăng'], texts: ['Tăng 1 nấc: buổi trước đủ 3 × 12'] }] },
+  },
+  {
+    name: 'bước lớn (nấc 7, bước 14%): một buổi đủ đỉnh → giữ, nói vì sao',
     plan: plan([day('A', [item('keo-xo', { load: 7 })])]),
     history: [session(0, [hit('keo-xo', 7)])],
-    expect: { targets: [{ exercise: 'keo-xo', sets: 3, load: 8, kinds: ['tăng'], texts: ['Tăng 1 nấc: buổi trước đủ 3 × 12'] }] },
+    expect: { targets: [{ exercise: 'keo-xo', sets: 3, load: 7, kinds: ['bước lớn'], texts: ['Giữ nấc 7: bước 1 nấc là bước lớn, cần đủ đỉnh hai buổi liền'] }] },
+  },
+  {
+    name: 'bước lớn: hai buổi liền đủ đỉnh → tăng 1 nấc',
+    plan: plan([day('A', [item('keo-xo', { load: 7 })])]),
+    history: [session(0, [hit('keo-xo', 7)]), session(1, [hit('keo-xo', 7)])],
+    expect: { targets: [{ exercise: 'keo-xo', sets: 3, load: 8, kinds: ['tăng'], texts: ['Tăng 1 nấc: hai buổi liền đủ 3 × 12 (bước lớn)'] }] },
+  },
+  {
+    name: 'bước lớn: buổi trước đủ đỉnh ở mức thấp hơn không tính cho mức này',
+    plan: plan([day('A', [item('keo-xo', { load: 6 })])]),
+    history: [session(0, [hit('keo-xo', 6)]), session(1, [hit('keo-xo', 7)])],
+    expect: { targets: [{ exercise: 'keo-xo', sets: 3, load: 7, kinds: ['bước lớn'] }] },
+  },
+  {
+    name: 'bước lớn: đủ đỉnh một buổi nhưng hôm nay mệt → không nói chuyện bước lớn',
+    plan: plan([day('A', [item('keo-xo', { load: 7 })])]),
+    history: [session(0, [hit('keo-xo', 7)])],
+    readiness: MET,
+    expect: { targets: [{ exercise: 'keo-xo', sets: 2, load: 7, kinds: ['mệt'] }] },
   },
   {
     name: 'thân người đủ đỉnh: gợi ý biến thể, không tự đổi',
@@ -339,9 +365,9 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: 'bài giữ có tạ đủ giây → tăng 2,5 kg',
-    plan: plan([day('A', [item('xach-ta', { reps: undefined, sec: 30, load: 10 })])]),
-    history: [session(0, [log('xach-ta', rep(3, 30, 10))])],
-    expect: { targets: [{ exercise: 'xach-ta', sets: 3, load: 12.5, kinds: ['tăng'], texts: ['Tăng 2,5 kg: buổi trước đủ 3 × 30 giây'] }] },
+    plan: plan([day('A', [item('xach-ta', { reps: undefined, sec: 30, load: 25 })])]),
+    history: [session(0, [log('xach-ta', rep(3, 30, 25))])],
+    expect: { targets: [{ exercise: 'xach-ta', sets: 3, load: 27.5, kinds: ['tăng'], texts: ['Tăng 2,5 kg: buổi trước đủ 3 × 30 giây'] }] },
   },
   {
     name: 'bài giữ có tạ hai buổi chưa đủ giây → giảm',
@@ -350,10 +376,11 @@ const SCENARIOS: Scenario[] = [
     expect: { targets: [{ exercise: 'xach-ta', sets: 3, load: 10, kinds: ['giảm'], texts: ['Giảm 2,5 kg: hai buổi liền chưa đủ 30 giây'] }] },
   },
   {
+    // 0,1 trên 0,2 là bước lớn: hai buổi đủ đỉnh mới tăng.
     name: 'số lẻ không lệch dấu phẩy động (0,2 + 0,1)',
     plan: plan([day('A', [item('can-tay', { load: 0.2 })])]),
-    history: [session(0, [hit('can-tay', 0.2)])],
-    expect: { targets: [{ exercise: 'can-tay', sets: 3, load: 0.3, kinds: ['tăng'], texts: ['Tăng 0,1 kg: buổi trước đủ 3 × 12'] }] },
+    history: [session(0, [hit('can-tay', 0.2)]), session(1, [hit('can-tay', 0.2)])],
+    expect: { targets: [{ exercise: 'can-tay', sets: 3, load: 0.3, kinds: ['tăng'], texts: ['Tăng 0,1 kg: hai buổi liền đủ 3 × 12 (bước lớn)'] }] },
   },
   {
     name: 'mệt: mỗi bài bớt một hiệp, bài một hiệp giữ nguyên',
@@ -659,13 +686,13 @@ describe('nextSession: không tăng sai, không lấy nhầm lịch sử', () =>
 
   it('bài làm thay vì máy bận: tính cho bài đã tập với khoảng lần của dòng lịch hôm đó', () => {
     const p = plan([day('A', [item('dap-dui')]), day('B', [item('bung-may', { reps: [15, 20], load: 20 })]), day('C', [item('bung-may', { load: 20 })])]);
-    const h = [session(0, [hit('bung-may', 40, { planned: 'dap-dui' })])];
+    const h = [session(0, [hit('bung-may', 50, { planned: 'dap-dui' })])];
     // Buổi B (15–20) không lấy lần làm thay ở khoảng 10–12.
     expect(at(p, h)).toMatchObject({ exercise: 'bung-may', load: 20, previous: [] });
     // Buổi C cùng khoảng 10–12: lấy và tăng; bài theo lịch (đạp đùi) không nhận lịch sử này.
     const h2 = [...h, session(1, [log('bung-may', rep(3, 20, 20))])];
-    expect(at(p, h2)).toMatchObject({ exercise: 'bung-may', load: 45 });
-    expect(at(p, [...h2, session(2, [hit('bung-may', 45)])])).toMatchObject({ exercise: 'dap-dui', load: 60, previous: [] });
+    expect(at(p, h2)).toMatchObject({ exercise: 'bung-may', load: 55 });
+    expect(at(p, [...h2, session(2, [hit('bung-may', 55)])])).toMatchObject({ exercise: 'dap-dui', load: 60, previous: [] });
   });
 
   it('buổi mệt làm đủ cả 3 hiệp chạm đỉnh vẫn không tính để tăng', () => {
@@ -723,7 +750,8 @@ describe('nextSession: không tăng sai, không lấy nhầm lịch sử', () =>
       load = nextSession(p, h, KHOE, addDays(BASE, 2 * i)).targets[0].load;
       h.push(session(i, [hit('xach-ta', load)]));
     }
-    expect(load).toBe(132.5);
+    // Bước 2,5 kg là bước lớn tới 20 kg (D-122): 10 → 22,5 kg mất 10 buổi (mỗi mức hai buổi), sau đó mỗi buổi một bước.
+    expect(load).toBe(120);
   });
 });
 
@@ -1269,6 +1297,7 @@ describe('v0.17.1: mô phỏng chu kỳ trên lịch mẫu', () => {
   it('mức không đổi quá một bước giữa hai lần của cùng dòng (trừ nghỉ dài, giảm tối đa 15%), không dưới một bước, không NaN, đổi mức luôn có lý do', () => {
     const t0 = Date.now();
     let checked = 0;
+    let bigUps = 0;
     for (let seed = 1; seed <= 40; seed++) {
       for (const p of FIXTURES) {
         const rng = mulberry32(seed * 7919 + p.exercises.length);
@@ -1276,6 +1305,8 @@ describe('v0.17.1: mô phỏng chu kỳ trên lịch mẫu', () => {
         const history: Session[] = [];
         // Mức tham chiếu của mỗi "dòng" (bài + khoảng lần hay số giây): mức làm việc đã tập lần gần nhất, chưa ghi mức thì đề bài trước.
         const ref = new Map<string, number>();
+        // Mỗi dòng: các lần đã tập (mọi hiệp xong chạm đỉnh không, mức làm việc), để kiểm luật bước lớn độc lập với engine.ts.
+        const runs = new Map<string, { allTop: boolean; work: number | null }[]>();
         const key = (exercise: string, g: { reps?: [number, number]; sec?: number }) => `${exercise}|${g.reps ? g.reps.join('-') : `${g.sec}s`}`;
         const breakAt = int(rng, 3, 12);
         let date = '2026-12-14';
@@ -1321,6 +1352,17 @@ describe('v0.17.1: mô phỏng chu kỳ trên lịch mẫu', () => {
             if (before === undefined || Math.abs(t.load - before) < 1e-9) return;
             const kinds = t.reasons.map((r) => r.kind);
             expect(kinds.some((kk) => kk === 'tăng' || kk === 'giảm' || kk === 'nghỉ dài' || kk === 'mức cũ')).toBe(true);
+            expect(kinds).not.toContain('bước lớn');
+            // Bước lớn (D-122): chỉ tăng khi hai lần gần nhất của dòng đều chạm đỉnh ở mức gốc trở lên.
+            if (kinds.includes('tăng') && e.step / before > RULES.bigStepRatio) {
+              const last = (runs.get(key(t.exercise, t)) ?? []).slice(-RULES.bigStepConfirm);
+              expect(last).toHaveLength(RULES.bigStepConfirm);
+              for (const r of last) {
+                expect(r.allTop).toBe(true);
+                expect(r.work).toBeGreaterThanOrEqual(before - 1e-9);
+              }
+              bigUps++;
+            }
             if (kinds.includes('nghỉ dài')) {
               expect(t.load).toBeLessThanOrEqual(before + 1e-9);
               expect(t.load).toBeGreaterThanOrEqual((before - e.step) * RULES.longBreakMinFactor - 1e-9);
@@ -1350,6 +1392,9 @@ describe('v0.17.1: mô phỏng chu kỳ trên lịch mẫu', () => {
             if (!g || !t || l.skipped) return;
             const w = workLoad(l.sets.filter((x) => x.done));
             const kk = key(l.exercise, g);
+            const doneSets = l.sets.filter((x) => x.done);
+            const topN = g.reps ? g.reps[1] : (g.sec ?? 0);
+            if (doneSets.length) runs.set(kk, [...(runs.get(kk) ?? []), { allTop: doneSets.every((x) => x.reps >= topN), work: w }]);
             if (w !== null) ref.set(kk, w);
             else if (t.load !== null && !ref.has(kk)) ref.set(kk, t.load);
           });
@@ -1357,6 +1402,204 @@ describe('v0.17.1: mô phỏng chu kỳ trên lịch mẫu', () => {
       }
     }
     expect(checked).toBeGreaterThan(500);
+    expect(bigUps).toBeGreaterThan(0);
     expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});
+
+// ——— v0.17.2 (đợt 3): bước lớn, ân hạn, đau lặp lại, mang mức theo tên, khởi động ———
+
+describe('v0.17.2: bước lớn cần đủ đỉnh hai buổi, buổi đầu sau khi tăng được hụt ít', () => {
+  const P = plan([day('A', [item('dap-dui', { load: 40 })])], { weeks: 6 });
+  const at = (history: Session[], p: Plan = P) => nextSession(p, history, KHOE, addDays(BASE, 2 * history.length)).targets[0];
+  const reps = (load: number, ...r: number[]) => log('dap-dui', r.map((x) => [x, load] as [number, number]));
+
+  it('isBigStep: bước chia mức lớn hơn 12%', () => {
+    expect(isBigStep(5, 40)).toBe(true);
+    expect(isBigStep(5, 45)).toBe(false);
+    expect(isBigStep(6, 50)).toBe(false);
+    expect(isBigStep(1, 7)).toBe(true);
+    expect(isBigStep(0, 10)).toBe(false);
+    expect(isBigStep(5, 0)).toBe(false);
+    expect(isBigStep(Number.NaN, 10)).toBe(false);
+  });
+
+  it('40 kg bước 5: một buổi đủ đỉnh thì giữ, hai buổi thì tăng', () => {
+    expect(at([session(0, [hit('dap-dui', 40)])])).toMatchObject({
+      load: 40,
+      reasons: [{ kind: 'bước lớn', text: 'Giữ 40 kg: bước 5 kg là bước lớn, cần đủ đỉnh hai buổi liền' }],
+    });
+    expect(at([session(0, [hit('dap-dui', 40)]), session(1, [hit('dap-dui', 40)])])).toMatchObject({
+      load: 45,
+      reasons: [{ kind: 'tăng', text: 'Tăng 5 kg: hai buổi liền đủ 3 × 12 (bước lớn)' }],
+    });
+  });
+
+  it('chưa đủ đỉnh thì không nói chuyện bước lớn', () => {
+    expect(at([session(0, [reps(40, 12, 11, 10)])])).toMatchObject({ load: 40, reasons: [] });
+  });
+
+  it('buổi đầu sau bước tăng lớn hụt 1–2 lần: chưa tính, buổi sau giữ mức và nói vì sao', () => {
+    const h = [session(0, [hit('dap-dui', 40)]), session(1, [hit('dap-dui', 40)]), session(2, [reps(45, 11, 9, 8)]), session(3, [reps(45, 10, 9, 9)])];
+    expect(at(h.slice(0, 2)).load).toBe(45);
+    expect(at(h.slice(0, 3))).toMatchObject({ load: 45, reasons: [] });
+    expect(at(h)).toMatchObject({ load: 45, reasons: [{ kind: 'bước lớn', text: 'Giữ 45 kg: buổi đầu sau khi tăng bước lớn được hụt tới 2 lần' }] });
+    // Hụt thêm buổi nữa: hai buổi liền hụt mà không còn ân hạn → giảm.
+    expect(at([...h, session(4, [reps(45, 10, 9, 8)])])).toMatchObject({ load: 40, reasons: [{ kind: 'giảm' }] });
+    // Nghỉ dài: chỉ lý do của nghỉ dài, không kèm "Giữ 45 kg" trái nghĩa.
+    const back = nextSession(P, h, KHOE, addDays(h[3].date, 20)).targets[0];
+    expect(back.reasons.map((r) => r.kind)).toEqual(['nghỉ dài']);
+  });
+
+  it('buổi đầu hụt quá 2 lần, hoặc bước tăng không lớn: không có ân hạn', () => {
+    const deep = [session(0, [hit('dap-dui', 40)]), session(1, [hit('dap-dui', 40)]), session(2, [reps(45, 11, 9, 7)]), session(3, [reps(45, 10, 9, 9)])];
+    expect(at(deep)).toMatchObject({ load: 40, reasons: [{ kind: 'giảm' }] });
+    const small = plan([day('A', [item('dap-dui', { load: 60 })])], { weeks: 6 });
+    const h = [session(0, [hit('dap-dui', 60)]), session(1, [reps(65, 11, 9, 8)]), session(2, [reps(65, 10, 9, 9)])];
+    expect(at(h, small)).toMatchObject({ load: 60, reasons: [{ kind: 'giảm' }] });
+  });
+
+  it('bài giữ tư thế (giây) không có ân hạn', () => {
+    const p = plan([day('A', [item('xach-ta', { reps: undefined, sec: 30, load: 10 })])], { weeks: 6 });
+    const x = (load: number, ...secs: number[]) => log('xach-ta', secs.map((v) => [v, load] as [number, number]));
+    const h = [session(0, [x(10, 30, 30, 30)]), session(1, [x(10, 30, 30, 30)]), session(2, [x(12.5, 30, 29, 29)]), session(3, [x(12.5, 30, 29, 28)])];
+    expect(at(h, p)).toMatchObject({ load: 10, reasons: [{ kind: 'giảm' }] });
+  });
+});
+
+describe('v0.17.2: đau cùng một vùng nhiều buổi liền', () => {
+  const P = plan([day('A', [item('dap-dui'), item('ep-nguc', { load: 30 })])]);
+  const s = (i: number, readiness: Readiness, p: Partial<Session> = {}) => session(i, [], { readiness, ...p });
+
+  it('hai buổi đã xong liền đau gối: nextSession có painAlert kèm ngày', () => {
+    const h = [s(0, KHOE), s(1, dau('gối')), s(2, dau('gối', 'vai'))];
+    expect(painStreak(h, 'gối')).toBe(2);
+    expect(painStreak(h, 'vai')).toBe(1);
+    expect(nextSession(P, h, KHOE, addDays(BASE, 6)).painAlert).toEqual({ region: 'gối', sessions: 2, dates: [addDays(BASE, 2), addDays(BASE, 4)] });
+    expect(RULES.painAlertSessions).toBe(2);
+  });
+
+  it('một buổi, hay hai buổi không liền nhau: không có painAlert (không có cả trường)', () => {
+    expect('painAlert' in nextSession(P, [s(0, dau('gối'))], KHOE, BASE)).toBe(false);
+    expect(nextSession(P, [s(0, dau('gối')), s(1, MET), s(2, dau('gối'))], KHOE, BASE).painAlert).toBeUndefined();
+  });
+
+  it('câu trả lời hôm nay và buổi đang tập không tính', () => {
+    expect(nextSession(P, [s(0, dau('gối'))], dau('gối'), BASE).painAlert).toBeUndefined();
+    expect(painStreak([s(0, dau('gối')), s(1, dau('gối'), { status: 'đang tập' })], 'gối')).toBe(1);
+  });
+
+  it('chuỗi dài nhất thắng; bằng nhau thì theo thứ tự vùng cố định', () => {
+    const h = [s(0, dau('gối', 'vai')), s(1, dau('gối', 'vai')), s(2, dau('vai'))];
+    expect(painAlertOf(h)).toMatchObject({ region: 'vai', sessions: 3 });
+    expect(painAlertOf(h.slice(0, 2))).toMatchObject({ region: 'vai', sessions: 2 });
+  });
+
+  it('đau tính trên mọi lịch, theo ngày; chu kỳ đã xong vẫn báo', () => {
+    const otherPlan = s(9, dau('lưng dưới'), { id: 'o', planId: 'p0', date: addDays(BASE, -2) });
+    const mine = [s(0, dau('lưng dưới'))];
+    expect(painStreak([otherPlan, ...mine], 'lưng dưới', { planId: 'p1' })).toBe(2);
+    expect(painStreak([otherPlan, ...mine], 'lưng dưới', { planId: 'p0' })).toBe(2);
+    const short = plan([day('A', [item('dap-dui')])], { weeks: 1, schedule: { daysPerWeek: 2, weekdays: [] } });
+    const r = nextSession(short, [s(0, dau('cổ')), s(1, dau('cổ'))], KHOE, addDays(BASE, 4));
+    expect(r.finished).toBe(true);
+    expect(r.painAlert).toMatchObject({ region: 'cổ', sessions: 2 });
+  });
+});
+
+describe('v0.17.2: mang mức sang khi Claude đổi mã bài nhưng giữ tên', () => {
+  const OLD_EX = [...EXERCISES.filter((e) => e.id !== 'keo-xo'), ex('keo-xo-may', 'Kéo xô máy', { unit: 'nấc', step: 1 })];
+  const P_OLD = plan([day('A', [item('keo-xo-may', { load: 7 })])], { exercises: OLD_EX });
+  const P_NEW = plan([day('A', [item('keo-xo', { load: null })])]);
+  const old = session(3, [log('keo-xo-may', rep(3, 12, 8))], { id: 'old', planId: 'p0', date: addDays(BASE, -5) });
+  const scope = (oldPlan: Plan) => ({ planId: 'p1', plans: [{ id: 'p0', plan: oldPlan }, { id: 'p1', plan: P_NEW }] });
+
+  it('cùng tên (bỏ dấu), cùng dụng cụ và đơn vị, tên duy nhất: lấy mức của bài cũ', () => {
+    expect(nextSession(P_NEW, [old], KHOE, BASE, scope(P_OLD)).targets[0]).toMatchObject({ load: 8, reasons: [{ kind: 'mức cũ' }] });
+    const plain = plan([day('A', [item('keo-xo-may', { load: 7 })])], { exercises: OLD_EX.map((e) => (e.id === 'keo-xo-may' ? { ...e, name: 'keo xo  MAY' } : e)) });
+    expect(nextSession(P_NEW, [old], KHOE, BASE, scope(plain)).targets[0].load).toBe(8);
+  });
+
+  it('khác đơn vị, khác dụng cụ, tên trùng hai bài, hay mã cũ đang là bài khác của lịch mới: để trống', () => {
+    const variant = (patch: Partial<Exercise>, extra: Exercise[] = []) =>
+      plan([day('A', [item('keo-xo-may', { load: 7 })])], { exercises: [...OLD_EX.map((e) => (e.id === 'keo-xo-may' ? { ...e, ...patch } : e)), ...extra] });
+    expect(nextSession(P_NEW, [old], KHOE, BASE, scope(variant({ unit: 'kg', step: 5 }))).targets[0].load).toBeNull();
+    expect(nextSession(P_NEW, [old], KHOE, BASE, scope(variant({ equipment: 'cáp' }))).targets[0].load).toBeNull();
+    expect(nextSession(P_NEW, [old], KHOE, BASE, scope(variant({}, [ex('keo-xo-2', 'Kéo xô máy', { unit: 'nấc', step: 1 })]))).targets[0].load).toBeNull();
+    const clash = plan([day('A', [item('keo-xo', { load: null })])], { exercises: [...EXERCISES, ex('keo-xo-may', 'Kéo xô ngồi', { unit: 'nấc', step: 1 })] });
+    expect(nextSession(clash, [old], KHOE, BASE, { planId: 'p1', plans: [{ id: 'p0', plan: P_OLD }, { id: 'p1', plan: clash }] }).targets[0].load).toBeNull();
+  });
+});
+
+describe('v0.17.2: gợi ý khởi động', () => {
+  const t = (p: Partial<Target>): Target => ({ exercise: 'x', planned: 'x', sets: 3, reps: [10, 12], load: 60, unit: 'kg', restSec: 90, previous: [], reasons: [], ...p });
+
+  it('một nửa mức, làm tròn tới bước của máy', () => {
+    expect(warmupHint(t({}), { step: 5 }, true)).toBe('Khởi động: 1 hiệp 30 kg × 10');
+    expect(warmupHint(t({ load: 65 }), { step: 5 }, true)).toBe('Khởi động: 1 hiệp 35 kg × 10');
+    expect(warmupHint(t({ load: 7, unit: 'nấc' }), { step: 1 }, true)).toBe('Khởi động: 1 hiệp nấc 4 × 10');
+    expect(warmupHint(t({ load: 22.5 }), { step: 2.5 }, true)).toBe('Khởi động: 1 hiệp 12,5 kg × 10');
+    expect(warmupHint(t({ load: 7.5 }), { step: 5 }, true)).toBe('Khởi động: 1 hiệp 5 kg × 10');
+    expect(warmupHint(t({ load: 61.7 }), { step: 0 }, true)).toBe('Khởi động: 1 hiệp 31 kg × 10');
+  });
+
+  it('không gợi ý: không phải bài đầu của vùng, thân người, chưa có mức, bài giữ, hay mức khởi động không nhẹ hơn', () => {
+    expect(warmupHint(t({}), { step: 5 }, false)).toBeNull();
+    expect(warmupHint(t({ unit: 'thân', load: null }), { step: 0 }, true)).toBeNull();
+    expect(warmupHint(t({ load: null }), { step: 5 }, true)).toBeNull();
+    expect(warmupHint(t({ load: 0 }), { step: 5 }, true)).toBeNull();
+    expect(warmupHint(t({ reps: undefined, sec: 30 }), { step: 5 }, true)).toBeNull();
+    expect(warmupHint(t({ load: 5 }), { step: 5 }, true)).toBeNull();
+  });
+
+  it('firstOfRegion: bài có vùng chưa ai chạm tới; bài không vùng chỉ khi đứng đầu', () => {
+    expect(firstOfRegion([{ regions: ['gối', 'hông'] }, { regions: ['gối'] }, { regions: ['vai'] }, { regions: ['gối', 'vai', 'cổ tay'] }, { regions: [] }])).toEqual([true, false, true, true, false]);
+    expect(firstOfRegion([{ regions: [] }, { regions: ['gối'] }])).toEqual([true, true]);
+  });
+
+  it('warmupHints theo đề bài của buổi', () => {
+    const p = plan([day('A', [item('dap-dui', { load: 60 }), item('cuon-dui', { load: 30 }), item('ep-nguc', { load: 30 }), item('hit-dat', { load: null })])]);
+    expect(warmupHints(p, nextSession(p, [], KHOE, BASE).targets)).toEqual(['Khởi động: 1 hiệp 30 kg × 10', null, 'Khởi động: 1 hiệp 15 kg × 10', null]);
+  });
+});
+
+describe('v0.17.2 sửa sau soát chéo: mang mức theo đúng khoảng lần', () => {
+  // Lịch cũ có Đạp đùi hai dòng: 12–15 (50 kg) ở buổi A và 6–8 (80 kg) ở buổi B; buổi mới nhất là buổi nặng.
+  const OLD = plan([day('A', [item('dap-dui', { reps: [12, 15], load: 50 })]), day('B', [item('dap-dui', { reps: [6, 8], load: 80 })])]);
+  const hist = [
+    session(0, [log('dap-dui', rep(3, 13, 50))], { id: 'o0', planId: 'p0', date: addDays(BASE, -6) }),
+    session(1, [log('dap-dui', rep(3, 7, 80))], { id: 'o1', planId: 'p0', date: addDays(BASE, -4) }),
+  ];
+  const carry = (reps: [number, number] | undefined, sec?: number, history: Session[] = hist, old: Plan = OLD) => {
+    const p = plan([day('A', [item('dap-dui', { reps, sec, load: null })])]);
+    return nextSession(p, history, KHOE, BASE, { planId: 'p1', plans: [{ id: 'p0', plan: old }, { id: 'p1', plan: p }] }).targets[0];
+  };
+
+  it('cùng khoảng lần thắng buổi mới hơn ở khoảng khác', () => {
+    expect(carry([12, 15])).toMatchObject({ load: 50, reasons: [{ kind: 'mức cũ', text: 'Mức từ chu kỳ trước' }] });
+    expect(carry([6, 8])).toMatchObject({ load: 80, reasons: [{ kind: 'mức cũ', text: 'Mức từ chu kỳ trước' }] });
+  });
+
+  it('không có khoảng trùng: lấy khoảng gần nhất nếu cách không quá 2 lần, lý do nói khoảng đó', () => {
+    expect(carry([10, 12])).toMatchObject({ load: 50, reasons: [{ kind: 'mức cũ', text: 'Mức từ chu kỳ trước (khi tập 12–15 lần)' }] });
+    expect(carry([8, 10])).toMatchObject({ load: 80, reasons: [{ kind: 'mức cũ', text: 'Mức từ chu kỳ trước (khi tập 6–8 lần)' }] });
+    expect(RULES.carryRepsGap).toBe(2);
+  });
+
+  it('khoảng cách xa hơn, hay bài giữ (giây) khác số giây: để trống, app hỏi mức', () => {
+    const heavyOnly = [hist[1]];
+    expect(carry([12, 15], undefined, heavyOnly)).toMatchObject({ load: null, reasons: [] });
+    expect(carry(undefined, 30)).toMatchObject({ load: null, reasons: [] });
+  });
+});
+
+describe('v0.17.2 sửa sau soát chéo: đau không đếm trùng buổi của lịch cũ', () => {
+  it('hai bản đã xong của cùng một buổi lịch cũ chỉ tính một buổi', () => {
+    const a = session(4, [], { id: 'a', planId: 'p0', readiness: dau('gối'), date: addDays(BASE, -2), startedAt: 1 });
+    const b = { ...a, id: 'b', startedAt: 2 };
+    expect(painStreak([a, b], 'gối', { planId: 'p1' })).toBe(1);
+    expect(painAlertOf([a, b], { planId: 'p1' })).toBeNull();
+    const c = session(5, [], { id: 'c', planId: 'p0', readiness: dau('gối'), date: addDays(BASE, -1) });
+    expect(painStreak([a, b, c], 'gối', { planId: 'p1' })).toBe(2);
   });
 });

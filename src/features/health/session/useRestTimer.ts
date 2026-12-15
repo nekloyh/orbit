@@ -2,8 +2,11 @@
  * Đồng hồ nghỉ giữa hiệp. Lưu GIỜ KẾT THÚC (mốc thời gian), không lưu số giây còn lại: màn tắt, tab ngủ hay vẽ lại cũng không làm
  * đồng hồ lệch; quay lại màn thì kiểm ngay. Hết giờ: bíp ngắn (WebAudio, tạo ngay trong cú chạm ✓ để qua luật tự phát của
  * trình duyệt), rung 200 ms, hiện "Hết giờ nghỉ" 3 giây. Mọi bước âm thanh nằm trong try/catch.
+ *
+ * Đồng hồ là một kho nhỏ ngoài React (createRestTimer): kiểm giờ 4 lần mỗi giây nhưng chỉ báo khi số giây hiện ra đổi, và chỉ
+ * viên nghỉ (RestPill, qua useRestState) nghe kho. Màn Đang tập giữ đồng hồ (useRestTimer) mà không vẽ lại theo từng nhịp.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 type AudioCtor = typeof AudioContext;
 
@@ -40,77 +43,153 @@ function beep(ctx: AudioContext): void {
   }
 }
 
-export interface RestTimer {
+function vibrate(ms: number): void {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* máy không rung được */
+  }
+}
+
+/** Gọi `fn` mỗi khi màn hiện lại (mở khóa máy, quay lại app). */
+function onVisible(fn: () => void): () => void {
+  if (typeof document === 'undefined') return () => undefined;
+  const h = () => document.visibilityState === 'visible' && fn();
+  document.addEventListener('visibilitychange', h);
+  return () => document.removeEventListener('visibilitychange', h);
+}
+
+export interface RestState {
   /** Số giây còn lại (làm tròn lên), null khi không đếm. */
   remaining: number | null;
   /** Vừa hết giờ: hiện "Hết giờ nghỉ" 3 giây. */
   over: boolean;
+}
+
+export interface RestTimer {
   /** Bắt đầu đếm `sec` giây. Gọi trong cú chạm ✓ để mở khóa âm thanh. */
   begin: (sec: number) => void;
   add: (sec: number) => void;
   skip: () => void;
+  /** Cho useSyncExternalStore: chỉ báo khi số giây hiện ra hoặc `over` đổi. */
+  subscribe: (fn: () => void) => () => void;
+  get: () => RestState;
+  /** Màn mở: chạy lại nhịp kiểm nếu đang đếm. Trả hàm gọi lúc màn đóng: dừng nhịp, hẹn giờ, đóng âm thanh. */
+  attach: () => () => void;
 }
 
-export function useRestTimer(): RestTimer {
-  const [endAt, setEndAt] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const [over, setOver] = useState(false);
-  const audio = useRef<AudioContext | null>(null);
+/** Thứ đồng hồ cần từ trình duyệt; test thay bằng bản giả. */
+export interface RestEnv {
+  makeAudio: () => AudioContext | null;
+  beep: (ctx: AudioContext) => void;
+  vibrate: (ms: number) => void;
+  onVisible: (fn: () => void) => () => void;
+}
 
-  useEffect(() => {
+const IDLE: RestState = { remaining: null, over: false };
+const TICK_MS = 250;
+const OVER_MS = 3000;
+
+export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVisible }): RestTimer {
+  let endAt: number | null = null;
+  let state = IDLE;
+  let tick: ReturnType<typeof setInterval> | undefined;
+  let hide: ReturnType<typeof setTimeout> | undefined;
+  let offVisible: (() => void) | null = null;
+  let audio: AudioContext | null = null;
+  const listeners = new Set<() => void>();
+
+  const set = (next: RestState) => {
+    if (next.remaining === state.remaining && next.over === state.over) return;
+    state = next;
+    for (const fn of listeners) fn();
+  };
+  const stopTicking = () => {
+    if (tick !== undefined) clearInterval(tick);
+    tick = undefined;
+    offVisible?.();
+    offVisible = null;
+  };
+  const stopHide = () => {
+    if (hide !== undefined) clearTimeout(hide);
+    hide = undefined;
+  };
+  const check = () => {
     if (endAt === null) return;
-    const check = () => {
-      const t = Date.now();
-      setNow(t);
-      if (t < endAt) return;
-      setEndAt(null);
-      setOver(true);
-      if (audio.current) beep(audio.current);
-      try {
-        navigator.vibrate?.(200);
-      } catch {
-        /* máy không rung được */
-      }
-    };
-    const id = window.setInterval(check, 250);
-    const onVisible = () => document.visibilityState === 'visible' && check();
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [endAt]);
-
-  useEffect(() => {
-    if (!over) return;
-    const id = window.setTimeout(() => setOver(false), 3000);
-    return () => window.clearTimeout(id);
-  }, [over]);
-
-  useEffect(
-    () => () => {
-      void audio.current?.close().catch(() => undefined);
-    },
-    [],
-  );
-
-  const begin = useCallback((sec: number) => {
-    if (!audio.current) audio.current = makeAudio();
-    try {
-      void audio.current?.resume();
-    } catch {
-      /* bỏ qua */
-    }
     const t = Date.now();
-    setNow(t);
-    setOver(false);
-    setEndAt(t + Math.max(1, sec) * 1000);
-  }, []);
-  const add = useCallback((sec: number) => setEndAt((e) => (e === null ? e : e + sec * 1000)), []);
-  const skip = useCallback(() => {
-    setEndAt(null);
-    setOver(false);
-  }, []);
+    if (t < endAt) {
+      set({ remaining: Math.ceil((endAt - t) / 1000), over: false });
+      return;
+    }
+    endAt = null;
+    stopTicking();
+    set({ remaining: null, over: true });
+    if (audio) env.beep(audio);
+    env.vibrate(200);
+    stopHide();
+    hide = setTimeout(() => {
+      hide = undefined;
+      set(IDLE);
+    }, OVER_MS);
+  };
+  const startTicking = () => {
+    if (tick === undefined) tick = setInterval(check, TICK_MS);
+    if (!offVisible) offVisible = env.onVisible(check);
+  };
 
-  return { remaining: endAt === null ? null : Math.max(0, Math.ceil((endAt - now) / 1000)), over, begin, add, skip };
+  return {
+    begin(sec) {
+      if (!audio) audio = env.makeAudio();
+      try {
+        void audio?.resume();
+      } catch {
+        /* bỏ qua */
+      }
+      stopHide();
+      endAt = Date.now() + Math.max(1, sec) * 1000;
+      check();
+      startTicking();
+    },
+    add(sec) {
+      if (endAt === null) return;
+      endAt += sec * 1000;
+      check();
+    },
+    skip() {
+      endAt = null;
+      stopTicking();
+      stopHide();
+      set(IDLE);
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    get: () => state,
+    attach() {
+      if (endAt !== null) {
+        check();
+        if (endAt !== null) startTicking();
+      }
+      return () => {
+        stopTicking();
+        stopHide();
+        if (state.over) set(IDLE);
+        void audio?.close().catch(() => undefined);
+        audio = null;
+      };
+    },
+  };
+}
+
+/** Đồng hồ nghỉ của màn Đang tập: một đối tượng cố định suốt đời màn, gọi begin/add/skip không làm màn vẽ lại. */
+export function useRestTimer(): RestTimer {
+  const [timer] = useState(() => createRestTimer());
+  useEffect(() => timer.attach(), [timer]);
+  return timer;
+}
+
+/** Trạng thái để vẽ (số giây, "Hết giờ nghỉ"): chỉ thành phần gọi hook này vẽ lại theo nhịp. */
+export function useRestState(timer: RestTimer): RestState {
+  return useSyncExternalStore(timer.subscribe, timer.get, timer.get);
 }

@@ -259,14 +259,14 @@ describe('kho localStorage', () => {
 });
 
 describe('dữ liệu mẫu', () => {
-  it('mẫu 1a đọc được; 4 buổi đã tập nên buổi sau là buổi 5 (Buổi B), có lý do tăng tạ; chỉ gieo khi kho trống', async () => {
+  it('mẫu 1a đọc được; 4 buổi đã tập nên buổi sau là buổi 5 (Buổi B), có lý do giữ mức vì bước lớn (5 kg trên 30 kg); chỉ gieo khi kho trống', async () => {
     const d = demoData(TODAY);
     expect(d.sessions).toHaveLength(4);
     const next = nextSession(d.plans[0].plan, d.sessions, { kind: 'khỏe' }, TODAY);
     expect(next.index).toBe(4);
     expect(next.total).toBe(18);
     expect(next.day.name).toBe('Buổi B');
-    expect(next.targets[0].reasons.map((r) => r.kind)).toEqual(['tăng']);
+    expect(next.targets[0].reasons.map((r) => r.kind)).toEqual(['bước lớn']);
     const { store } = setup();
     expect(await seedDemo(TODAY, store)).toBe(true);
     expect(await seedDemo(TODAY, store)).toBe(false);

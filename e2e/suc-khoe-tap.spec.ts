@@ -82,7 +82,7 @@ test('mỗi hiệp một cú chạm khi số đề bài đúng: 6 bài × 17 hi�
   expect(taps).toBe(25);
 });
 
-test('màn đầu tiên: hình qua <img>, ý hướng dẫn, số chỉnh máy, lý do tăng tạ, cột Lần trước, hiệp hiện tại', async ({ app: page }) => {
+test('màn đầu tiên: hình qua <img>, ý hướng dẫn, số chỉnh máy, lý do giữ mức, cột Lần trước, hiệp hiện tại', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   await startSession(page);
   await expect(title(page)).toHaveText('Bài 1/6');
@@ -93,10 +93,10 @@ test('màn đầu tiên: hình qua <img>, ý hướng dẫn, số chỉnh máy, 
   await expect(page.getByTestId('exercise-art').locator('img')).toHaveAttribute('src', /^data:image\/svg\+xml/);
   await expect(page.getByTestId('exercise-cues')).toHaveText('Duỗi chậm, siết đùi trước · Hạ xuống có kiểm soát');
   await expect(page.getByTestId('exercise-setup')).toContainText('Máy: tựa lưng 4 · đệm đùi 2');
-  await expect(page.getByTestId('session-reason')).toHaveText('Tăng 5 kg: buổi trước đủ 3 × 15');
+  await expect(page.getByTestId('session-reason')).toHaveText('Giữ 30 kg: bước 5 kg là bước lớn, cần đủ đỉnh hai buổi liền');
   await expect(page.getByTestId('set-row')).toHaveCount(3);
   await expect(page.getByTestId('set-prev-0')).toHaveText('30 kg · 15');
-  await expect(page.getByTestId('set-load-0')).toHaveText('35 kg');
+  await expect(page.getByTestId('set-load-0')).toHaveText('30 kg');
   await expect(page.getByTestId('set-reps-0')).toHaveText('15');
   await expect(page.getByTestId('set-row').first()).toHaveAttribute('aria-current', 'step');
   await expect(next(page)).toHaveText('Bài tiếp: Móc đùi máy ngồi');
@@ -114,9 +114,9 @@ test('sửa mức tạ (nhận dấu phẩy) và số lần của một hiệp r
 
   await page.getByTestId('set-load-0').click();
   const load = page.getByRole('dialog', { name: 'Mức tạ · hiệp 1' });
-  await expect(load.getByTestId('value-input')).toHaveValue('35');
+  await expect(load.getByTestId('value-input')).toHaveValue('30');
   await load.getByTestId('value-plus').click();
-  await expect(load.getByTestId('value-input')).toHaveValue('40');
+  await expect(load.getByTestId('value-input')).toHaveValue('35');
   await load.getByTestId('value-input').fill('37,5');
   await load.getByTestId('value-done').click();
   await expect(load).toHaveCount(0);
@@ -219,9 +219,9 @@ test('"Máy đang bận": bài xuống cuối buổi, bài sau lên thay; bài c
   await expect(next(page)).toHaveText('Bài tiếp: Đẩy vai máy');
   await segs(page).nth(5).click();
   await expect(name(page)).toHaveText('Đá đùi máy');
-  // Đề bài đi theo bài: vẫn là 3 hiệp 35 kg và lý do tăng tạ.
-  await expect(page.getByTestId('set-load-0')).toHaveText('35 kg');
-  await expect(page.getByTestId('session-reason')).toHaveText('Tăng 5 kg: buổi trước đủ 3 × 15');
+  // Đề bài đi theo bài: vẫn là 3 hiệp 30 kg và lý do giữ mức (bước lớn).
+  await expect(page.getByTestId('set-load-0')).toHaveText('30 kg');
+  await expect(page.getByTestId('session-reason')).toHaveText('Giữ 30 kg: bước 5 kg là bước lớn, cần đủ đỉnh hai buổi liền');
   await page.getByTestId('session-menu').click();
   await expect(menu(page).getByTestId('menu-later')).toBeDisabled();
   await page.keyboard.press('Escape');

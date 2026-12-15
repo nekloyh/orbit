@@ -8,6 +8,7 @@
  */
 import { diffDays } from '../dates';
 import { CATALOG_SPECS } from './catalog';
+import { matchExercise } from './plan';
 import {
   REGIONS,
   RULES,
@@ -15,6 +16,7 @@ import {
   type ExerciseLog,
   type LoadUnit,
   type NextSession,
+  type PainAlert,
   type Plan,
   type PlanDay,
   type PlanItem,
@@ -238,12 +240,19 @@ const top = (g: Goal): number | null => (g.reps ? g.reps[1] : isLoad(g.sec) ? g.
 const bottom = (g: Goal): number | null => (g.reps ? g.reps[0] : isLoad(g.sec) ? g.sec : null);
 
 /**
- * Luật TĂNG: N lần gần nhất đều là buổi thường (khỏe, không phải tuần nhẹ), còn sức, đủ số hiệp (lấy số lớn hơn giữa lịch hôm nay
+ * Bước lớn: một bước tăng là phần lớn của mức hiện tại (5 kg trên 40 kg là 12,5%, trên `RULES.bigStepRatio`). Máy chồng tạ
+ * bước 5 kg ở mức nhẹ, hay máy đánh số nấc ở nấc thấp, đều là bước lớn.
+ */
+export function isBigStep(step: number, load: number): boolean {
+  return isLoad(step) && step > 0 && isLoad(load) && load > 0 && step / load > RULES.bigStepRatio;
+}
+
+/**
+ * Luật TĂNG: `n` lần gần nhất đều là buổi thường (khỏe, không phải tuần nhẹ), còn sức, đủ số hiệp (lấy số lớn hơn giữa lịch hôm nay
  * và lịch buổi đó), mọi hiệp chạm đỉnh và (bài có tạ) mọi hiệp có ghi mức từ `base` trở lên.
  * Trả về số hiệp đã đủ để viết lý do, hoặc null.
  */
-function hitTop(plan: Plan, times: Time[], goal: Goal, base: number | null): number | null {
-  const n = RULES.confirmSessions;
+function hitTop(plan: Plan, times: Time[], goal: Goal, base: number | null, n: number = RULES.confirmSessions): number | null {
   const t = top(goal);
   if (t === null || times.length < n) return null;
   const recent = times.slice(-n);
@@ -259,14 +268,22 @@ function hitTop(plan: Plan, times: Time[], goal: Goal, base: number | null): num
   return ok ? need : null;
 }
 
-/** Luật GIẢM: N lần gần nhất đều có hiệp hụt đáy, cùng một mức tạ. Buổi mệt hay tuần nhẹ vẫn tính: phía an toàn. */
-function missedBottom(times: Time[], goal: Goal): boolean {
+/**
+ * Luật GIẢM: N lần gần nhất đều có hiệp hụt đáy, cùng một mức tạ. Buổi mệt hay tuần nhẹ vẫn tính: phía an toàn.
+ * Ân hạn (`graced`): lần đầu trong N lần là lần đầu ở mức mới ngay sau một bước tăng lớn (so với lần ngay trước nó), khoảng lần
+ * tính bằng lần, và không hiệp nào hụt quá `RULES.bigStepGrace` lần dưới đáy: lần đó chưa tính là hụt, nên chưa giảm.
+ */
+function missedBottom(times: Time[], goal: Goal): 'drop' | 'graced' | null {
   const n = RULES.dropAfterMisses;
   const b = bottom(goal);
-  if (b === null || times.length < n) return false;
+  if (b === null || times.length < n) return null;
   const recent = times.slice(-n);
   const load = workLoad(recent[0].done);
-  return load !== null && recent.every(({ done }) => workLoad(done) === load && done.some((s) => s.reps < b));
+  if (load === null || !recent.every(({ done }) => workLoad(done) === load && done.some((s) => s.reps < b))) return null;
+  const before = times.length > n ? workLoad(times[times.length - n - 1].done) : null;
+  const firstAfterBigStep = before !== null && load > before && isBigStep(round2(load - before), before);
+  if (goal.reps && firstAfterBigStep && recent[0].done.every((s) => s.reps >= b - RULES.bigStepGrace)) return 'graced';
+  return 'drop';
 }
 
 /**
@@ -287,24 +304,47 @@ interface Progress {
   reasons: Reason[];
 }
 
+/** Hai khoảng lần khác nhau cách nhau bao nhiêu lần (chồng lên nhau là 0); khác kiểu (lần với giây) hay khác số giây là vô cùng. */
+function rangeGap(a: Pick<Goal, 'reps' | 'sec'>, b: Pick<Goal, 'reps' | 'sec'>): number {
+  if (!a.reps || !b.reps) return Infinity;
+  return Math.max(0, b.reps[0] - a.reps[1], a.reps[0] - b.reps[1]);
+}
+
 /**
  * Mức làm việc gần nhất của bài `ex` ở buổi đã xong của lịch khác, cùng đơn vị (đơn vị tra trong lịch của buổi đó; không biết
- * lịch thì bỏ buổi đó). Buổi mới nhất trước: ngày lớn hơn, rồi bắt đầu sau.
+ * lịch thì bỏ buổi đó), cho dòng có mục tiêu `goal`. Buổi mới nhất trước: ngày lớn hơn, rồi bắt đầu sau.
+ * Ưu tiên lần tập có cùng khoảng lần (theo dòng lịch của chính buổi đó, `logGoal`): một bài có dòng 12–15 lần 50 kg và dòng 6–8
+ * lần 80 kg không được mang 80 kg sang dòng 12–15. Không có thì lấy khoảng gần nhất (bằng nhau thì lần mới hơn), chỉ khi cách
+ * không quá `RULES.carryRepsGap` lần, kèm khoảng đó để lý do nói thật; bài giữ chỉ nhận đúng số giây. Không có thì null.
  */
-function carriedLoad(t: Today, ex: Exercise): number | null {
+function carriedLoad(t: Today, ex: Exercise, goal: Goal): { load: number; from?: Goal } | null {
   if (ex.unit === 'thân') return null;
   const sorted = [...t.others].sort((a, b) => (a.date === b.date ? startOf(b) - startOf(a) : a.date < b.date ? 1 : -1));
+  // Mã của bài này trong từng lịch cũ: cùng mã, hoặc cùng tên khi chắc chắn (`matchExercise`); tính một lần cho mỗi lịch.
+  const idIn = new Map<string, string | null>();
+  let near: { load: number; from: Goal; gap: number } | null = null;
   for (const s of sorted) {
-    const unit = t.plans.get(s.planId)?.exercises.find((e) => e.id === ex.id)?.unit;
-    if (unit !== ex.unit) continue;
+    if (!idIn.has(s.planId)) {
+      const other = t.plans.get(s.planId);
+      const o = other ? matchExercise(ex, t.plan, other) : undefined;
+      idIn.set(s.planId, o && o.unit === ex.unit ? o.id : null);
+    }
+    const id = idIn.get(s.planId);
+    const other = t.plans.get(s.planId);
+    if (!id || !other) continue;
     for (let i = s.exercises.length - 1; i >= 0; i--) {
       const log = s.exercises[i];
-      if (log.exercise !== ex.id || log.skipped) continue;
+      if (log.exercise !== id || log.skipped) continue;
       const load = workLoad(log.sets.filter((x) => x.done));
-      if (load !== null) return load;
+      if (load === null) continue;
+      const g = logGoal(other, s, i);
+      if (!g) continue;
+      if (sameRange(g, goal)) return { load };
+      const gap = rangeGap(g, goal);
+      if (gap <= RULES.carryRepsGap && (!near || gap < near.gap)) near = { load, from: g, gap };
     }
   }
-  return null;
+  return near ? { load: near.load, from: near.from } : null;
 }
 
 /**
@@ -332,23 +372,37 @@ function progress(t: Today, ex: Exercise, goal: Goal, fallback: number | null, a
   for (let i = times.length - 1; i >= 0 && base === null; i--) base = workLoad(times[i].done);
   if (base === null && isLoad(fallback)) base = fallback;
   if (base === null) {
-    base = carriedLoad(t, ex);
-    if (base !== null) reasons.push({ kind: 'mức cũ', text: 'Mức từ chu kỳ trước' });
+    const carried = carriedLoad(t, ex, goal);
+    if (carried) {
+      base = carried.load;
+      const from = carried.from ? ` (khi tập ${formatGoal(carried.from.reps, carried.from.sec)}${carried.from.reps ? ' lần' : ''})` : '';
+      reasons.push({ kind: 'mức cũ', text: `Mức từ chu kỳ trước${from}` });
+    }
   }
   if (base === null) return { load: null, previous, reasons };
   const step = isLoad(ex.step) ? ex.step : 0;
   let load = base;
-  if (step > 0 && missedBottom(times, goal)) {
+  const missed = step > 0 ? missedBottom(times, goal) : null;
+  if (missed === 'drop') {
     if (base > step) {
       load = round2(Math.max(base - step, step));
       const what = goal.reps ? `${formatNum(goal.reps[0])} lần` : `${formatNum(goal.sec ?? 0)} giây`;
       reasons.push({ kind: 'giảm', text: `Giảm ${formatStep(base - load, ex.unit)}: ${countWord(RULES.dropAfterMisses)} buổi liền chưa đủ ${what}` });
     }
+  } else if (missed === 'graced') {
+    // Không có ân hạn thì đã giảm: nói lý do giữ mức (giảm được thì mới nói). Nghỉ dài có lý do giảm riêng, nên không nói "Giữ".
+    if (base > step && !t.longBreak) reasons.push({ kind: 'bước lớn', text: `Giữ ${formatLoad(base, ex.unit)}: buổi đầu sau khi tăng bước lớn được hụt tới ${RULES.bigStepGrace} lần` });
   } else if (step > 0 && allowUp) {
-    const sets = hitTop(plan, times, goal, base);
+    // Bước lớn (5 kg trên 40 kg): cần đủ đỉnh nhiều lần liền hơn mới tăng.
+    const big = isBigStep(step, base);
+    const need = big ? RULES.bigStepConfirm : RULES.confirmSessions;
+    const sets = hitTop(plan, times, goal, base, need);
     if (sets !== null) {
       load = round2(base + step);
-      reasons.push({ kind: 'tăng', text: `Tăng ${formatStep(step, ex.unit)}: ${when} đủ ${verified(sets)}` });
+      const span = need === 1 ? 'buổi trước' : `${countWord(need)} buổi liền`;
+      reasons.push({ kind: 'tăng', text: `Tăng ${formatStep(step, ex.unit)}: ${span} đủ ${verified(sets)}${big ? ' (bước lớn)' : ''}` });
+    } else if (big && hitTop(plan, times, goal, base, 1) !== null) {
+      reasons.push({ kind: 'bước lớn', text: `Giữ ${formatLoad(base, ex.unit)}: bước ${formatStep(step, ex.unit)} là bước lớn, cần đủ đỉnh ${countWord(need)} buổi liền` });
     }
   }
   return { load, previous, reasons };
@@ -481,11 +535,13 @@ function buildTarget(t: Today, row: number, planned: Exercise, ex: Exercise, fir
 export function nextSession(plan: Plan, history: readonly Session[], readiness: Readiness, today: string, scope?: HistoryScope): NextSession {
   const t = todayOf(plan, history, readiness, today, scope);
   const { index, total, deload } = t;
+  const alert = painAlertOf(history, scope);
+  const withAlert = (n: NextSession): NextSession => (alert ? { ...n, painAlert: alert } : n);
 
   if (index >= total) {
     // Chu kỳ đã đủ: trả buổi cuối của chu kỳ để màn hình còn tên buổi mà hiện.
     const day = dayAt(plan, Math.max(0, total - 1));
-    return { finished: true, index: total, total, week: Math.max(1, cycleWeeks(plan)), deload: false, day, targets: [], dropped: [] };
+    return withAlert({ finished: true, index: total, total, week: Math.max(1, cycleWeeks(plan)), deload: false, day, targets: [], dropped: [] });
   }
 
   const day = dayAt(plan, index);
@@ -511,7 +567,7 @@ export function nextSession(plan: Plan, history: readonly Session[], readiness: 
     targets.push(buildTarget(t, row, planned, alt, [painReason(planned, t.pain)]));
   });
 
-  return { finished: false, index, total, week: weekOf(plan, index), deload, day, targets, dropped };
+  return withAlert({ finished: false, index, total, week: weekOf(plan, index), deload, day, targets, dropped });
 }
 
 /** Dòng lịch hôm nay của đề bài: theo `row` nếu đúng bài theo lịch; không thì dòng cùng bài, cùng mục tiêu và giờ nghỉ, rồi dòng đầu. */
@@ -564,4 +620,85 @@ export function cycleProgress(
   const weeks = cycleWeeks(plan);
   const next = nextIndex(finished);
   return { done: finished.length, total, week: Math.max(1, Math.min(weekOf(plan, next), weeks)), weeks, remaining: Math.max(0, total - next) };
+}
+
+// ───────────────────────── Đau lặp lại ─────────────────────────
+
+/**
+ * Buổi đã xong dùng để xét đau, cũ trước theo ngày (rồi giờ bắt đầu, rồi id). Đau là chuyện của cơ thể, không của lịch: có
+ * `scope.planId` thì gồm buổi của lịch này (mỗi thứ tự một buổi) và buổi đã xong của mọi lịch khác; không có thì như `nextSession`.
+ */
+function painOrder(history: readonly Session[], scope: HistoryScope | undefined): Session[] {
+  const { mine, others } = splitHistory(history, scope);
+  // Buổi của lịch khác cũng mỗi (lịch, thứ tự) một buổi: hai bản đã xong của cùng một buổi không thành hai buổi liền.
+  const byPlan = new Map<string, Session[]>();
+  for (const s of others) byPlan.set(s.planId, [...(byPlan.get(s.planId) ?? []), s]);
+  return [...finishedSessions(mine), ...[...byPlan.values()].flatMap(finishedSessions)].sort(
+    (a, b) => (a.date === b.date ? (startOf(a) === startOf(b) ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : startOf(a) - startOf(b)) : a.date < b.date ? -1 : 1),
+  );
+}
+
+const reportsPain = (s: Session, region: Region): boolean => s.readiness.kind === 'đau' && s.readiness.regions.includes(region);
+
+/** Số buổi đã xong liền nhau gần nhất (tính từ buổi mới nhất lùi lại) có báo đau `region`. Câu trả lời của hôm nay không tính. */
+export function painStreak(history: readonly Session[], region: Region, scope?: HistoryScope): number {
+  const list = painOrder(history, scope);
+  let n = 0;
+  for (let i = list.length - 1; i >= 0 && reportsPain(list[i], region); i--) n++;
+  return n;
+}
+
+/**
+ * Vùng bị báo đau ở từ `RULES.painAlertSessions` buổi đã xong liền nhau gần nhất: vùng có chuỗi dài nhất (bằng nhau thì theo thứ tự
+ * REGIONS), kèm số buổi và ngày các buổi đó. Không có thì null. Giao diện dùng để khuyên đi khám và mời nhờ Claude sửa lịch.
+ */
+export function painAlertOf(history: readonly Session[], scope?: HistoryScope): PainAlert | null {
+  const list = painOrder(history, scope);
+  let best: PainAlert | null = null;
+  for (const region of REGIONS) {
+    let n = 0;
+    for (let i = list.length - 1; i >= 0 && reportsPain(list[i], region); i--) n++;
+    if (n >= RULES.painAlertSessions && (!best || n > best.sessions)) best = { region, sessions: n, dates: list.slice(list.length - n).map((s) => s.date) };
+  }
+  return best;
+}
+
+// ───────────────────────── Khởi động ─────────────────────────
+
+/**
+ * Bài nào là bài đầu tiên chạm tới một vùng trong buổi (theo thứ tự đưa vào, tức thứ tự tập): có ít nhất một vùng chưa bài nào
+ * trước nó chạm tới. Bài không ghi vùng thì chỉ tính là đầu tiên khi đứng đầu buổi.
+ */
+export function firstOfRegion(exercises: readonly Pick<Exercise, 'regions'>[]): boolean[] {
+  const seen = new Set<Region>();
+  return exercises.map((e, i) => {
+    const fresh = e.regions.length === 0 ? i === 0 : e.regions.some((r) => !seen.has(r));
+    for (const r of e.regions) seen.add(r);
+    return fresh;
+  });
+}
+
+/**
+ * Gợi ý một hiệp khởi động: "Khởi động: 1 hiệp 30 kg × 10" (mức × `RULES.warmupFactor`, làm tròn tới bước của máy, ít nhất một
+ * bước). Chỉ cho bài đầu tiên của một vùng (`isFirstOfRegion`), bài có tạ đã biết mức, khoảng lần tính bằng lần. Mức khởi động
+ * không nhẹ hơn mức làm việc thì null. Không ghi vào nhật ký, không ảnh hưởng luật.
+ */
+export function warmupHint(
+  target: Pick<Target, 'load' | 'unit' | 'reps'>,
+  exercise: Pick<Exercise, 'step'>,
+  isFirstOfRegion: boolean,
+): string | null {
+  const load = target.load;
+  if (!isFirstOfRegion || target.unit === 'thân' || !target.reps || !isLoad(load) || load <= 0) return null;
+  const step = isLoad(exercise.step) && exercise.step > 0 ? exercise.step : 1;
+  const warm = round2(Math.max(step, Math.round((load * RULES.warmupFactor) / step) * step));
+  if (warm >= load - 1e-9) return null;
+  return `Khởi động: 1 hiệp ${formatLoad(warm, target.unit)} × ${RULES.warmupReps}`;
+}
+
+/** Gợi ý khởi động cho từng đề bài của buổi, theo thứ tự đưa vào (thứ tự tập). Bài lạ không có vùng, bước 0. */
+export function warmupHints(plan: Plan, targets: readonly Target[]): (string | null)[] {
+  const exs = targets.map((t) => plan.exercises.find((e) => e.id === t.exercise) ?? unknownExercise(t.exercise));
+  const first = firstOfRegion(exs);
+  return targets.map((t, i) => warmupHint(t, exs[i], first[i]));
 }

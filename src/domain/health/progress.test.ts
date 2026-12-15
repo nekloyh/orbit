@@ -17,6 +17,8 @@ import {
   sessionStats,
   sessionStatsText,
   weekLine,
+  weekStreak,
+  weekStreakLine,
   weekdayLabel,
   weightTrend,
 } from './progress';
@@ -495,5 +497,64 @@ describe('v0.17.1: nhật ký ghép với dòng lịch', () => {
     ];
     const p2 = exerciseProgress(makePlan(), h2).find((x) => x.exercise.id === 'xach-ta')!;
     expect(p2).toMatchObject({ metric: 'sec', values: [25], trend: '25 giây' });
+  });
+});
+
+describe('v0.17.2: chuỗi tuần đủ buổi', () => {
+  // Lịch 2 buổi mỗi tuần. Hôm nay thứ Tư 23/12/2026; tuần này 21–27/12, các tuần trước 14–20, 07–13, 30/11–06/12.
+  const plan = makePlan();
+  const today = '2026-12-23';
+  const mk = (dates: string[], p: Partial<Session> = {}): Session[] => dates.map((d, i) => session(i, d, [], p));
+
+  it('đếm lùi các tuần đủ buổi; tuần này chưa đủ thì không tính mà cũng không làm đứt', () => {
+    expect(weekStreak(plan, mk(['2026-12-07', '2026-12-10', '2026-12-14', '2026-12-19', '2026-12-21']), today)).toBe(2);
+    expect(weekStreak(plan, mk(['2026-12-07', '2026-12-10', '2026-12-14', '2026-12-19', '2026-12-21', '2026-12-22']), today)).toBe(3);
+  });
+
+  it('một tuần thiếu buổi làm đứt chuỗi; chưa tập gì thì 0', () => {
+    expect(weekStreak(plan, mk(['2026-11-30', '2026-12-02', '2026-12-08', '2026-12-14', '2026-12-16']), today)).toBe(1);
+    expect(weekStreak(plan, [], today)).toBe(0);
+    expect(weekStreak(plan, mk(['2026-12-07', '2026-12-10']), today)).toBe(0);
+  });
+
+  it('tập bù muộn trong tuần vẫn tính (thứ Bảy, Chủ nhật thay cho thứ Hai, thứ Năm)', () => {
+    expect(weekStreak(plan, mk(['2026-12-19', '2026-12-20']), today)).toBe(1);
+  });
+
+  it('buổi đang tập, buổi sau hôm nay và buổi trùng thứ tự không tính thêm; buổi của lịch khác có tính', () => {
+    const dup = [session(0, '2026-12-14', []), session(0, '2026-12-15', [], { startedAt: Date.parse('2026-12-15T19:00:00Z') })];
+    expect(weekStreak(plan, dup, today)).toBe(0);
+    expect(weekStreak(plan, [...mk(['2026-12-14']), ...mk(['2026-12-16'], { status: 'đang tập' })], today)).toBe(0);
+    expect(weekStreak(plan, mk(['2026-12-24', '2026-12-25']), today)).toBe(0);
+    expect(weekStreak(plan, [session(0, '2026-12-14', [], { planId: 'cu' }), session(0, '2026-12-16', [])], today)).toBe(1);
+  });
+
+  it('weekStreakLine: từ 2 tuần mới nói', () => {
+    expect(weekStreakLine(0)).toBeNull();
+    expect(weekStreakLine(1)).toBeNull();
+    expect(weekStreakLine(3)).toBe('3 tuần liền đủ buổi');
+  });
+});
+
+describe('v0.17.2 sửa sau soát chéo: chuỗi tuần theo lịch của từng tuần', () => {
+  const today = '2026-12-23';
+  const now = makePlan(undefined, { schedule: { daysPerWeek: 3, weekdays: [1, 3, 5] } });
+  const old = makePlan();
+  const plans = [{ id: 'cu', plan: old }, { id: 'p', plan: now }];
+  const at = (date: string, planId: string, index: number) => session(index, date, [], { planId });
+
+  it('tuần cũ xét theo số buổi của lịch cũ (2), tuần mới theo lịch mới (3)', () => {
+    const h = [at('2026-12-07', 'cu', 0), at('2026-12-10', 'cu', 1), at('2026-12-14', 'p', 0), at('2026-12-16', 'p', 1), at('2026-12-18', 'p', 2)];
+    expect(weekStreak(now, h, today, plans)).toBe(2);
+    // Không đưa danh sách lịch: như trước, mọi tuần theo lịch đang dùng.
+    expect(weekStreak(now, h, today)).toBe(1);
+  });
+
+  it('tuần có buổi của hai lịch: theo lịch của buổi sau cùng tuần đó; lịch lạ thì theo lịch đang dùng', () => {
+    const mixed = [at('2026-12-14', 'cu', 5), at('2026-12-16', 'p', 0)];
+    expect(weekStreak(now, mixed, today, plans)).toBe(0);
+    const lateOld = [at('2026-12-14', 'p', 0), at('2026-12-16', 'cu', 5)];
+    expect(weekStreak(now, lateOld, today, plans)).toBe(1);
+    expect(weekStreak(now, [at('2026-12-14', 'la', 0), at('2026-12-16', 'la', 1)], today, plans)).toBe(0);
   });
 });

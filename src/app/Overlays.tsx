@@ -6,6 +6,7 @@
 import { type ComponentType, Suspense, lazy, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
+import { useHoldBackground } from '../ui/inert';
 import { type PageRoute, type SheetRoute, useUI } from './ui';
 
 const LOADERS = {
@@ -228,6 +229,9 @@ function ToastView() {
 export function Overlays() {
   const { add, closeAdd, pages, pop, sheet, closeSheet, round, setRound } = useUI();
   usePrefetchPages();
+  // Màn Ghi, trang chồng (kể cả màn Đang tập) và Hết vòng che kín tab: nền trơ để VoiceOver và Tab không lọt ra sau.
+  // Bảng trượt (gồm bảng mở bằng route ở dưới) tự giữ nền trong src/ui/Sheet.tsx.
+  useHoldBackground(add !== null || pages.length > 0 || round !== null);
   return (
     <>
       {/* Màn Thêm (z 35) nằm trên các trang (z 30): trang Ví mở được màn Chuyển ví. */}

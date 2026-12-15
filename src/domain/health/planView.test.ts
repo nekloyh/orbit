@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePlanText } from './plan';
+import { comparePlansDetail, parsePlanText, withStart } from './plan';
 import {
   appendPasted,
   compareLine,
@@ -14,6 +14,7 @@ import {
   logFirst,
   problemTitle,
   spanLine,
+  staleStartChoice,
   switchQuestion,
   weekdaysLine,
 } from './planView';
@@ -119,5 +120,23 @@ describe('chữ của trang Nhập lịch', () => {
   });
   it('ngày nhập', () => {
     expect(importedOn(new Date(2026, 11, 9, 12).getTime())).toBe('09/12/2026');
+  });
+});
+
+describe('v0.17.2: nhập chu kỳ kế tiếp', () => {
+  it('compareLine nhận kết quả của comparePlansDetail', () => {
+    const next: Plan = { ...plan, exercises: [...plan.exercises.slice(1), { ...plan.exercises[0], id: 'bai-moi', name: 'Bài mới hẳn' }] };
+    expect(compareLine(comparePlansDetail(plan, next))).toBe(`giữ ${plan.exercises.length - 1} bài · thêm 1 · bỏ 1`);
+  });
+
+  it('staleStartChoice: hỏi khi ngày bắt đầu đã qua, kèm hôm nay và thứ Hai tới', () => {
+    const p = withStart(plan, '2026-12-14');
+    expect(staleStartChoice(p, '2026-12-16')).toEqual({
+      question: 'Lịch ghi bắt đầu 14/12, đã qua. Bắt đầu từ hôm nay (16/12) hay thứ Hai tới (21/12)?',
+      today: '2026-12-16',
+      monday: '2026-12-21',
+    });
+    expect(staleStartChoice(p, '2026-12-14')).toBeNull();
+    expect(staleStartChoice(p, '2026-12-01')).toBeNull();
   });
 });

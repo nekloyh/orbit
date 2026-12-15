@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isISODate } from '../dates';
 import { SVG_OK, fullPlan, minimalPlan, pretty } from './fixtures/plans';
-import { comparePlans, parsePlan, parsePlanText, resolveImages, totalSessions, type ParseOptions } from './plan';
+import { comingMonday, comparePlans, comparePlansDetail, matchExercise, nameKey, parsePlan, parsePlanText, resolveImages, staleStart, totalSessions, withStart, type ParseOptions } from './plan';
 import { EQUIPMENTS, LIMITS, LOAD_UNITS, REGIONS, type Plan, type ParseResult } from './types';
 
 const catalogIds = new Set(['dap-dui-may', 'plank', 'chong-day']);
@@ -763,5 +763,82 @@ describe('Sửa lỗi chữ thường gặp khi Claude web hoặc ứng dụng g
     const e = errorsOf(parse(curly));
     expect(e[0].code).toBe('bad-json');
     expect(e[0].message).not.toContain('không thấy lịch tập');
+  });
+});
+
+describe('v0.17.2: nhập chu kỳ kế tiếp', () => {
+  const ids = (xs: { id: string }[]) => xs.map((e) => e.id);
+  const ex0 = FULL_PLAN.exercises[0];
+
+  it('nameKey bỏ dấu, chữ hoa, ký tự lạ', () => {
+    expect(nameKey('Đạp đùi máy')).toBe('dap dui may');
+    expect(nameKey('  ĐẠP-ĐÙI (máy) ')).toBe('dap dui may');
+    expect(nameKey('Kéo xô')).not.toBe(nameKey('Kéo xô máy'));
+    expect(nameKey('!!!')).toBe('');
+  });
+
+  it('comparePlansDetail theo mã: giữ, thêm, bỏ (trả chính các bài, không sửa hai lịch)', () => {
+    const before = JSON.stringify(FULL_PLAN);
+    const next: Plan = { ...FULL_PLAN, exercises: [...FULL_PLAN.exercises.slice(1), { ...ex0, id: 'day-hong', name: 'Đẩy hông' }] };
+    const d = comparePlansDetail(FULL_PLAN, next);
+    expect(ids(d.kept)).toEqual(['hack-squat-may', 'keo-xo-may', 'cheo-ta-don', 'plank', 'plank-nang-chan']);
+    expect(ids(d.added)).toEqual(['day-hong']);
+    expect(ids(d.dropped)).toEqual(['dap-dui-may']);
+    expect(d.renamed).toEqual([]);
+    expect(d.kept[0]).toBe(next.exercises[0]);
+    expect(JSON.stringify(FULL_PLAN)).toBe(before);
+    // Khớp với comparePlans khi không có bài đổi mã.
+    const c = comparePlans(next, FULL_PLAN);
+    expect([ids(d.kept), ids(d.added), ids(d.dropped)]).toEqual([c.kept, c.added, c.removed]);
+  });
+
+  it('Claude đổi mã nhưng giữ tên: vẫn là giữ, có trong renamed', () => {
+    const next: Plan = { ...FULL_PLAN, exercises: FULL_PLAN.exercises.map((e) => (e.id === 'dap-dui-may' ? { ...e, id: 'leg-press', name: 'Dap dui MAY' } : e)) };
+    const d = comparePlansDetail(FULL_PLAN, next);
+    expect(ids(d.kept)).toContain('leg-press');
+    expect(d.added).toEqual([]);
+    expect(d.dropped).toEqual([]);
+    expect(d.renamed.map((r) => [r.from.id, r.to.id])).toEqual([['dap-dui-may', 'leg-press']]);
+  });
+
+  it('theo tên chỉ khi chắc: khác đơn vị, khác dụng cụ, tên trùng, hay mã cũ còn trong lịch mới thì là bài mới', () => {
+    const swap = (patch: Partial<Plan['exercises'][number]>, extra: Plan['exercises'] = []): Plan => ({
+      ...FULL_PLAN,
+      exercises: [...FULL_PLAN.exercises.map((e) => (e.id === 'dap-dui-may' ? { ...e, id: 'leg-press', ...patch } : e)), ...extra],
+    });
+    for (const p of [swap({ unit: 'nấc' }), swap({ equipment: 'cáp' }), swap({}, [{ ...ex0, id: 'leg-press-2' }]), swap({}, [{ ...ex0, name: 'Bài khác' }])]) {
+      const d = comparePlansDetail(FULL_PLAN, p);
+      expect(ids(d.added)).toContain('leg-press');
+      expect(d.renamed).toEqual([]);
+    }
+    expect(matchExercise({ ...ex0, id: 'x', name: '' }, FULL_PLAN, FULL_PLAN)).toBeUndefined();
+  });
+
+  it('comingMonday: thứ Hai sau hôm nay', () => {
+    expect(comingMonday('2026-12-15')).toBe('2026-12-21'); // thứ Ba
+    expect(comingMonday('2026-12-20')).toBe('2026-12-21'); // Chủ nhật
+    expect(comingMonday('2026-12-19')).toBe('2026-12-21'); // thứ Bảy
+    expect(comingMonday('2026-12-14')).toBe('2026-12-21'); // thứ Hai: tuần sau
+    expect(comingMonday('2026-12-28')).toBe('2027-01-04');
+  });
+
+  it('staleStart: ngày bắt đầu trước hôm nay; ngày hỏng thì không', () => {
+    expect(staleStart(FULL_PLAN, '2026-12-15')).toBe(true);
+    expect(staleStart(FULL_PLAN, '2026-12-14')).toBe(false);
+    expect(staleStart(FULL_PLAN, '2026-12-01')).toBe(false);
+    expect(staleStart({ ...FULL_PLAN, startDate: 'hôm qua' }, '2026-12-15')).toBe(false);
+    expect(staleStart(FULL_PLAN, '')).toBe(false);
+  });
+
+  it('withStart: bản sao sâu với ngày mới, không sửa lịch đã nhập; ngày hỏng thì giữ ngày cũ', () => {
+    const before = JSON.stringify(FULL_PLAN);
+    const p = withStart(FULL_PLAN, '2026-12-21');
+    expect(p.startDate).toBe('2026-12-21');
+    expect(p).not.toBe(FULL_PLAN);
+    expect(p.exercises).not.toBe(FULL_PLAN.exercises);
+    expect({ ...p, startDate: FULL_PLAN.startDate }).toEqual(FULL_PLAN);
+    p.exercises[0].cues.push('sửa bản sao');
+    expect(JSON.stringify(FULL_PLAN)).toBe(before);
+    expect(withStart(FULL_PLAN, '2026-02-30').startDate).toBe(FULL_PLAN.startDate);
   });
 });

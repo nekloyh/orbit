@@ -3,7 +3,7 @@
  */
 import { formatDM, formatDMY, toISODate } from '../dates';
 import { formatTarget } from './engine';
-import { totalSessions } from './plan';
+import { comingMonday, staleStart, totalSessions } from './plan';
 import { type Exercise, type Issue, LIMITS, type Plan, type PlanDay, type PlanItem } from './types';
 import { exerciseIn } from './view';
 
@@ -68,12 +68,23 @@ export function dayThumbs(plan: Plan, day: Pick<PlanDay, 'items'>, max = 5): { s
   return { shown: all.slice(0, max), more: Math.max(0, all.length - max) };
 }
 
-/** "giữ 6 bài · thêm 2 · bỏ 1"; phần bằng 0 thì bỏ. */
-export function compareLine(c: { kept: readonly string[]; added: readonly string[]; removed: readonly string[] }): string {
+/** "giữ 6 bài · thêm 2 · bỏ 1"; phần bằng 0 thì bỏ. Nhận kết quả của `comparePlans` (removed) lẫn `comparePlansDetail` (dropped). */
+export function compareLine(c: { kept: readonly unknown[]; added: readonly unknown[]; removed?: readonly unknown[]; dropped?: readonly unknown[] }): string {
+  const removed = (c.removed ?? c.dropped ?? []).length;
   const parts = [`giữ ${c.kept.length} bài`];
   if (c.added.length) parts.push(`thêm ${c.added.length}`);
-  if (c.removed.length) parts.push(`bỏ ${c.removed.length}`);
+  if (removed) parts.push(`bỏ ${removed}`);
   return parts.join(' · ');
+}
+
+/**
+ * Lịch vừa nhập ghi ngày bắt đầu đã qua (`staleStart`): câu hỏi và hai ngày để chọn (hôm nay, thứ Hai tới); chọn xong thì lưu
+ * `withStart(plan, ngày)`. Ngày chưa qua thì null. Tiến độ tính theo số buổi nên ngày này chỉ để hiện và để so cân nặng.
+ */
+export function staleStartChoice(plan: Plan, today: string): { question: string; today: string; monday: string } | null {
+  if (!staleStart(plan, today)) return null;
+  const monday = comingMonday(today);
+  return { question: `Lịch ghi bắt đầu ${formatDM(plan.startDate)}, đã qua. Bắt đầu từ hôm nay (${formatDM(today)}) hay thứ Hai tới (${formatDM(monday)})?`, today, monday };
 }
 
 /** Hết chu kỳ hoặc còn tối đa 2 buổi (và đã tập ít nhất một buổi): lúc này nên chép nhật ký cho Claude. */

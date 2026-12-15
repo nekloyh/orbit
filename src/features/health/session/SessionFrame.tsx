@@ -11,11 +11,16 @@ import { Icon } from '../../../ui/Icon';
 
 export type SegmentState = 'xong' | 'hiện tại' | 'chưa' | 'bỏ';
 
+/**
+ * Đoạn tiến độ cũng là nút nên cần tương phản 3:1 với nền trắng (WCAG 1.4.11, v0.17.2). Rãnh chỉ đạt 1,37:1 nên đoạn "chưa"
+ * giữ nền Rãnh và có viền trong 1px màu chữ phụ 70% (vẽ trên Rãnh ra #7f7e8a, 4,0:1), như vòng hiệp chưa tích; "bỏ" từ Đêm 35%
+ * (2,21:1) lên 50% (#8b8b95, 3,37:1).
+ */
 const SEG: Record<SegmentState, string> = {
   xong: 'bg-muc',
   'hiện tại': 'bg-thu',
-  chưa: 'bg-ranh',
-  bỏ: 'bg-muc/35',
+  chưa: 'bg-ranh ring-1 ring-chu-phu/70 ring-inset',
+  bỏ: 'bg-muc/50',
 };
 
 export function SessionFrame({

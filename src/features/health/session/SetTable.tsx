@@ -62,7 +62,8 @@ export function SetTable({
                 className="press flex h-11 w-11 items-center justify-center"
                 data-testid={`set-tick-${j}`}
               >
-                <span className={`flex h-8 w-8 items-center justify-center rounded-full ${s.done ? 'bg-muc text-giay' : 'border-2 border-chu-phu/60 text-transparent'}`}>
+                {/* Vòng chưa tích: viền chữ phụ 70%, 3,5:1 trên nền trắng và 3,2:1 trên nền xanh của hiệp hiện tại (60% chỉ 2,79:1 và 2,61:1). */}
+                <span className={`flex h-8 w-8 items-center justify-center rounded-full ${s.done ? 'bg-muc text-giay' : 'border-2 border-chu-phu/70 text-transparent'}`}>
                   <Icon name="check" size={18} stroke={2.75} />
                 </span>
               </button>

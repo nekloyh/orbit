@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsePlan, parsePlanText } from './plan';
 import { sanitizeSvg } from './svg';
-import { buildPrompt, exportLog, fixRequest } from './texts';
+import { FIND_LOAD_CUE, LOG_SESSIONS_CAP, buildPrompt, exportLog, fixRequest, injuryRequest, knownLoads, logIssues, reviseRequest } from './texts';
 import { LIMITS, REGIONS, type BodyMetric, type Issue, type MachineSetup, type Plan, type Session } from './types';
 
 const catalog = [
@@ -242,20 +242,22 @@ describe('exportLog', () => {
     expect(text).toContain('Cân nặng: 70,5 kg (2026-12-14) → 69,8 kg (2026-12-18)');
   });
 
-  it('từng bài: số buổi, mức, hiệp tốt nhất, buổi cuối', () => {
+  // v0.17.2: dòng "Buổi cuối" thay bằng mỗi buổi một dòng "dd/mm mức×lần" (dòng cuối là buổi cuối).
+  it('từng bài: số buổi, mức, hiệp tốt nhất, mỗi buổi một dòng', () => {
     expect(text).toContain('- Đạp đùi máy (dap-dui-may)\n  Số buổi tập: 3');
     expect(text).toContain('Mức: nấc 6 → nấc 7');
     expect(text).toContain('Hiệp tốt nhất: 12 lần × nấc 7');
-    expect(text).toContain('Buổi cuối (2026-12-18): 12, 11, 10 lần');
+    expect(text).toContain('  14/12 6×12,11,10\n  16/12 7×10,10,9 hết sức\n  18/12 7×12,11,10 hết sức\n');
     expect(text).toContain('Mức: 40 kg → 42,5 kg');
     expect(text).toContain('Hiệp tốt nhất: 10 lần × 42,5 kg');
-    expect(text).toContain('Buổi cuối (2026-12-18): 10, 9, 8 lần');
+    expect(text).toContain('  14/12 40×10,10,9 hết sức\n  18/12 42,5×10,9,8\n');
+    expect(text).toContain('mỗi buổi một dòng: ngày, mức×số lần từng hiệp; ? là hiệp chưa ghi mức');
   });
 
   it('bài giữ tư thế tính giây, bài thân người ghi "thân người"', () => {
     expect(text).toContain('Mức: thân người');
     expect(text).toContain('Hiệp tốt nhất: 35 giây');
-    expect(text).toContain('Buổi cuối (2026-12-16): 35, 30 giây');
+    expect(text).toContain('  14/12 30,30 giây\n  16/12 35,30 giây\n');
   });
 
   it('số buổi hết sức, bỏ bài kèm lý do, chỉnh máy', () => {
@@ -315,5 +317,221 @@ describe('exportLog', () => {
     expect(text).not.toContain('undefined');
     expect(text).not.toContain('[object');
     expect(text).not.toContain('NaN');
+  });
+});
+
+// ——— v0.17.2 (đợt 3): vòng Claude tốt hơn ———
+
+describe('v0.17.2: buildPrompt có hôm nay, mức đã biết, artifact, ảnh máy, tìm mức', () => {
+  const ctx = { today: '2026-12-15', knownLoads: [{ name: 'Đạp đùi máy', load: 60, unit: 'kg' as const }, { name: ' Kéo xô\nmáy ', load: 7, unit: 'nấc' as const }] };
+  const p = buildPrompt(catalog, ctx);
+
+  it('nói hôm nay, thứ Hai tới, và cho bắt đầu hôm nay', () => {
+    expect(p).toContain('Hôm nay là thứ Ba 2026-12-15; ghi thứ Hai tới (2026-12-21), hoặc hôm nay nếu tôi muốn bắt đầu ngay.');
+    expect(p).toContain('bắt đầu từ thứ Hai tới (2026-12-21) hay ngay hôm nay');
+    expect(buildPrompt(catalog, { today: '2026-12-20' })).toContain('Hôm nay là Chủ nhật 2026-12-20; ghi thứ Hai tới (2026-12-21)');
+    expect(buildPrompt(catalog)).not.toContain('Hôm nay là');
+    expect(buildPrompt(catalog, { today: 'hôm nay' })).toBe(buildPrompt(catalog));
+  });
+
+  it('kê mức đã biết gọn một dòng; không có thì không có dòng đó', () => {
+    expect(p).toContain('quy đổi cho hợp): Đạp đùi máy 60 kg; Kéo xô máy nấc 7.');
+    expect(buildPrompt(catalog, { today: '2026-12-15', knownLoads: [] })).not.toContain('Mức tôi đang tập');
+    const junk = buildPrompt(catalog, {
+      today: '2026-12-15',
+      knownLoads: [
+        { name: 'Plank', load: 0, unit: 'thân' },
+        { name: 'Hỏng', load: Number.NaN, unit: 'kg' },
+        { name: 'Đạp đùi máy', load: 60, unit: 'kg' },
+        { name: 'dap dui MAY', load: 65, unit: 'kg' },
+      ],
+    });
+    expect(junk).toContain('quy đổi cho hợp): Đạp đùi máy 60 kg.');
+    const many = Array.from({ length: 50 }, (_, i) => ({ name: `Máy ${i}`, load: 10, unit: 'kg' as const }));
+    expect((buildPrompt(catalog, { today: '2026-12-15', knownLoads: many }).match(/Máy \d+ 10 kg/g) ?? []).length).toBe(30);
+  });
+
+  it('hỏi mức đang tập, mời gửi ảnh máy và nhãn chồng tạ, nhận JSON từ artifact', () => {
+    for (const x of [p, buildPrompt(catalog)]) {
+      expect(x).toContain('mức đang tập được ở các máy đã quen');
+      expect(x).toContain('ảnh máy và ảnh nhãn chồng tạ');
+      expect(x).toContain('đúng unit và step');
+      expect(x).toContain('artifact');
+      expect(x).toContain('iPhone');
+    }
+  });
+
+  it('bài chưa biết mức: load null kèm ý tìm mức trong cues, và ý đó qua được bộ đọc', () => {
+    expect(p).toContain(`load null và thêm vào cues ý "${FIND_LOAD_CUE}"`);
+    expect(FIND_LOAD_CUE.length).toBeLessThan(LIMITS.cueChars);
+    const example = /```json\n([\s\S]*?)\n```/.exec(p)![1];
+    const o = JSON.parse(example) as { exercises: { cues: string[] }[]; days: { items: { load: unknown }[] }[] };
+    o.exercises[0].cues.push(FIND_LOAD_CUE);
+    o.days[0].items[0].load = null;
+    const r = parsePlan(JSON.stringify(o));
+    expect(r.ok && r.warnings).toEqual([]);
+    expect(r.ok && r.plan.exercises[0].cues).toContain(FIND_LOAD_CUE);
+  });
+
+  it('ví dụ vẫn đọc được với bối cảnh; không bối cảnh vẫn dưới 6000 ký tự, có bối cảnh dưới 6200', () => {
+    const opts = { catalogIds: new Set(catalog.map((c) => c.id)), sanitizeSvg };
+    expect(parsePlanText(p, opts).ok).toBe(true);
+    expect(buildPrompt([]).length).toBeLessThan(6000);
+    expect(buildPrompt([], { today: '2026-12-15' }).length).toBeLessThan(6200);
+    expect(p).not.toContain('undefined');
+  });
+});
+
+describe('v0.17.2: knownLoads từ nhật ký', () => {
+  const other: Plan = { ...plan, title: 'Cũ', exercises: plan.exercises.map((e) => (e.id === 'keo-xo-cap' ? { ...e, name: 'Kéo xô cáp' } : e)) };
+
+  it('mức làm việc gần nhất mỗi bài có tạ, mới nhất trước; bỏ thân người, buổi chưa xong, lịch không rõ', () => {
+    const extra: Session = { ...sessions[0], id: 'x', planId: 'cu', date: '2026-12-01', exercises: [{ exercise: 'keo-xo-cap', planned: 'keo-xo-cap', sets: [{ reps: 10, load: 35, done: true }] }] };
+    const unknown: Session = { ...sessions[0], id: 'u', planId: 'la', date: '2026-12-30' };
+    const k = knownLoads([{ id: 'p', plan }, { id: 'cu', plan: other }], [...sessions, extra, unknown]);
+    expect(k).toEqual([
+      { name: 'Đạp đùi máy', load: 7, unit: 'nấc', reps: [10, 12] },
+      { name: 'Kéo xô cáp', load: 42.5, unit: 'kg', reps: [10, 12] },
+    ]);
+    expect(knownLoads([], sessions)).toEqual([]);
+  });
+});
+
+describe('v0.17.2: exportLog giàu hơn', () => {
+  const at = (i: number, startMin: number, endMin: number): Session => ({ ...sessions[i], startedAt: startMin * 60_000, finishedAt: endMin * 60_000 });
+
+  it('thời gian trung bình mỗi buổi so với lịch ước; không có giờ hợp lệ thì không có dòng', () => {
+    const t = exportLog({ plan, sessions: [at(0, 0, 40), at(1, 100, 150), at(2, 200, 200)], metrics: [], setups: [] });
+    expect(t).toContain('Thời gian mỗi buổi: trung bình 45 phút (2 buổi có giờ); lịch ước khoảng 20 phút (theo số hiệp và giờ nghỉ)');
+    expect(exportLog({ plan, sessions, metrics: [], setups: [] })).not.toContain('Thời gian mỗi buổi');
+  });
+
+  it('đổi bài: đếm ở bài theo lịch kèm lý do, dòng của bài làm thay ghi "thay …"', () => {
+    const s: Session = {
+      ...sessions[0],
+      id: 'sw',
+      index: 3,
+      date: '2026-12-21',
+      readiness: { kind: 'khỏe' },
+      exercises: [{ exercise: 'keo-xo-cap', planned: 'dap-dui-may', sets: [{ reps: 12, load: 40, done: true }] }],
+    };
+    const p: Session = { ...s, id: 'sp', index: 4, date: '2026-12-23', readiness: { kind: 'đau', regions: ['gối'] } };
+    const t = exportLog({ plan, sessions: [...sessions, s, p], metrics: [], setups: [] });
+    expect(t).toContain('  Đổi sang bài khác: 2 lần (máy bận 1, đau 1)');
+    expect(t).toContain('  21/12 40×12 (thay Đạp đùi máy)');
+  });
+
+  it('bài có tạ chưa lần nào ghi mức: "chưa ghi mức"; hiệp lẻ chưa ghi mức hiện "?"', () => {
+    const s: Session = { ...sessions[0], exercises: [{ exercise: 'keo-xo-cap', planned: 'keo-xo-cap', sets: [{ reps: 10, load: null, done: true }] }, { exercise: 'dap-dui-may', planned: 'dap-dui-may', sets: [{ reps: 12, load: 6, done: true }, { reps: 11, load: null, done: true }, { reps: 10, load: 6, done: true }] }] };
+    const t = exportLog({ plan, sessions: [s], metrics: [], setups: [] });
+    expect(t).toContain('- Kéo xô cáp (keo-xo-cap)\n  Số buổi tập: 1\n  Mức: chưa ghi mức');
+    expect(t).toContain('  14/12 6×12; ?×11; 6×10');
+    expect(t).toContain('Bài trong lịch chưa tập lần nào: Plank');
+    expect(logIssues(plan, [s])).toEqual([{ kind: 'chưa ghi mức', exercise: 'keo-xo-cap', name: 'Kéo xô cáp', sessions: 1, text: 'Kéo xô cáp: 1 buổi chưa ghi mức' }]);
+    expect(logIssues(plan, sessions)).toEqual([]);
+  });
+
+  it(`mỗi bài chép tối đa ${LOG_SESSIONS_CAP} buổi gần nhất`, () => {
+    const many: Session[] = Array.from({ length: 15 }, (_, i) => ({
+      ...sessions[0],
+      id: `m${i}`,
+      index: i,
+      date: `2027-01-${String(i + 1).padStart(2, '0')}`,
+      exercises: [{ exercise: 'dap-dui-may', planned: 'dap-dui-may', sets: [{ reps: 12, load: i + 1, done: true }] }],
+    }));
+    const t = exportLog({ plan, sessions: many, metrics: [], setups: [] });
+    expect(t).toContain('  (3 buổi đầu không chép)\n  04/01 4×12');
+    expect(t).toContain('  15/01 15×12');
+    expect(t).not.toContain('03/01 3×12');
+    expect(t).toContain('Số buổi tập: 15');
+  });
+
+  it('câu trả lời thêm: ô trống bỏ, chữ dài cắt ở 300 ký tự, đứng trước lịch', () => {
+    const t = exportLog({ plan, sessions, metrics, setups, answers: { goalChanged: '  Muốn tăng cơ\nhơn ', newPain: '', likes: 'x'.repeat(400) } });
+    expect(t).toContain('Tôi trả lời thêm:\nMục tiêu có đổi không: Muốn tăng cơ hơn\nBài thích: ' + 'x'.repeat(299) + '…');
+    expect(t).not.toContain('Chỗ đau mới');
+    expect(t).not.toContain('Bài không thích');
+    expect(t.indexOf('Tôi trả lời thêm')).toBeLessThan(t.indexOf('Lịch hiện tại'));
+    expect(exportLog({ plan, sessions, metrics, setups, answers: {} })).toBe(exportLog({ plan, sessions, metrics, setups }));
+  });
+});
+
+describe('v0.17.2: reviseRequest, injuryRequest', () => {
+  it('nói lý do, giữ id, load null để Orbit mang mức sang, số tuần còn lại, lịch hiện tại đọc được', () => {
+    const t = reviseRequest(plan, sessions, 'lịch bận', 'Chỉ còn 2 buổi', { today: '2026-12-21' });
+    expect(t.split('\n')[0]).toBe('Tôi đang tập dở chu kỳ "Toàn thân 3 buổi trên máy": đã tập 3 / 18 buổi, còn khoảng 5 tuần. Hãy sửa lịch này vì lịch của tôi bận hơn, cần ít buổi hơn hoặc buổi ngắn hơn.');
+    expect(t).toContain('Lời của tôi: Chỉ còn 2 buổi');
+    expect(t).toContain('giữ nguyên id');
+    expect(t).toContain('load của bài giữ lại để null');
+    expect(t).toContain('weeks: số tuần còn lại (khoảng 5)');
+    expect(t).toContain('startDate: 2026-12-21 nếu tôi tập tiếp ngay');
+    expect(t).toContain('  18/12 42,5×10,9,8');
+    expect(t).not.toContain('Cân nặng');
+    const m = /```json\n([\s\S]*?)\n```/.exec(t);
+    expect(JSON.parse(m![1]).format).toBe('orbit.workout');
+    expect(t).not.toContain('undefined');
+  });
+
+  it('mỗi lý do một lời riêng; "khác" không ghi chú thì hỏi trước; chưa tập buổi nào vẫn dùng được', () => {
+    expect(reviseRequest(plan, sessions, 'mục tiêu')).toContain('mục tiêu của tôi đã đổi');
+    expect(reviseRequest(plan, sessions, 'chấn thương')).toContain('khuyên tôi đi khám');
+    expect(reviseRequest(plan, sessions, 'khác')).toContain('một lý do khác (hỏi tôi trước khi sửa)');
+    expect(reviseRequest(plan, sessions, 'khác', 'Đổi phòng tập')).toContain('vì lý do tôi ghi dưới đây.\nLời của tôi: Đổi phòng tập');
+    const none = reviseRequest(plan, [], 'mục tiêu');
+    expect(none).toContain('đã tập 0 / 18 buổi, còn khoảng 6 tuần');
+    expect(none).toContain('Chưa có buổi nào tập xong theo lịch này.');
+    expect(none).toContain('startDate: ngày tôi tập tiếp');
+  });
+
+  it('injuryRequest: lý do chấn thương kèm vùng, số buổi và ngày', () => {
+    const t = injuryRequest(plan, sessions, { region: 'gối', sessions: 2, dates: ['2026-12-16', '2026-12-18'] }, 'Đau khi gập sâu');
+    expect(t).toContain('tôi đang bị đau hoặc chấn thương');
+    expect(t).toContain('Lời của tôi: Tôi bị đau gối 2 buổi liền (16/12, 18/12). Đau khi gập sâu');
+    expect(t).toContain('khuyên tôi đi khám');
+  });
+
+  it('không đổi dữ liệu vào', () => {
+    const before = JSON.stringify({ plan, sessions });
+    reviseRequest(plan, sessions, 'chấn thương', 'x');
+    logIssues(plan, sessions);
+    expect(JSON.stringify({ plan, sessions })).toBe(before);
+  });
+});
+
+describe('v0.17.2 sửa sau soát chéo: mức đã biết theo từng khoảng lần', () => {
+  const two: Plan = {
+    ...plan,
+    days: [
+      { id: 'A', name: 'Buổi A', items: [{ exercise: 'keo-xo-cap', sets: 3, reps: [12, 15], load: 30, restSec: 90 }] },
+      { id: 'B', name: 'Buổi B', items: [{ exercise: 'keo-xo-cap', sets: 3, reps: [6, 8], load: 45, restSec: 120 }] },
+    ],
+  };
+  const mk = (index: number, date: string, load: number): Session => ({
+    ...sessions[0],
+    id: `k${index}`,
+    index,
+    date,
+    exercises: [{ exercise: 'keo-xo-cap', planned: 'keo-xo-cap', sets: [{ reps: 10, load, done: true }] }],
+  });
+
+  it('knownLoads: mỗi (bài, khoảng lần) một mục, kèm khoảng lần', () => {
+    expect(knownLoads([{ id: 'p', plan: two }], [mk(0, '2026-12-14', 30), mk(1, '2026-12-16', 45), mk(2, '2026-12-18', 32.5)])).toEqual([
+      { name: 'Kéo xô cáp', load: 32.5, unit: 'kg', reps: [12, 15] },
+      { name: 'Kéo xô cáp', load: 45, unit: 'kg', reps: [6, 8] },
+    ]);
+  });
+
+  it('buildPrompt kê từng khoảng lần, không gộp; mục cũ không có khoảng vẫn như trước', () => {
+    const p = buildPrompt(catalog, {
+      today: '2026-12-15',
+      knownLoads: [
+        { name: 'Đạp đùi máy', load: 50, unit: 'kg', reps: [12, 15] },
+        { name: 'Đạp đùi máy', load: 80, unit: 'kg', reps: [6, 8] },
+        { name: 'Xách tạ', load: 16, unit: 'kg', sec: 30 },
+        { name: 'Kéo xô máy', load: 7, unit: 'nấc' },
+      ],
+    });
+    expect(p).toContain('Đạp đùi máy 12–15 lần: 50 kg, 6–8 lần: 80 kg; Xách tạ 30 giây: 16 kg; Kéo xô máy nấc 7.');
+    expect(p).toContain('lấy mức của đúng khoảng lần đó');
   });
 });

@@ -7,6 +7,7 @@ import { monthOf } from '../domain/dates';
 import { OverviewScreen } from '../features/overview/OverviewScreen';
 import { BottomNav, type NavTab } from '../ui/BottomNav';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
+import { backgroundRef } from '../ui/inert';
 import { allowBrowserTrial, browserTrialAllowed, isIOS, isStandalone } from './env';
 import { PAPER, SURFACE_TOP } from '../ui/theme';
 import { useMonthTxs, usePlan, useSettings, useThemeColor, useWallets } from './hooks';
@@ -105,11 +106,13 @@ function OpenedShell({ blocked }: { blocked: boolean }) {
   if (!settings.onboardingDone) {
     return (
       <>
-        <ChunkBoundary onClose={() => location.reload()}>
-          <Suspense fallback={<div className="h-full bg-vang" aria-busy="true" />}>
-            <Onboarding />
-          </Suspense>
-        </ChunkBoundary>
+        <div className="contents" ref={backgroundRef}>
+          <ChunkBoundary onClose={() => location.reload()}>
+            <Suspense fallback={<div className="h-full bg-vang" aria-busy="true" />}>
+              <Onboarding />
+            </Suspense>
+          </ChunkBoundary>
+        </div>
         <Overlays />
       </>
     );
@@ -158,14 +161,17 @@ function Main({ tracker }: { tracker: TrackerId }) {
   return (
     // relative: thanh tab nổi, mép cuộn mờ và tên khi giữ ngón tay đặt tuyệt đối theo khung này (D-63).
     <div className="relative flex h-full flex-col bg-nen">
-      {tracker === 'finance' ? (
-        <FinanceShell />
-      ) : (
-        // Gói tracker tải lỗi (mất mạng lần đầu) thì đóng bảng báo lỗi là về Tài chính, không kẹt ở màn trống.
-        <ChunkBoundary key={tracker} onClose={() => void chooseTracker('finance')}>
-          <Suspense fallback={<div className="min-h-0 flex-1" aria-busy="true" />}>{tracker === 'habits' ? <HabitShell /> : <HealthShell />}</Suspense>
-        </ChunkBoundary>
-      )}
+      {/* Nền (tab và thanh tab) trơ khi có trang chồng, màn Ghi hay bảng trượt (src/ui/inert.ts). `contents`: không thêm hộp nào vào bố cục. */}
+      <div className="contents" ref={backgroundRef} data-testid="app-background">
+        {tracker === 'finance' ? (
+          <FinanceShell />
+        ) : (
+          // Gói tracker tải lỗi (mất mạng lần đầu) thì đóng bảng báo lỗi là về Tài chính, không kẹt ở màn trống.
+          <ChunkBoundary key={tracker} onClose={() => void chooseTracker('finance')}>
+            <Suspense fallback={<div className="min-h-0 flex-1" aria-busy="true" />}>{tracker === 'habits' ? <HabitShell /> : <HealthShell />}</Suspense>
+          </ChunkBoundary>
+        )}
+      </div>
       <Overlays />
     </div>
   );
