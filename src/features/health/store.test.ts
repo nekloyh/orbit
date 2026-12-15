@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextSession } from '../../domain/health/engine';
-import { HealthDataError } from '../../domain/health/storeCore';
+import { HealthDataError, readLegacy } from '../../domain/health/storeCore';
+import type { Session } from '../../domain/health/types';
 import { demoData, seedDemo } from './devSeed';
 import { HEALTH_KEY_PREFIX, HealthWriteError, createLocalHealthStore, type StorageLike } from './store';
 
@@ -289,6 +290,94 @@ describe('kho localStorage', () => {
     await store.clearAll();
     expect(storage.map.size).toBe(0);
     expect(store.plans()).toEqual([]);
+  });
+});
+
+describe('M-32: trường dành sẵn và dữ liệu cũ của kho localStorage', () => {
+  /** Dữ liệu mẫu có buổi đang tập dở, kèm đủ trường dành sẵn (chưa màn nào ghi, nên chỉ đưa vào được bằng file nhập). */
+  async function seedReserved() {
+    const { storage, store } = setup();
+    await seedDemo(TODAY, store);
+    const plan = store.activePlan()!;
+    await store.startSession(plan.id, nextSession(plan.plan, store.sessions(plan.id), { kind: 'khỏe' }, TODAY), { kind: 'khỏe' }, TODAY);
+    const file = store.exportAll();
+    const mark = (x: Session): Session => ({
+      ...x,
+      kind: 'tự do',
+      editedAt: 77,
+      exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, extra: true, group: 'A', note: 'Tay cầm rộng', sets: l.sets.map((t, k) => (k === 0 ? { ...t, kind: 'khởi động' as const, extra: true } : t)) } : l)),
+    });
+    file.sessions = file.sessions.map((x, i) => (i === 0 ? mark(x) : x));
+    file.current = mark(file.current!);
+    file.metrics = file.metrics.map((m, i) => (i === 0 ? { ...m, waistCm: 84 } : m));
+    file.setups = file.setups.map((x, i) => (i === 0 ? { ...x, unit: 'nấc' as const, step: 1, restSec: 120, note: 'Máy cạnh cửa' } : x));
+    await store.importAll(file);
+    return { storage, store, file };
+  }
+
+  it('trường dành sẵn qua kho: ghi, mở lại, ghi các phần khác, mở lại, xuất rồi nhập vẫn còn đủ', async () => {
+    const { storage, store, file } = await seedReserved();
+    expect(store.exportAll()).toEqual(file);
+    expect(createLocalHealthStore(storage).exportAll()).toEqual(file);
+
+    // Mở lại rồi dùng như thường: tích hiệp, cân lại cùng ngày, sửa số chỉnh máy, xong buổi.
+    const reopened = createLocalHealthStore(storage, { now: () => 9_000_000 });
+    const cur = reopened.currentSession()!;
+    await reopened.updateCurrent(cur.id, (x) => ({ ...x, exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((t, k) => (k === 1 ? { ...t, done: true } : t)) } : l)) }));
+    const m0 = file.metrics[0];
+    await reopened.addMetric({ date: m0.date, kg: 70 });
+    await reopened.saveSetup(file.setups[0].exercise, { ghế: '7' });
+    const finished = await reopened.finishSession(cur.id);
+
+    const again = createLocalHealthStore(storage);
+    const out = again.exportAll();
+    expect(again.snapshot().storageError).toBeNull();
+    const done = out.sessions.find((x) => x.id === finished.id)!;
+    expect(done).toMatchObject({ kind: 'tự do', editedAt: 77, status: 'xong' });
+    expect(done.exercises[0]).toMatchObject({ extra: true, group: 'A', note: 'Tay cầm rộng' });
+    expect(done.exercises[0].sets.map((t) => [t.kind, t.extra, t.done])).toEqual([
+      ['khởi động', true, false],
+      [undefined, undefined, true],
+      [undefined, undefined, false],
+    ]);
+    expect(out.sessions[0]).toEqual(file.sessions[0]);
+    expect(out.metrics.find((m) => m.id === m0.id)).toEqual({ ...m0, kg: 70, waistCm: 84 });
+    expect(out.setups.find((x) => x.exercise === file.setups[0].exercise)).toEqual({ ...file.setups[0], values: { ghế: '7' } });
+
+    const other = setup().store;
+    await other.importAll(JSON.stringify(out));
+    expect(other.exportAll()).toEqual(out);
+  });
+
+  it('readLegacy đọc đúng các khóa kho ghi: dữ liệu thật (lịch, buổi đã xong, buổi đang tập, cân, số chỉnh máy) ra đủ, broken rỗng', async () => {
+    const { storage, store } = await seedReserved();
+    // Thêm một lịch có hình SVG (bộ đọc lọc hình lần nữa: hình đã lọc lúc nhập phải ra y nguyên, không bị coi là đã sửa).
+    const p = demoData(TODAY).plans[0].plan;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+    await store.savePlan({ ...p, title: 'Có hình', exercises: p.exercises.map((e, i) => (i === 0 ? { ...e, image: { kind: 'svg' as const, svg } } : e)) }, { activate: false });
+    expect(store.plans()[1].plan.exercises[0].image).toMatchObject({ kind: 'svg' });
+    const entries = [...storage.map].map(([key, raw]) => ({ key, raw }));
+    expect(entries.map((e) => e.key).sort()).toEqual(['current', 'metrics', 'plans', 'sessions', 'setups'].map((p) => `${HEALTH_KEY_PREFIX}${p}`));
+    const r = readLegacy(entries);
+    const { format: _f, version: _v, ...data } = store.exportAll();
+    expect(r).toEqual({ state: 'found', data, broken: [] });
+    // Kho đã xóa sạch: không còn gì để chép.
+    await store.clearAll();
+    expect(readLegacy([...storage.map].map(([key, raw]) => ({ key, raw }))).state).toBe('none');
+  });
+
+  it('readLegacy sau khi kho đã giữ bản gốc hỏng: bản .hong và chuỗi hỏng hiện tại đều vào broken', async () => {
+    const { storage, store } = setup();
+    await seedDemo(TODAY, store);
+    storage.map.set(`${HEALTH_KEY_PREFIX}metrics`, '{hỏng');
+    createLocalHealthStore(storage, { now: () => 5_000 }); // mở lại: kho giữ bản gốc ở .hong.<ms>
+    const r = readLegacy([...storage.map].map(([key, raw]) => ({ key, raw })));
+    expect(r.data.metrics).toEqual([]);
+    expect(r.data.sessions).toEqual(store.exportAll().sessions);
+    expect(r.broken).toEqual([
+      { key: `${HEALTH_KEY_PREFIX}metrics`, raw: '{hỏng' },
+      { key: `${HEALTH_KEY_PREFIX}metrics.hong.5000`, raw: '{hỏng' },
+    ]);
   });
 });
 

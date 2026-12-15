@@ -6,9 +6,14 @@
  * Version 5 (v0.15) thêm ledgerSums: tổng thay đổi từng ví, số dư từng quỹ, gốc và phần đã trả của từng khoản vay, bộ đếm
  * sửa đổi; suy ra từ dữ liệu, không vào file sao lưu (xem ledgerSums.ts). Bước nâng cấp đọc cả transactions một lần để
  * tính các tổng và số dòng.
+ * Version 6 (v0.17.5, M-32) thêm bảy bảng của tracker Sức khỏe, trước đó ở localStorage: healthPlans, workouts (buổi đã xong),
+ * healthCurrent (0–1 buổi đang tập), bodyMetrics, exercisePrefs (số chỉnh máy), healthBroken (chuỗi gốc của phần hỏng),
+ * healthMeta (chỉ trên máy, không vào file sao lưu). Không có bước nâng cấp: việc chép từ localStorage cần các bộ đọc của
+ * storeCore, mà gói chính không được kéo chúng vào; chép ở src/db/healthLegacy.ts (tải sau). `date` không là khóa duy nhất:
+ * dữ liệu cũ có thể có hai mục cùng ngày.
  * Mỗi lần đổi bảng nằm trong file sao lưu: tăng BACKUP_VERSION, thêm bước nâng cấp (backup.ts) và file mẫu bản cũ vào test.
  */
-import Dexie, { type EntityTable } from 'dexie';
+import Dexie, { type EntityTable, type Table } from 'dexie';
 import type {
   AiCacheEntry,
   AiUsage,
@@ -28,9 +33,10 @@ import type {
   SplitGroup,
   Transaction,
 } from '../domain/types';
+import type { BodyMetric, HealthMeta, MachineSetup, RawBroken, Session, StoredPlan } from '../domain/health/types';
 import { COUNT_ID, type LedgerSum, LEDGER_SUMS, ledgerSumsMiddleware, sumRowsOf } from './ledgerSums';
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /**
  * Kết nối với kho khi có cửa sổ Orbit khác (app đã cài và thẻ trình duyệt, D-75):
@@ -58,6 +64,14 @@ export class OrbitDB extends Dexie {
   splits!: EntityTable<Split, 'id'>;
   splitGroups!: EntityTable<SplitGroup, 'id'>;
   ledgerSums!: EntityTable<LedgerSum, 'id'>;
+  healthPlans!: EntityTable<StoredPlan, 'id'>;
+  workouts!: EntityTable<Session, 'id'>;
+  healthCurrent!: EntityTable<Session, 'id'>;
+  bodyMetrics!: EntityTable<BodyMetric, 'id'>;
+  exercisePrefs!: EntityTable<MachineSetup, 'exercise'>;
+  healthBroken!: EntityTable<RawBroken, 'key'>;
+  /** Table thay cho EntityTable: kiểu dòng là hợp của hai dạng, Omit trong EntityTable làm mất phần riêng của từng dạng. */
+  healthMeta!: Table<HealthMeta, HealthMeta['key']>;
   access: DbAccess = 'open';
   private readonly accessListeners = new Set<() => void>();
 
@@ -118,6 +132,15 @@ export class OrbitDB extends Dexie {
         const rows = Object.entries(sumRowsOf(txs)).map(([id, value]) => ({ id, value }));
         await tx.table<LedgerSum>(LEDGER_SUMS).bulkPut([...rows, { id: COUNT_ID, value: txs.length }]);
       });
+    this.version(6).stores({
+      healthPlans: 'id, importedAt',
+      workouts: 'id, planId, date',
+      healthCurrent: 'id',
+      bodyMetrics: 'id, date',
+      exercisePrefs: 'exercise',
+      healthBroken: 'key',
+      healthMeta: 'key',
+    });
     this.use(ledgerSumsMiddleware);
   }
 }

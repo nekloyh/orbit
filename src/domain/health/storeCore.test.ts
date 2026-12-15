@@ -20,8 +20,15 @@ import {
   openEnvelope,
   prefillLog,
   prefillLogs,
+  LEGACY_PREFIX,
+  readLegacy,
+  readMetric,
   readPlans,
+  readSession,
   readSessions,
+  readSetup,
+  readStoredPlan,
+  stableJson,
   restoreSession,
   saveSetup,
   savePlan,
@@ -31,8 +38,9 @@ import {
   startSession,
   updateSession,
   type HealthData,
+  type RawBroken,
 } from './storeCore';
-import { WORKOUT_FORMAT, WORKOUT_VERSION, type Exercise, type Plan, type Session, type Target } from './types';
+import { WORKOUT_FORMAT, WORKOUT_VERSION, type Exercise, type Plan, type Readiness, type Session, type Target } from './types';
 
 const ex = (id: string, p: Partial<Exercise> = {}): Exercise => ({
   id,
@@ -468,5 +476,292 @@ describe('xuất, nhập, phong bì', () => {
     expect(openEnvelope(null)).toEqual({ data: undefined, corrupt: false });
     expect(openEnvelope('{"v":9,"data":[]}').corrupt).toBe(true);
     expect(openEnvelope('{hỏng').corrupt).toBe(true);
+  });
+});
+
+/** Kho đủ mọi phần: một lịch, một buổi đã xong, một buổi đang tập (báo đau), một lần cân, một bài có số chỉnh máy. */
+function fullData(): HealthData {
+  const { d, planId } = withPlan();
+  const p = activePlanOf(d)!.plan;
+  let data = startSession(d, { planId, next: nextSession(p, [], { kind: 'khỏe' }, '2026-12-01'), readiness: { kind: 'khỏe' }, today: '2026-12-01' }, 's1', 1).data;
+  data = finishSession(data, 's1', 'Ổn', 2).data;
+  const sore: Readiness = { kind: 'đau', regions: ['vai'] };
+  data = startSession(data, { planId, next: nextSession(p, data.sessions, sore, '2026-12-03'), readiness: sore, today: '2026-12-03' }, 's2', 3).data;
+  data = addMetric(data, { date: '2026-12-01', kg: 70 }, 'm1').data;
+  return saveSetup(data, 'dap-dui', { ghế: '5' });
+}
+
+/** Kho có đủ các trường dành sẵn ở mọi chỗ (buổi đã xong, buổi đang tập, bài, hiệp, cân, số chỉnh máy). */
+function withReserved(): HealthData {
+  const d = fullData();
+  const mark = (s: Session): Session => ({
+    ...s,
+    kind: 'tự do',
+    editedAt: 50,
+    exercises: s.exercises.map((l, i) =>
+      i === 0 ? { ...l, extra: true, group: 'A', note: 'Đổi tay cầm', sets: l.sets.map((x, k) => (k === 0 ? { ...x, kind: 'khởi động' as const, extra: false } : { ...x, kind: 'kiệt' as const, extra: true })) } : l,
+    ),
+  });
+  return {
+    ...d,
+    sessions: d.sessions.map(mark),
+    current: mark(d.current!),
+    metrics: d.metrics.map((m) => ({ ...m, waistCm: 82.5 })),
+    setups: d.setups.map((x) => ({ ...x, unit: 'nấc' as const, step: 1, restSec: 90, note: 'Máy số 3 cạnh cửa sổ' })),
+  };
+}
+
+describe('trường dành sẵn (M-32)', () => {
+  it('đọc lại giữ đủ trường dành sẵn hợp lệ; xuất rồi nhập (bộ đọc chặt) ra đúng như cũ', () => {
+    const d = withReserved();
+    const back = importAll(JSON.parse(JSON.stringify(exportAll(d))));
+    expect(back).toEqual(d);
+    expect(back.current!.exercises[0].sets.map((x) => [x.kind, x.extra])).toEqual([
+      ['khởi động', false],
+      ['kiệt', true],
+      ['kiệt', true],
+    ]);
+    expect(back.setups[0]).toEqual({ exercise: 'dap-dui', values: { ghế: '5' }, unit: 'nấc', step: 1, restSec: 90, note: 'Máy số 3 cạnh cửa sổ' });
+  });
+
+  it('không có là không có: bộ đọc không thêm trường nào, không ghi giá trị mặc định', () => {
+    const d = fullData();
+    const back = importAll(exportAll(d));
+    expect(back).toEqual(d);
+    const keys = (o: object) => Object.keys(o).sort();
+    expect(keys(back.sessions[0])).toEqual(keys(d.sessions[0]));
+    expect(back.sessions[0].exercises.every((l) => !('extra' in l) && !('group' in l) && !('note' in l))).toBe(true);
+    expect(back.sessions[0].exercises.flatMap((l) => l.sets).every((x) => !('kind' in x) && !('extra' in x))).toBe(true);
+    expect(back.metrics[0]).toEqual({ id: 'm1', date: '2026-12-01', kg: 70 });
+    expect(back.setups[0]).toEqual({ exercise: 'dap-dui', values: { ghế: '5' } });
+  });
+
+  it('trường dành sẵn sai kiểu hay ngoài khoảng: bỏ trường, giữ mục, không tính là mục hỏng; chữ dài thì cắt', () => {
+    const d = fullData();
+    const s = JSON.parse(JSON.stringify(d.sessions[0]));
+    Object.assign(s, { kind: 'lạ', editedAt: -1 });
+    Object.assign(s.exercises[0], { extra: 'có', group: 5, note: '' });
+    Object.assign(s.exercises[0].sets[0], { kind: 'nặng', extra: 1 });
+    Object.assign(s.exercises[1], { group: 'G'.repeat(80), note: 'n'.repeat(600) });
+    const read = readSession(s)!;
+    expect(read).not.toBeNull();
+    expect('kind' in read || 'editedAt' in read).toBe(false);
+    expect(['extra', 'group', 'note'].some((k) => k in read.exercises[0])).toBe(false);
+    expect(['kind', 'extra'].some((k) => k in read.exercises[0].sets[0])).toBe(false);
+    expect(read.exercises[1].group).toHaveLength(60);
+    expect(read.exercises[1].note).toHaveLength(500);
+    expect(readSession({ ...s, editedAt: Number.NaN })).not.toHaveProperty('editedAt');
+
+    expect(readMetric({ id: 'm', date: '2026-12-01', kg: 70, waistCm: 10 })).toEqual({ id: 'm', date: '2026-12-01', kg: 70 });
+    expect(readMetric({ id: 'm', date: '2026-12-01', kg: 70, waistCm: '80' })).toEqual({ id: 'm', date: '2026-12-01', kg: 70 });
+    expect(readMetric({ id: 'm', date: '2026-12-01', kg: 70, waistCm: 80 })).toEqual({ id: 'm', date: '2026-12-01', kg: 70, waistCm: 80 });
+    const bad = { exercise: 'x', values: { ghế: '1' }, unit: 'lb', step: -1, restSec: 1.5, note: 7 };
+    expect(readSetup(bad)).toEqual({ exercise: 'x', values: { ghế: '1' } });
+    expect(readSetup({ ...bad, step: 0, restSec: 99_999 })).toEqual({ exercise: 'x', values: { ghế: '1' }, step: 0 });
+    expect(readSetup({ ...bad, restSec: 0, unit: 'thân' })).toEqual({ exercise: 'x', values: { ghế: '1' }, unit: 'thân', restSec: 0 });
+
+    const file = exportAll(d);
+    file.sessions = [s];
+    expect(() => importAll(file)).not.toThrow();
+  });
+
+  it('các lệnh ghi của kho giữ trường dành sẵn của mục chúng không định đổi', () => {
+    const d = withReserved();
+    // Ghi buổi đang tập (tích một hiệp): loại buổi, lần sửa giữ nguyên.
+    const cur = d.current!;
+    const ticked = updateSession(d, { ...cur, exercises: cur.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((x) => ({ ...x, done: true })) } : l)) });
+    expect(ticked.current).toMatchObject({ kind: 'tự do', editedAt: 50 });
+    expect(ticked.current!.exercises[0]).toMatchObject({ extra: true, group: 'A', note: 'Đổi tay cầm' });
+    // Xong buổi.
+    const done = finishSession(ticked, cur.id, undefined, 9).session;
+    expect(done).toMatchObject({ kind: 'tự do', editedAt: 50, status: 'xong' });
+    // Xóa rồi hoàn tác.
+    const gone = d.sessions[0];
+    expect(restoreSession(deleteSession(d, gone.id), gone).data.sessions).toEqual(d.sessions);
+    // Cân lại cùng ngày: thay số cân, giữ vòng eo và id.
+    const kg = addMetric(d, { date: '2026-12-01', kg: 69.5 }, 'm-moi').metric;
+    expect(kg).toEqual({ id: 'm1', date: '2026-12-01', kg: 69.5, waistCm: 82.5 });
+    // Số chỉnh máy: đổi số giữ các trường khác; xóa hết ô vẫn giữ bài vì còn trường dành sẵn.
+    expect(saveSetup(d, 'dap-dui', { ghế: '6' }).setups).toEqual([{ exercise: 'dap-dui', values: { ghế: '6' }, unit: 'nấc', step: 1, restSec: 90, note: 'Máy số 3 cạnh cửa sổ' }]);
+    expect(saveSetup(d, 'dap-dui', { ghế: ' ' }).setups).toEqual([{ exercise: 'dap-dui', values: {}, unit: 'nấc', step: 1, restSec: 90, note: 'Máy số 3 cạnh cửa sổ' }]);
+    // Bài không có trường dành sẵn: như trước, hết ô là quên bài.
+    expect(saveSetup(fullData(), 'dap-dui', {}).setups).toEqual([]);
+  });
+});
+
+describe('readStoredPlan: một dòng của bảng healthPlans', () => {
+  it('dựng lại lịch đã lưu; đếm phần hỏng bên trong; hỏng cả lịch thì null; active chỉ true khi đúng là true', () => {
+    const d = fullData();
+    const row = JSON.parse(JSON.stringify(d.plans[0]));
+    expect(readStoredPlan(row)).toEqual({ value: d.plans[0], dropped: 0 });
+    expect(readStoredPlan({ ...row, active: 'true' })!.value.active).toBe(false);
+    const bad = JSON.parse(JSON.stringify(row));
+    bad.plan.exercises[0].unit = 'lạ';
+    const r = readStoredPlan(bad)!;
+    expect(r.dropped).toBe(2); // bài dap-dui và dòng của nó ở Buổi A
+    expect(r.value.plan.exercises.map((e) => e.id)).toEqual(['keo-xo', 'plank']);
+    for (const x of [null, 5, 'lịch', [], {}, { ...row, id: 1 }, { ...row, importedAt: '1' }, { ...row, plan: { ...row.plan, format: 'khac' } }]) {
+      expect(readStoredPlan(x)).toBeNull();
+    }
+  });
+});
+
+describe('readLegacy: đọc kho localStorage cũ để chép sang IndexedDB', () => {
+  const PARTS = ['plans', 'sessions', 'current', 'metrics', 'setups'] as const;
+  const keyOf = (p: (typeof PARTS)[number]) => `${LEGACY_PREFIX}${p}`;
+  const entriesOf = (d: HealthData) => PARTS.map((p) => ({ key: keyOf(p), raw: sealEnvelope(d[p]) }));
+  const set = (entries: { key: string; raw: string | null }[], key: string, raw: string | null) => entries.map((e) => (e.key === key ? { key, raw } : e));
+  const rawOf = (x: unknown) => JSON.stringify(x);
+
+  it('không có khóa nào dưới tiền tố (cờ giao diện, cờ tracker không tính; chuỗi null là không có khóa): state none', () => {
+    const r = readLegacy([
+      { key: 'orbit.healthRest', raw: '{"sessionId":"s"}' },
+      { key: 'orbit.tracker.health', raw: '1' },
+      { key: keyOf('plans'), raw: null },
+    ]);
+    expect(r).toEqual({ state: 'none', data: EMPTY_HEALTH, broken: [] });
+    expect(readLegacy([]).state).toBe('none');
+  });
+
+  it('dữ liệu lành: ra đúng như kho, kể cả buổi đang tập và trường dành sẵn; không có gì vào broken', () => {
+    for (const d of [fullData(), withReserved()]) {
+      const r = readLegacy(entriesOf(d));
+      expect(r.state).toBe('found');
+      expect(r.data).toEqual(d);
+      expect(r.broken).toEqual([]);
+    }
+    // Thiếu khóa nào thì phần đó rỗng, không hỏng.
+    const r = readLegacy(entriesOf(fullData()).filter((e) => e.key === keyOf('metrics')));
+    expect(r).toEqual({ state: 'found', data: { ...EMPTY_HEALTH, metrics: fullData().metrics }, broken: [] });
+  });
+
+  it('phong bì hỏng: phần đó rỗng, cả chuỗi vào broken; phần khác đọc đủ', () => {
+    const d = fullData();
+    for (const raw of ['{hỏng', '{"v":9,"data":[]}', '', 'null', '[]']) {
+      const r = readLegacy(set(entriesOf(d), keyOf('metrics'), raw));
+      expect(r.data).toEqual({ ...d, metrics: [] });
+      expect(r.broken).toEqual([{ key: keyOf('metrics'), raw }]);
+    }
+  });
+
+  it('mục hỏng bị bỏ: chuỗi của từng mục và cả chuỗi của phần vào broken', () => {
+    const d = fullData();
+    const bad = { ...d.sessions[0], id: 's9', date: 'hôm qua' };
+    const dang = { ...d.sessions[0], id: 's8', status: 'đang tập' }; // buổi đang tập lẫn vào các buổi đã xong
+    const raw = sealEnvelope([bad, d.sessions[0], dang, 7]);
+    const r = readLegacy(set(entriesOf(d), keyOf('sessions'), raw));
+    expect(r.data.sessions).toEqual(d.sessions);
+    expect(r.broken).toEqual([
+      { key: `${keyOf('sessions')}#0`, raw: rawOf(bad) },
+      { key: `${keyOf('sessions')}#2`, raw: rawOf(dang) },
+      { key: `${keyOf('sessions')}#3`, raw: '7' },
+      { key: keyOf('sessions'), raw },
+    ]);
+  });
+
+  it('trùng id: mục đứng sau thắng và giữ chỗ của nó; mục bị thay vào broken; lịch vẫn đúng một lịch đang dùng', () => {
+    const d = fullData();
+    const s1 = d.sessions[0];
+    const s2 = { ...s1, id: 's2b', index: 1, startedAt: 5 };
+    const s1b = { ...s1, note: 'Sửa lại' };
+    const sessions = sealEnvelope([s1, s2, s1b]);
+    const metrics = sealEnvelope([d.metrics[0], { ...d.metrics[0], kg: 71 }]);
+    const setups = sealEnvelope([{ exercise: 'dap-dui', values: { ghế: '5' } }, { exercise: 'dap-dui', values: { ghế: '6' } }]);
+    const p1 = d.plans[0];
+    const plans = sealEnvelope([p1, { ...p1, plan: { ...p1.plan, title: 'Bản sau' }, active: false }]);
+    let entries = set(entriesOf(d), keyOf('sessions'), sessions);
+    entries = set(entries, keyOf('metrics'), metrics);
+    entries = set(entries, keyOf('setups'), setups);
+    entries = set(entries, keyOf('plans'), plans);
+    const r = readLegacy(entries);
+    expect(r.data.sessions).toEqual([s2, s1b]);
+    expect(r.data.metrics).toEqual([{ ...d.metrics[0], kg: 71 }]);
+    expect(r.data.setups).toEqual([{ exercise: 'dap-dui', values: { ghế: '6' } }]);
+    expect(r.data.plans).toEqual([{ ...p1, plan: { ...p1.plan, title: 'Bản sau' }, active: true }]);
+    const b = new Map(r.broken.map((x) => [x.key, x.raw]));
+    expect(b.get(`${keyOf('sessions')}#0`)).toBe(rawOf(s1));
+    expect(b.get(`${keyOf('metrics')}#0`)).toBe(rawOf(d.metrics[0]));
+    expect(b.get(`${keyOf('setups')}#0`)).toBe(rawOf({ exercise: 'dap-dui', values: { ghế: '5' } }));
+    expect(b.get(`${keyOf('plans')}#0`)).toBe(rawOf(p1));
+    for (const [k, raw] of [['sessions', sessions], ['metrics', metrics], ['setups', setups], ['plans', plans]] as const) expect(b.get(keyOf(k))).toBe(raw);
+  });
+
+  it('buổi đang tập mà id đã là một buổi đã xong: bỏ buổi đang tập, giữ buổi đã xong, chuỗi gốc vào broken', () => {
+    const d = fullData();
+    const current = { ...d.current!, id: 's1' };
+    const raw = sealEnvelope(current);
+    const r = readLegacy(set(entriesOf(d), keyOf('current'), raw));
+    expect(r.data.current).toBeNull();
+    expect(r.data.sessions).toEqual(d.sessions);
+    expect(r.broken).toEqual([{ key: keyOf('current'), raw }]);
+    // Buổi "xong" nằm ở khóa buổi đang tập: cũng bỏ và giữ chuỗi gốc.
+    const xong = sealEnvelope({ ...d.current!, status: 'xong' });
+    expect(readLegacy(set(entriesOf(d), keyOf('current'), xong))).toMatchObject({ data: { current: null }, broken: [{ key: keyOf('current'), raw: xong }] });
+  });
+
+  it('bộ đọc có sửa gì (trường lạ, chữ bị cắt, bài hỏng trong lịch, không có lịch đang dùng) thì cả chuỗi của phần vào broken', () => {
+    const d = fullData();
+    const odd = sealEnvelope([{ ...d.sessions[0], banLa: 1 }]);
+    expect(readLegacy(set(entriesOf(d), keyOf('sessions'), odd)).broken).toEqual([{ key: keyOf('sessions'), raw: odd }]);
+    const long = sealEnvelope({ ...d.current!, note: 'n'.repeat(600) });
+    const r = readLegacy(set(entriesOf(d), keyOf('current'), long));
+    expect(r.data.current!.note).toHaveLength(500);
+    expect(r.broken).toEqual([{ key: keyOf('current'), raw: long }]);
+    const plan = JSON.parse(JSON.stringify(d.plans[0]));
+    plan.plan.exercises[0].unit = 'lạ';
+    const plans = sealEnvelope([plan]);
+    const p = readLegacy(set(entriesOf(d), keyOf('plans'), plans));
+    expect(p.data.plans[0].plan.exercises.map((e) => e.id)).toEqual(['keo-xo', 'plank']);
+    expect(p.broken).toEqual([{ key: keyOf('plans'), raw: plans }]);
+    const inactive = sealEnvelope([{ ...d.plans[0], active: false }]);
+    const q = readLegacy(set(entriesOf(d), keyOf('plans'), inactive));
+    expect(q.data.plans.map((x) => x.active)).toEqual([true]);
+    expect(q.broken).toEqual([{ key: keyOf('plans'), raw: inactive }]);
+  });
+
+  it('bản gốc .hong (có giờ hay không) và khóa lạ dưới tiền tố giữ nguyên văn; chỉ có bản .hong thì vẫn là found', () => {
+    const d = fullData();
+    const hong: RawBroken[] = [
+      { key: `${keyOf('metrics')}.hong`, raw: 'bản v0.17.0' },
+      { key: `${keyOf('metrics')}.hong.1765000000000`, raw: '{h1' },
+      { key: `${LEGACY_PREFIX}la`, raw: 'gì đó' },
+    ];
+    const r = readLegacy([...entriesOf(d), ...hong, { key: 'orbit.healthEarly', raw: '2026-12-16|5' }]);
+    expect(r.data).toEqual(d);
+    expect(r.broken).toEqual(hong);
+    expect(readLegacy(hong.slice(1))).toEqual({ state: 'found', data: EMPTY_HEALTH, broken: hong.slice(1) });
+  });
+
+  it('khóa trong broken không trùng nhau (thêm ~2), cùng khóa cùng chuỗi thì chỉ một', () => {
+    const r = readLegacy([
+      { key: keyOf('metrics'), raw: '{h' },
+      { key: keyOf('metrics'), raw: '{h2' },
+      { key: `${keyOf('metrics')}#0`, raw: 'x' },
+      { key: `${keyOf('metrics')}#0`, raw: 'x' },
+    ]);
+    expect(r.broken).toEqual([
+      { key: keyOf('metrics'), raw: '{h2' },
+      { key: `${keyOf('metrics')}~2`, raw: '{h' },
+      { key: `${keyOf('metrics')}#0`, raw: 'x' },
+    ]);
+    expect(new Set(r.broken.map((b) => b.key)).size).toBe(r.broken.length);
+  });
+
+  it('không bao giờ ném, kể cả dữ liệu rất lạ; mọi chuỗi gốc của phần đọc không trọn đều còn trong broken', () => {
+    const deep = `{"v":1,"data":${'['.repeat(20_000)}${']'.repeat(20_000)}}`;
+    const odd = ['{"v":1,"data":5}', '{"v":1,"data":{}}', '{"v":1,"data":[null,1,"x",[],{}]}', '{"v":1,"data":"chữ"}', '{"v":1}', deep, '\u0000'];
+    for (const raw of odd) {
+      const entries = PARTS.map((p) => ({ key: keyOf(p), raw }));
+      let r: ReturnType<typeof readLegacy> | undefined;
+      expect(() => (r = readLegacy(entries))).not.toThrow();
+      expect(r!.data).toEqual(EMPTY_HEALTH);
+      for (const e of entries) expect(r!.broken).toContainEqual(e);
+    }
+  });
+
+  it('stableJson: cùng dữ liệu khác thứ tự trường cho cùng chuỗi; mảng giữ thứ tự', () => {
+    expect(stableJson({ b: 1, a: { d: [2, { y: 1, x: 0 }], c: null } })).toBe(stableJson({ a: { c: null, d: [2, { x: 0, y: 1 }] }, b: 1 }));
+    expect(stableJson([1, 2])).not.toBe(stableJson([2, 1]));
+    expect(stableJson({ a: undefined })).toBe('{}');
   });
 });

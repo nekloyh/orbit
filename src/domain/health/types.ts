@@ -145,6 +145,20 @@ export type ParseResult =
 
 export type Readiness = { kind: 'khỏe' } | { kind: 'mệt' } | { kind: 'đau'; regions: Region[] };
 
+/*
+ * Trường dành sẵn (M-32): có trong kiểu, bộ đọc (storeCore) và file sao lưu, nhưng chưa màn nào ghi. Bộ đọc dựng lại mục từ danh
+ * sách trường cho phép và bỏ im lặng trường lạ, nên trường của bản sau phải có tên ở đây trước, thì dữ liệu bản sau ghi mới
+ * không mất khi mở bằng bản này. Không có là không có: không ghi giá trị mặc định.
+ */
+
+/** Loại hiệp (dành sẵn). Không có là hiệp thường. */
+export const SET_KINDS = ['thường', 'khởi động', 'drop', 'kiệt'] as const;
+export type SetKind = (typeof SET_KINDS)[number];
+
+/** Loại buổi (dành sẵn): theo lịch, hay tập tự do ngoài lịch. Không có là theo lịch. */
+export const SESSION_KINDS = ['lịch', 'tự do'] as const;
+export type SessionKind = (typeof SESSION_KINDS)[number];
+
 export interface SetLog {
   /** Số lần, hoặc số giây với bài giữ. */
   reps: number;
@@ -156,6 +170,10 @@ export interface SetLog {
    * đọc như trước: hiệp đã tích đen, hiệp chưa tích xám.
    */
   entered?: boolean;
+  /** Dành sẵn: hiệp khởi động, drop set, hiệp tới kiệt sức. */
+  kind?: SetKind;
+  /** Dành sẵn: hiệp làm thêm ngoài số hiệp của đề bài (luật sẽ bỏ qua hiệp này). */
+  extra?: boolean;
 }
 
 /** Trả lời "Còn sức mấy lần?" sau hiệp cuối: 0 = hết sức, 1 = còn 1–2 lần, 2 = còn từ 3 lần. */
@@ -175,6 +193,12 @@ export interface ExerciseLog {
   effort?: Effort;
   /** Bỏ cả bài, kèm lý do. */
   skipped?: 'đau' | 'máy bận' | 'khác';
+  /** Dành sẵn: bài thêm vào buổi, ngoài lịch. */
+  extra?: boolean;
+  /** Dành sẵn: nhãn nhóm các bài tập xen nhau (siêu hiệp); cùng nhãn là cùng nhóm. */
+  group?: string;
+  /** Dành sẵn: ghi chú riêng của bài trong buổi. */
+  note?: string;
 }
 
 export interface Session {
@@ -190,19 +214,76 @@ export interface Session {
   startedAt: number;
   finishedAt?: number;
   note?: string;
+  /** Dành sẵn. */
+  kind?: SessionKind;
+  /** Dành sẵn: lần sửa gần nhất sau khi buổi đã xong (ms). */
+  editedAt?: number;
 }
 
 export interface BodyMetric {
   id: string;
   date: string;
   kg: number;
+  /** Dành sẵn: vòng eo (cm). */
+  waistCm?: number;
 }
 
-/** Số chỉnh máy người dùng đã nhập cho một bài, ví dụ { ghế: '4', 'đệm đùi': '3' }. */
+/**
+ * Số chỉnh máy người dùng đã nhập cho một bài, ví dụ { ghế: '4', 'đệm đùi': '3' } (một dòng của bảng exercisePrefs).
+ * Các trường dành sẵn là lựa chọn riêng của người tập cho bài đó, đè lên số của lịch.
+ */
 export interface MachineSetup {
   exercise: string;
   values: Record<string, string>;
+  /** Dành sẵn: đơn vị mức tạ của máy ở phòng tập này. */
+  unit?: LoadUnit;
+  /** Dành sẵn: một bước tăng của máy ở phòng tập này. */
+  step?: number;
+  /** Dành sẵn: số giây nghỉ giữa hai hiệp. */
+  restSec?: number;
+  /** Dành sẵn: ghi chú về máy (chỗ đặt, cách chỉnh). */
+  note?: string;
 }
+
+// ───────────────────────── Dữ liệu đã lưu ─────────────────────────
+
+/** Một lịch đã nhập (một dòng của bảng healthPlans). */
+export interface StoredPlan {
+  id: string;
+  plan: Plan;
+  /** Lúc nhập (ms). */
+  importedAt: number;
+  active: boolean;
+}
+
+/** Toàn bộ dữ liệu của tracker Sức khỏe. */
+export interface HealthData {
+  plans: StoredPlan[];
+  /** Buổi đã xong (status 'xong'), mọi lịch. Bảng workouts. */
+  sessions: Session[];
+  /** Buổi đang tập dở, nếu có (status 'đang tập'). Bảng healthCurrent (0 hoặc 1 dòng). */
+  current: Session | null;
+  /** Bảng bodyMetrics. */
+  metrics: BodyMetric[];
+  /** Bảng exercisePrefs. */
+  setups: MachineSetup[];
+}
+
+/** Chuỗi gốc của một phần dữ liệu đọc không được hay đọc không trọn (một dòng của bảng healthBroken), để còn cứu bằng tay. */
+export interface RawBroken {
+  key: string;
+  raw: string;
+}
+
+/**
+ * Dòng của bảng healthMeta: chỉ có trên máy, không vào file sao lưu.
+ * - `migration`: dấu của lần chuyển dữ liệu từ localStorage sang IndexedDB (M-32). `none`: không có dữ liệu cũ; `done`: đã chép;
+ *   `skipped`: bảng đã có dữ liệu nên không chép.
+ * - `rev`: cửa sổ nào ghi lần gần nhất (`by`), để cửa sổ khác biết mà đọc lại.
+ */
+export type HealthMeta =
+  | { key: 'migration'; state: 'none' | 'done' | 'skipped'; at: number; appVersion?: string; counts?: Record<string, number>; broken?: number }
+  | { key: 'rev'; by: string };
 
 /** `bước lớn`: giữ mức vì bước tăng của máy lớn so với mức (chờ đủ đỉnh thêm buổi, hoặc buổi đầu sau khi tăng được hụt ít). */
 export type ReasonKind = 'tăng' | 'giảm' | 'mệt' | 'đau' | 'tuần nhẹ' | 'nghỉ dài' | 'biến thể' | 'máy bận' | 'mức cũ' | 'bước lớn';

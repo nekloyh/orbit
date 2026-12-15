@@ -17,38 +17,28 @@ import {
   LIMITS,
   LOAD_UNITS,
   REGIONS,
+  SESSION_KINDS,
+  SET_KINDS,
   WORKOUT_FORMAT,
   WORKOUT_VERSION,
   type BodyMetric,
   type Effort,
   type ExerciseLog,
+  type HealthData,
   type MachineSetup,
   type NextSession,
   type Plan,
+  type RawBroken,
   type Readiness,
   type Region,
   type Session,
   type SetLog,
+  type StoredPlan,
   type Target,
 } from './types';
 
-export interface StoredPlan {
-  id: string;
-  plan: Plan;
-  /** Lúc nhập (ms). */
-  importedAt: number;
-  active: boolean;
-}
-
-export interface HealthData {
-  plans: StoredPlan[];
-  /** Buổi đã xong (status 'xong'), mọi lịch. */
-  sessions: Session[];
-  /** Buổi đang tập dở, nếu có (status 'đang tập'). */
-  current: Session | null;
-  metrics: BodyMetric[];
-  setups: MachineSetup[];
-}
+/** Kiểu dữ liệu đã lưu nằm ở types.ts (lược đồ Dexie dùng chung); xuất lại ở đây cho nơi gọi cũ. */
+export type { HealthData, RawBroken, StoredPlan } from './types';
 
 export const EMPTY_HEALTH: HealthData = { plans: [], sessions: [], current: null, metrics: [], setups: [] };
 
@@ -65,16 +55,18 @@ export interface HealthExport extends HealthData {
   rawBroken?: RawBroken[];
 }
 
-export interface RawBroken {
-  key: string;
-  raw: string;
-}
-
 /** Cân nặng nhận được (kg). Ngoài khoảng này gần như chắc là gõ nhầm. */
 export const KG_MIN = 20;
 export const KG_MAX = 300;
 /** Trần độ dài một số chỉnh máy ("5", "3 lỗ") và ghi chú cuối buổi. */
 const SETUP_VALUE_CHARS = 12;
+/**
+ * Khoảng nhận của các trường dành sẵn (types.ts). Số ngoài khoảng hay sai kiểu thì bỏ trường đó, giữ mục; chữ dài thì cắt.
+ */
+export const WAIST_CM_MIN = 30;
+export const WAIST_CM_MAX = 250;
+const REST_SEC_MAX = 3600;
+const STEP_MAX = 100;
 
 /** Lỗi do dữ liệu đưa vào sai (không phải do bộ nhớ): nơi gọi báo lại cho người dùng, không thử lại. */
 export class HealthDataError extends Error {}
@@ -83,6 +75,9 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
 const isStr = (x: unknown): x is string => typeof x === 'string';
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const round2 = (n: number): number => Math.round(n * 100) / 100;
+const isOneOf = <T extends string>(list: readonly T[], x: unknown): x is T => (list as readonly unknown[]).includes(x);
+/** Chữ không rỗng, cắt ở `max` ký tự; không phải chữ hay rỗng thì undefined. */
+const textOf = (x: unknown, max: number): string | undefined => (isStr(x) && x ? x.slice(0, max) : undefined);
 
 // ───────────────────────── Lịch ─────────────────────────
 
@@ -287,6 +282,8 @@ export function addMetric(d: HealthData, input: { date: string; kg: number }, id
   if (!isNum(input.kg) || input.kg < KG_MIN || input.kg > KG_MAX) throw new HealthDataError(`Cân nặng từ ${KG_MIN} đến ${KG_MAX} kg`);
   const same = d.metrics.find((m) => m.date === input.date);
   const metric: BodyMetric = { id: same?.id ?? id, date: input.date, kg: round2(input.kg) };
+  // Lệnh này chỉ thay số cân; vòng eo đã ghi cùng ngày (trường dành sẵn) giữ nguyên.
+  if (same?.waistCm !== undefined) metric.waistCm = same.waistCm;
   return { data: { ...d, metrics: [...d.metrics.filter((m) => m !== same), metric] }, metric };
 }
 
@@ -294,11 +291,29 @@ export function deleteMetric(d: HealthData, id: string): HealthData {
   return d.metrics.some((m) => m.id === id) ? { ...d, metrics: d.metrics.filter((m) => m.id !== id) } : d;
 }
 
-/** Nhớ số chỉnh máy của một bài. Ô để trống bị bỏ; không còn ô nào thì quên bài đó. */
+/**
+ * Nhớ số chỉnh máy của một bài. Ô để trống bị bỏ; không còn ô nào (và bài không có trường dành sẵn nào) thì quên bài đó.
+ * Lệnh này chỉ đổi số chỉnh máy: trường dành sẵn của bài (đơn vị, bước, nghỉ, ghi chú) giữ nguyên.
+ */
 export function saveSetup(d: HealthData, exercise: string, values: Record<string, string>): HealthData {
   const clean = cleanSetupValues(values);
+  const old = d.setups.find((s) => s.exercise === exercise);
+  const kept = old ? prefFields(old) : {};
   const rest = d.setups.filter((s) => s.exercise !== exercise);
-  return { ...d, setups: Object.keys(clean).length ? [...rest, { exercise, values: clean }] : rest };
+  const keep = Object.keys(clean).length > 0 || Object.keys(kept).length > 0;
+  return { ...d, setups: keep ? [...rest, { exercise, values: clean, ...kept }] : rest };
+}
+
+/** Trường dành sẵn của một dòng số chỉnh máy, đã kiểm kiểu và khoảng. */
+function prefFields(y: object): Omit<MachineSetup, 'exercise' | 'values'> {
+  const x = y as Record<string, unknown>;
+  const out: Omit<MachineSetup, 'exercise' | 'values'> = {};
+  if (isOneOf(LOAD_UNITS, x.unit)) out.unit = x.unit;
+  if (isNum(x.step) && x.step >= 0 && x.step <= STEP_MAX) out.step = x.step;
+  if (Number.isInteger(x.restSec) && (x.restSec as number) >= 0 && (x.restSec as number) <= REST_SEC_MAX) out.restSec = x.restSec as number;
+  const note = textOf(x.note, LIMITS.notesChars);
+  if (note) out.note = note;
+  return out;
 }
 
 function cleanSetupValues(values: unknown): Record<string, string> {
@@ -337,6 +352,8 @@ function readSetLog(x: unknown): SetLog | null {
   if (x.load !== null && !isNum(x.load)) return null;
   const out: SetLog = { reps: x.reps, load: x.load, done: x.done };
   if (x.entered === true) out.entered = true;
+  if (isOneOf(SET_KINDS, x.kind)) out.kind = x.kind;
+  if (typeof x.extra === 'boolean') out.extra = x.extra;
   return out;
 }
 
@@ -348,6 +365,11 @@ function readExerciseLog(x: unknown): ExerciseLog | null {
   if (x.effort === 0 || x.effort === 1 || x.effort === 2) out.effort = x.effort as Effort;
   if (x.skipped === 'đau' || x.skipped === 'máy bận' || x.skipped === 'khác') out.skipped = x.skipped;
   if (Number.isInteger(x.row) && (x.row as number) >= 0) out.row = x.row as number;
+  if (typeof x.extra === 'boolean') out.extra = x.extra;
+  const group = textOf(x.group, LIMITS.nameChars);
+  if (group) out.group = group;
+  const note = textOf(x.note, LIMITS.notesChars);
+  if (note) out.note = note;
   return out;
 }
 
@@ -369,6 +391,8 @@ export function readSession(x: unknown): Session | null {
   };
   if (isNum(x.finishedAt)) out.finishedAt = x.finishedAt;
   if (isStr(x.note) && x.note) out.note = x.note.slice(0, LIMITS.notesChars);
+  if (isOneOf(SESSION_KINDS, x.kind)) out.kind = x.kind;
+  if (isNum(x.editedAt) && x.editedAt >= 0) out.editedAt = x.editedAt;
   return out;
 }
 
@@ -470,29 +494,39 @@ function readList<T>(x: unknown, one: (y: unknown) => T | null): Read<T[]> {
   return { value, dropped };
 }
 
-/** Lịch đã lưu. `dropped` đếm cả lịch bị bỏ lẫn bài, dòng, buổi hỏng bị bỏ bên trong một lịch còn dùng được. */
-export function readPlans(x: unknown): Read<StoredPlan[]> {
-  let inner = 0;
-  const outer = readList(x, (y): StoredPlan | null => {
-    if (!isObj(y) || !isStr(y.id) || !isNum(y.importedAt)) return null;
-    const plan = readPlan(y.plan);
-    if (!plan) return null;
-    inner += plan.dropped;
-    return { id: y.id, plan: plan.value, importedAt: y.importedAt, active: y.active === true };
-  });
-  const r = { value: outer.value, dropped: outer.dropped + inner };
-  // Đúng một lịch đang dùng: thiếu thì lấy lịch nhập gần nhất, thừa thì giữ cái đầu.
+/**
+ * Một lịch đã lưu (một dòng của bảng healthPlans). `dropped`: số bài, dòng, buổi hỏng đã bỏ bên trong lịch (lịch vẫn dùng được).
+ * null: hỏng cả lịch. `active` đọc nguyên văn; luật "đúng một lịch đang dùng" là của cả danh sách (readPlans).
+ */
+export function readStoredPlan(x: unknown): Read<StoredPlan> | null {
+  if (!isObj(x) || !isStr(x.id) || !isNum(x.importedAt)) return null;
+  const plan = readPlan(x.plan);
+  if (!plan) return null;
+  return { value: { id: x.id, plan: plan.value, importedAt: x.importedAt, active: x.active === true }, dropped: plan.dropped };
+}
+
+/** Đúng một lịch đang dùng: thiếu thì lấy lịch nhập gần nhất, thừa thì giữ cái đầu. Không đổi gì thì trả lại đúng các đối tượng cũ. */
+function oneActive(plans: StoredPlan[]): StoredPlan[] {
   let seen = false;
-  const value = r.value.map((p) => {
+  const value = plans.map((p) => {
     const active = p.active && !seen;
     if (active) seen = true;
     return active === p.active ? p : { ...p, active };
   });
-  if (!seen && value.length > 0) {
-    const latest = value.reduce((a, b) => (b.importedAt > a.importedAt ? b : a));
-    return { value: value.map((p) => (p === latest ? { ...p, active: true } : p)), dropped: r.dropped };
-  }
-  return { value, dropped: r.dropped };
+  if (seen || value.length === 0) return value;
+  const latest = value.reduce((a, b) => (b.importedAt > a.importedAt ? b : a));
+  return value.map((p) => (p === latest ? { ...p, active: true } : p));
+}
+
+/** Lịch đã lưu. `dropped` đếm cả lịch bị bỏ lẫn bài, dòng, buổi hỏng bị bỏ bên trong một lịch còn dùng được. */
+export function readPlans(x: unknown): Read<StoredPlan[]> {
+  let inner = 0;
+  const outer = readList(x, (y) => {
+    const r = readStoredPlan(y);
+    if (r) inner += r.dropped;
+    return r?.value ?? null;
+  });
+  return { value: oneActive(outer.value), dropped: outer.dropped + inner };
 }
 
 export function readSessions(x: unknown): Read<Session[]> {
@@ -508,14 +542,26 @@ export function readCurrent(x: unknown): Read<Session | null> {
   return s && s.status === 'đang tập' ? { value: s, dropped: 0 } : { value: null, dropped: 1 };
 }
 
+/** Một lần cân (một dòng của bảng bodyMetrics). */
+export function readMetric(y: unknown): BodyMetric | null {
+  if (!isObj(y) || !isStr(y.id) || !isISODate(y.date) || !isNum(y.kg) || y.kg < KG_MIN || y.kg > KG_MAX) return null;
+  const out: BodyMetric = { id: y.id, date: y.date, kg: y.kg };
+  if (isNum(y.waistCm) && y.waistCm >= WAIST_CM_MIN && y.waistCm <= WAIST_CM_MAX) out.waistCm = y.waistCm;
+  return out;
+}
+
 export function readMetrics(x: unknown): Read<BodyMetric[]> {
-  return readList(x, (y) =>
-    isObj(y) && isStr(y.id) && isISODate(y.date) && isNum(y.kg) && y.kg >= KG_MIN && y.kg <= KG_MAX ? { id: y.id, date: y.date, kg: y.kg } : null,
-  );
+  return readList(x, readMetric);
+}
+
+/** Số chỉnh máy của một bài (một dòng của bảng exercisePrefs). */
+export function readSetup(y: unknown): MachineSetup | null {
+  if (!isObj(y) || !isStr(y.exercise) || !isObj(y.values)) return null;
+  return { exercise: y.exercise, values: cleanSetupValues(y.values), ...prefFields(y) };
 }
 
 export function readSetups(x: unknown): Read<MachineSetup[]> {
-  return readList(x, (y) => (isObj(y) && isStr(y.exercise) && isObj(y.values) ? { exercise: y.exercise, values: cleanSetupValues(y.values) } : null));
+  return readList(x, readSetup);
 }
 
 // ───────────────────────── Xuất, nhập cả kho ─────────────────────────
@@ -574,4 +620,161 @@ export function openEnvelope(raw: string | null): { data: unknown; corrupt: bool
     /* chữ hỏng: báo hỏng bên dưới */
   }
   return { data: undefined, corrupt: true };
+}
+
+/**
+ * JSON với khóa của mọi đối tượng xếp theo thứ tự chữ: hai bản cùng dữ liệu cho cùng một chuỗi dù thứ tự trường khác nhau
+ * (bộ đọc dựng lại đối tượng theo thứ tự riêng). Dùng để so dữ liệu trước và sau khi đọc, trước và sau khi chép (M-32).
+ */
+export function stableJson(x: unknown): string {
+  const text = JSON.stringify(x, (_k, v: unknown) => (isObj(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
+  return text ?? 'undefined';
+}
+
+/** Hai giá trị cùng dữ liệu. Không so được (lồng quá sâu) thì coi là khác: phía gọi giữ bản gốc, không mất gì. */
+function sameJson(a: unknown, b: unknown): boolean {
+  try {
+    return stableJson(a) === stableJson(b);
+  } catch {
+    return false;
+  }
+}
+
+// ───────────────────────── Dữ liệu cũ trên localStorage (M-32) ─────────────────────────
+
+/**
+ * Tiền tố khóa của kho Sức khỏe trên localStorage (v0.17.0 – v0.17.4, src/features/health/store.ts): mỗi phần một khóa
+ * `orbit.health.<phần>` chứa phong bì; bản gốc của phần hỏng ở `orbit.health.<phần>.hong` hay `.hong.<ms>`.
+ */
+export const LEGACY_PREFIX = 'orbit.health.';
+const LEGACY_PARTS = ['plans', 'sessions', 'current', 'metrics', 'setups'] as const satisfies readonly (keyof HealthData)[];
+type LegacyPart = (typeof LEGACY_PARTS)[number];
+
+export interface LegacyRead {
+  /** `none`: không có khóa nào dưới LEGACY_PREFIX (máy chưa dùng Sức khỏe, hay đã xóa dữ liệu): không có gì để chép. */
+  state: 'none' | 'found';
+  data: HealthData;
+  /**
+   * Chuỗi gốc của mọi thứ không vào `data` nguyên vẹn, để không mất gì:
+   * - `orbit.health.<phần>`: cả chuỗi của một phần hỏng phong bì, có mục bị bỏ hay bị thay (trùng id), hay bị bộ đọc sửa
+   *   (trường lạ, chữ bị cắt, lịch có bài hỏng), kể cả buổi đang tập bị bỏ vì đã có trong các buổi đã xong;
+   * - `orbit.health.<phần>#<vị trí>`: thêm từng mục bị bỏ hay bị mục cùng id đứng sau thay, viết lại thành JSON;
+   * - các khóa `.hong` và khóa lạ dưới tiền tố, nguyên văn.
+   * Khóa trùng (không xảy ra với dữ liệu thật) thì thêm `~2`, `~3`.
+   */
+  broken: RawBroken[];
+}
+
+/**
+ * Đọc dữ liệu cũ của kho localStorage để chép sang IndexedDB (M-32). Thuần và không bao giờ ném: nhận mọi khóa dưới
+ * LEGACY_PREFIX cùng chuỗi gốc (khóa khác bị bỏ qua; chuỗi null coi như không có khóa).
+ * Mở từng phong bì bằng đúng bộ đọc của kho; bỏ mục trùng id (mục đứng sau thắng, như bảng IndexedDB theo khóa chính; số
+ * chỉnh máy trùng theo bài); bỏ buổi đang tập nếu id của nó đã là một buổi đã xong. `data` giữ luật của kho: buổi đã xong đều
+ * 'xong', buổi đang tập là 'đang tập', có lịch thì đúng một lịch đang dùng, không có hai dòng cùng khóa chính trong một bảng.
+ * Mọi thứ bị bỏ hay bị sửa có chuỗi gốc trong `broken`.
+ */
+export function readLegacy(entries: readonly { key: string; raw: string | null }[]): LegacyRead {
+  const broken: RawBroken[] = [];
+  const keep = (key: string, raw: string): void => {
+    if (broken.some((b) => b.key === key && b.raw === raw)) return;
+    let k = key;
+    for (let n = 2; broken.some((b) => b.key === k); n += 1) k = `${key}~${n}`;
+    broken.push({ key: k, raw });
+  };
+  // Một mục bị bỏ: viết lại thành JSON. Không viết được (lồng quá sâu) thì thôi: cả chuỗi của phần đó vẫn được giữ.
+  const keepItem = (key: string, item: unknown): void => {
+    try {
+      const raw = JSON.stringify(item);
+      if (typeof raw === 'string') keep(key, raw);
+    } catch {
+      /* cả chuỗi của phần đã được giữ */
+    }
+  };
+
+  const raws = new Map<LegacyPart, string>();
+  const others: RawBroken[] = [];
+  for (const e of entries) {
+    if (!isObj(e) || !isStr(e.key) || !isStr(e.raw) || !e.key.startsWith(LEGACY_PREFIX)) continue;
+    const p = LEGACY_PARTS.find((x) => e.key === LEGACY_PREFIX + x);
+    const prev = p === undefined ? undefined : raws.get(p);
+    if (prev !== undefined) others.push({ key: e.key, raw: prev });
+    if (p === undefined) others.push({ key: e.key, raw: e.raw });
+    else raws.set(p, e.raw);
+  }
+
+  const data: HealthData = { plans: [], sessions: [], current: null, metrics: [], setups: [] };
+  const part = <P extends LegacyPart>(p: P, read: (x: unknown, key: string) => { value: HealthData[P]; lost: boolean }): void => {
+    const raw = raws.get(p);
+    if (raw === undefined) return;
+    const key = LEGACY_PREFIX + p;
+    try {
+      const env = openEnvelope(raw);
+      if (env.corrupt) return keep(key, raw);
+      const r = read(env.data, key);
+      data[p] = r.value;
+      if (r.lost || !sameJson(r.value, env.data)) keep(key, raw);
+    } catch {
+      // Không tới đây (bộ đọc không ném); nếu tới thì phần này rỗng và chuỗi gốc được giữ.
+      keep(key, raw);
+    }
+  };
+  const list = <T>(x: unknown, key: string, one: (y: unknown) => T | null, idOf: (v: T) => string): { value: T[]; lost: boolean } => {
+    if (x === undefined || x === null) return { value: [], lost: false };
+    if (!Array.isArray(x)) return { value: [], lost: true };
+    const read = x.map((y) => one(y));
+    const last = new Map<string, number>();
+    read.forEach((v, i) => {
+      if (v !== null) last.set(idOf(v), i);
+    });
+    const value: T[] = [];
+    let lost = false;
+    read.forEach((v, i) => {
+      if (v !== null && last.get(idOf(v)) === i) value.push(v);
+      else {
+        lost = true;
+        keepItem(`${key}#${i}`, x[i]);
+      }
+    });
+    return { value, lost };
+  };
+
+  part('plans', (x, key) => {
+    let inner = false;
+    const r = list(
+      x,
+      key,
+      (y) => {
+        const p = readStoredPlan(y);
+        if (p && p.dropped > 0) inner = true;
+        return p?.value ?? null;
+      },
+      (p) => p.id,
+    );
+    return { value: oneActive(r.value), lost: r.lost || inner };
+  });
+  part('sessions', (x, key) =>
+    list(
+      x,
+      key,
+      (y) => {
+        const s = readSession(y);
+        return s && s.status === 'xong' ? s : null;
+      },
+      (s) => s.id,
+    ),
+  );
+  part('current', (x) => {
+    const r = readCurrent(x);
+    return { value: r.value, lost: r.dropped > 0 };
+  });
+  part('metrics', (x, key) => list(x, key, readMetric, (m) => m.id));
+  part('setups', (x, key) => list(x, key, readSetup, (s) => s.exercise));
+
+  const cur = data.current;
+  if (cur && data.sessions.some((s) => s.id === cur.id)) {
+    keep(`${LEGACY_PREFIX}current`, raws.get('current') ?? '');
+    data.current = null;
+  }
+  for (const o of others) keep(o.key, o.raw);
+  return { state: raws.size === 0 && others.length === 0 ? 'none' : 'found', data, broken };
 }

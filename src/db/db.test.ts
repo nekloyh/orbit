@@ -39,7 +39,8 @@ import { monthTotals } from '../domain/budget';
 import { settleLines, splitNets } from '../domain/split';
 import { walletBalances } from '../domain/wallets';
 import Dexie from 'dexie';
-import { OrbitDB, db } from './schema';
+import { OrbitDB, SCHEMA_VERSION, db } from './schema';
+import { COUNT_ID, LEDGER_SUMS, REV_ID, sumRowsOf } from './ledgerSums';
 
 const NOW = new Date('2026-12-10T09:00:00').getTime();
 
@@ -586,12 +587,12 @@ describe('D-xx hai cửa sổ cùng mở kho dữ liệu', () => {
     class NextDB extends OrbitDB {
       constructor(n: string) {
         super(n);
-        this.version(6).stores({ notes: 'id' });
+        this.version(7).stores({ notes: 'id' });
       }
     }
     const next = new NextDB(name);
     await next.open(); // không treo ở bước nâng cấp
-    expect(next.verno).toBe(6);
+    expect(next.verno).toBe(7);
     expect(changes).toEqual(['stale']);
     // Kho đã đóng hẳn: mã cũ không tự mở lại trên lược đồ mới.
     await expect(running.transactions.count()).rejects.toMatchObject({ name: 'DatabaseClosedError' });
@@ -613,7 +614,7 @@ describe('D-xx hai cửa sổ cùng mở kho dữ liệu', () => {
     old.close();
     await opening;
     expect(app.access).toBe('open');
-    expect(app.verno).toBe(5);
+    expect(app.verno).toBe(6);
     app.close();
     await Dexie.delete(name);
   });
@@ -878,6 +879,99 @@ describe('G-10 chia tiền trong kho dữ liệu', () => {
   });
 });
 
+describe('DL-01 nâng cấp IndexedDB lên version 6 (M-32, Sức khỏe vào IndexedDB)', () => {
+  const HEALTH_TABLES = ['healthPlans', 'workouts', 'healthCurrent', 'bodyMetrics', 'exercisePrefs', 'healthBroken', 'healthMeta'];
+
+  it('mở dữ liệu version 5 (v0.15 – v0.17.4, có dữ liệu tài chính) bằng version 6: giữ nguyên mọi bảng và các tổng, thêm bảy bảng Sức khỏe rỗng', async () => {
+    const name = 'orbit-nang-cap-v5';
+    await Dexie.delete(name);
+    const old = new Dexie(name);
+    old.version(1).stores({
+      transactions: 'id, date, kind, categoryId, fixedItemId, goalId, debtId, recurringId',
+      categories: 'id, type',
+      monthPlans: 'month',
+      dayMarks: 'date',
+      quickAdds: 'id',
+      recurrings: 'id, nextDate',
+      debts: 'id',
+      goals: 'id',
+      insightLogs: 'id, ruleId, shownAt',
+      settings: 'id',
+    });
+    old.version(2).stores({ secrets: 'id', aiUsage: 'id, date', aiCache: 'key, feature, createdAt' });
+    old.version(3).stores({ habits: 'id, order', habitLogs: 'id, habitId, date' });
+    old.version(4).stores({
+      transactions: 'id, date, kind, categoryId, fixedItemId, goalId, debtId, recurringId, splitId',
+      splits: 'id, date, createdAt',
+      splitGroups: 'id',
+    });
+    old.version(5).stores({ ledgerSums: 'id' });
+    await old.open();
+    const txs: Transaction[] = [
+      { id: 't1', kind: 'expense', amount: 45_000, categoryId: 'an-uong', walletId: 'cash', note: 'phở', date: '2026-11-30', createdAt: 1, updatedAt: 1 },
+      { id: 't2', kind: 'income', amount: 15_000_000, categoryId: 'luong', walletId: 'bank', note: '', date: '2026-12-05', incomeMonth: '2026-12', createdAt: 2, updatedAt: 2 },
+      { id: 't3', kind: 'save', amount: 1_000_000, categoryId: null, walletId: 'bank', goalId: 'g1', note: '', date: '2026-12-06', createdAt: 3, updatedAt: 3 },
+      { id: 't4', kind: 'lend', amount: 500_000, categoryId: null, walletId: 'cash', debtId: 'd1', note: 'Minh', date: '2026-12-02', createdAt: 4, updatedAt: 4 },
+      { id: 't5', kind: 'transfer', amount: 200_000, categoryId: null, walletId: 'bank', toWalletId: 'cash', note: '', date: '2026-12-07', createdAt: 5, updatedAt: 5 },
+    ];
+    const sums = [...Object.entries(sumRowsOf(txs)).map(([id, value]) => ({ id, value })), { id: COUNT_ID, value: txs.length }, { id: REV_ID, value: 7 }];
+    await old.table('transactions').bulkAdd(txs);
+    await old.table(LEDGER_SUMS).bulkAdd(sums);
+    await old.table('goals').add({ id: 'g1', name: 'Quỹ Tết', target: 6_000_000, createdAt: 1 });
+    await old.table('debts').add({ id: 'd1', person: 'Minh', direction: 'lent', createdAt: 1 });
+    await old.table('habits').add({ id: 'h', name: 'Đọc', perWeek: 7, startDate: '2026-11-01', archived: false, order: 0, createdAt: 1 });
+    await old.table('secrets').add({ id: 'openai', value: 'sk-test-khong-phai-key-that', savedAt: 1 });
+    await old.table('settings').add({ id: 'app', installedAt: 1, mutedRules: [], onboardingDone: true, lastKind: 'expense', schemaVersion: 5 });
+    old.close();
+
+    const next = new OrbitDB(name);
+    await next.open();
+    expect(SCHEMA_VERSION).toBe(6);
+    expect(next.verno).toBe(SCHEMA_VERSION);
+    expect(await next.transactions.orderBy('id').toArray()).toEqual(txs);
+    const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+    expect(await next.ledgerSums.toArray()).toEqual([...sums].sort(byId));
+    expect(await next.goals.get('g1')).toMatchObject({ name: 'Quỹ Tết' });
+    expect(await next.debts.get('d1')).toMatchObject({ person: 'Minh' });
+    expect(await next.habits.count()).toBe(1);
+    expect((await next.secrets.get('openai'))?.value).toBe('sk-test-khong-phai-key-that');
+    expect((await next.settings.get('app'))?.schemaVersion).toBe(5);
+    expect(next.tables.map((t) => t.name)).toEqual(expect.arrayContaining(HEALTH_TABLES));
+    expect(await Promise.all(HEALTH_TABLES.map((t) => next.table(t).count()))).toEqual(HEALTH_TABLES.map(() => 0));
+
+    // Các tổng vẫn chạy trên lược đồ mới: ghi thêm một khoản thì tổng ví và số dòng đổi theo.
+    const cash = (await next.ledgerSums.get('w:cash'))!.value;
+    await next.transactions.add({ id: 't6', kind: 'expense', amount: 30_000, categoryId: 'an-uong', walletId: 'cash', note: '', date: '2026-12-08', createdAt: 6, updatedAt: 6 });
+    expect((await next.ledgerSums.get('w:cash'))!.value).toBe(cash - 30_000);
+    expect((await next.ledgerSums.get(COUNT_ID))!.value).toBe(txs.length + 1);
+    next.close();
+    await Dexie.delete(name);
+  });
+
+  it('bảng Sức khỏe theo đúng khóa chính và chỉ mục; cân hai lần cùng ngày vẫn là hai dòng (dữ liệu cũ có thể có)', async () => {
+    const name = 'orbit-bang-suc-khoe';
+    await Dexie.delete(name);
+    const d = new OrbitDB(name);
+    await d.open();
+    const schemaOf = (t: string) => {
+      const s = d.table(t).schema;
+      return [s.primKey.keyPath, ...s.indexes.map((i) => i.keyPath)];
+    };
+    expect(HEALTH_TABLES.map(schemaOf)).toEqual([['id', 'importedAt'], ['id', 'planId', 'date'], ['id'], ['id', 'date'], ['exercise'], ['key'], ['key']]);
+    await d.bodyMetrics.bulkAdd([
+      { id: 'm1', date: '2026-12-10', kg: 70 },
+      { id: 'm2', date: '2026-12-10', kg: 70.4, waistCm: 82 },
+    ]);
+    expect(await d.bodyMetrics.where('date').equals('2026-12-10').count()).toBe(2);
+    await d.exercisePrefs.put({ exercise: 'keo-xo-may', values: { ghế: '4' }, restSec: 90 });
+    expect(await d.exercisePrefs.get('keo-xo-may')).toEqual({ exercise: 'keo-xo-may', values: { ghế: '4' }, restSec: 90 });
+    await d.healthMeta.put({ key: 'rev', by: 'cua-so-1' });
+    expect(await d.healthMeta.get('rev')).toEqual({ key: 'rev', by: 'cua-so-1' });
+    d.close();
+    await Dexie.delete(name);
+  });
+});
+
 describe('DL-01 nâng cấp IndexedDB lên version 4', () => {
   it('mở dữ liệu version 3 (v0.3, có thói quen) bằng version 4: giữ nguyên, có bảng Chia tiền rỗng, tìm được theo splitId', async () => {
     const name = 'orbit-nang-cap-v3';
@@ -891,7 +985,7 @@ describe('DL-01 nâng cấp IndexedDB lên version 4', () => {
     old.close();
     const next = new OrbitDB(name);
     await next.open();
-    expect(next.verno).toBe(5);
+    expect(next.verno).toBe(6);
     expect(await next.ledgerSums.get('w:cash')).toEqual({ id: 'w:cash', value: -45_000 });
     expect(await next.transactions.get('t1')).toMatchObject({ note: 'phở' });
     expect(await next.habits.count()).toBe(1);
@@ -928,7 +1022,7 @@ describe('DL-01 nâng cấp IndexedDB lên version 3', () => {
 
     const next = new OrbitDB(name);
     await next.open();
-    expect(next.verno).toBe(5);
+    expect(next.verno).toBe(6);
     expect(await next.transactions.get('t1')).toMatchObject({ amount: 45_000, note: 'phở' });
     expect((await next.secrets.get('openai'))?.value).toBe('sk-test-khong-phai-key-that');
     expect((await next.aiUsage.get('2026-11-30:small'))?.tokens).toBe(420);

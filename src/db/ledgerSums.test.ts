@@ -452,7 +452,7 @@ describe('nâng cấp từ cơ sở dữ liệu version 4', () => {
     old.close();
 
     const upgraded = new OrbitDB(name);
-    expect(upgraded.verno).toBe(5);
+    expect(upgraded.verno).toBe(6);
     expect(nonZero(await storedNets(upgraded))).toEqual(nonZero(walletNets(txs)));
     expect(walletNets(txs)).not.toEqual({});
     expect(flatLinked(await storedLinked(upgraded))).toEqual(flatLinked(linkedSumsOf(txs)));
