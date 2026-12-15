@@ -3,6 +3,7 @@ import { nextSession } from './engine';
 import {
   DUPLICATE_PLAN_MS,
   EMPTY_HEALTH,
+  PREF_NOTE_CHARS,
   HEALTH_EXPORT_FORMAT,
   HEALTH_EXPORT_VERSION,
   HealthDataError,
@@ -13,6 +14,8 @@ import {
   deletePlan,
   deleteSession,
   discardSession,
+  editSession,
+  editableDates,
   exportAll,
   finishSession,
   healthCounts,
@@ -31,12 +34,14 @@ import {
   readStoredPlan,
   stableJson,
   restoreSession,
+  revertEdit,
   saveSetup,
   savePlan,
   sealEnvelope,
   sessionsOf,
   sortedMetrics,
   startSession,
+  updatePrefs,
   updateSession,
   type HealthData,
   type RawBroken,
@@ -836,5 +841,352 @@ describe('readLegacy: đọc kho localStorage cũ để chép sang IndexedDB', (
     expect(stableJson({ b: 1, a: { d: [2, { y: 1, x: 0 }], c: null } })).toBe(stableJson({ a: { c: null, d: [2, { x: 0, y: 1 }] }, b: 1 }));
     expect(stableJson([1, 2])).not.toBe(stableJson([2, 1]));
     expect(stableJson({ a: undefined })).toBe('{}');
+  });
+});
+
+// ───────────────────────── Chặng 1: lựa chọn riêng của bài, lịch thắng, hiệp thêm, sửa buổi đã lưu ─────────────────────────
+
+describe('lựa chọn riêng của bài (updatePrefs)', () => {
+  const base = (): HealthData => saveSetup(EMPTY_HEALTH, 'dap-dui', { ghế: '5' });
+
+  it('ghi giờ nghỉ, ghi chú, đơn vị, bước; trường không có thì giữ, null thì xóa; số chỉnh máy giữ nguyên', () => {
+    const d = updatePrefs(base(), 'dap-dui', { restSec: 75, note: 'Máy số 3', unit: 'nấc', step: 1 });
+    expect(d.setups).toEqual([{ exercise: 'dap-dui', values: { ghế: '5' }, restSec: 75, note: 'Máy số 3', unit: 'nấc', step: 1 }]);
+    const e = updatePrefs(d, 'dap-dui', { restSec: null, step: 2.555 });
+    expect(e.setups).toEqual([{ exercise: 'dap-dui', values: { ghế: '5' }, note: 'Máy số 3', unit: 'nấc', step: 2.56 }]);
+    expect(updatePrefs(e, 'dap-dui', { values: null }).setups[0].values).toEqual({});
+    // Bài chưa có dòng nào: thêm dòng mới chỉ có trường đã đặt.
+    expect(updatePrefs(e, 'keo-mat-cap', { unit: 'kg', step: 2.5 }).setups.at(-1)).toEqual({ exercise: 'keo-mat-cap', values: {}, unit: 'kg', step: 2.5 });
+  });
+
+  it('ghi chú: bỏ khoảng trắng hai đầu, cắt ở 120 ký tự; chỉ còn khoảng trắng là xóa', () => {
+    const d = updatePrefs(base(), 'dap-dui', { note: `  ${'g'.repeat(130)}  ` });
+    expect(d.setups[0].note).toHaveLength(PREF_NOTE_CHARS);
+    expect(PREF_NOTE_CHARS).toBe(120);
+    expect(updatePrefs(d, 'dap-dui', { note: '   ' }).setups[0]).not.toHaveProperty('note');
+  });
+
+  it('số sai kiểu hay ngoài khoảng là HealthDataError', () => {
+    const d = base();
+    for (const patch of [{ restSec: 1.5 }, { restSec: -1 }, { restSec: 601 }, { step: -1 }, { step: 101 }, { step: Number.NaN }, { unit: 'lb' }, { note: 5 }]) {
+      expect(() => updatePrefs(d, 'dap-dui', patch as never), JSON.stringify(patch)).toThrow(HealthDataError);
+    }
+    expect(() => updatePrefs(d, '', { restSec: 60 })).toThrow(HealthDataError);
+    expect(updatePrefs(d, 'dap-dui', { restSec: 0 }).setups[0].restSec).toBe(0);
+    expect(updatePrefs(d, 'dap-dui', { restSec: 600 }).setups[0].restSec).toBe(600);
+  });
+
+  it('không đổi gì thì trả lại đúng dữ liệu cũ; hết mọi thứ thì quên bài; dòng đã có giữ chỗ cũ', () => {
+    const d = updatePrefs(saveSetup(base(), 'keo-xo', { tay: '2' }), 'dap-dui', { restSec: 60 });
+    expect(updatePrefs(d, 'dap-dui', { restSec: 60, values: { ghế: '5' } })).toBe(d);
+    expect(updatePrefs(d, 'khong-co', { note: null, restSec: null })).toBe(d);
+    expect(updatePrefs(d, 'dap-dui', { note: 'x' }).setups.map((s) => s.exercise)).toEqual(['dap-dui', 'keo-xo']);
+    expect(updatePrefs(d, 'dap-dui', { values: {}, restSec: null }).setups.map((s) => s.exercise)).toEqual(['keo-xo']);
+  });
+
+  it('dòng ghi ra đọc lại bằng bộ đọc của bản 0.17.5 (readSetup) y hệt: không trường nào ngoài các trường dành sẵn', () => {
+    const d = updatePrefs(base(), 'dap-dui', { restSec: 75, note: 'Hạ tới ngang cằm thôi', unit: 'kg', step: 2.5 });
+    expect(readSetup(JSON.parse(JSON.stringify(d.setups[0])))).toEqual(d.setups[0]);
+    expect(importAll(exportAll(d))).toEqual(d);
+  });
+});
+
+describe('luật lịch thắng: đổi lịch đang dùng thì bỏ giờ nghỉ đã nhớ khi dòng đầu của hai lịch ghi nghỉ khác nhau', () => {
+  /** Lịch 1: Đạp đùi nghỉ 90, Kéo xô 60, Plank 45. Nhớ: Đạp đùi 150 (kèm số ghế), Kéo xô 75 (chỉ giờ nghỉ), Plank 40. */
+  function remembered(): HealthData {
+    let d = withPlan().d;
+    d = updatePrefs(saveSetup(d, 'dap-dui', { ghế: '5' }), 'dap-dui', { restSec: 150 });
+    d = updatePrefs(d, 'keo-xo', { restSec: 75 });
+    return updatePrefs(d, 'plank', { restSec: 40 });
+  }
+  /** Lịch 2: Đạp đùi nghỉ `dap`, Kéo xô `keo`, không có Plank. */
+  const plan2 = (dap: number, keo: number, title = 'Lịch 2') =>
+    plan(title, {
+      days: [
+        {
+          id: 'A',
+          name: 'Buổi A',
+          items: [
+            { exercise: 'dap-dui', sets: 3, reps: [10, 12], load: 50, restSec: dap },
+            { exercise: 'keo-xo', sets: 2, reps: [8, 10], load: 30, restSec: keo },
+          ],
+        },
+      ],
+    });
+
+  it('lưu lịch mới làm lịch đang dùng: bỏ giờ nghỉ của bài nghỉ khác, giữ số chỉnh máy; dòng chỉ còn giờ nghỉ thì bỏ cả dòng; bài lịch mới không có thì giữ', () => {
+    const d = savePlan(remembered(), plan2(120, 45), { activate: true }, 'p2', 2000).data;
+    expect(d.setups).toEqual([
+      { exercise: 'dap-dui', values: { ghế: '5' } },
+      { exercise: 'plank', values: {}, restSec: 40 },
+    ]);
+  });
+
+  it('nghỉ của dòng đầu không đổi thì giữ; lưu mà không dùng ngay thì không đổi gì', () => {
+    const d = remembered();
+    const same = savePlan(d, plan2(90, 60), { activate: true }, 'p2', 2000).data;
+    expect(same.setups).toBe(d.setups);
+    expect(savePlan(d, plan2(120, 45), { activate: false }, 'p2', 2000).data.setups).toBe(d.setups);
+  });
+
+  it('dùng lại lịch cũ và xóa lịch đang dùng (lịch khác thành đang dùng) cũng theo luật này', () => {
+    const two = savePlan(withPlan().d, plan2(120, 45), { activate: true }, 'p2', 2000).data;
+    const mem = updatePrefs(two, 'dap-dui', { restSec: 100 });
+    expect(activatePlan(mem, 'p1').setups).toEqual([]);
+    expect(activatePlan(mem, 'p2').setups).toBe(mem.setups);
+    const gone = deletePlan(mem, 'p2');
+    expect(activePlanOf(gone)?.id).toBe('p1');
+    expect(gone.setups).toEqual([]);
+    // Xóa lịch không đang dùng: lịch đang dùng không đổi, giờ nghỉ giữ.
+    expect(deletePlan(mem, 'p1').setups).toBe(mem.setups);
+  });
+});
+
+/** Ngày giờ theo giờ máy. */
+const atTime = (date: string, h: number): number => new Date(`${date}T${String(h).padStart(2, '0')}:00:00`).getTime();
+
+/** Buổi đã xong của lịch p1 (Buổi A): Đạp đùi 3 hiệp, Kéo xô 2 hiệp, đều đã tích. */
+function savedSession(id: string, index: number, date: string, h = 18, p: Partial<Session> = {}): Session {
+  const set = (load: number) => ({ reps: 10, load, done: true });
+  return {
+    id,
+    planId: 'p1',
+    index,
+    date,
+    readiness: { kind: 'khỏe' },
+    exercises: [
+      { exercise: 'dap-dui', planned: 'dap-dui', row: 0, effort: 1, sets: [set(50), set(50), set(50)] },
+      { exercise: 'keo-xo', planned: 'keo-xo', row: 1, note: 'Tay cầm rộng', sets: [set(30), set(30)] },
+    ],
+    status: 'xong',
+    startedAt: atTime(date, h),
+    finishedAt: atTime(date, h + 1),
+    ...p,
+  };
+}
+
+/** Ba buổi đã xong: 5/12 18 giờ, 8/12 18 giờ, 11/12 7 giờ. Hôm nay 16/12. */
+function threeSaved(): HealthData {
+  return { ...withPlan().d, sessions: [savedSession('s0', 0, '2026-12-05'), savedSession('s1', 1, '2026-12-08'), savedSession('s2', 2, '2026-12-11', 7)] };
+}
+const NOW = atTime('2026-12-16', 12);
+const byId = (d: HealthData, id: string): Session => d.sessions.find((s) => s.id === id)!;
+
+describe('xong buổi: bỏ hiệp thêm còn nguyên', () => {
+  it('hiệp thêm chưa tích và chưa sửa bị bỏ; hiệp thêm đã tích hay đã sửa số, và hiệp đề bài chưa tích, thì giữ', () => {
+    const { d, planId } = withPlan();
+    const p = activePlanOf(d)!.plan;
+    const st = startSession(d, { planId, next: nextSession(p, [], { kind: 'khỏe' }, '2026-12-01'), readiness: { kind: 'khỏe' }, today: '2026-12-01' }, 's1', 1);
+    const cur = st.session;
+    const extras = [
+      { reps: 8, load: 50, done: true, extra: true },
+      { reps: 8, load: 50, done: false, extra: true, entered: true },
+      { reps: 8, load: 50, done: false, extra: true },
+    ];
+    const u = updateSession(st.data, { ...cur, exercises: cur.exercises.map((l, i) => (i === 0 ? { ...l, sets: [...l.sets, ...extras] } : l)) });
+    const done = finishSession(u, 's1', undefined, 2).session;
+    expect(done.exercises[0].sets.map((x) => [x.extra ?? false, x.done])).toEqual([
+      [false, false],
+      [false, false],
+      [false, false],
+      [true, true],
+      [true, false],
+    ]);
+    expect(done.exercises[1]).toBe(u.current!.exercises[1]);
+  });
+});
+
+describe('sửa buổi đã lưu (editSession)', () => {
+  it('đổi hiệp và câu trả lời "Còn sức"; giữ mọi thứ khác; ghi editedAt; dữ liệu cũ không đổi', () => {
+    const d = threeSaved();
+    const frozen = JSON.stringify(d);
+    const s1 = byId(d, 's1');
+    const input: Session = {
+      ...s1,
+      readiness: { kind: 'mệt' },
+      status: 'đang tập',
+      index: 7,
+      note: 'đổi',
+      exercises: s1.exercises.map((l, i) => (i === 0 ? { ...l, effort: 0, sets: l.sets.map((x, j) => (j === 2 ? { ...x, reps: 12, entered: true } : x)) } : { ...l, effort: 3 as never })),
+    };
+    const r = editSession(d, input, NOW);
+    expect(JSON.stringify(d)).toBe(frozen);
+    expect(r.before).toBe(s1);
+    const after = byId(r.data, 's1');
+    expect(after).toBe(r.after);
+    expect(after).toMatchObject({ id: 's1', planId: 'p1', index: 1, readiness: { kind: 'khỏe' }, status: 'xong', date: '2026-12-08', editedAt: NOW });
+    expect(after).not.toHaveProperty('note');
+    expect(after.exercises[0]).toMatchObject({ effort: 0 });
+    expect(after.exercises[0].sets[2]).toEqual({ reps: 12, load: 50, done: true, entered: true });
+    expect(after.exercises[1]).not.toHaveProperty('effort');
+    expect(after.exercises[1].note).toBe('Tay cầm rộng');
+    // Các buổi khác giữ nguyên đối tượng, thứ tự trong danh sách giữ nguyên.
+    expect(r.data.sessions.map((s) => s.id)).toEqual(['s0', 's1', 's2']);
+    expect(byId(r.data, 's0')).toBe(byId(d, 's0'));
+  });
+
+  it('thêm, bớt hiệp thêm được; số hiệp đề bài và số bài thì không; hiệp thêm còn nguyên bị bỏ', () => {
+    const d = threeSaved();
+    const s1 = byId(d, 's1');
+    const withSets = (sets: SetLogLike[]): Session => ({ ...s1, exercises: s1.exercises.map((l, i) => (i === 0 ? { ...l, sets } : l)) });
+    const planned = s1.exercises[0].sets;
+    const added = editSession(d, withSets([...planned, { reps: 8, load: 45, done: true, extra: true }, { reps: 8, load: 45, done: false, extra: true }]), NOW);
+    expect(byId(added.data, 's1').exercises[0].sets.map((x) => [x.reps, x.extra ?? false])).toEqual([
+      [10, false],
+      [10, false],
+      [10, false],
+      [8, true],
+    ]);
+    // Bớt lại hiệp thêm vừa thêm.
+    const removed = editSession(added.data, withSets(planned), NOW + 5);
+    expect(byId(removed.data, 's1').exercises[0].sets).toEqual(planned);
+    expect(() => editSession(d, withSets(planned.slice(0, 2)), NOW)).toThrow(/số hiệp của đề bài/);
+    expect(() => editSession(d, withSets([...planned, { reps: 8, load: 45, done: true }]), NOW)).toThrow(HealthDataError);
+    expect(() => editSession(d, { ...s1, exercises: s1.exercises.slice(0, 1) }, NOW)).toThrow(/thêm hay bớt bài/);
+  });
+
+  it('bài, bài theo lịch, dòng lịch, bỏ bài và loại hiệp của hiệp đề bài giữ như cũ dù bản đưa vào khác', () => {
+    const base = threeSaved();
+    const s1 = byId(base, 's1');
+    const kinded: Session = { ...s1, exercises: s1.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((x, j) => (j === 0 ? { ...x, kind: 'khởi động' as const } : x)) } : l)) };
+    const d: HealthData = { ...base, sessions: base.sessions.map((s) => (s.id === 's1' ? kinded : s)) };
+    const input: Session = {
+      ...kinded,
+      exercises: kinded.exercises.map((l, i) =>
+        i === 0 ? { ...l, exercise: 'plank', planned: 'plank', row: 5, skipped: 'đau' as const, sets: l.sets.map((x, j) => ({ ...x, kind: j === 0 ? undefined : ('drop' as const), reps: 9 })) } : l,
+      ),
+    };
+    const after = editSession(d, input, NOW).after;
+    expect(after.exercises[0]).toMatchObject({ exercise: 'dap-dui', planned: 'dap-dui', row: 0 });
+    expect(after.exercises[0]).not.toHaveProperty('skipped');
+    expect(after.exercises[0].sets.map((x) => [x.kind, x.reps])).toEqual([
+      ['khởi động', 9],
+      [undefined, 9],
+      [undefined, 9],
+    ]);
+  });
+
+  it('đang tập dở một buổi thì từ chối; buổi không còn trong nhật ký thì từ chối', () => {
+    const d = threeSaved();
+    const s1 = byId(d, 's1');
+    const busy: HealthData = { ...d, current: { ...savedSession('s3', 3, '2026-12-16'), status: 'đang tập' } };
+    expect(() => editSession(busy, s1, NOW)).toThrow(/Xong buổi đang tập rồi sửa/);
+    expect(() => editSession(d, { ...s1, id: 'khac' }, NOW)).toThrow(HealthDataError);
+    expect(() => editSession(d, busy.current!, NOW)).toThrow(HealthDataError);
+  });
+
+  it('số sai thì từ chối; bỏ tích hết mọi hiệp thì từ chối "không còn hiệp nào"', () => {
+    const d = threeSaved();
+    const s1 = byId(d, 's1');
+    const set0 = (x: object): Session => ({ ...s1, exercises: s1.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((t, j) => (j === 0 ? { ...t, ...x } : t)) } : l)) });
+    for (const bad of [{ reps: -1 }, { reps: Number.NaN }, { load: -5 }, { load: '50' }, { done: 'có' }, { reps: 20_000 }]) {
+      expect(() => editSession(d, set0(bad), NOW), JSON.stringify(bad)).toThrow(HealthDataError);
+    }
+    const none: Session = { ...s1, exercises: s1.exercises.map((l) => ({ ...l, sets: l.sets.map((t) => ({ ...t, done: false })) })) };
+    expect(() => editSession(d, none, NOW)).toThrow(/không còn hiệp nào/);
+  });
+
+  it('không đổi gì thì không ghi: trả lại đúng dữ liệu, `after` là bản cũ, không ghi editedAt', () => {
+    const d = threeSaved();
+    const s1 = byId(d, 's1');
+    const r = editSession(d, JSON.parse(JSON.stringify(s1)), NOW);
+    expect(r.data).toBe(d);
+    expect(r.after).toBe(s1);
+    expect(r.after).not.toHaveProperty('editedAt');
+  });
+
+  it('đổi ngày: giờ bắt đầu, giờ xong dời đúng số ngày, giữ giờ trong ngày; ngày ngoài khoảng hay không phải ngày thì từ chối', () => {
+    const d = threeSaved();
+    const s1 = byId(d, 's1');
+    const after = editSession(d, { ...s1, date: '2026-12-10' }, NOW).after;
+    expect(after).toMatchObject({ date: '2026-12-10', startedAt: atTime('2026-12-10', 18), finishedAt: atTime('2026-12-10', 19) });
+    expect(() => editSession(d, { ...s1, date: '2026-12-11' }, NOW)).toThrow(/lệch thứ tự/);
+    expect(() => editSession(d, { ...s1, date: '2026-12-05' }, NOW)).toThrow(/lệch thứ tự/);
+    expect(() => editSession(d, { ...byId(d, 's2'), date: '2026-12-17' }, NOW)).toThrow(/lệch thứ tự/);
+    expect(() => editSession(d, { ...s1, date: '8/12' }, NOW)).toThrow(HealthDataError);
+    // Buổi cuối dời tới hôm nay được.
+    expect(editSession(d, { ...byId(d, 's2'), date: '2026-12-16' }, NOW).after.date).toBe('2026-12-16');
+  });
+
+  it('editedAt luôn lớn hơn lần sửa trước, kể cả hai lần sửa trong cùng một mili giây', () => {
+    const d = threeSaved();
+    const one = editSession(d, { ...byId(d, 's1'), date: '2026-12-09' }, NOW);
+    const two = editSession(one.data, { ...one.after, date: '2026-12-10' }, NOW);
+    expect(two.after.editedAt).toBe(NOW + 1);
+  });
+
+  it('buổi đã sửa đọc lại bằng bộ đọc (readSession) y hệt; xuất rồi nhập y hệt', () => {
+    const d = threeSaved();
+    const s1 = byId(d, 's1');
+    const r = editSession(d, { ...s1, date: '2026-12-09', exercises: s1.exercises.map((l, i) => (i === 0 ? { ...l, sets: [...l.sets, { reps: 6, load: 55, done: true, extra: true, entered: true }] } : l)) }, NOW);
+    expect(readSession(JSON.parse(JSON.stringify(r.after)))).toEqual(r.after);
+    expect(importAll(exportAll(r.data))).toEqual(r.data);
+  });
+});
+
+type SetLogLike = { reps: number; load: number | null; done: boolean; extra?: boolean; entered?: boolean };
+
+describe('editableDates: khoảng ngày của Đổi ngày tập', () => {
+  it('giữa buổi trước và buổi sau cùng lịch, không sau hôm nay; buổi của lịch khác không tính', () => {
+    const d = threeSaved();
+    const other = { ...savedSession('x', 1, '2026-12-07'), planId: 'p2' };
+    const r = editableDates({ ...d, sessions: [...d.sessions, other] }, byId(d, 's1'), '2026-12-16');
+    expect([r.min, r.max, r.prev?.id, r.next?.id]).toEqual(['2026-12-06', '2026-12-10', 's0', 's2']);
+    expect(editableDates(d, byId(d, 's2'), '2026-12-16')).toMatchObject({ min: '2026-12-09', max: '2026-12-16', next: null });
+    expect(editableDates(d, byId(d, 's2'), '2026-12-12').max).toBe('2026-12-12');
+    expect(editableDates(d, byId(d, 's0'), '2026-12-16')).toMatchObject({ min: null, max: '2026-12-07', prev: null });
+  });
+
+  it('ngày của buổi kề chỉ được khi giờ bắt đầu (dời theo) vẫn đứng đúng phía buổi đó', () => {
+    const d = threeSaved();
+    // Buổi 1 bắt đầu 17 giờ, buổi 2 lúc 18 giờ: dời buổi 2 về đúng ngày của buổi 1 vẫn sau buổi 1.
+    const early: HealthData = { ...d, sessions: d.sessions.map((s) => (s.id === 's0' ? savedSession('s0', 0, '2026-12-05', 17) : s)) };
+    expect(editableDates(early, byId(early, 's1'), '2026-12-16').min).toBe('2026-12-05');
+    // Buổi 3 lúc 7 giờ: buổi 2 (18 giờ) dời tới ngày đó sẽ đứng sau buổi 3, nên không được.
+    expect(editableDates(d, byId(d, 's1'), '2026-12-16').max).toBe('2026-12-10');
+  });
+
+  it('ngày hiện tại của buổi luôn nằm trong khoảng, kể cả dữ liệu cũ lệch thứ tự', () => {
+    const d = threeSaved();
+    const odd: HealthData = { ...d, sessions: d.sessions.map((s) => (s.id === 's1' ? savedSession('s1', 1, '2026-12-03') : s)) };
+    expect(editableDates(odd, byId(odd, 's1'), '2026-12-16')).toMatchObject({ min: '2026-12-03', max: '2026-12-10' });
+    expect(editableDates(d, byId(d, 's2'), '2026-12-01').max).toBe('2026-12-11');
+  });
+});
+
+describe('hoàn tác lần sửa (revertEdit)', () => {
+  it('đưa lại bản cũ; chạm hai lần vẫn đúng, không đổi gì thêm', () => {
+    const d = threeSaved();
+    const r = editSession(d, { ...byId(d, 's1'), date: '2026-12-09' }, NOW);
+    const back = revertEdit(r.data, r.before, r.after.editedAt!);
+    expect(back.ok).toBe(true);
+    expect(back.data.sessions).toEqual(d.sessions);
+    const again = revertEdit(back.data, r.before, r.after.editedAt!);
+    expect(again).toEqual({ data: back.data, ok: true });
+    expect(again.data).toBe(back.data);
+  });
+
+  it('đã sửa lần nữa, đã xóa buổi, đang tập dở một buổi: không hoàn tác', () => {
+    const d = threeSaved();
+    const r = editSession(d, { ...byId(d, 's1'), date: '2026-12-09' }, NOW);
+    const later = editSession(r.data, { ...r.after, date: '2026-12-10' }, NOW + 10);
+    expect(revertEdit(later.data, r.before, r.after.editedAt!)).toEqual({ data: later.data, ok: false });
+    const gone = deleteSession(r.data, 's1');
+    expect(revertEdit(gone, r.before, r.after.editedAt!).ok).toBe(false);
+    const busy: HealthData = { ...r.data, current: { ...savedSession('s3', 3, '2026-12-16'), status: 'đang tập' } };
+    expect(revertEdit(busy, r.before, r.after.editedAt!)).toEqual({ data: busy, ok: false });
+  });
+
+  it('ngày cũ nay lệch thứ tự vì buổi kề đã dời: không hoàn tác', () => {
+    const d = threeSaved();
+    const r1 = editSession(d, { ...byId(d, 's1'), date: '2026-12-10' }, NOW);
+    const r0 = editSession(r1.data, { ...byId(r1.data, 's0'), date: '2026-12-09' }, NOW + 1);
+    expect(revertEdit(r0.data, r1.before, r1.after.editedAt!).ok).toBe(false);
+  });
+
+  it('bản cũ hỏng hay không phải buổi đã xong: HealthDataError', () => {
+    const d = threeSaved();
+    expect(() => revertEdit(d, { ...byId(d, 's1'), date: 'hôm qua' }, 1)).toThrow(HealthDataError);
+    expect(() => revertEdit(d, { ...byId(d, 's1'), status: 'đang tập' }, 1)).toThrow(HealthDataError);
   });
 });

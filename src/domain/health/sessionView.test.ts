@@ -1,20 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { nextSession } from './engine';
+import { dropUntouchedExtras as engineDrop } from './engine';
 import {
+  HEAD_CLOCK_AFTER_MIN,
+  LOG_SETS_MAX,
+  addSet,
   alternativesOf,
   canMoveToEnd,
   canSwap,
   firstOpenPosition,
   formatClock,
   formatPrev,
+  dropUntouchedExtras,
+  effortQuestion,
+  headLine,
+  historyBefore,
   isEngineDropped,
   isSuggested,
+  lastPlannedIndex,
   loadBox,
   logStatus,
   moveToEnd,
   nudge,
   nudgeReps,
   parseNum,
+  removeLastExtra,
+  removeSet,
+  restFor,
   sessionStats,
   sessionWarmups,
   setEffort,
@@ -31,7 +43,7 @@ import {
   visibleIndexes,
 } from './sessionView';
 import { startSession, type HealthData } from './storeCore';
-import { WORKOUT_FORMAT, WORKOUT_VERSION, type Exercise, type ExerciseLog, type Plan, type PlanDay, type PlanItem, type Session } from './types';
+import { WORKOUT_FORMAT, WORKOUT_VERSION, type Exercise, type ExerciseLog, type MachineSetup, type Plan, type PlanDay, type PlanItem, type Session } from './types';
 
 const ex = (id: string, p: Partial<Exercise> = {}): Exercise => ({ id, name: id.toUpperCase(), equipment: 'máy', unit: 'kg', step: 5, setup: [], regions: [], cues: [], alternatives: [], ...p });
 const item = (exercise: string, p: Partial<PlanItem> = {}): PlanItem => ({ exercise, sets: 3, reps: [10, 12], load: 40, restSec: 90, ...p });
@@ -258,18 +270,13 @@ describe('sửa buổi', () => {
     expect(canSwap(skipLog(s, 0, 'khác').exercises[0])).toBe(false);
   });
 
-  it('không đổi được bài thay thế thì nói vì sao: đã bỏ, đã tích, không có đề bài, lịch không có, đã có trong buổi', () => {
+  it('không đổi được bài thì nói vì sao: đã bỏ, đã tích, không có đề bài; lịch không có bài thay thế vẫn đổi được (đổi từ kho)', () => {
     const p2 = planOf([item('a'), item('b'), item('a2')], [ex('cau-mong', { name: 'Cầu mông' }), ex('d', { alternatives: ['cau-mong'] }), ex('e', { alternatives: ['a2', 'b'] })]);
     const s = begin(p2);
-    // a có hai bài thay thế: a2 (đã có trong buổi), b (đã có) → hết.
+    // a có hai bài thay thế đều đã có trong buổi, b không ghi bài thay thế nào: vẫn đổi được sang bài khác của kho.
     expect(alternativesOf(p2, s, 0)).toEqual([]);
-    expect(swapBlock(p2, s, 0)).toBe('A2, B đã có trong buổi');
-    // b không ghi bài thay thế nào.
-    expect(swapBlock(p2, s, 1)).toBe('Lịch không có bài thay thế');
-    // Một bài thay thế, đã có trong buổi.
-    const p3 = planOf([item('d'), item('cau-mong')], [ex('cau-mong', { name: 'Cầu mông' }), ex('d', { alternatives: ['cau-mong'] })]);
-    const s3 = begin(p3);
-    expect(swapBlock(p3, s3, 0)).toBe('Cầu mông đã có trong buổi');
+    expect(swapBlock(p2, s, 0)).toBeNull();
+    expect(swapBlock(p2, s, 1)).toBeNull();
     // Đổi được thì null.
     const p4 = planOf([item('a'), item('b')]);
     const s4 = begin(p4);
@@ -397,5 +404,218 @@ describe('dữ liệu hỏng', () => {
     const empty: ExerciseLog = { exercise: 'a', planned: 'a', sets: [] };
     expect(logStatus(empty)).toBe('chưa');
     expect(canSwap(empty)).toBe(true);
+  });
+});
+
+// ——— Chặng 1 (ghi buổi tập): hiệp thêm, đầu màn, giờ nghỉ, sửa buổi đã lưu ———
+
+describe('chặng 1: thêm, bớt hiệp ngay tại chỗ', () => {
+  const plan = planOf([item('a'), item('b'), item('p', { reps: [8, 12], load: null, restSec: 45 })]);
+  const sets = (s: Session, li = 0) => s.exercises[li].sets;
+
+  it('"+ Thêm hiệp" chép mức và số lần của hàng ngay trên, là hiệp thêm, chưa tích, chưa sửa (số gợi ý); không sửa buổi cũ', () => {
+    const s0 = begin(plan);
+    const edited = setValue(toggleSet(s0, 0, 2), 0, 2, 'reps', 11);
+    const s1 = addSet(edited, 0);
+    expect(sets(s1)).toHaveLength(4);
+    expect(sets(s1)[3]).toEqual({ reps: 11, load: 40, done: false, extra: true });
+    expect(isSuggested(sets(s1)[3])).toBe(true);
+    expect(sets(edited)).toHaveLength(3);
+    expect(s1.exercises[1]).toBe(edited.exercises[1]);
+    // Thêm tiếp: chép hàng hiệp thêm vừa thêm.
+    expect(sets(addSet(setValue(s1, 0, 3, 'load', 45), 0))[4]).toEqual({ reps: 11, load: 45, done: false, extra: true });
+  });
+
+  it('không thêm được: bài đã bỏ, bài không có hiệp nào, dòng không có, đã tới trần', () => {
+    const s0 = begin(plan);
+    const skipped = skipLog(s0, 0, 'khác');
+    expect(addSet(skipped, 0)).toBe(skipped);
+    const empty: Session = { ...s0, exercises: [{ exercise: 'a', planned: 'a', sets: [], skipped: 'đau' }] };
+    expect(addSet(empty, 0)).toBe(empty);
+    expect(addSet(s0, 9)).toBe(s0);
+    let full = s0;
+    for (let k = 0; k < 30; k++) full = addSet(full, 0);
+    expect(sets(full)).toHaveLength(LOG_SETS_MAX);
+  });
+
+  it('"Bớt" chỉ bỏ hàng cuối khi đó là hiệp thêm, và trả hiệp vừa bỏ để báo "Đã bớt hiệp 4 · Hoàn tác"', () => {
+    const s0 = begin(plan);
+    expect(removeLastExtra(s0, 0)).toEqual({ session: s0, removed: null });
+    expect(removeLastExtra(s0, 9)).toEqual({ session: s0, removed: null });
+    const s1 = toggleSet(addSet(s0, 0), 0, 3);
+    const { session, removed } = removeLastExtra(s1, 0);
+    expect(removed).toEqual({ reps: 10, load: 40, done: true, extra: true });
+    expect(sets(session)).toEqual(sets(s0));
+    // Số hiệp vừa bớt: số hiệp còn lại + 1.
+    expect(sets(session).length + 1).toBe(4);
+  });
+
+  it('"Xóa hiệp này" chỉ xóa hiệp thêm; hiệp đề bài giữ nguyên', () => {
+    const s1 = addSet(addSet(begin(plan), 0), 0);
+    const s2 = setValue(s1, 0, 4, 'reps', 7);
+    const r = removeSet(s2, 0, 3);
+    expect(sets(r).map((x) => [x.reps, x.extra ?? false])).toEqual([
+      [10, false],
+      [10, false],
+      [10, false],
+      [7, true],
+    ]);
+    expect(removeSet(s2, 0, 1)).toBe(s2);
+    expect(removeSet(s2, 0, 9)).toBe(s2);
+    expect(removeSet(s2, 7, 0)).toBe(s2);
+  });
+
+  it('câu "Còn sức mấy lần?" bám hiệp cuối của đề bài: hiệp thêm không đổi câu hỏi, không xóa câu trả lời', () => {
+    let s = begin(plan);
+    for (const j of [0, 1]) s = toggleSet(s, 0, j);
+    expect(effortQuestion(s.exercises[0])).toBeNull();
+    s = toggleSet(s, 0, 2);
+    expect(effortQuestion(s.exercises[0])).toBe('Sau hiệp 3, còn sức mấy lần?');
+    s = setEffort(addSet(s, 0), 0, 1);
+    expect(lastPlannedIndex(s.exercises[0])).toBe(2);
+    expect(effortQuestion(s.exercises[0])).toBe('Sau hiệp 3, còn sức mấy lần?');
+    // Tích rồi bỏ tích hiệp thêm: câu trả lời còn nguyên.
+    s = toggleSet(toggleSet(s, 0, 3), 0, 3);
+    expect(s.exercises[0].effort).toBe(1);
+    // Bỏ tích hiệp cuối của đề bài: câu hỏi và câu trả lời mất.
+    s = toggleSet(s, 0, 2);
+    expect(s.exercises[0].effort).toBeUndefined();
+    expect(effortQuestion(s.exercises[0])).toBeNull();
+    expect(effortQuestion(skipLog(toggleSet(begin(plan), 0, 2), 0, 'đau').exercises[0])).toBeNull();
+    expect(lastPlannedIndex({ sets: [] })).toBe(-1);
+    expect(lastPlannedIndex({ sets: [{ reps: 1, load: null, done: true, extra: true }] })).toBe(-1);
+  });
+
+  it('bài xong khi mọi hiệp đề bài đã tích; hiệp thêm chưa tích không làm bài thành dở', () => {
+    let s = begin(plan);
+    for (const j of [0, 1, 2]) s = toggleSet(s, 0, j);
+    s = addSet(s, 0);
+    expect(logStatus(s.exercises[0])).toBe('xong');
+    expect(firstOpenPosition(s)).toBe(1);
+    expect(logStatus(toggleSet(s, 0, 0).exercises[0])).toBe('dở');
+    // Chỉ hiệp thêm được tích: bài dở.
+    const onlyExtra = toggleSet(addSet(begin(plan), 0), 0, 3);
+    expect(logStatus(onlyExtra.exercises[0])).toBe('dở');
+  });
+
+  it('"9/18 hiệp": hiệp thêm không vào tử số lẫn mẫu số; bài bỏ không tính', () => {
+    let s = begin(plan);
+    for (const j of [0, 1, 2]) s = toggleSet(s, 0, j);
+    s = toggleSet(addSet(addSet(s, 0), 0), 0, 3);
+    s = skipLog(s, 2, 'khác');
+    const st = sessionStats(s, s.startedAt + 21 * 60_000);
+    expect(st).toMatchObject({ exercises: 1, skipped: 1, setsDone: 3, setsTotal: 6, minutes: 21 });
+  });
+
+  it('lúc lưu: hiệp thêm chưa tích, chưa sửa bị bỏ (cùng một hàm với engine.ts)', () => {
+    expect(dropUntouchedExtras).toBe(engineDrop);
+    const s = setValue(addSet(addSet(begin(plan), 0), 0), 0, 4, 'reps', 8);
+    expect(dropUntouchedExtras(s.exercises[0]).sets.map((x) => x.reps)).toEqual([10, 10, 10, 8]);
+  });
+});
+
+describe('chặng 1: dòng đầu màn và giờ nghỉ', () => {
+  const clock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+  const T0 = Date.parse('2026-12-15T18:05:00Z');
+  const st = { setsDone: 9, setsTotal: 18 };
+
+  it('"0/18 hiệp · vừa bắt đầu", "9/18 hiệp · 21 phút", "72 phút", quá 3 giờ thì "từ 18:05"', () => {
+    expect(headLine({ setsDone: 0, setsTotal: 18 }, T0, T0 + 20_000, clock)).toBe('0/18 hiệp · vừa bắt đầu');
+    expect(headLine(st, T0, T0 + 59_999, clock)).toBe('9/18 hiệp · vừa bắt đầu');
+    expect(headLine(st, T0, T0 + 60_000, clock)).toBe('9/18 hiệp · 1 phút');
+    expect(headLine(st, T0, T0 + 21 * 60_000 + 20_000, clock)).toBe('9/18 hiệp · 21 phút');
+    expect(headLine(st, T0, T0 + 72 * 60_000, clock)).toBe('9/18 hiệp · 72 phút');
+    expect(headLine(st, T0, T0 + HEAD_CLOCK_AFTER_MIN * 60_000, clock)).toBe('9/18 hiệp · 180 phút');
+    expect(headLine({ setsDone: 12, setsTotal: 18 }, T0, T0 + HEAD_CLOCK_AFTER_MIN * 60_000 + 1, clock)).toBe('12/18 hiệp · từ 18:05');
+  });
+
+  it('phút khớp với bảng Xong buổi (cùng cách làm tròn)', () => {
+    const s: Session = { ...begin(planOf([item('a')])), startedAt: T0 };
+    for (const m of [1.4, 21.5, 47.49, 120]) {
+      const now = T0 + m * 60_000;
+      expect(headLine(sessionStats(s, now), T0, now, clock)).toBe(`0/3 hiệp · ${sessionStats(s, now).minutes} phút`);
+    }
+  });
+
+  it('đồng hồ máy chạy lùi thì "vừa bắt đầu"; mốc hỏng thì chỉ còn số hiệp', () => {
+    expect(headLine(st, T0, T0 - 5 * 60_000, clock)).toBe('9/18 hiệp · vừa bắt đầu');
+    expect(headLine(st, Number.NaN, T0, clock)).toBe('9/18 hiệp');
+  });
+
+  it('giờ nghỉ: số đã nhớ cho đúng bài đang tập, không có thì số của lịch', () => {
+    const t = { exercise: 'a', restSec: 90 };
+    const setups: MachineSetup[] = [
+      { exercise: 'b', values: {}, restSec: 30 },
+      { exercise: 'a', values: { ghế: '3' } },
+    ];
+    expect(restFor(t, setups)).toBe(90);
+    expect(restFor(t, [...setups.slice(0, 1), { exercise: 'a', values: {}, restSec: 105 }])).toBe(105);
+    expect(restFor(t, [{ exercise: 'a', values: {}, restSec: 0 }])).toBe(0);
+    expect(restFor(t, [{ exercise: 'a', values: {}, restSec: -5 }])).toBe(90);
+    expect(restFor(t, [{ exercise: 'a', values: {}, restSec: Number.NaN }])).toBe(90);
+    expect(restFor({ exercise: 'b', restSec: 60 }, setups)).toBe(30);
+  });
+});
+
+describe('chặng 1: đề bài của buổi đã lưu khi mở để sửa', () => {
+  const plan = planOf([item('a'), item('b')]);
+  const done = (s: Session, index: number, date: string, startedAt: number): Session => ({
+    ...s,
+    id: `s${index}`,
+    index,
+    date,
+    startedAt,
+    status: 'xong',
+    finishedAt: startedAt + 40 * 60_000,
+    exercises: s.exercises.map((l) => ({ ...l, sets: l.sets.map((x) => ({ ...x, reps: 12, done: true })), effort: 1 })),
+  });
+
+  it('historyBefore: cùng lịch thì thứ tự nhỏ hơn, lịch khác thì bắt đầu sớm hơn, không gồm chính buổi đó', () => {
+    const s0 = done(begin(plan), 0, '2026-12-02', 1000);
+    const s1 = done(begin(plan), 1, '2026-12-04', 5000);
+    const o1: Session = { ...s0, id: 'o1', planId: 'p2', index: 7, startedAt: 3000 };
+    const o2: Session = { ...s0, id: 'o2', planId: 'p2', index: 8, startedAt: 9000 };
+    expect(historyBefore([s0, s1, o1, o2], s1).map((s) => s.id)).toEqual(['s0', 'o1']);
+    expect(historyBefore([s0, s1, o1, o2], s0).map((s) => s.id)).toEqual([]);
+    expect(historyBefore([s0, s1, o1, o2], { ...s1, index: 5 }).map((s) => s.id)).toEqual(['s0', 'o1']);
+  });
+
+  it('buổi cũ có lại đúng đề bài của nó: không thấy chính nó và các buổi sau nó', () => {
+    const s0 = done(begin(plan), 0, '2026-12-02', 1000);
+    const next = nextSession(plan, [s0], { kind: 'khỏe' }, '2026-12-04');
+    const s1 = done(startSession(data(plan), { planId: 'p1', next, readiness: { kind: 'khỏe' }, today: '2026-12-04' }, 's1', 5000).session, 1, '2026-12-04', 5000);
+    const history = [s0, s1];
+    // Buổi 0: đề bài lúc bắt đầu (chưa có lần trước, mức của lịch).
+    const t0 = targetsForLogs(plan, history, s0);
+    expect(t0.map((t) => t && [t.load, t.previous.length])).toEqual([
+      [40, 0],
+      [40, 0],
+    ]);
+    // Buổi 1: lần trước là buổi 0 đủ 3 × 12 (5 kg trên 40 kg là bước lớn: giữ mức, nói vì sao), không thấy chính nó.
+    const t1 = targetsForLogs(plan, history, s1);
+    expect(t1.map((t) => t && [t.load, t.reasons.map((r) => r.kind), t.previous.length])).toEqual([
+      [40, ['bước lớn'], 3],
+      [40, ['bước lớn'], 3],
+    ]);
+  });
+});
+
+describe('chặng 1: nhật ký lạ không làm sập', () => {
+  it('hàm hiệp thêm và đếm hiệp với bài không có hiệp, hiệp thiếu trường', () => {
+    const s: Session = {
+      id: 'x',
+      planId: 'p1',
+      index: 0,
+      date: '2026-12-02',
+      readiness: { kind: 'khỏe' },
+      status: 'đang tập',
+      startedAt: 0,
+      exercises: [{ exercise: 'a', planned: 'a', sets: [] }, { exercise: 'b', planned: 'b', sets: [{ reps: Number.NaN, load: null, done: true, extra: true }] }],
+    };
+    expect(() => [addSet(s, 0), addSet(s, 1), removeLastExtra(s, 0), removeLastExtra(s, 1), removeSet(s, 1, 0), toggleSet(s, 0, 0), toggleSet(s, 1, 0)]).not.toThrow();
+    expect(logStatus(s.exercises[0])).toBe('chưa');
+    expect(logStatus(s.exercises[1])).toBe('xong');
+    expect(sessionStats(s, 60_000)).toMatchObject({ setsDone: 0, setsTotal: 0 });
+    expect(effortQuestion(s.exercises[1])).toBeNull();
   });
 });

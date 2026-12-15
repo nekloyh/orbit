@@ -305,6 +305,64 @@ describe.each([
     expect([again.plans(), again.metrics(), again.currentSession()]).toEqual([[], [], null]);
   });
 
+  it('lựa chọn riêng của bài (savePrefs): ghi, mở lại vẫn còn; saveSetup giữ các lựa chọn khác; số sai bị từ chối, không ghi gì', async () => {
+    const kit = await makeKit();
+    const { store } = kit;
+    await store.savePrefs('keo-mat-cap', { unit: 'nấc', step: 1, restSec: 75, note: '  Hạ tới ngang cằm  ' });
+    await store.saveSetup('keo-mat-cap', { ròng: '2' });
+    const want = { exercise: 'keo-mat-cap', values: { ròng: '2' }, unit: 'nấc', step: 1, restSec: 75, note: 'Hạ tới ngang cằm' };
+    expect(store.setups()).toEqual([want]);
+    expect((await kit.reopen()).setups()).toEqual([want]);
+    const before = store.snapshot().data;
+    await expect(store.savePrefs('keo-mat-cap', { restSec: 9999 })).rejects.toBeInstanceOf(HealthDataError);
+    // Không đổi gì: không ghi, ảnh chụp giữ nguyên.
+    await store.savePrefs('keo-mat-cap', { restSec: 75 });
+    expect(store.snapshot().data).toBe(before);
+    await store.savePrefs('keo-mat-cap', { values: null, unit: null, step: null, restSec: null, note: null });
+    expect(store.setups()).toEqual([]);
+    expect((await kit.reopen()).setups()).toEqual([]);
+  });
+
+  it('đổi lịch đang dùng bỏ giờ nghỉ đã nhớ theo luật lịch thắng; mở lại vẫn vậy', async () => {
+    const kit = await makeKit();
+    const { store } = kit;
+    await seedDemo(TODAY, store);
+    const p = store.activePlan()!.plan;
+    const first = p.days[0].items[0];
+    await store.savePrefs(first.exercise, { restSec: 200, values: { ghế: '4' } });
+    const next = { ...p, title: 'Chu kỳ 2', days: p.days.map((d, i) => (i === 0 ? { ...d, items: d.items.map((it, k) => (k === 0 ? { ...it, restSec: it.restSec + 30 } : it)) } : d)) };
+    await store.savePlan(next, { activate: true });
+    const want = { exercise: first.exercise, values: { ghế: '4' } };
+    expect(store.setups().find((x) => x.exercise === first.exercise)).toEqual(want);
+    expect((await kit.reopen()).setups().find((x) => x.exercise === first.exercise)).toEqual(want);
+  });
+
+  it('sửa buổi đã lưu rồi Hoàn tác (chạm hai lần): mở lại vẫn đúng; đang tập dở thì từ chối, không ghi gì', async () => {
+    const kit = await makeKit();
+    const { store } = kit;
+    await seedDemo(TODAY, store);
+    const plan = store.activePlan()!;
+    const exported = norm(store.exportAll());
+    const s = store.sessions(plan.id)[1];
+    const edit: Session = { ...s, exercises: s.exercises.map((l, i) => (i === 0 ? { ...l, sets: [...l.sets, { reps: 6, load: l.sets[0]?.load ?? null, done: true, extra: true }] } : l)) };
+    const { before, after } = await store.editSession(edit);
+    expect(before).toEqual(s);
+    expect(after.editedAt).toBeGreaterThan(0);
+    expect(after.exercises[0].sets.at(-1)).toMatchObject({ reps: 6, extra: true, done: true });
+    const reopened = await kit.reopen();
+    expect(reopened.sessions(plan.id).find((x) => x.id === s.id)).toEqual(after);
+
+    const [a, b] = await Promise.all([store.revertEdit(before, after.editedAt!), store.revertEdit(before, after.editedAt!)]);
+    expect([a, b]).toEqual([true, true]);
+    expect(norm(store.exportAll())).toEqual(exported);
+    expect(norm((await kit.reopen()).exportAll())).toEqual(exported);
+
+    await begin(store);
+    const busy = norm(store.exportAll());
+    await expect(store.editSession(edit)).rejects.toThrow(/Xong buổi đang tập rồi sửa/);
+    expect(norm((await kit.reopen()).exportAll())).toEqual(busy);
+  });
+
   it('trường dành sẵn (loại hiệp, hiệp thêm, buổi tự do, vòng eo, nghỉ, ghi chú): ghi, mở lại, dùng tiếp, xuất rồi nhập vẫn còn đủ', async () => {
     const kit = await makeKit();
     const { store } = kit;
@@ -315,7 +373,8 @@ describe.each([
       ...x,
       kind: 'tự do',
       editedAt: 77,
-      exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, extra: true, group: 'A', note: 'Tay cầm rộng', sets: l.sets.map((t, k) => (k === 0 ? { ...t, kind: 'khởi động' as const, extra: true } : t)) } : l)),
+      // Hiệp thêm đã sửa số (`entered`): xong buổi giữ lại dù chưa tích; hiệp thêm còn nguyên thì bị bỏ (kiểm ở dưới).
+      exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, extra: true, group: 'A', note: 'Tay cầm rộng', sets: l.sets.map((t, k) => (k === 0 ? { ...t, kind: 'khởi động' as const, extra: true, entered: true } : t)) } : l)),
     });
     file.sessions = file.sessions.map((x, i) => (i === 0 ? mark(x) : x));
     file.current = mark(file.current!);
@@ -327,7 +386,12 @@ describe.each([
     expect(norm(reopened.exportAll())).toEqual(norm(file));
 
     const cur = reopened.currentSession()!;
-    await reopened.updateCurrent(cur.id, (x) => ({ ...x, exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((t, k) => (k === 1 ? { ...t, done: true } : t)) } : l)) }));
+    const untouched = { reps: 8, load: 20, done: false, extra: true };
+    await reopened.updateCurrent(cur.id, (x) => ({
+      ...x,
+      exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, sets: [...l.sets.map((t, k) => (k === 1 ? { ...t, done: true } : t)), untouched] } : l)),
+    }));
+    expect(reopened.currentSession()!.exercises[0].sets).toHaveLength(4);
     const m0 = file.metrics[0];
     await reopened.addMetric({ date: m0.date, kg: 70 });
     await reopened.saveSetup(file.setups[0].exercise, { ghế: '7' });
@@ -339,10 +403,10 @@ describe.each([
     const done = out.sessions.find((x) => x.id === finished.id)!;
     expect(done).toMatchObject({ kind: 'tự do', editedAt: 77, status: 'xong' });
     expect(done.exercises[0]).toMatchObject({ extra: true, group: 'A', note: 'Tay cầm rộng' });
-    expect(done.exercises[0].sets.map((t) => [t.kind, t.extra, t.done])).toEqual([
-      ['khởi động', true, false],
-      [undefined, undefined, true],
-      [undefined, undefined, false],
+    expect(done.exercises[0].sets.map((t) => [t.kind, t.extra, t.done, t.entered])).toEqual([
+      ['khởi động', true, false, true],
+      [undefined, undefined, true, undefined],
+      [undefined, undefined, false, undefined],
     ]);
     expect(out.sessions.find((x) => x.id === file.sessions[0].id)).toEqual(file.sessions[0]);
     expect(out.metrics.find((m) => m.id === m0.id)).toEqual({ ...m0, kg: 70, waistCm: 84 });
@@ -557,6 +621,25 @@ describe('kho IndexedDB (M-32)', () => {
     await kit.store.finishSession(s.id);
     expect(kit.ctl.mutations.sort()).toEqual(['healthCurrent:delete', 'healthMeta:put', 'workouts:put']);
     expect(await kit.database.healthMeta.get('rev')).toMatchObject({ key: 'rev', by: expect.stringMatching(/^w-/) });
+  });
+
+  it('sửa buổi đã lưu là một giao dịch nhỏ: một dòng workouts và dòng rev; lưu lựa chọn của bài: một dòng exercisePrefs và dòng rev', async () => {
+    const kit = await dexieKit();
+    await seedDemo(TODAY, kit.store);
+    const s = kit.store.sessions(kit.store.activePlan()!.id)[0];
+    kit.ctl.mutations.length = 0;
+    await kit.store.editSession({ ...s, exercises: s.exercises.map((l, i) => (i === 0 ? { ...l, effort: 0 as const } : l)) });
+    expect(kit.ctl.mutations.sort()).toEqual(['healthMeta:put', 'workouts:put']);
+    kit.ctl.mutations.length = 0;
+    await kit.store.savePrefs('keo-mat-cap', { note: 'Máy cạnh cửa' });
+    expect(kit.ctl.mutations.sort()).toEqual(['exercisePrefs:put', 'healthMeta:put']);
+    // Sửa hỏng giữa chừng: kho và màn giữ nguyên.
+    const before = kit.store.snapshot().data;
+    kit.ctl.failTable = 'workouts';
+    await expect(kit.store.editSession({ ...s, exercises: s.exercises.map((l, i) => (i === 0 ? { ...l, effort: 2 as const } : l)) })).rejects.toBeInstanceOf(HealthWriteError);
+    kit.ctl.failTable = null;
+    expect(kit.store.snapshot().data).toBe(before);
+    expect((await kit.reopen()).sessions(s.planId).find((x) => x.id === s.id)?.exercises[0].effort).toBe(0);
   });
 
   it('xong buổi nguyên tử: xóa healthCurrent hỏng thì buổi không vào workouts, vẫn là buổi đang tập với đủ hiệp', async () => {
@@ -775,6 +858,27 @@ describe('mặt tiền healthStore', () => {
     storage.full = true;
     await expect(facade.addMetric({ date: TODAY, kg: 70 })).rejects.toBeInstanceOf(HealthWriteError);
     expect(facade.snapshot().storageError).toBe('full');
+  });
+
+  it('savePrefs, editSession, revertEdit đi qua hàng đợi của mặt tiền và chép đầu vào trước khi chờ', async () => {
+    const gate = deferred<{ store: HealthStore }>();
+    const facade = createHealthFacade(() => gate.promise);
+    const patch = { restSec: 60 };
+    const write = facade.savePrefs('keo-mat-cap', patch);
+    patch.restSec = 999;
+    const inner = setup().store;
+    await seedDemo(TODAY, inner);
+    gate.resolve({ store: inner });
+    await write;
+    expect(facade.setups().find((x) => x.exercise === 'keo-mat-cap')).toEqual({ exercise: 'keo-mat-cap', values: {}, restSec: 60 });
+    const s = facade.sessions(facade.activePlan()!.id)[0];
+    const edit = { ...s, exercises: s.exercises.map((l, i) => (i === 0 ? { ...l, effort: 0 as const } : l)) };
+    const pending = facade.editSession(edit);
+    edit.exercises = [];
+    const { before, after } = await pending;
+    expect(after.exercises[0].effort).toBe(0);
+    expect(await facade.revertEdit(before, after.editedAt!)).toBe(true);
+    expect(facade.sessions(s.planId)[0]).toEqual(s);
   });
 
   it('mở kho ném lỗi (không xảy ra): vẫn sẵn sàng, cờ unavailable, lệnh ghi bị từ chối, không ghi vào đâu', async () => {

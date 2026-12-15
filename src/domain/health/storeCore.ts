@@ -7,10 +7,13 @@
  * - Lịch đã nhập không bị sửa; nhập lịch mới thì lịch cũ vẫn giữ. Có lịch thì đúng một lịch đang dùng.
  * - Nhiều nhất một buổi "đang tập" (`current`), tách khỏi các buổi đã xong để lần ghi mỗi hiệp chỉ ghi lại một buổi.
  * - Cân nặng: mỗi ngày một số; ghi lại cùng ngày là thay số cũ.
+ * - Buổi đã lưu chỉ sửa được hiệp, câu trả lời "Còn sức" và ngày (trong khoảng giữ thứ tự buổi), và chỉ khi không có buổi
+ *   đang tập (chặng 1 mục 7). Đổi lịch đang dùng thì giờ nghỉ đã nhớ nhường cho lịch mới khi hai lịch ghi khác nhau.
+ * - Chỉ ghi các trường bản 0.17.5 đã đọc (trường dành sẵn ở types.ts): bản cũ mở dữ liệu bản này ghi không mất gì.
  * - Mọi thứ đọc từ kho hay từ file nhập đều được dựng lại từ danh sách trường cho phép (như bộ đọc lịch, plan.ts).
  */
-import { isISODate } from '../dates';
-import { workLoad } from './engine';
+import { addDays, diffDays, isISODate, todayISO } from '../dates';
+import { dropUntouchedExtras, workLoad } from './engine';
 import { resolveImages } from './plan';
 import { sanitizeSvg } from './svg';
 import {
@@ -26,6 +29,7 @@ import {
   type Effort,
   type ExerciseLog,
   type HealthData,
+  type LoadUnit,
   type MachineSetup,
   type NextSession,
   type Plan,
@@ -118,15 +122,19 @@ export function savePlan(d: HealthData, plan: Plan, opts: { activate: boolean },
   const stored: StoredPlan = { id, plan: resolved, importedAt: now, active: activate };
   const plans = [...d.plans.map((p) => (activate && p.active ? { ...p, active: false } : p)), stored];
   const current = activate && d.current && d.current.planId !== id ? null : d.current;
-  return { data: { ...d, plans, current }, stored };
+  const setups = activate ? restWins(d.setups, previous?.plan ?? null, resolved) : d.setups;
+  return { data: { ...d, plans, current, setups }, stored };
 }
 
-/** Dùng lại một lịch đã nhập. Id lạ thì không đổi gì. */
+/** Dùng lại một lịch đã nhập (giờ nghỉ đã nhớ theo luật lịch thắng, `restWins`). Id lạ thì không đổi gì. */
 export function activatePlan(d: HealthData, id: string): HealthData {
-  if (!d.plans.some((p) => p.id === id)) return d;
+  const to = d.plans.find((p) => p.id === id);
+  if (!to) return d;
+  const from = activePlanOf(d);
   const plans = d.plans.map((p) => (p.active === (p.id === id) ? p : { ...p, active: p.id === id }));
   const current = d.current && d.current.planId !== id ? null : d.current;
-  return { ...d, plans, current };
+  const setups = from && from.id !== id ? restWins(d.setups, from.plan, to.plan) : d.setups;
+  return { ...d, plans, current, setups };
 }
 
 /** Xóa lịch cùng mọi buổi của nó. Xóa lịch đang dùng thì lịch nhập gần nhất còn lại thành lịch đang dùng. */
@@ -134,16 +142,52 @@ export function deletePlan(d: HealthData, id: string): HealthData {
   const gone = d.plans.find((p) => p.id === id);
   if (!gone) return d;
   let plans = d.plans.filter((p) => p.id !== id);
+  let setups = d.setups;
   if (gone.active && plans.length > 0) {
     const next = plans.reduce((a, b) => (b.importedAt > a.importedAt ? b : a));
     plans = plans.map((p) => (p === next ? { ...p, active: true } : p));
+    setups = restWins(d.setups, gone.plan, next.plan);
   }
   return {
     ...d,
     plans,
     sessions: d.sessions.filter((s) => s.planId !== id),
     current: d.current?.planId === id ? null : d.current,
+    setups,
   };
+}
+
+/** Giờ nghỉ của dòng đầu tiên của bài trong lịch (theo thứ tự buổi, thứ tự bài); lịch không có bài này thì undefined. */
+function firstRest(plan: Plan, exId: string): number | undefined {
+  for (const day of plan.days) {
+    const it = day.items.find((x) => x.exercise === exId);
+    if (it) return it.restSec;
+  }
+  return undefined;
+}
+
+/**
+ * Luật "lịch thắng" (chặng 1 mục 3): lịch đang dùng đổi từ `from` sang `to` thì bỏ giờ nghỉ đã nhớ (`restSec`) của những bài
+ * mà dòng đầu tiên ở hai lịch ghi giờ nghỉ khác nhau: Claude đổi nghỉ khi đổi giai đoạn tập, số đã nhớ thuộc giai đoạn cũ. Bài
+ * chỉ có ở một lịch (hay không lịch nào) thì giữ, vì không có gì để so. Dòng không còn gì (không số chỉnh máy, không trường nào)
+ * thì bỏ. Không đổi gì thì trả lại đúng mảng cũ.
+ */
+function restWins(setups: MachineSetup[], from: Plan | null, to: Plan): MachineSetup[] {
+  if (!from) return setups;
+  let changed = false;
+  const out: MachineSetup[] = [];
+  for (const s of setups) {
+    const a = s.restSec === undefined ? undefined : firstRest(from, s.exercise);
+    const b = a === undefined ? undefined : firstRest(to, s.exercise);
+    if (a === undefined || b === undefined || a === b) {
+      out.push(s);
+      continue;
+    }
+    changed = true;
+    const { restSec: _gone, ...rest } = s;
+    if (!emptyPref(rest)) out.push(rest);
+  }
+  return changed ? out : setups;
 }
 
 // ───────────────────────── Buổi tập ─────────────────────────
@@ -229,11 +273,14 @@ export function updateSession(d: HealthData, s: Session): HealthData {
   return { ...d, current: next };
 }
 
-/** Xong buổi: chuyển sang danh sách đã xong (thay bản cùng id nếu lần trước ghi dở). */
+/**
+ * Xong buổi: chuyển sang danh sách đã xong (thay bản cùng id nếu lần trước ghi dở). Hiệp thêm còn nguyên (chưa tích, chưa sửa
+ * số: "+ Thêm hiệp" rồi không làm) thì bỏ (engine.dropUntouchedExtras).
+ */
 export function finishSession(d: HealthData, id: string, note: string | undefined, now: number): { data: HealthData; session: Session } {
   const cur = d.current;
   if (!cur || cur.id !== id) throw new HealthDataError('Buổi này không còn đang tập');
-  const session: Session = { ...cur, status: 'xong', finishedAt: now };
+  const session: Session = { ...cur, exercises: cur.exercises.map(dropUntouchedExtras), status: 'xong', finishedAt: now };
   const text = note?.trim().slice(0, LIMITS.notesChars);
   if (text) session.note = text;
   else delete session.note;
@@ -280,6 +327,142 @@ export function restoreSession(d: HealthData, s: Session): { data: HealthData; o
   return { data: { ...d, sessions }, ok: true };
 }
 
+// ───────────────────────── Sửa buổi đã lưu ─────────────────────────
+
+/** Trần số lần (hay số giây) và mức của một hiệp khi sửa: chặn số gõ nhầm làm hỏng biểu đồ, không chặn số thật. */
+const EDIT_REPS_MAX = 10_000;
+const EDIT_LOAD_MAX = 10_000;
+
+/** Dời một mốc giờ đi `days` ngày theo lịch của máy, giữ nguyên giờ trong ngày. */
+function shiftDays(ms: number, days: number): number {
+  if (days === 0) return ms;
+  const t = new Date(ms);
+  t.setDate(t.getDate() + days);
+  return t.getTime();
+}
+
+/** Khoảng ngày một buổi đã lưu được dời tới, và hai buổi kề nó (cùng lịch, theo thứ tự buổi). */
+export interface EditableDates {
+  /** Ngày sớm nhất (YYYY-MM-DD); null khi không có buổi nào trước nó. */
+  min: string | null;
+  /** Ngày muộn nhất: không sau buổi kế, không sau hôm nay. */
+  max: string;
+  /** Buổi đã xong ngay trước (thứ tự nhỏ hơn gần nhất), để nói "giữa buổi 3 và buổi 5"; không có thì null. */
+  prev: Session | null;
+  /** Buổi đã xong ngay sau; không có thì null. */
+  next: Session | null;
+}
+
+/**
+ * Các ngày mà buổi đã lưu `s` dời tới được khi sửa (Đổi ngày tập). Chỉ đọc `d.sessions` (màn có thể đưa `{ sessions: history }`
+ * của useHealth). Từ ngày của buổi đã xong ngay trước tới ngày của buổi đã xong
+ * ngay sau (cùng lịch, theo thứ tự buổi), không sau `today`, để thứ tự buổi theo ngày giữ nguyên. Dời buổi tới đúng ngày của
+ * buổi kề chỉ được khi giờ bắt đầu (dời theo, giữ giờ trong ngày) vẫn đứng đúng phía của buổi đó; không thì ngày đó bị loại.
+ * Ngày hiện tại của buổi luôn nằm trong khoảng (dữ liệu cũ lệch thứ tự cũng không làm khoảng rỗng).
+ */
+export function editableDates(d: Pick<HealthData, 'sessions'>, s: Pick<Session, 'id' | 'planId' | 'index' | 'date' | 'startedAt'>, today: string): EditableDates {
+  const r = dateBounds(d, s, today);
+  return { ...r, min: r.min !== null && r.min > s.date ? s.date : r.min, max: r.max < s.date ? s.date : r.max };
+}
+
+/** Như `editableDates`, nhưng không nới khoảng cho ngày hiện tại của buổi: để kiểm một ngày cũ có còn đúng thứ tự không. */
+function dateBounds(d: Pick<HealthData, 'sessions'>, s: Pick<Session, 'id' | 'planId' | 'index' | 'date' | 'startedAt'>, today: string): EditableDates {
+  let prev: Session | null = null;
+  let next: Session | null = null;
+  for (const x of d.sessions) {
+    if (x.planId !== s.planId || x.id === s.id) continue;
+    if (x.index < s.index && (!prev || x.index > prev.index || (x.index === prev.index && x.startedAt > prev.startedAt))) prev = x;
+    if (x.index > s.index && (!next || x.index < next.index || (x.index === next.index && x.startedAt < next.startedAt))) next = x;
+  }
+  const at = (date: string) => shiftDays(s.startedAt, diffDays(date, s.date));
+  const min = prev ? (at(prev.date) > prev.startedAt ? prev.date : addDays(prev.date, 1)) : null;
+  const max = next ? (at(next.date) < next.startedAt ? next.date : addDays(next.date, -1)) : today;
+  return { min, max: max > today ? today : max, prev, next };
+}
+
+/**
+ * Một dòng nhật ký sau khi sửa: chỉ `sets` và `effort` đổi được. Số hiệp của đề bài (hiệp không `extra`) giữ nguyên, hiệp thêm
+ * thêm bớt được; hiệp thêm còn nguyên (chưa tích, chưa sửa) bị bỏ như lúc xong buổi. Loại hiệp của hiệp đề bài giữ như cũ. Bài,
+ * bài theo lịch, dòng lịch, bỏ bài và các trường dành sẵn của dòng giữ như cũ.
+ */
+function editedLog(old: ExerciseLog, x: unknown): ExerciseLog {
+  if (!isObj(x) || !Array.isArray(x.sets)) throw new HealthDataError('Nhật ký bài không hợp lệ');
+  const sets: SetLog[] = [];
+  for (const y of x.sets) {
+    const t = isObj(y) ? readSetLog(y) : null;
+    const loadOk = t !== null && (t.load === null || (t.load >= 0 && t.load <= EDIT_LOAD_MAX));
+    if (!t || !loadOk || t.reps < 0 || t.reps > EDIT_REPS_MAX) throw new HealthDataError('Số của hiệp không hợp lệ');
+    sets.push(t);
+  }
+  const planned = old.sets.filter((t) => !t.extra);
+  const rule = sets.filter((t) => !t.extra);
+  if (rule.length !== planned.length) throw new HealthDataError('Sửa buổi không đổi số hiệp của đề bài');
+  let j = 0;
+  for (const t of sets) {
+    if (t.extra) continue;
+    const kind = planned[j].kind;
+    if (kind === undefined) delete t.kind;
+    else t.kind = kind;
+    j += 1;
+  }
+  const out: ExerciseLog = { ...old, sets };
+  if (x.effort === 0 || x.effort === 1 || x.effort === 2) out.effort = x.effort;
+  else delete out.effort;
+  return dropUntouchedExtras(out);
+}
+
+const doneCount = (s: Session): number => s.exercises.reduce((n, l) => n + l.sets.filter((x) => x.done).length, 0);
+
+/**
+ * Sửa một buổi đã lưu bằng màn đang tập (chặng 1 mục 7). Đổi được: hiệp và câu trả lời "Còn sức" của từng bài (`editedLog`), và
+ * ngày tập trong `editableDates` (giờ bắt đầu, giờ xong dời theo đúng số ngày đó). Id, lịch, thứ tự buổi, sẵn sàng, trạng thái,
+ * loại buổi, ghi chú và mọi trường của dòng (bài, dòng lịch) giữ nguyên; không lưu gì tính ra được. Có thay đổi thì ghi
+ * `editedAt` (luôn lớn hơn lần sửa trước, để Hoàn tác nhận đúng lần sửa).
+ * Từ chối (HealthDataError): đang tập dở một buổi (đề bài của buổi đó đã tính theo nhật ký cũ, sửa là đổi dưới tay), buổi không
+ * còn trong nhật ký, số bài hay số hiệp đề bài khác, số sai, ngày ngoài khoảng, hay bỏ tích hết mọi hiệp của một buổi vốn có
+ * hiệp (màn hỏi xóa buổi thay vì lưu).
+ * Không có gì đổi: trả lại đúng `d`, `after` là bản cũ.
+ */
+export function editSession(d: HealthData, s: Session, now: number): { data: HealthData; before: Session; after: Session } {
+  if (d.current) throw new HealthDataError('Xong buổi đang tập rồi sửa');
+  const before = isObj(s) ? d.sessions.find((x) => x.id === s.id) : undefined;
+  if (!before) throw new HealthDataError('Buổi này không còn trong nhật ký');
+  if (!Array.isArray(s.exercises) || s.exercises.length !== before.exercises.length) throw new HealthDataError('Sửa buổi không thêm hay bớt bài');
+  const exercises = before.exercises.map((old, i) => editedLog(old, s.exercises[i]));
+  if (!isISODate(s.date)) throw new HealthDataError('Ngày không hợp lệ');
+  if (s.date !== before.date) {
+    const r = editableDates(d, before, todayISO(new Date(now)));
+    if (s.date > r.max || (r.min !== null && s.date < r.min)) throw new HealthDataError('Ngày này làm lệch thứ tự buổi');
+  }
+  const shift = diffDays(s.date, before.date);
+  const after: Session = { ...before, date: s.date, exercises, startedAt: shiftDays(before.startedAt, shift) };
+  if (before.finishedAt !== undefined) after.finishedAt = shiftDays(before.finishedAt, shift);
+  if (stableJson({ ...after, editedAt: null }) === stableJson({ ...before, editedAt: null })) return { data: d, before, after: before };
+  if (doneCount(before) > 0 && doneCount(after) === 0) throw new HealthDataError('Buổi này không còn hiệp nào');
+  after.editedAt = Math.max(now, (before.editedAt ?? 0) + 1);
+  return { data: { ...d, sessions: d.sessions.map((x) => (x === before ? after : x)) }, before, after };
+}
+
+/**
+ * Hoàn tác lần sửa có `editedAt` của buổi: đưa lại bản `before` (bản trong kho ngay trước lần sửa, `editSession` trả về).
+ * - Kho đã là `before` (chạm Hoàn tác hai lần): không đổi gì, `ok` true.
+ * - Buổi đã bị xóa, đã sửa lần nữa (`editedAt` khác), đang tập dở một buổi (đề bài của buổi đó tính theo bản sửa), hay ngày cũ
+ *   nay lệch thứ tự với buổi kề (buổi kề đã dời): không đổi gì, `ok` false.
+ */
+export function revertEdit(d: HealthData, before: Session, editedAt: number): { data: HealthData; ok: boolean } {
+  const old = readSession(before);
+  if (!old || old.status !== 'xong') throw new HealthDataError('Bản cũ của buổi không hợp lệ');
+  const cur = d.sessions.find((x) => x.id === old.id);
+  if (!cur) return { data: d, ok: false };
+  if (sameJson(cur, old)) return { data: d, ok: true };
+  if (cur.editedAt !== editedAt || d.current || cur.planId !== old.planId || cur.index !== old.index) return { data: d, ok: false };
+  if (old.date !== cur.date) {
+    const r = dateBounds(d, old, '9999-12-31');
+    if (old.date > r.max || (r.min !== null && old.date < r.min)) return { data: d, ok: false };
+  }
+  return { data: { ...d, sessions: d.sessions.map((x) => (x === cur ? old : x)) }, ok: true };
+}
+
 // ───────────────────────── Cân nặng, số chỉnh máy ─────────────────────────
 
 /** Cân nặng mới nhất trước. */
@@ -307,12 +490,67 @@ export function deleteMetric(d: HealthData, id: string): HealthData {
  * Lệnh này chỉ đổi số chỉnh máy: trường dành sẵn của bài (đơn vị, bước, nghỉ, ghi chú) giữ nguyên.
  */
 export function saveSetup(d: HealthData, exercise: string, values: Record<string, string>): HealthData {
-  const clean = cleanSetupValues(values);
+  return updatePrefs(d, exercise, { values });
+}
+
+/** Trần của ghi chú ghim của một bài (bảng Chỉnh máy có bộ đếm "48/120"). Bộ đọc vẫn nhận tới `LIMITS.notesChars`. */
+export const PREF_NOTE_CHARS = 120;
+/** Giờ nghỉ nhớ cho một bài: tới 10 phút, như giờ nghỉ của dòng lịch. */
+export const PREF_REST_MAX = PLAN_REST_MAX;
+
+/**
+ * Phần đổi của một dòng số chỉnh máy (exercisePrefs). Trường không có: giữ nguyên; `null`: xóa trường đó.
+ * - `values`: số chỉnh máy ({ ghế: '5' }), ô trống bị bỏ;
+ * - `restSec`: giờ nghỉ nhớ riêng cho bài (giây, 0 – 600), đè lên giờ nghỉ của lịch;
+ * - `note`: ghi chú ghim của bài, cắt ở `PREF_NOTE_CHARS` ký tự; chỉ còn khoảng trắng là xóa;
+ * - `unit`, `step`: đơn vị và bước tăng của bài kho (lịch không có bài này, chặng 1 mục 6).
+ */
+export interface PrefsPatch {
+  values?: Record<string, string> | null;
+  restSec?: number | null;
+  note?: string | null;
+  unit?: LoadUnit | null;
+  step?: number | null;
+}
+
+/** Dòng không còn gì để nhớ: không số chỉnh máy, không trường dành sẵn nào. */
+const emptyPref = (s: Omit<MachineSetup, 'exercise'>): boolean => Object.keys(s.values).length === 0 && Object.keys(prefFields(s)).length === 0;
+
+/**
+ * Đổi lựa chọn riêng của một bài (`patch`, xem `PrefsPatch`). Số sai kiểu hay ngoài khoảng là HealthDataError, không ghi gì.
+ * Dòng không còn gì thì quên bài đó. Không đổi gì thì trả lại đúng `d` (kho không ghi). Dòng đã có giữ chỗ cũ trong danh sách.
+ */
+export function updatePrefs(d: HealthData, exercise: string, patch: PrefsPatch): HealthData {
+  if (!isStr(exercise) || !exercise) throw new HealthDataError('Không rõ bài nào');
   const old = d.setups.find((s) => s.exercise === exercise);
-  const kept = old ? prefFields(old) : {};
-  const rest = d.setups.filter((s) => s.exercise !== exercise);
-  const keep = Object.keys(clean).length > 0 || Object.keys(kept).length > 0;
-  return { ...d, setups: keep ? [...rest, { exercise, values: clean, ...kept }] : rest };
+  const next: MachineSetup = { exercise, values: old ? { ...old.values } : {}, ...(old ? prefFields(old) : {}) };
+  if (patch.values !== undefined) next.values = patch.values === null ? {} : cleanSetupValues(patch.values);
+  if (patch.restSec !== undefined) {
+    if (patch.restSec === null) delete next.restSec;
+    else if (Number.isInteger(patch.restSec) && patch.restSec >= 0 && patch.restSec <= PREF_REST_MAX) next.restSec = patch.restSec;
+    else throw new HealthDataError(`Giờ nghỉ từ 0 đến ${PREF_REST_MAX / 60} phút`);
+  }
+  if (patch.note !== undefined) {
+    const note = patch.note === null ? '' : isStr(patch.note) ? patch.note.trim().slice(0, PREF_NOTE_CHARS).trim() : null;
+    if (note === null) throw new HealthDataError('Ghi chú không hợp lệ');
+    if (note) next.note = note;
+    else delete next.note;
+  }
+  if (patch.unit !== undefined) {
+    if (patch.unit === null) delete next.unit;
+    else if (isOneOf(LOAD_UNITS, patch.unit)) next.unit = patch.unit;
+    else throw new HealthDataError('Đơn vị không hợp lệ');
+  }
+  if (patch.step !== undefined) {
+    if (patch.step === null) delete next.step;
+    else if (isNum(patch.step) && patch.step >= 0 && patch.step <= STEP_MAX) next.step = round2(patch.step);
+    else throw new HealthDataError(`Bước tăng từ 0 đến ${STEP_MAX}`);
+  }
+  const keep = !emptyPref(next);
+  if (old && keep && stableJson(old) === stableJson(next)) return d;
+  if (!old && !keep) return d;
+  const setups = old ? (keep ? d.setups.map((s) => (s === old ? next : s)) : d.setups.filter((s) => s !== old)) : [...d.setups, next];
+  return { ...d, setups };
 }
 
 /** Trường dành sẵn của một dòng số chỉnh máy, đã kiểm kiểu và khoảng. */

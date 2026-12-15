@@ -12,6 +12,7 @@
 import { WEEKDAYS_VI, formatDM, isISODate, weekday } from '../dates';
 import { CATALOG } from './catalog';
 import { logGoal, workLoad } from './engine';
+import { planWithLibrary } from './library';
 import { comingMonday, nameKey } from './plan';
 import { sessionStats } from './progress';
 import {
@@ -376,7 +377,13 @@ function planForExport(plan: Plan): unknown {
 
 interface Perf {
   session: Session;
+  /** Hiệp đã tích của đề bài. */
   sets: SetLog[];
+  /** Hiệp thêm đã tích (ngoài số hiệp của đề bài): chép riêng "+ thêm 35×8". */
+  extra: SetLog[];
+  /** Bỏ bài giữa chừng sau khi đã tích vài hiệp: lý do bỏ. */
+  skipped?: 'đau' | 'máy bận' | 'khác';
+  /** Mức cao nhất của các hiệp đề bài (chỉ có hiệp thêm thì của hiệp thêm). */
   load: number | null;
   effort?: 0 | 1 | 2;
   /** Bài giữ tư thế (tính bằng giây) ở lần này. */
@@ -456,7 +463,8 @@ export function logIssues(plan: Plan, sessions: readonly Session[]): LogIssue[] 
   for (const s of doneOf(sessions)) {
     const seen = new Set<string>();
     for (const log of s.exercises) {
-      const sets = log.skipped ? [] : log.sets.filter((x) => x.done);
+      // Bài bỏ giữa chừng vẫn tính các hiệp đã tích trước khi bỏ.
+      const sets = log.sets.filter((x) => x.done);
       if (sets.length === 0) continue;
       if (sets.some((x) => hasLoadValue(x.load))) loaded.add(log.exercise);
       if (!seen.has(log.exercise)) count.set(log.exercise, (count.get(log.exercise) ?? 0) + 1);
@@ -488,13 +496,22 @@ function minutesLine(plan: Plan, done: readonly Session[]): string | null {
   return `Thời gian mỗi buổi: trung bình ${avg} phút (${real.length} buổi có giờ)${est > 0 ? `; lịch ước khoảng ${est} phút (theo số hiệp và giờ nghỉ)` : ''}`;
 }
 
+/** Lý do bỏ bài giữa chừng, chép sau các hiệp đã tích. */
+const SKIP_TAIL: Record<'đau' | 'máy bận' | 'khác', string> = { đau: ' (bỏ dở vì đau)', 'máy bận': ' (bỏ dở vì máy bận)', khác: ' (bỏ dở)' };
+
 /**
  * Phần số liệu dùng chung cho nhật ký hết chu kỳ và lời nhờ sửa lịch: từng bài (mỗi buổi một dòng, tối đa `LOG_SESSIONS_CAP`
  * buổi gần nhất), số lần bỏ bài và đổi bài, bài chưa tập lần nào, sức khỏe các buổi, ghi chú. `done` khác rỗng.
+ * `setups`: số chỉnh máy và ghi chú ghim chép theo từng bài; `prefs`: lựa chọn riêng để biết đơn vị của bài kho ngoài lịch
+ * (mặc định là `setups`). Bài kho ngoài lịch ghi "(id, bài ngoài lịch, mã kho)"; hiệp thêm chép sau hiệp đề bài "+ thêm 35×8";
+ * bài bỏ giữa chừng vẫn chép các hiệp đã tích trước khi bỏ.
  */
-function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineSetup[]): string[] {
+function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineSetup[], prefs: readonly MachineSetup[] = setups): string[] {
   const out: string[] = ['', 'Từng bài đã tập (mỗi buổi một dòng: ngày, mức×số lần từng hiệp; ? là hiệp chưa ghi mức):'];
-  const byId = new Map(plan.exercises.map((e) => [e.id, e]));
+  // Bản lịch ở bộ nhớ có thêm bài kho mà nhật ký đã dùng: tên, đơn vị, kiểu (giữ hay lần) của bài đó. Lịch chép kèm vẫn là lịch gốc.
+  const live = planWithLibrary(plan, done, prefs);
+  const own = new Set(plan.exercises.map((e) => e.id));
+  const byId = new Map(live.exercises.map((e) => [e.id, e]));
   const holds = new Set<string>();
   for (const d of plan.days) for (const it of d.items) if (it.sec !== undefined) holds.add(it.exercise);
 
@@ -515,25 +532,28 @@ function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineS
         const m = skips.get(log.exercise) ?? {};
         m[log.skipped] = (m[log.skipped] ?? 0) + 1;
         skips.set(log.exercise, m);
-        return;
       }
-      const sets = log.sets.filter((x) => x.done);
-      if (sets.length === 0) return;
+      const ticked = log.sets.filter((x) => x.done);
+      if (ticked.length === 0) return;
       if (log.planned !== log.exercise) {
         const why = swapWhy(s, byId.get(log.planned));
         const m = swaps.get(log.planned) ?? {};
         m[why] = (m[why] ?? 0) + 1;
         swaps.set(log.planned, m);
       }
-      const goal = logGoal(plan, s, i);
-      const loads = sets.map((x) => x.load).filter(hasLoadValue);
+      const goal = logGoal(live, s, i);
+      const sets = ticked.filter((x) => !x.extra);
+      const extra = ticked.filter((x) => x.extra);
+      const loads = (sets.length > 0 ? sets : extra).map((x) => x.load).filter(hasLoadValue);
       const perf: Perf = {
         session: s,
         sets,
+        extra,
         load: loads.length > 0 ? Math.max(...loads) : null,
         effort: log.effort,
         timed: goal ? goal.sec !== undefined && !goal.reps : holds.has(log.exercise),
       };
+      if (log.skipped) perf.skipped = log.skipped;
       if (log.planned !== log.exercise) perf.replaced = byId.get(log.planned)?.name ?? log.planned;
       perfs.get(log.exercise)!.push(perf);
     });
@@ -547,7 +567,8 @@ function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineS
     // Hai dòng cùng bài trong một buổi là một buổi: đếm, so mức và chép theo buổi.
     const visits = visitsOf(list);
     const word = hold ? 'giây' : 'lần';
-    out.push(`- ${ex?.name ?? id} (${id})`, `  Số buổi tập: ${visits.length}`);
+    const where = !own.has(id) && ex ? `${id}, bài ngoài lịch, mã kho` : id;
+    out.push(`- ${ex?.name ?? id} (${where})`, `  Số buổi tập: ${visits.length}`);
 
     if (visits.length > 0) {
       if (unit === 'thân') {
@@ -566,7 +587,7 @@ function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineS
       // Hiệp tốt nhất: mức cao nhất, cùng mức thì nhiều lần nhất.
       let best: SetLog | null = null;
       for (const p of list) {
-        for (const x of p.sets) {
+        for (const x of [...p.sets, ...p.extra]) {
           if (
             best === null ||
             (x.load ?? -1) > (best.load ?? -1) ||
@@ -586,7 +607,12 @@ function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineS
       for (const v of visits.slice(-LOG_SESSIONS_CAP)) {
         const replaced = v.rows.find((p) => p.replaced)?.replaced;
         const extra = `${replaced ? ` (thay ${replaced})` : ''}${v.rows.some((p) => p.effort === 0) ? ' hết sức' : ''}`;
-        out.push(`  ${formatDM(v.session.date)} ${v.rows.map((p) => compactSets(p.sets, unit, p.timed)).join('; ')}${extra}`);
+        const row = (p: Perf) => {
+          const parts = p.sets.length > 0 ? [compactSets(p.sets, unit, p.timed)] : [];
+          if (p.extra.length > 0) parts.push(`+ thêm ${compactSets(p.extra, unit, p.timed)}`);
+          return `${parts.join(' ')}${p.skipped ? SKIP_TAIL[p.skipped] : ''}`;
+        };
+        out.push(`  ${formatDM(v.session.date)} ${v.rows.map(row).join('; ')}${extra}`);
       }
 
       if (list.some((p) => p.effort !== undefined)) {
@@ -610,6 +636,8 @@ function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineS
     const setup = setups.find((x) => x.exercise === id);
     const vals = setup ? Object.entries(setup.values).filter(([, v]) => v !== '') : [];
     if (vals.length > 0) out.push(`  Chỉnh máy: ${vals.map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    const pinned = setup?.note ? trimNote(setup.note) : '';
+    if (pinned) out.push(`  Ghi chú bài này: ${pinned}`);
   }
 
   const never: string[] = [];
@@ -645,10 +673,15 @@ function planBlock(plan: Plan): string[] {
   return ['', 'Lịch hiện tại (hình đã thay bằng "catalog" hoặc "same", giữ nguyên khi dùng lại bài):', '```json', JSON.stringify(planForExport(plan)), '```'];
 }
 
-/** Bối cảnh của lời nhờ viết lại lịch (sửa giữa chu kỳ, chu kỳ kế tiếp): hôm nay (YYYY-MM-DD) và kho hình (mặc định kho của app). */
+/**
+ * Bối cảnh của lời nhờ viết lại lịch (sửa giữa chu kỳ, chu kỳ kế tiếp): hôm nay (YYYY-MM-DD), kho hình (mặc định kho của app)
+ * và lựa chọn riêng của từng bài (`setups`: lời nhờ sửa lịch chỉ dùng để biết đơn vị của bài kho ngoài lịch, không chép số
+ * chỉnh máy).
+ */
 export interface RewriteContext {
   today?: string;
   catalog?: readonly CatalogRef[];
+  setups?: readonly MachineSetup[];
 }
 
 /**
@@ -796,7 +829,7 @@ export function reviseRequest(plan: Plan, sessions: readonly Session[], reason: 
     out.push('', 'Số liệu đến nay:');
     const minutes = minutesLine(plan, done);
     if (minutes) out.push(minutes);
-    out.push(...logBody(plan, done, []));
+    out.push(...logBody(plan, done, [], ctx?.setups ?? []));
   } else {
     out.push('', 'Chưa có buổi nào tập xong theo lịch này.');
   }

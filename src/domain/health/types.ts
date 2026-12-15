@@ -346,12 +346,21 @@ export interface PainAlert {
   dates: string[];
 }
 
+/**
+ * Nhóm cơ chính của một bài, theo thứ tự hiện (bảng Đổi bài xếp các nhóm theo thứ tự này). Chỉ có trong mã: bài trong kho có
+ * sẵn nhóm, không lưu vào kho hay file sao lưu, file lịch cũng không có trường này.
+ */
+export const MUSCLES = ['ngực', 'lưng', 'vai', 'tay trước', 'tay sau', 'đùi trước', 'đùi sau', 'mông', 'bắp chân', 'bụng'] as const;
+export type Muscle = (typeof MUSCLES)[number];
+
 /** Một bài trong kho hình có sẵn của app. File nhập trỏ tới bằng `"catalog": "<id>"`. */
 export interface CatalogEntry {
   id: string;
   name: string;
   equipment: Equipment;
   regions: Region[];
+  /** Nhóm cơ chính (một nhóm, không chia phần cho nhóm phụ). */
+  group: Muscle;
   cues: string[];
   svg: string;
 }

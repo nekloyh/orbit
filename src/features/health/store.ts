@@ -17,15 +17,16 @@ import { use, useMemo, useSyncExternalStore } from 'react';
 import { newId } from '../../domain/text';
 import * as core from '../../domain/health/storeCore';
 import type { HistoryScope } from '../../domain/health/engine';
+import { livePlans } from '../../domain/health/library';
 import type { HealthData, StoredPlan } from '../../domain/health/storeCore';
-import type { BodyMetric, MachineSetup, Session } from '../../domain/health/types';
+import type { BodyMetric, MachineSetup, Plan, Session } from '../../domain/health/types';
 import { HEALTH_KEY_PREFIX, UI_KEYS, browserStorage, type StorageLike } from '../../db/healthKeys';
 import { ensureHealthMigrated, healthMarkerState, migrationLostData, withHealthLock } from '../../db/healthLegacy';
 import { type OrbitDB, db } from '../../db/schema';
 import { type DexieHealthStore, createDexieHealthStore } from './dexieStore';
 import { HealthMovedError, HealthWriteError, copy, isQuota, type HealthSnapshot, type HealthStorageError, type HealthStore } from './storeApi';
 
-export type { HealthData, HealthExport, StoredPlan } from '../../domain/health/storeCore';
+export type { HealthData, HealthExport, PrefsPatch, StoredPlan } from '../../domain/health/storeCore';
 export type { HealthSnapshot, HealthStorageError, HealthStore } from './storeApi';
 export type { StorageLike } from '../../db/healthKeys';
 export { HEALTH_KEY_PREFIX, UI_KEYS } from '../../db/healthKeys';
@@ -225,12 +226,13 @@ export function createLocalHealthStore(
       const input = copy(plan);
       return enqueue(() => {
         const r = core.savePlan(d(), input, o, makeId(), now());
-        commit(r.data, ['plans', 'current']);
+        commit(r.data, ['plans', 'current', 'setups']);
         return r.stored;
       });
     },
-    activatePlan: (id) => enqueue(() => commit(core.activatePlan(d(), id), ['plans', 'current'])),
-    deletePlan: (id) => enqueue(() => commit(core.deletePlan(d(), id), ['plans', 'sessions', 'current'])),
+    // Đổi lịch đang dùng có thể bỏ giờ nghỉ đã nhớ (luật lịch thắng), nên ghi cả số chỉnh máy.
+    activatePlan: (id) => enqueue(() => commit(core.activatePlan(d(), id), ['plans', 'current', 'setups'])),
+    deletePlan: (id) => enqueue(() => commit(core.deletePlan(d(), id), ['plans', 'sessions', 'current', 'setups'])),
 
     sessions: (planId) => core.sessionsOf(d(), planId),
     currentSession: () => d().current,
@@ -273,6 +275,22 @@ export function createLocalHealthStore(
         return r.ok;
       });
     },
+    editSession(session) {
+      const input = copy(session);
+      return enqueue(() => {
+        const r = core.editSession(d(), input, now());
+        if (r.data !== d()) commit(r.data, ['sessions']);
+        return { before: r.before, after: r.after };
+      });
+    },
+    revertEdit(before, editedAt) {
+      const input = copy(before);
+      return enqueue(() => {
+        const r = core.revertEdit(d(), input, editedAt);
+        if (r.data !== d()) commit(r.data, ['sessions']);
+        return r.ok;
+      });
+    },
 
     metrics: () => core.sortedMetrics(d()),
     addMetric(input) {
@@ -288,6 +306,13 @@ export function createLocalHealthStore(
     saveSetup(exercise, values) {
       const input = copy(values);
       return enqueue(() => commit(core.saveSetup(d(), exercise, input), ['setups']));
+    },
+    savePrefs(exercise, patch) {
+      const input = copy(patch);
+      return enqueue(() => {
+        const next = core.updatePrefs(d(), exercise, input);
+        if (next !== d()) commit(next, ['setups']);
+      });
     },
 
     exportAll() {
@@ -490,6 +515,14 @@ export function createHealthFacade(open: () => Promise<OpenedHealthStore>): Heal
       const input = copy(session);
       return call((s) => s.restoreSession(input));
     },
+    editSession: (session) => {
+      const input = copy(session);
+      return call((s) => s.editSession(input));
+    },
+    revertEdit: (before, editedAt) => {
+      const input = copy(before);
+      return call((s) => s.revertEdit(input, editedAt));
+    },
     metrics: () => impl?.metrics() ?? [],
     addMetric: (input) => {
       const value = copy(input);
@@ -500,6 +533,10 @@ export function createHealthFacade(open: () => Promise<OpenedHealthStore>): Heal
     saveSetup: (exercise, values) => {
       const input = copy(values);
       return call((s) => s.saveSetup(exercise, input));
+    },
+    savePrefs: (exercise, patch) => {
+      const input = copy(patch);
+      return call((s) => s.savePrefs(exercise, input));
     },
     exportAll: () => impl?.exportAll() ?? core.exportAll(core.EMPTY_HEALTH),
     importAll: (json) => call((s) => s.importAll(json)),
@@ -584,6 +621,14 @@ export interface HealthState {
   current: Session | null;
   /** Phạm vi cho luật đi kèm `history`: `{ planId: lịch đang dùng, plans }` (rỗng khi chưa có lịch). */
   scope: HistoryScope;
+  /**
+   * Lịch đang dùng kèm các bài kho mà nhật ký của lịch này đã dùng (library.planWithLibrary), chỉ ở bộ nhớ: đưa cho luật
+   * (nextSession, swapTarget…) và màn hình thay cho `plan.plan`, để bài đổi từ kho có tên, hình, đơn vị. Xuất file, nhập file, so
+   * lịch thì dùng `plan`, `plans` (lịch gốc). Không có bài kho nào thì là đúng `plan.plan`. null khi chưa có lịch.
+   */
+  livePlan: Plan | null;
+  /** Như `scope`, mỗi lịch là bản kèm bài kho của nó: đi cùng `livePlan`. */
+  liveScope: HistoryScope;
   /** Mọi buổi của lịch đang dùng, kể cả buổi đang tập, xếp theo thứ tự buổi. */
   sessions: Session[];
   /** Buổi đang tập dở của lịch đang dùng. */
@@ -599,6 +644,10 @@ export function useHealth(store: HealthStore = healthStore): HealthState {
   return useMemo(() => {
     const plan = core.activePlanOf(snap.data);
     const current = snap.data.current;
+    // Lịch không có bài kho nào giữ nguyên đối tượng: phần lớn người dùng không đổi bài ra ngoài lịch.
+    const all = current ? [...snap.data.sessions, current] : snap.data.sessions;
+    const live = livePlans(snap.data.plans, all, snap.data.setups);
+    const livePlan = plan ? (live.find((p) => p.id === plan.id)?.plan ?? plan.plan) : null;
     return {
       ready: snap.ready,
       plan,
@@ -606,6 +655,8 @@ export function useHealth(store: HealthStore = healthStore): HealthState {
       history: [...snap.data.sessions].sort((a, b) => a.startedAt - b.startedAt),
       current,
       scope: plan ? { planId: plan.id, plans: snap.data.plans } : {},
+      livePlan,
+      liveScope: plan ? { planId: plan.id, plans: live } : {},
       sessions: plan ? core.sessionsOf(snap.data, plan.id) : [],
       activeSession: plan && current?.planId === plan.id ? current : null,
       metrics: core.sortedMetrics(snap.data),

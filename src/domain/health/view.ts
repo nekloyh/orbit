@@ -17,6 +17,7 @@ import {
   type Plan,
   type PlanDay,
   type Readiness,
+  type Reason,
   type Region,
   type Session,
   type Target,
@@ -295,9 +296,13 @@ export function cycleNote(plan: Pick<Plan, 'notes'>, sessions: readonly Pick<Ses
   return notes;
 }
 
-/** "Thứ Ba: thân dưới · 4 bài · 41 phút" (không có số phút thì bỏ đoạn cuối). */
-export function doneSummary(title: string, stats: Pick<SessionStats, 'exercises' | 'minutes'>): string {
-  return [title, `${stats.exercises} bài`, stats.minutes !== null ? `${stats.minutes} phút` : null].filter(Boolean).join(' · ');
+/**
+ * "Thứ Ba: thân dưới · 4 bài · 41 phút · 2 kỷ lục" (không có số phút thì bỏ đoạn phút; `records` là số kỷ lục của buổi,
+ * records.ts `sessionRecords(...).length`, 0 thì không nói).
+ */
+export function doneSummary(title: string, stats: Pick<SessionStats, 'exercises' | 'minutes'>, records = 0): string {
+  const rec = Number.isInteger(records) && records > 0 ? `${records} kỷ lục` : null;
+  return [title, `${stats.exercises} bài`, stats.minutes !== null ? `${stats.minutes} phút` : null, rec].filter(Boolean).join(' · ');
 }
 
 export type StripMark = 'done' | 'next' | 'planned' | 'off';
@@ -340,32 +345,47 @@ export interface Raised {
 
 const goalKey = (g: { reps?: [number, number]; sec?: number }): string => (g.reps ? `r${g.reps[0]}-${g.reps[1]}` : `s${g.sec ?? 0}`);
 
+/** Khóa của một bài ở một khoảng lần (hay số giây): "da-dui|r10-12", "plank|s40". Hai dòng cùng bài, cùng khoảng lần chung một khóa. */
+export function targetKey(t: { exercise: string; reps?: [number, number]; sec?: number }): string {
+  return `${t.exercise}|${goalKey(t)}`;
+}
+
+/**
+ * Đề bài lần tập tới của từng bài (theo `targetKey`), từ lịch sử đưa vào. Lần tập tới có thể ở vài buổi sau (lịch A/B/C): đi tiếp
+ * các buổi bằng buổi giả không có bài nào (không đổi lịch sử của bài nào, chỉ đẩy thứ tự buổi), tối đa một vòng các buổi của lịch,
+ * ngày giả là hôm nay để không thành nghỉ dài. Sẵn sàng giả định là Khỏe. Mỗi khóa lấy đề bài gặp đầu tiên, theo thứ tự gặp.
+ * `want`: chỉ cần những khóa này (đủ thì dừng sớm).
+ */
+export function upcomingTargets(plan: Plan, history: readonly Session[], today: string, scope?: HistoryScope, want?: ReadonlySet<string>): Map<string, Target> {
+  const found = new Map<string, Target>();
+  const planId = scope?.planId ?? '~gia';
+  let sim: Session[] = [...history];
+  for (let k = 0; k < Math.max(1, plan.days.length); k++) {
+    if (want && [...want].every((key) => found.has(key))) break;
+    const n = nextSession(plan, sim, { kind: 'khỏe' }, today, scope);
+    if (n.finished) break;
+    for (const t of n.targets) {
+      const key = targetKey(t);
+      if ((!want || want.has(key)) && !found.has(key)) found.set(key, t);
+    }
+    sim = [...sim, { id: `~gia-${k}`, planId, index: n.index, date: today, readiness: { kind: 'khỏe' }, exercises: [], status: 'xong', startedAt: Number.MAX_SAFE_INTEGER - 100 + k }];
+  }
+  return found;
+}
+
 /**
  * Bài nào của buổi `session` (đã xong, có trong `history`) sẽ lên mức ở lần tập tới của chính bài đó, cùng khoảng lần: đề bài lần
- * đó có lý do TĂNG. Lần tập tới có thể ở vài buổi sau (lịch A/B/C): đi tiếp các buổi bằng buổi giả không có bài nào (không đổi lịch
- * sử của bài nào, chỉ đẩy thứ tự buổi), tối đa một vòng các buổi của lịch, ngày giả là hôm nay để không thành nghỉ dài. Sẵn sàng giả
- * định là Khỏe. Theo thứ tự trong buổi; mỗi bài (cùng khoảng lần) một lần.
+ * đó (`upcomingTargets`) có lý do TĂNG. Theo thứ tự trong buổi; mỗi bài (cùng khoảng lần) một lần.
  */
 export function raisedNext(plan: Plan, history: readonly Session[], session: Session, today: string, scope?: HistoryScope): Raised[] {
   const want = new Map<string, number>();
   session.exercises.forEach((log, i) => {
     if (log.skipped || !log.sets.some((s) => s.done)) return;
     const g = logGoal(plan, session, i);
-    const key = g ? `${log.exercise}|${goalKey(g)}` : null;
+    const key = g ? targetKey({ exercise: log.exercise, ...g }) : null;
     if (key && !want.has(key)) want.set(key, i);
   });
-  const found = new Map<string, Target>();
-  const planId = scope?.planId ?? session.planId;
-  let sim: Session[] = [...history];
-  for (let k = 0; k < Math.max(1, plan.days.length) && found.size < want.size; k++) {
-    const n = nextSession(plan, sim, { kind: 'khỏe' }, today, scope);
-    if (n.finished) break;
-    for (const t of n.targets) {
-      const key = `${t.exercise}|${goalKey(t)}`;
-      if (want.has(key) && !found.has(key)) found.set(key, t);
-    }
-    sim = [...sim, { id: `~gia-${k}`, planId, index: n.index, date: today, readiness: { kind: 'khỏe' }, exercises: [], status: 'xong', startedAt: Number.MAX_SAFE_INTEGER - 100 + k }];
-  }
+  const found = upcomingTargets(plan, history, today, scope, new Set(want.keys()));
   return [...want.entries()]
     .sort((a, b) => a[1] - b[1])
     .flatMap(([key]) => {
@@ -373,6 +393,71 @@ export function raisedNext(plan: Plan, history: readonly Session[], session: Ses
       if (!t || t.load === null || !t.reasons.some((r) => r.kind === 'tăng')) return [];
       return [{ exercise: t.exercise, text: `${exerciseIn(plan, t.exercise).name} lên ${formatLoad(t.load, t.unit)}` }];
     });
+}
+
+/** Một thay đổi của buổi sau do bản sửa một buổi đã lưu gây ra (khối "Buổi sau đổi theo bản sửa"). */
+export interface EditEffect {
+  exercise: string;
+  name: string;
+  /** Cả dòng, mở đầu bằng tên bài: "Đá đùi máy lên 35 kg", "Đá đùi máy giữ 30 kg", "Hít đất: thử bài khó hơn". */
+  text: string;
+  /**
+   * Lý do, dùng đúng chữ của luật ở đề bài sau bản sửa: "Tăng 5 kg: buổi trước đủ 3 × 15". Đề bài sau bản sửa không có lý do
+   * thì nói lý do đã mất của đề bài trước bản sửa ('Không còn "Tăng 5 kg: buổi trước đủ 3 × 12"'); cả hai không có (chỉ mức làm
+   * việc đổi theo số đã sửa) thì "Theo số đã sửa".
+   */
+  why: string;
+  /** Mũi tên: lên, xuống, hay giữ mức (bản sửa bỏ một lần tăng). */
+  dir: 'lên' | 'xuống' | 'giữ';
+}
+
+/** Lý do đổi mức (hay đổi bài khó hơn) của một đề bài; lý do chung của buổi (mệt, tuần nhẹ) và lý do đổi bài không tính. */
+const LOAD_KINDS: readonly Reason['kind'][] = ['tăng', 'giảm', 'bước lớn', 'nghỉ dài', 'mức cũ', 'biến thể'];
+const loadReason = (t: Target): Reason | undefined => t.reasons.find((r) => LOAD_KINDS.includes(r.kind));
+const hasKind = (t: Target, kind: Reason['kind']): boolean => t.reasons.some((r) => r.kind === kind);
+
+/**
+ * Buổi sau đổi gì khi buổi đã lưu `before` được sửa thành `after` (D-120: đổi mức thì phải nói vì sao). So đề bài lần tập tới của
+ * mọi bài (`upcomingTargets`, sẵn sàng Khỏe, ngày `today`) giữa lịch sử có bản cũ và lịch sử có bản sửa, mỗi bài (cùng khoảng
+ * lần) đổi mức thì một dòng, theo thứ tự lần tập tới. `history`: các buổi đã xong (có hay không có `before` đều được, bản cùng id
+ * bị thay). Không đổi gì: mảng rỗng ("Buổi sau không đổi").
+ */
+export function editEffects(plan: Plan, history: readonly Session[], before: Session, after: Session, today: string, scope?: HistoryScope): EditEffect[] {
+  const rest = history.filter((s) => s.id !== before.id && s.id !== after.id);
+  const old = upcomingTargets(plan, [...rest, before], today, scope);
+  const now = upcomingTargets(plan, [...rest, after], today, scope);
+  const out: EditEffect[] = [];
+  for (const [key, a] of now) {
+    const b = old.get(key);
+    if (!b) continue;
+    const name = exerciseIn(plan, a.exercise).name;
+    const aWhy = loadReason(a);
+    const bWhy = loadReason(b);
+    const why = aWhy ? aWhy.text : bWhy ? `Không còn "${bWhy.text}"` : 'Theo số đã sửa';
+    if (a.unit === 'thân' || (a.load === null && b.load === null)) {
+      // Bài không có mức: chỉ có gợi ý thử bài khó hơn là đổi được.
+      const up = hasKind(a, 'biến thể');
+      if (up === hasKind(b, 'biến thể')) continue;
+      out.push({ exercise: a.exercise, name, text: up ? `${name}: thử bài khó hơn` : `${name}: chưa thử bài khó hơn`, why, dir: up ? 'lên' : 'giữ' });
+      continue;
+    }
+    const same = a.load !== null && b.load !== null ? Math.abs(a.load - b.load) < 1e-9 : a.load === b.load;
+    if (same) continue;
+    if (a.load === null) {
+      out.push({ exercise: a.exercise, name, text: `${name}: chưa có mức`, why, dir: 'giữ' });
+      continue;
+    }
+    // Lên, xuống theo luật của đề bài sau bản sửa. Không luật nào đổi mức mà đề bài trước bản sửa có (bản sửa bỏ một lần tăng
+    // hay giảm, hoặc luật giữ mức vì bước lớn): giữ mức làm việc. Cả hai không có lý do: mức làm việc đổi theo số đã sửa.
+    const lower = b.load !== null && a.load < b.load;
+    let dir: EditEffect['dir'];
+    if (hasKind(a, 'tăng')) dir = 'lên';
+    else if (hasKind(a, 'giảm') || (hasKind(a, 'nghỉ dài') && lower)) dir = 'xuống';
+    else if (aWhy || bWhy) dir = 'giữ';
+    else dir = lower ? 'xuống' : 'lên';
+    out.push({ exercise: a.exercise, name, text: `${name} ${dir} ${formatLoad(a.load, a.unit)}`, why, dir });
+  }
+  return out;
 }
 
 /**

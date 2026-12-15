@@ -6,7 +6,7 @@
  * Buổi "đã tập" là buổi `status === 'xong'`; mỗi thứ tự một buổi (trùng thì buổi bắt đầu sau thắng, như engine.ts).
  */
 import { addDays, diffDays, formatDMShort, weekStart, weekday } from '../dates';
-import { cycleProgress, logGoal, type Goal } from './engine';
+import { cycleProgress, logGoal, ruleSets, type Goal } from './engine';
 import { RULES, type BodyMetric, type Effort, type Exercise, type ExerciseLog, type LoadUnit, type Plan, type PlanDay, type Readiness, type Session, type SetLog } from './types';
 import { regionList } from './view';
 
@@ -66,8 +66,9 @@ const performed = (log: ExerciseLog): boolean => !log.skipped && log.sets.some((
 export interface SessionStats {
   /** Số bài đã tập (không tính bài bỏ, bài không xong hiệp nào). */
   exercises: number;
+  /** Hiệp của đề bài đã tích, của các bài không bỏ. Hiệp thêm không vào tử số lẫn mẫu số, như màn Đang tập (sessionView.ts). */
   setsDone: number;
-  /** Số hiệp của các bài không bỏ. */
+  /** Số hiệp của đề bài của các bài không bỏ. */
   setsTotal: number;
   /** Số phút từ lúc bắt đầu tới lúc xong; null khi không có hoặc vô lý (quên bấm xong, dài hơn 5 giờ). */
   minutes: number | null;
@@ -79,10 +80,10 @@ export function sessionStats(session: Session): SessionStats {
   let setsTotal = 0;
   for (const log of session.exercises) {
     if (log.skipped) continue;
-    const done = log.sets.filter((s) => s.done).length;
-    if (done > 0) exercises++;
-    setsDone += done;
-    setsTotal += log.sets.length;
+    if (log.sets.some((s) => s.done)) exercises++;
+    const planned = log.sets.filter((s) => s.extra !== true);
+    setsDone += planned.filter((s) => s.done).length;
+    setsTotal += planned.length;
   }
   let minutes: number | null = null;
   if (typeof session.finishedAt === 'number' && Number.isFinite(session.finishedAt) && Number.isFinite(session.startedAt)) {
@@ -149,24 +150,28 @@ export interface LogLine {
   name: string;
   /** Tên bài theo lịch khi đã tập bài khác (máy bận, đau). */
   replaced?: string;
-  /** "65 kg × 12, 12, 11"; "" khi bài bỏ. */
+  /** "65 kg × 12, 12, 11"; bài bỏ thì các hiệp đã tích trước khi bỏ ("" khi không có hiệp nào). */
   sets: string;
   effort?: string;
   /** "Bỏ vì đau"… */
   skipped?: string;
 }
 
-/** Từng bài của một buổi thành dòng để hiện, theo thứ tự nhật ký. */
+/**
+ * Từng bài của một buổi thành dòng để hiện, theo thứ tự nhật ký. Bài bỏ giữa chừng vẫn hiện các hiệp đã tích trước khi bỏ (đã
+ * tập là vào lịch sử; luật vẫn coi bài là bỏ), không có câu còn sức.
+ */
 export function sessionLines(plan: Plan, session: Session): LogLine[] {
   return session.exercises.map((log, i) => {
     const ex = exerciseById(plan, log.exercise);
     const line: LogLine = { exercise: ex.id, name: ex.name, sets: '' };
     if (log.planned !== log.exercise) line.replaced = exerciseById(plan, log.planned).name;
+    const sets = log.sets.some((s) => s.done) ? formatSets(log.sets, ex.unit, isTimed(goalOf(plan, session, i))) : '';
+    line.sets = sets;
     if (log.skipped) {
       line.skipped = SKIP_TEXT[log.skipped];
       return line;
     }
-    line.sets = formatSets(log.sets, ex.unit, isTimed(goalOf(plan, session, i)));
     if (log.effort !== undefined && line.sets) line.effort = effortLabel(log.effort);
     return line;
   });
@@ -340,7 +345,8 @@ function pointOf(plan: Plan, session: Session, logIdx: number, ex: Exercise): Ex
     best: Math.max(...sets.map((s) => s.reps)),
     timed,
     bottom,
-    missed: bottom !== null && sets.some((s) => s.reps < bottom),
+    // Hụt đáy chỉ xét hiệp luật chấm (engine.ts `ruleSets`): hiệp thêm ít lần hơn không làm bài thành "đứng mức".
+    missed: bottom !== null && ruleSets(log).some((s) => s.reps < bottom),
   };
   if (log.effort !== undefined) p.effort = effortLabel(log.effort);
   if (log.planned !== log.exercise) p.replaced = exerciseById(plan, log.planned).name;

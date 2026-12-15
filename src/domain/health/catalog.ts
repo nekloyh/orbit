@@ -3,7 +3,7 @@
  * Thuần: không đụng React, Dexie hay DOM. Hình được vẽ ra từ dữ liệu bằng `drawExercise`,
  * không gõ tay chuỗi SVG, để cả bộ cùng một nét và cùng một hệ màu.
  */
-import type { CatalogEntry, Equipment, Region } from './types';
+import type { CatalogEntry, Equipment, Muscle, Region } from './types';
 
 type Pt = readonly [number, number];
 /** Điểm toạ độ, hoặc tên khớp đã khai ở `Pose.j`. */
@@ -181,6 +181,12 @@ interface Def {
   name: string;
   equipment: Equipment;
   regions: Region[];
+  /**
+   * Nhóm cơ chính. Bài nhiều nhóm thì lấy nhóm làm việc nhiều nhất (Đạp đùi, các kiểu squat: đùi trước; hít đất: ngực; kéo cáp
+   * ngang mặt, bay vai sau: vai; duỗi lưng: lưng). Khép hông (cơ khép đùi) không có nhóm riêng: xếp vào mông cạnh Dạng hông,
+   * vì máy bận thì người ta đổi sang máy hông bên cạnh.
+   */
+  group: Muscle;
   cues: string[];
   spec: DrawSpec;
 }
@@ -192,6 +198,7 @@ const DEFS: readonly Def[] = [
     name: 'Đạp đùi máy',
     equipment: 'máy',
     regions: ['gối', 'hông'],
+    group: 'đùi trước',
     cues: ['Lưng áp đệm', 'Không khóa gối', 'Đẩy bằng gót chân'],
     spec: {
       frame: [[[12, 66], [28, 116], [56, 116]], [[56, 122], [114, 122]]],
@@ -219,6 +226,7 @@ const DEFS: readonly Def[] = [
     name: 'Hack squat máy',
     equipment: 'máy',
     regions: ['gối', 'hông'],
+    group: 'đùi trước',
     cues: ['Lưng và vai áp đệm', 'Gối theo hướng mũi chân', 'Xuống tới khi đùi song song'],
     spec: {
       frame: [[[56.5, 128], [13, 8]]],
@@ -244,6 +252,7 @@ const DEFS: readonly Def[] = [
     name: 'Đá đùi máy',
     equipment: 'máy',
     regions: ['gối'],
+    group: 'đùi trước',
     cues: ['Lưng áp đệm', 'Duỗi chậm, không giật', 'Hạ xuống có kiểm soát'],
     spec: {
       frame: [[[25, 56], [25, 104], [50, 104]], [[32, 106], [32, 128]]],
@@ -269,6 +278,7 @@ const DEFS: readonly Def[] = [
     name: 'Móc đùi máy ngồi',
     equipment: 'máy',
     regions: ['gối', 'hông'],
+    group: 'đùi sau',
     cues: ['Lưng áp đệm', 'Kéo gót về phía sau', 'Trả về chậm'],
     spec: {
       frame: [[[25, 56], [25, 104], [46, 104]], [[32, 106], [32, 128]]],
@@ -295,6 +305,7 @@ const DEFS: readonly Def[] = [
     name: 'Nhón bắp chân máy',
     equipment: 'máy',
     regions: ['cổ chân', 'gối'],
+    group: 'bắp chân',
     cues: ['Nhấc gót hết biên độ', 'Dừng một nhịp ở đỉnh', 'Hạ gót chậm'],
     spec: {
       frame: [[[18, 95], [46, 95]], [[30, 95], [30, 128]], [[72, 118], [100, 118]], [[100, 62], [100, 128]]],
@@ -322,6 +333,7 @@ const DEFS: readonly Def[] = [
     name: 'Dạng hông máy',
     equipment: 'máy',
     regions: ['hông'],
+    group: 'mông',
     cues: ['Lưng áp đệm', 'Mở đều hai gối', 'Khép lại chậm'],
     spec: {
       frame: FRONT_FRAME,
@@ -347,6 +359,7 @@ const DEFS: readonly Def[] = [
     name: 'Khép hông máy',
     equipment: 'máy',
     regions: ['hông'],
+    group: 'mông',
     cues: ['Lưng áp đệm', 'Khép đều hai gối', 'Mở ra chậm'],
     spec: {
       frame: FRONT_FRAME,
@@ -372,6 +385,7 @@ const DEFS: readonly Def[] = [
     name: 'Đẩy ngực máy',
     equipment: 'máy',
     regions: ['vai', 'khuỷu'],
+    group: 'ngực',
     cues: ['Lưng áp đệm', 'Vai không nhún', 'Không khóa khuỷu'],
     spec: {
       frame: [[[25, 66], [25, 114], [54, 114]], [[40, 114], [40, 128]]],
@@ -402,6 +416,7 @@ const DEFS: readonly Def[] = [
     name: 'Ép ngực máy',
     equipment: 'máy',
     regions: ['vai', 'khuỷu'],
+    group: 'ngực',
     cues: ['Ngực mở, vai hạ', 'Khuỷu hơi gập', 'Mở tay ra chậm'],
     spec: {
       frame: [[[35, 128], [35, 14], [46, 14]], [[35, 114], [66, 114]], [[54, 114], [54, 128]]],
@@ -429,6 +444,7 @@ const DEFS: readonly Def[] = [
     name: 'Đẩy vai máy',
     equipment: 'máy',
     regions: ['vai', 'khuỷu'],
+    group: 'vai',
     cues: ['Lưng áp đệm', 'Đẩy thẳng lên', 'Không khóa khuỷu'],
     spec: {
       frame: [...SEAT_FRAME, [[72, 128], [72, 28]]],
@@ -456,6 +472,7 @@ const DEFS: readonly Def[] = [
     name: 'Kéo xô máy',
     equipment: 'máy',
     regions: ['lưng trên', 'vai', 'khuỷu'],
+    group: 'lưng',
     cues: ['Ngực ưỡn, vai hạ', 'Kéo bằng khuỷu', 'Thả lên chậm'],
     spec: {
       frame: [[[22, 112], [56, 112]], [[38, 112], [38, 128]], [[58, 97], [91, 97]], [[91, 128], [91, 10]]],
@@ -488,6 +505,7 @@ const DEFS: readonly Def[] = [
     name: 'Chèo máy ngồi',
     equipment: 'máy',
     regions: ['lưng trên', 'vai', 'khuỷu'],
+    group: 'lưng',
     cues: ['Ngực áp đệm', 'Kéo khuỷu ra sau', 'Siết bả vai'],
     spec: {
       frame: [...CHEST_SEAT, [[96, 128], [96, 6], [74.4, 6]]],
@@ -517,6 +535,7 @@ const DEFS: readonly Def[] = [
     name: 'Bay vai sau máy',
     equipment: 'máy',
     regions: ['vai', 'lưng trên'],
+    group: 'vai',
     cues: ['Ngực áp đệm', 'Mở tay ngang vai', 'Không nhún vai'],
     spec: {
       frame: [...CHEST_SEAT, [[96, 128], [96, 20], [40, 20]]],
@@ -545,6 +564,7 @@ const DEFS: readonly Def[] = [
     name: 'Gập bụng máy',
     equipment: 'máy',
     regions: ['lưng dưới'],
+    group: 'bụng',
     cues: ['Gập từ bụng, không kéo tay', 'Thở ra khi gập', 'Về chậm'],
     spec: {
       frame: [...SEAT_FRAME, [[69, 113], [69, 123]]],
@@ -573,6 +593,7 @@ const DEFS: readonly Def[] = [
     name: 'Duỗi lưng máy',
     equipment: 'máy',
     regions: ['lưng dưới', 'hông'],
+    group: 'lưng',
     cues: ['Gập ở hông, lưng thẳng', 'Lên tới thẳng người, không ưỡn', 'Hạ chậm'],
     spec: {
       frame: [
@@ -603,6 +624,7 @@ const DEFS: readonly Def[] = [
     name: 'Kéo xà có trợ lực',
     equipment: 'máy',
     regions: ['lưng trên', 'vai', 'khuỷu'],
+    group: 'lưng',
     cues: ['Kéo cằm qua xà', 'Vai hạ, ngực ưỡn', 'Hạ xuống chậm'],
     spec: {
       frame: [[[100, 128], [100, 23], [54, 23]]],
@@ -632,6 +654,7 @@ const DEFS: readonly Def[] = [
     name: 'Squat máy Smith',
     equipment: 'máy',
     regions: ['gối', 'hông', 'lưng dưới'],
+    group: 'đùi trước',
     cues: ['Chân đặt hơi trước thanh đòn', 'Lưng thẳng, gót đạp sàn', 'Gối theo hướng mũi chân'],
     spec: {
       frame: [[[12, 128], [12, 6]], [[98, 128], [98, 6]]],
@@ -667,6 +690,7 @@ const DEFS: readonly Def[] = [
     name: 'Chèo cáp ngồi',
     equipment: 'cáp',
     regions: ['lưng trên', 'vai', 'khuỷu'],
+    group: 'lưng',
     cues: ['Lưng thẳng', 'Kéo về bụng', 'Siết bả vai'],
     spec: {
       frame: [[[12, 112], [44, 112]], [[28, 112], [28, 128]], [[93, 92], [97, 114], [97, 128]], [[108, 128], [108, 78]]],
@@ -694,6 +718,7 @@ const DEFS: readonly Def[] = [
     name: 'Đẩy tay sau cáp',
     equipment: 'cáp',
     regions: ['khuỷu', 'cổ tay'],
+    group: 'tay sau',
     cues: ['Khuỷu khép sát thân', 'Duỗi hết tay', 'Lên chậm'],
     spec: {
       frame: [[[98, 128], [98, 6], [56, 6]]],
@@ -721,6 +746,7 @@ const DEFS: readonly Def[] = [
     name: 'Cuốn tay trước cáp',
     equipment: 'cáp',
     regions: ['khuỷu', 'cổ tay'],
+    group: 'tay trước',
     cues: ['Khuỷu khép sát thân', 'Không đung đưa người', 'Hạ chậm'],
     spec: {
       frame: [[[98, 128], [98, 84]]],
@@ -748,6 +774,7 @@ const DEFS: readonly Def[] = [
     name: 'Kéo cáp ngang mặt',
     equipment: 'cáp',
     regions: ['vai', 'lưng trên'],
+    group: 'vai',
     cues: ['Kéo về phía mặt', 'Khuỷu cao ngang vai', 'Không ngả người ra sau'],
     spec: {
       frame: [[[98, 128], [98, 24]]],
@@ -776,6 +803,7 @@ const DEFS: readonly Def[] = [
     name: 'Ép ngực cáp',
     equipment: 'cáp',
     regions: ['vai', 'khuỷu'],
+    group: 'ngực',
     cues: ['Khuỷu hơi gập', 'Ôm tay vào giữa', 'Ngực mở khi về'],
     spec: {
       frame: [[[10, 128], [10, 6], [20, 6]], [[100, 128], [100, 6], [90, 6]]],
@@ -804,6 +832,7 @@ const DEFS: readonly Def[] = [
     name: 'Goblet squat',
     equipment: 'tạ đơn',
     regions: ['gối', 'hông', 'lưng dưới'],
+    group: 'đùi trước',
     cues: ['Tạ sát ngực', 'Lưng thẳng', 'Gối theo hướng mũi chân'],
     spec: {
       limbs: [['sh', 'hip'], ['hip', 'kn'], ['kn', 'ank'], ['sh', 'el'], ['el', 'wr']],
@@ -828,6 +857,7 @@ const DEFS: readonly Def[] = [
     name: 'Đẩy ngực tạ đơn trên ghế',
     equipment: 'tạ đơn',
     regions: ['vai', 'khuỷu', 'cổ tay'],
+    group: 'ngực',
     cues: ['Bả vai siết, ép vào ghế', 'Hạ tạ ngang ngực', 'Chân đạp sàn'],
     spec: {
       frame: [[[12, 94], [72, 94]], [[20, 94], [20, 128]], [[66, 94], [66, 128]]],
@@ -854,6 +884,7 @@ const DEFS: readonly Def[] = [
     name: 'Chèo tạ đơn một tay',
     equipment: 'tạ đơn',
     regions: ['lưng trên', 'vai', 'khuỷu'],
+    group: 'lưng',
     cues: ['Lưng phẳng', 'Kéo khuỷu về hông', 'Thả tạ chậm'],
     spec: {
       frame: [[[78, 104], [112, 104]], [[82, 104], [82, 128]], [[108, 104], [108, 128]]],
@@ -879,6 +910,7 @@ const DEFS: readonly Def[] = [
     name: 'Đẩy vai tạ đơn ngồi',
     equipment: 'tạ đơn',
     regions: ['vai', 'khuỷu', 'cổ tay'],
+    group: 'vai',
     cues: ['Lưng áp ghế', 'Đẩy thẳng lên', 'Không ưỡn lưng'],
     spec: {
       frame: SEAT_FRAME,
@@ -904,6 +936,7 @@ const DEFS: readonly Def[] = [
     name: 'Nâng tạ ngang vai',
     equipment: 'tạ đơn',
     regions: ['vai'],
+    group: 'vai',
     cues: ['Khuỷu hơi gập', 'Nâng tới ngang vai', 'Hạ chậm'],
     spec: {
       arrow: [115, 100],
@@ -929,6 +962,7 @@ const DEFS: readonly Def[] = [
     name: 'Cuốn tay tạ đơn',
     equipment: 'tạ đơn',
     regions: ['khuỷu', 'cổ tay'],
+    group: 'tay trước',
     cues: ['Khuỷu khép sát thân', 'Không đung đưa người', 'Hạ chậm'],
     spec: {
       limbs: [...STAND_LIMBS, ...ARM],
@@ -954,6 +988,7 @@ const DEFS: readonly Def[] = [
     name: 'Plank',
     equipment: 'thân người',
     regions: ['lưng dưới', 'vai'],
+    group: 'bụng',
     cues: ['Người thẳng một đường', 'Siết bụng', 'Không võng lưng'],
     spec: {
       limbs: [['ank', 'kn'], ['kn', 'hip'], ['hip', 'sh'], ['sh', 'el'], ['el', 'wr']],
@@ -972,6 +1007,7 @@ const DEFS: readonly Def[] = [
     name: 'Hít đất',
     equipment: 'thân người',
     regions: ['vai', 'khuỷu', 'cổ tay'],
+    group: 'ngực',
     cues: ['Người thẳng một đường', 'Khuỷu chếch khỏi thân', 'Ngực gần sát sàn'],
     spec: {
       limbs: [['ank', 'kn'], ['kn', 'hip'], ['hip', 'sh'], ['sh', 'el'], ['el', 'wr']],
@@ -999,6 +1035,7 @@ export const CATALOG: readonly CatalogEntry[] = DEFS.map((d) => ({
   name: d.name,
   equipment: d.equipment,
   regions: d.regions,
+  group: d.group,
   cues: d.cues,
   svg: drawExercise(d.spec),
 }));

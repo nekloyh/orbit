@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, diffDays } from '../dates';
-import { cycleProgress, firstOfRegion, formatLoad, formatTarget, isBigStep, logGoal, nextSession, painAlertOf, painStreak, swapTarget, warmupHint, warmupHints, workLoad } from './engine';
+import { cycleProgress, dropUntouchedExtras, firstOfRegion, formatLoad, formatTarget, isBigStep, logGoal, nextSession, painAlertOf, painStreak, ruleSets, swapTarget, warmupHint, warmupHints, workLoad } from './engine';
 import { fullPlan, minimalPlan, pretty } from './fixtures/plans';
 import { parsePlan } from './plan';
 import { alternativesOf, moveToEnd, swapLog, targetsForLogs } from './sessionView';
@@ -1697,3 +1697,135 @@ describe('nghỉ dài theo từng bài: bài của buổi B, C cũng giảm mộ
     expect(Object.fromEntries(cuts)).toEqual({ 'dap-dui|10-12': 1, 'xach-ta|10-12': 1, 'ep-nguc|10-12': 1, 'keo-xo|10-12': 1, 'dap-dui|6-8': 1 });
   });
 });
+
+// ——— Chặng 1 (ghi buổi tập): hiệp thêm không bao giờ đổi buổi sau ———
+
+describe('chặng 1: hiệp luật chấm (ruleSets) và hiệp thêm', () => {
+  const at = (history: Session[], p: Plan = plan()) => nextSession(p, history, KHOE, addDays(BASE, 2 * history.length)).targets[0];
+  const extra = (reps: number, load: number | null, done = true): SetLog => ({ reps, load, done, extra: true });
+  const withSets = (l: ExerciseLog, more: SetLog[]): ExerciseLog => ({ ...l, sets: [...l.sets, ...more] });
+
+  it('ruleSets: hiệp đã tích, không phải hiệp thêm, loại thường; dữ liệu hỏng không lỗi', () => {
+    const sets: SetLog[] = [
+      { reps: 12, load: 60, done: true },
+      { reps: 11, load: 60, done: false },
+      { reps: 8, load: 60, done: true, extra: true },
+      { reps: 10, load: 30, done: true, kind: 'khởi động' },
+      { reps: 10, load: 60, done: true, kind: 'thường' },
+      { reps: 6, load: 40, done: true, kind: 'drop' },
+      { reps: 9, load: 60, done: true, kind: 'kiệt' },
+      { reps: 7, load: 60, done: true, extra: false },
+    ];
+    expect(ruleSets({ sets }).map((s) => s.reps)).toEqual([12, 10, 7]);
+    expect(ruleSets({ sets: undefined as unknown as SetLog[] })).toEqual([]);
+    expect(ruleSets(undefined as unknown as ExerciseLog)).toEqual([]);
+    expect(ruleSets({ sets: [null as unknown as SetLog, { reps: 5, load: null, done: true }] })).toEqual([{ reps: 5, load: null, done: true }]);
+  });
+
+  it('dropUntouchedExtras: bỏ hiệp thêm chưa tích và chưa sửa; giữ hiệp thêm đã tích hay đã sửa và mọi hiệp đề bài', () => {
+    const base = log('dap-dui', [[12, 60], [12, 60]]);
+    const l = withSets(base, [{ reps: 12, load: 60, done: false }, extra(12, 60, false), extra(9, 60), { ...extra(10, 60, false), entered: true }]);
+    expect(dropUntouchedExtras(l).sets).toEqual([...base.sets, { reps: 12, load: 60, done: false }, extra(9, 60), { ...extra(10, 60, false), entered: true }]);
+    // Không có gì để bỏ: trả lại đúng nhật ký đưa vào.
+    expect(dropUntouchedExtras(base)).toBe(base);
+    expect(dropUntouchedExtras({ exercise: 'x', planned: 'x', sets: [] })).toEqual({ exercise: 'x', planned: 'x', sets: [] });
+  });
+
+  it('hiệp thêm đủ đỉnh không bù cho hiệp đề bài chưa tích: không tăng', () => {
+    const l = log('dap-dui', [[12, 60], [12, 60]]);
+    const s = session(0, [withSets(l, [{ reps: 12, load: 60, done: false }, extra(12, 60)])]);
+    expect(at([s])).toMatchObject({ load: 60, reasons: [] });
+  });
+
+  it('hiệp thêm hụt đáy không làm GIẢM; hiệp thêm nặng hơn không đổi mức làm việc; "Lần trước" không có hiệp thêm', () => {
+    // Hai buổi đủ đỉnh ở 60 kg, mỗi buổi thêm 4 hiệp 80 kg × 5: tính cả thì mức làm việc 80 và hụt đáy hai buổi liền.
+    const h = [session(0, [withSets(hit('dap-dui', 60), [extra(5, 80), extra(5, 80), extra(5, 80), extra(5, 80)])]), session(1, [withSets(hit('dap-dui', 65), [extra(4, 90), extra(4, 90), extra(4, 90), extra(4, 90)])])];
+    const t = at(h);
+    expect(t).toMatchObject({ load: 70, reasons: [{ kind: 'tăng', text: 'Tăng 5 kg: buổi trước đủ 3 × 12' }] });
+    expect(t.previous).toEqual(rep(3, 12, 65).map(([reps, load]) => ({ reps, load, done: true })));
+    expect(t).toEqual(at([session(0, [hit('dap-dui', 60)]), session(1, [hit('dap-dui', 65)])]));
+  });
+
+  it('bài chỉ có hiệp thêm được tích: không phải một lần tập của bài', () => {
+    const l: ExerciseLog = { exercise: 'dap-dui', planned: 'dap-dui', sets: [{ reps: 12, load: 70, done: false }, extra(12, 70)], effort: 1 };
+    expect(at([session(0, [hit('dap-dui', 60)]), session(1, [l])])).toEqual(at([session(0, [hit('dap-dui', 60)]), session(1, [{ ...l, sets: [l.sets[0]] }])]));
+  });
+
+  it('mức mang từ lịch khác không lấy hiệp thêm', () => {
+    const P2 = plan([day('A', [item('dap-dui', { load: null })])]);
+    const plans = [
+      { id: 'p1', plan: plan() },
+      { id: 'p2', plan: P2 },
+    ];
+    const old = session(5, [withSets(log('dap-dui', rep(3, 12, 70)), [extra(8, 90), extra(8, 90), extra(8, 90), extra(8, 90)])], { id: 'old', planId: 'p1', date: addDays(BASE, -10) });
+    expect(nextSession(P2, [old], KHOE, BASE, { planId: 'p2', plans }).targets[0]).toMatchObject({ load: 70, reasons: [{ kind: 'mức cũ' }] });
+  });
+
+  it('thuộc tính: thêm hiệp thêm bất kỳ vào lịch sử không đổi nextSession hay swapTarget (ngẫu nhiên có hạt giống)', () => {
+    const rng = mulberry32(20261216);
+    const sprinkle = (h: readonly Session[]): Session[] =>
+      h.map((s) => ({
+        ...s,
+        exercises: s.exercises.map((l) =>
+          rng() < 0.5
+            ? l
+            : withSets(
+                l,
+                Array.from({ length: int(rng, 1, 4) }, () => ({
+                  reps: int(rng, 0, 30),
+                  load: rng() < 0.1 ? null : int(rng, 0, 200),
+                  done: rng() < 0.8,
+                  extra: true,
+                  ...(rng() < 0.3 ? { entered: true } : {}),
+                  ...(rng() < 0.2 ? { kind: pick(rng, ['thường', 'khởi động', 'drop', 'kiệt'] as const) } : {}),
+                })),
+              ),
+        ),
+      }));
+    let cases = 0;
+    for (let n = 0; n < 150; n++) {
+      const p = randomPlan(rng);
+      const history: Session[] = [];
+      let date = '2026-01-05';
+      for (let step = 0; step < 25; step++) {
+        date = addDays(date, rng() < 0.1 ? int(rng, 15, 40) : int(rng, 1, 5));
+        const readiness = randomReadiness(rng);
+        const r = nextSession(p, history, readiness, date);
+        const withExtra = sprinkle(history);
+        expect(nextSession(p, withExtra, readiness, date)).toEqual(r);
+        const t = r.targets[0];
+        if (t) {
+          const ctx = { readiness, today: date, why: pick(rng, ['máy bận', 'đau'] as const) };
+          const to = pick(rng, p.exercises).id;
+          expect(swapTarget(p, withExtra, t, to, ctx)).toEqual(swapTarget(p, history, t, to, ctx));
+        }
+        cases++;
+        if (r.finished) break;
+        history.push(session(r.index, r.targets.map((x) => ({ ...perform(rng, p, x), row: x.row })), { id: `x${n}-${step}`, date, readiness, startedAt: step }));
+      }
+    }
+    expect(cases).toBeGreaterThanOrEqual(1000);
+  });
+});
+
+describe('chặng 1: bài lấy từ kho (không có trong lịch)', () => {
+  const noPlank = EXERCISES.filter((e) => e.id !== 'plank');
+
+  it('mục tiêu theo hình kho cùng mã: bài giữ thay dòng có lần thì tính bằng giây, bài hai tư thế thay dòng giữ thì tính bằng lần', () => {
+    const p = plan([day('A', [item('dap-dui'), item('xach-ta', { reps: undefined, sec: 40, load: 20 })])], { exercises: noPlank });
+    const s = session(0, [log('plank', rep(3, 35, null), { planned: 'dap-dui', row: 0 }), log('goblet-squat', rep(3, 10, 12), { planned: 'xach-ta', row: 1 })]);
+    expect(logGoal(p, s, 0)).toEqual({ sets: 3, sec: 30 });
+    expect(logGoal(p, s, 1)).toEqual({ sets: 3, reps: [8, 12] });
+    // Mã không có trong kho: như trước, theo dòng lịch.
+    expect(logGoal(p, session(0, [log('khong-co', rep(3, 10, 12), { planned: 'dap-dui', row: 0 })]), 0)).toEqual({ sets: 3, reps: [10, 12] });
+  });
+
+  it('dòng lịch đã đổi sang bài kho không tăng, và không làm tăng bài theo lịch', () => {
+    const p = plan([day('A', [item('dap-dui')])]);
+    const h = [session(0, [hit('dap-dui', 60)]), session(1, [hit('goblet-squat', 60, { planned: 'dap-dui', row: 0 })])];
+    // Lần tập gần nhất của Đạp đùi vẫn là buổi 0: buổi 1 tập bài khác.
+    expect(at2(p, h)).toMatchObject({ exercise: 'dap-dui', load: 65, previous: rep(3, 12, 60).map(([reps, load]) => ({ reps, load, done: true })) });
+  });
+});
+
+const at2 = (p: Plan, history: Session[]) => nextSession(p, history, KHOE, addDays(BASE, 2 * history.length)).targets[0];

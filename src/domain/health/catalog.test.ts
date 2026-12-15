@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOG, CATALOG_IDS, CATALOG_SPECS, catalogEntry } from './catalog';
-import { EQUIPMENTS, REGIONS } from './types';
+import { EQUIPMENTS, MUSCLES, REGIONS } from './types';
 
 const HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140">';
 const COLOURS = new Set(['#dfdcd4', '#a5a7b8', '#17172b', '#0f7553']);
@@ -13,6 +13,14 @@ describe('kho hình bài tập', () => {
     expect(CATALOG).toHaveLength(30);
     expect(CATALOG_IDS.size).toBe(30);
     for (const e of CATALOG) expect(e.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+  });
+
+  it('mỗi bài một nhóm cơ chính trong MUSCLES; nhóm nào cũng có bài; nhóm vai như trang phác mục 6', () => {
+    for (const e of CATALOG) expect(MUSCLES, e.id).toContain(e.group);
+    for (const m of MUSCLES) expect(CATALOG.some((e) => e.group === m), m).toBe(true);
+    expect(CATALOG.filter((e) => e.group === 'vai').map((e) => e.id)).toEqual(['day-vai-may', 'bay-vai-sau-may', 'keo-mat-cap', 'day-vai-ta-don', 'nang-ta-ngang-vai']);
+    expect(catalogEntry('hit-dat')?.group).toBe('ngực');
+    expect(catalogEntry('moc-dui-may')?.group).toBe('đùi sau');
   });
 
   it('catalogEntry tra đúng bài, id lạ trả undefined', () => {

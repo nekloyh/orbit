@@ -8,14 +8,26 @@ import { nextSession, swapTarget, warmupHints, type HistoryScope } from './engin
 import { prefillLog } from './storeCore';
 import type { Effort, Exercise, ExerciseLog, LoadUnit, MachineSetup, Plan, Session, SetLog, Target } from './types';
 
+export { dropUntouchedExtras } from './engine';
+
 /** Dòng nhật ký của bài bị bỏ vì đau lúc bắt đầu (không hiệp nào): app không hiện, nhật ký vẫn giữ để chép cho Claude. */
 export function isEngineDropped(log: ExerciseLog): boolean {
   return log.skipped === 'đau' && log.sets.length === 0;
 }
 
 /**
+ * Lịch sử "trước" một buổi, để tính lại đề bài như lúc buổi đó bắt đầu: buổi cùng lịch có thứ tự nhỏ hơn, buổi của lịch khác
+ * bắt đầu sớm hơn. Không gồm chính buổi đó (cùng id), mọi trạng thái giữ nguyên (nơi dùng tự lọc buổi đã xong). Buổi đang tập
+ * thì gần như là cả lịch sử; buổi cũ mở để sửa thì không thấy chính nó và các buổi sau nó.
+ */
+export function historyBefore(history: readonly Session[], session: Session): Session[] {
+  return history.filter((s) => s.id !== session.id && (s.planId === session.planId ? s.index < session.index : s.startedAt < session.startedAt));
+}
+
+/**
  * Đề bài của từng dòng nhật ký (cùng thứ tự `session.exercises`), null khi không có: bài bị bỏ lúc bắt đầu, hay đề bài
- * không còn tính lại được (chu kỳ đã đủ buổi, thứ tự buổi đã đổi).
+ * không còn tính lại được (chu kỳ đã đủ buổi, thứ tự buổi đã đổi). Chỉ dùng lịch sử trước buổi (`historyBefore`), nên buổi cũ
+ * mở để sửa có lại đúng đề bài của nó.
  * Nhật ký có `row` thì ghép với đề bài cùng `row`. Dữ liệu cũ không có `row`: ghép theo bài theo lịch (`planned`), trong số đề
  * bài chưa ghép của cùng `planned` ưu tiên cái có cùng số hiệp với dòng nhật ký, rồi lấy cái đầu tiên.
  * Dòng đã đổi bài thay thế (`exercise` khác đề bài) thì đề bài tính lại bằng `swapTarget` cho đúng bài đang tập.
@@ -23,7 +35,7 @@ export function isEngineDropped(log: ExerciseLog): boolean {
  * mức từ lịch khác sang.
  */
 export function targetsForLogs(plan: Plan, history: readonly Session[], session: Session, plans?: HistoryScope['plans']): (Target | null)[] {
-  const finished = history.filter((s) => s.status === 'xong');
+  const finished = historyBefore(history, session).filter((s) => s.status === 'xong');
   const scope: HistoryScope = { planId: session.planId, plans };
   const next = nextSession(plan, finished, session.readiness, session.date, scope);
   const pool = next.finished || next.index !== session.index ? [] : [...next.targets];
@@ -69,12 +81,19 @@ export function visibleIndexes(session: Session): number[] {
 
 export type LogStatus = 'xong' | 'dở' | 'chưa' | 'bỏ';
 
-/** `xong`: mọi hiệp đã tích; `dở`: có hiệp tích, có hiệp chưa; `chưa`: chưa hiệp nào; `bỏ`: đã bỏ bài. */
+/** Hiệp làm thêm ngoài số hiệp của đề bài ("+ Thêm hiệp"). */
+const isExtra = (s: SetLog): boolean => s.extra === true;
+
+/**
+ * `xong`: mọi hiệp của đề bài đã tích (hiệp thêm chưa tích không làm bài thành dở); `dở`: có hiệp tích, có hiệp đề bài chưa;
+ * `chưa`: chưa hiệp nào; `bỏ`: đã bỏ bài.
+ */
 export function logStatus(log: ExerciseLog): LogStatus {
   if (log.skipped) return 'bỏ';
-  const done = log.sets.filter((s) => s.done).length;
-  if (log.sets.length > 0 && done === log.sets.length) return 'xong';
-  return done > 0 ? 'dở' : 'chưa';
+  const planned = log.sets.filter((s) => !isExtra(s));
+  const base = planned.length > 0 ? planned : log.sets;
+  if (base.length > 0 && base.every((s) => s.done)) return 'xong';
+  return log.sets.some((s) => s.done) ? 'dở' : 'chưa';
 }
 
 /** Vị trí (trong `visibleIndexes`) của bài đầu tiên chưa xong và chưa bỏ; tập hết rồi thì bài cuối. */
@@ -120,25 +139,18 @@ export function alternativesOf(plan: Plan, session: Session, li: number): Exerci
 }
 
 /**
- * Vì sao không đổi được bài thay thế, để mục "Đổi bài thay thế" mờ đi kèm lý do; đổi được thì null. Thứ tự: đã bỏ bài, đã tích
- * hiệp, không có đề bài (`hasTarget` false: không tính lại được đề bài, hiếm), lịch không ghi bài thay thế nào, mọi bài thay
- * thế đều đã có trong buổi ("Cầu mông đã có trong buổi").
+ * Vì sao không đổi được bài, để mục "Đổi bài" mờ đi kèm lý do; đổi được thì null. Thứ tự: đã bỏ bài, đã tích hiệp, không có đề
+ * bài (`hasTarget` false: không tính lại được đề bài, hiếm). Không còn phụ thuộc bài thay thế của lịch: bài nào trong kho cũng
+ * đổi được (bảng Đổi bài tự đánh dấu bài đã có trong buổi). `_plan` giữ lại cho chỗ gọi cũ.
  */
-export function swapBlock(plan: Plan, session: Session, li: number, hasTarget = true): string | null {
+export function swapBlock(_plan: Plan, session: Session, li: number, hasTarget = true): string | null {
   const log = session.exercises[li];
   if (!log) return 'Không đổi được lúc này';
   if (log.skipped) return 'Đã bỏ bài này';
   const done = log.sets.filter((s) => s.done).length;
   if (done > 0) return `Đã tích ${done} hiệp`;
   if (!hasTarget) return 'Không đổi được lúc này';
-  if (alternativesOf(plan, session, li).length > 0) return null;
-  const cur = plan.exercises.find((e) => e.id === log.exercise);
-  const known = (cur?.alternatives ?? []).flatMap((id) => {
-    const ex = id === log.exercise ? undefined : plan.exercises.find((e) => e.id === id);
-    return ex ? [ex] : [];
-  });
-  if (known.length === 0) return 'Lịch không có bài thay thế';
-  return `${known.map((e) => e.name).join(', ')} đã có trong buổi`;
+  return null;
 }
 
 /**
@@ -160,12 +172,64 @@ export function swapLog(session: Session, li: number, target: Target): Session {
 /** Tích hoặc bỏ tích một hiệp. */
 export function toggleSet(session: Session, li: number, j: number): Session {
   return mapLog(session, li, (l) => {
-    // Bỏ tích hiệp cuối thì câu "Còn sức mấy lần?" biến mất, nên câu trả lời cũ cũng bỏ.
+    // Bỏ tích hiệp cuối của đề bài thì câu "Còn sức mấy lần?" biến mất, nên câu trả lời cũ cũng bỏ. Hiệp thêm không đụng tới câu này.
     const sets = l.sets.map((s, k) => (k === j ? { ...s, done: !s.done } : s));
     const next: ExerciseLog = { ...l, sets };
-    if (!sets[sets.length - 1]?.done) delete next.effort;
+    const last = lastPlannedIndex(next);
+    if (last < 0 || !sets[last].done) delete next.effort;
     return next;
   });
+}
+
+// ───────────────────────── Hiệp thêm ─────────────────────────
+
+/** Trần số hiệp của một bài trong buổi, kể cả hiệp thêm (lịch tối đa 10 hiệp một dòng). Tới trần thì "+ Thêm hiệp" không thêm nữa. */
+export const LOG_SETS_MAX = 20;
+
+/** Chỉ số hiệp cuối của đề bài (không phải hiệp thêm); không có thì -1. Câu "Còn sức mấy lần?" bám vào hiệp này. */
+export function lastPlannedIndex(log: Pick<ExerciseLog, 'sets'>): number {
+  const sets = Array.isArray(log?.sets) ? log.sets : [];
+  for (let j = sets.length - 1; j >= 0; j--) if (!isExtra(sets[j])) return j;
+  return -1;
+}
+
+/**
+ * Câu hỏi sau hiệp cuối của đề bài: "Sau hiệp 3, còn sức mấy lần?" khi hiệp đó đã tích (hiệp thêm sau nó không đổi câu hỏi);
+ * chưa tới lúc hỏi, hay bài đã bỏ, thì null.
+ */
+export function effortQuestion(log: ExerciseLog): string | null {
+  if (log.skipped) return null;
+  const j = lastPlannedIndex(log);
+  return j >= 0 && log.sets[j].done ? `Sau hiệp ${j + 1}, còn sức mấy lần?` : null;
+}
+
+/**
+ * "+ Thêm hiệp": thêm một hiệp thêm (`extra`) ở cuối bài, chép mức và số lần của hàng ngay trên, chưa tích và chưa sửa (số gợi
+ * ý, màu xám). Bài đã bỏ, bài không có hiệp nào, hay đã tới `LOG_SETS_MAX`: trả lại đúng buổi cũ.
+ */
+export function addSet(session: Session, li: number): Session {
+  const log = session.exercises[li];
+  const above = log?.sets.at(-1);
+  if (!log || log.skipped || !above || log.sets.length >= LOG_SETS_MAX) return session;
+  return mapLog(session, li, (l) => ({ ...l, sets: [...l.sets, { reps: above.reps, load: above.load, done: false, extra: true }] }));
+}
+
+/**
+ * "Bớt": bỏ hàng cuối nếu đó là hiệp thêm. `removed` là hiệp vừa bỏ (hiệp đã tích thì màn báo "Đã bớt hiệp 4 · Hoàn tác"; số
+ * hiệp là số hiệp còn lại + 1), null khi hàng cuối là hiệp của đề bài (không bớt được) và buổi giữ nguyên.
+ */
+export function removeLastExtra(session: Session, li: number): { session: Session; removed: SetLog | null } {
+  const log = session.exercises[li];
+  const last = log?.sets.at(-1);
+  if (!log || !last || !isExtra(last)) return { session, removed: null };
+  return { session: mapLog(session, li, (l) => ({ ...l, sets: l.sets.slice(0, -1) })), removed: last };
+}
+
+/** "Xóa hiệp này" ở bảng của một hiệp thêm: bỏ hiệp j nếu đó là hiệp thêm; hiệp của đề bài không xóa được (buổi giữ nguyên). */
+export function removeSet(session: Session, li: number, j: number): Session {
+  const set = session.exercises[li]?.sets[j];
+  if (!set || !isExtra(set)) return session;
+  return mapLog(session, li, (l) => ({ ...l, sets: l.sets.filter((_, k) => k !== j) }));
 }
 
 /**
@@ -223,12 +287,14 @@ export interface SessionStats {
   /** Số bài đã tập: không bỏ, có ít nhất một hiệp tích. Cùng cách đếm với Nhật ký buổi (progress.ts), để số lúc lưu khớp số ở tab Lịch. */
   exercises: number;
   skipped: number;
+  /** Hiệp của đề bài đã tích, của các bài không bỏ. Hiệp thêm không vào tử số lẫn mẫu số ("9/18 hiệp"). */
   setsDone: number;
+  /** Số hiệp của đề bài của các bài không bỏ. */
   setsTotal: number;
   minutes: number;
 }
 
-/** Số liệu cho dòng tóm tắt lúc xong buổi. Phút tính từ lúc bắt đầu, tối thiểu 1. */
+/** Số liệu cho dòng tóm tắt lúc xong buổi và dòng thứ hai của đầu màn. Phút tính từ lúc bắt đầu, tối thiểu 1. */
 export function sessionStats(session: Session, now: number): SessionStats {
   const logs = session.exercises.filter((l) => !isEngineDropped(l));
   const kept = logs.filter((l) => !l.skipped);
@@ -236,10 +302,27 @@ export function sessionStats(session: Session, now: number): SessionStats {
   return {
     exercises: kept.filter((l) => l.sets.some((x) => x.done)).length,
     skipped: logs.length - kept.length,
-    setsDone: kept.reduce((n, l) => n + l.sets.filter((s) => s.done).length, 0),
-    setsTotal: kept.reduce((n, l) => n + l.sets.length, 0),
+    setsDone: kept.reduce((n, l) => n + l.sets.filter((s) => s.done && !isExtra(s)).length, 0),
+    setsTotal: kept.reduce((n, l) => n + l.sets.filter((s) => !isExtra(s)).length, 0),
     minutes: Number.isFinite(minutes) ? minutes : 1,
   };
+}
+
+/** Quá bấy nhiêu phút kể từ lúc bắt đầu thì đầu màn ghi giờ bắt đầu thay số phút (quên bấm Xong, tập tiếp buổi tối). */
+export const HEAD_CLOCK_AFTER_MIN = 180;
+
+/**
+ * Dòng thứ hai của đầu màn Đang tập: "9/18 hiệp · 21 phút". Dưới một phút: "· vừa bắt đầu"; quá 3 giờ: "· từ 18:05" (`clock`
+ * viết giờ phút của một mốc ms theo giờ máy), vì số phút lúc đó không còn nghĩa. Phút làm tròn như `sessionStats`, để số trên
+ * đầu màn khớp số của bảng Xong buổi. Đồng hồ máy chạy lùi thì "vừa bắt đầu"; mốc hỏng thì chỉ còn số hiệp.
+ */
+export function headLine(st: Pick<SessionStats, 'setsDone' | 'setsTotal'>, startedAt: number, now: number, clock: (ms: number) => string): string {
+  const sets = `${st.setsDone}/${st.setsTotal} hiệp`;
+  const ms = now - startedAt;
+  if (!Number.isFinite(ms)) return sets;
+  if (ms < 60_000) return `${sets} · vừa bắt đầu`;
+  if (ms > HEAD_CLOCK_AFTER_MIN * 60_000) return `${sets} · từ ${clock(startedAt)}`;
+  return `${sets} · ${Math.max(1, Math.round(ms / 60_000))} phút`;
 }
 
 /** "5 bài · 14/15 hiệp · 42 phút" (thêm "· bỏ 1 bài" khi có bài bị bỏ). */
@@ -304,6 +387,15 @@ export function formatPrev(prev: SetLog | undefined, unit: LoadUnit, isSec: bool
 export function formatClock(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Giờ nghỉ của một bài: số người dùng đã nhớ cho bài đang tập (`MachineSetup.restSec`, từ bảng Giờ nghỉ), không có thì số của
+ * lịch (`Target.restSec`).
+ */
+export function restFor(target: Pick<Target, 'exercise' | 'restSec'>, setups: readonly MachineSetup[]): number {
+  const own = setups.find((s) => s.exercise === target.exercise)?.restSec;
+  return typeof own === 'number' && Number.isInteger(own) && own >= 0 ? own : target.restSec;
 }
 
 /** Dòng "ghế 4 · đệm đùi 3" của số chỉnh máy đã ghi, theo thứ tự chỗ chỉnh; chưa có số nào thì null. */

@@ -3,7 +3,7 @@
  * (./store.ts, v0.17.0 – v0.17.4, nay chỉ còn làm đường lui khi chưa chép được dữ liệu sang IndexedDB). Giao diện gọi qua
  * `healthStore` của ./store.ts, không gọi thẳng hai bản này.
  */
-import type { HealthData, HealthExport, StoredPlan } from '../../domain/health/storeCore';
+import type { HealthData, HealthExport, PrefsPatch, StoredPlan } from '../../domain/health/storeCore';
 import type { BodyMetric, MachineSetup, NextSession, Plan, Readiness, Session } from '../../domain/health/types';
 
 /**
@@ -89,6 +89,17 @@ export interface HealthStore {
    * (vừa đưa lại, hay vốn còn đó); false khi không đưa lại được: lịch đã bị xóa, hay chỗ của buổi đã có một buổi khác.
    */
   restoreSession(session: Session): Promise<boolean>;
+  /**
+   * Sửa một buổi đã lưu (luật ở storeCore.editSession): hiệp, câu trả lời "Còn sức", ngày tập trong storeCore.editableDates.
+   * Trả bản trước và bản sau khi sửa (không đổi gì thì `after` là `before`). Đang tập dở một buổi, buổi không còn, số sai hay
+   * ngày ngoài khoảng: HealthDataError, không ghi gì.
+   */
+  editSession(session: Session): Promise<{ before: Session; after: Session }>;
+  /**
+   * Hoàn tác lần sửa có `editedAt` (`after.editedAt` của editSession): đưa lại `before`. Trả true khi kho là `before` sau lệnh
+   * (vừa hoàn tác, hay đã hoàn tác rồi); false khi không hoàn tác được: buổi đã xóa, đã sửa lần nữa, đang tập dở một buổi.
+   */
+  revertEdit(before: Session, editedAt: number): Promise<boolean>;
 
   /** Cân nặng, mới nhất trước. */
   metrics(): BodyMetric[];
@@ -96,8 +107,13 @@ export interface HealthStore {
   addMetric(input: { date: string; kg: number }): Promise<BodyMetric>;
   deleteMetric(id: string): Promise<void>;
   setups(): MachineSetup[];
-  /** Nhớ số chỉnh máy của một bài ({ ghế: '5' }); ô trống bị bỏ. */
+  /** Nhớ số chỉnh máy của một bài ({ ghế: '5' }); ô trống bị bỏ. Giữ các lựa chọn khác của bài (như savePrefs với `values`). */
   saveSetup(exercise: string, values: Record<string, string>): Promise<void>;
+  /**
+   * Đổi lựa chọn riêng của một bài: số chỉnh máy, giờ nghỉ nhớ, ghi chú ghim, đơn vị và bước của bài kho (storeCore.PrefsPatch;
+   * trường không có thì giữ, `null` thì xóa). Số sai: HealthDataError, không ghi gì.
+   */
+  savePrefs(exercise: string, patch: PrefsPatch): Promise<void>;
 
   /** Toàn bộ kho thành một đối tượng JSON (bản sao), kèm bản gốc các phần hỏng còn giữ (`rawBroken`). */
   exportAll(): HealthExport;

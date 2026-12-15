@@ -467,6 +467,23 @@ export function createDexieHealthStore(
         return r.ok;
       });
     },
+    editSession(session) {
+      const input = copy(session);
+      return enqueue(async () => {
+        // Một giao dịch, kiểm `rev`: chỉ dòng của buổi đã sửa trong workouts và dòng rev.
+        const r = core.editSession(d(), input, now());
+        if (r.data !== d()) await commit(r.data);
+        return { before: r.before, after: r.after };
+      });
+    },
+    revertEdit(before, editedAt) {
+      const input = copy(before);
+      return enqueue(async () => {
+        const r = core.revertEdit(d(), input, editedAt);
+        if (r.data !== d()) await commit(r.data);
+        return r.ok;
+      });
+    },
 
     metrics: () => core.sortedMetrics(d()),
     addMetric(input) {
@@ -482,6 +499,10 @@ export function createDexieHealthStore(
     saveSetup(exercise, values) {
       const input = copy(values);
       return enqueue(() => commit(core.saveSetup(d(), exercise, input)));
+    },
+    savePrefs(exercise, patch) {
+      const input = copy(patch);
+      return enqueue(() => commit(core.updatePrefs(d(), exercise, input)));
     },
 
     exportAll: () => core.exportAll(d(), broken),

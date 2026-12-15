@@ -91,8 +91,12 @@ function ownGoal(plan: Plan, exId: string): { timed: boolean; item?: PlanItem } 
     const it = d.items.find((x) => x.exercise === exId);
     if (it) return { timed: isTimedGoal(it), item: it };
   }
-  const img = plan.exercises.find((e) => e.id === exId)?.image;
-  const spec = img?.kind === 'catalog' ? CATALOG_SPECS.get(img.id) : undefined;
+  // Bài của lịch: theo hình kho nó ghi. Bài không có trong lịch (bài lấy từ kho, mã là mã kho): theo hình kho cùng mã, để
+  // nhật ký đọc bằng lịch đã lưu (chưa ghép bài kho) vẫn ra cùng mục tiêu như lúc tập.
+  const known = plan.exercises.find((e) => e.id === exId);
+  const img = known?.image;
+  const specId = img?.kind === 'catalog' ? img.id : known ? undefined : exId;
+  const spec = specId === undefined ? undefined : CATALOG_SPECS.get(specId);
   return spec ? { timed: spec.poses.length === 1 } : null;
 }
 
@@ -120,7 +124,28 @@ function sameRange(a: Pick<Goal, 'reps' | 'sec'>, b: Pick<Goal, 'reps' | 'sec'>)
   return !b.reps && a.sec === b.sec;
 }
 
-/** Một "lần tập" của một bài: buổi đã xong có nhật ký bài đó, không bỏ, có ít nhất một hiệp xong, cùng khoảng lần. */
+/**
+ * Hiệp luật được chấm: đã tích, không phải hiệp thêm (`extra`), loại thường (không có `kind`, hoặc `thường`). Hiệp thêm, hiệp
+ * khởi động, drop… vẫn nằm trong nhật ký và lịch sử, nhưng không bao giờ đổi đề bài buổi sau: không đếm vào đủ hiệp để TĂNG,
+ * không kéo mức xuống khi GIẢM, không vào "Lần trước". Dữ liệu cũ không có hai trường này thì như trước: mọi hiệp đã tích.
+ */
+export function ruleSets(log: Pick<ExerciseLog, 'sets'>): SetLog[] {
+  if (!Array.isArray(log?.sets)) return [];
+  return log.sets.filter((s) => s?.done === true && s.extra !== true && (s.kind === undefined || s.kind === 'thường'));
+}
+
+/**
+ * Bỏ các hiệp thêm chưa tích và chưa sửa số (người dùng chạm "+ Thêm hiệp" rồi không làm): lúc lưu buổi, chúng không phải dữ liệu.
+ * Hiệp thêm đã tích hoặc đã sửa số, và mọi hiệp của đề bài, giữ nguyên. Không có gì để bỏ thì trả lại đúng nhật ký đưa vào.
+ * Nằm ở đây (không ở sessionView.ts) để storeCore.ts dùng được mà không nhập vòng; sessionView.ts xuất lại.
+ */
+export function dropUntouchedExtras(log: ExerciseLog): ExerciseLog {
+  if (!Array.isArray(log?.sets)) return log;
+  const sets = log.sets.filter((s) => !(s?.extra === true && s.done !== true && s.entered !== true));
+  return sets.length === log.sets.length ? log : { ...log, sets };
+}
+
+/** Một "lần tập" của một bài: buổi đã xong có nhật ký bài đó, không bỏ, có ít nhất một hiệp được chấm (`ruleSets`), cùng khoảng lần. */
 interface Time {
   session: Session;
   log: ExerciseLog;
@@ -207,7 +232,7 @@ function timesOf(plan: Plan, finished: Session[], exerciseId: string, goal: Goal
       if (r < 0) return;
       const g = storedGoal(plan, items[r], log);
       if (!sameRange(g, goal)) return;
-      const done = log.sets.filter((s) => s.done);
+      const done = ruleSets(log);
       if (sameDay && r === prefer.row) {
         own = true;
         found = done.length > 0 ? { session, log, done, sets: g.sets } : null;
@@ -338,7 +363,7 @@ function carriedLoad(t: Today, ex: Exercise, goal: Goal): { load: number; from?:
     for (let i = s.exercises.length - 1; i >= 0; i--) {
       const log = s.exercises[i];
       if (log.exercise !== id || log.skipped) continue;
-      const load = workLoad(log.sets.filter((x) => x.done));
+      const load = workLoad(ruleSets(log));
       if (load === null) continue;
       const g = logGoal(other, s, i);
       if (!g) continue;
@@ -362,6 +387,7 @@ function progress(t: Today, ex: Exercise, goal: Goal, fallback: number | null, a
   // Lần tập gần nhất của bài: lần gần nhất cùng khoảng lần ở lịch này (mức gốc lấy từ đó), hay lần ở lịch khác nếu mới hơn.
   const breakDays = longBreakOf(t, laterDate(last?.session.date ?? null, lastElsewhere(t, ex)));
   const up = allowUp && breakDays === null;
+  // "Lần trước" chỉ gồm hiệp được chấm (`ruleSets`, qua `timesOf`): hiệp thêm của lần trước không thành hàng gợi ý hôm nay.
   const previous = last ? last.done.map((s) => ({ reps: s.reps, load: s.load, done: s.done })) : [];
   const reasons: Reason[] = [];
   const when = RULES.confirmSessions === 1 ? 'buổi trước' : `${countWord(RULES.confirmSessions)} buổi liền`;
@@ -511,7 +537,8 @@ function longBreakOf(t: Today, since: string | null): number | null {
 }
 
 /**
- * Ngày gần nhất bài `ex` được tập (không bỏ, ít nhất một hiệp xong, khoảng lần nào cũng được) ở buổi đã xong của lịch khác.
+ * Ngày gần nhất bài `ex` được tập (không bỏ, ít nhất một hiệp xong, khoảng lần nào cũng được, kể cả hiệp thêm: đã tập là đã
+ * tập) ở buổi đã xong của lịch khác.
  * Mã của bài trong lịch đó theo `matchExercise`; lịch không có trong `plans` thì theo đúng mã. Không có thì null.
  */
 function lastElsewhere(t: Today, ex: Exercise): string | null {

@@ -587,3 +587,44 @@ describe('một bài hai dòng trong một buổi: điểm của buổi là dòn
     expect(exerciseProgress(body, [s])[0]).toMatchObject({ metric: 'reps', values: [15] });
   });
 });
+
+// ——— Chặng 1 (ghi buổi tập): hiệp thêm, bài bỏ giữa chừng ———
+
+describe('chặng 1: hiệp thêm và bài bỏ giữa chừng trong Nhật ký buổi', () => {
+  const extra = (reps: number, load: number | null, done = true): SetLog => ({ reps, load, done, extra: true });
+
+  it('tóm tắt buổi: hiệp thêm không vào tử số lẫn mẫu số; bài bỏ không tính; số bài vẫn đếm bài đã tập', () => {
+    const s = session(0, '2026-12-07', [
+      log('dap-dui', [...sets([60], [12, 12, 11]), extra(10, 60), extra(8, 60, false)]),
+      log('keo-xo', [...sets([7], [10, 9]), ...sets([7], [8], false), extra(6, 7)]),
+      log('plank', sets([null], [30, 30]), { skipped: 'đau' }),
+    ]);
+    expect(sessionStats(s)).toEqual({ exercises: 2, setsDone: 5, setsTotal: 6, minutes: 42 });
+    expect(sessionStatsText(s)).toBe('2 bài · 5/6 hiệp · 42 phút');
+  });
+
+  it('bài bỏ sau khi đã tích hiệp: dòng vẫn ghi các hiệp đã tích, kèm lý do bỏ, không có câu còn sức', () => {
+    const s = session(0, '2026-12-07', [log('dap-dui', [...sets([15], [8]), ...sets([15], [8, 8], false)], { skipped: 'đau', effort: 1 }), log('plank', [], { skipped: 'khác' })]);
+    expect(sessionLines(makePlan(), s)).toEqual([
+      { exercise: 'dap-dui', name: 'Đạp đùi máy', sets: '15 kg × 8', skipped: 'Bỏ vì đau' },
+      { exercise: 'plank', name: 'Plank', sets: '', skipped: 'Bỏ qua' },
+    ]);
+  });
+
+  it('hiệp thêm vẫn hiện trong dòng của bài (đã tập là vào lịch sử)', () => {
+    const s = session(0, '2026-12-07', [log('dap-dui', [...sets([60], [12, 12, 12]), extra(10, 60), extra(9, 60, false)])]);
+    expect(sessionLines(makePlan(), s)[0].sets).toBe('60 kg × 12, 12, 12, 10');
+  });
+
+  it('"đứng mức" chỉ xét hiệp luật chấm: hiệp thêm ít lần hơn không làm bài thành hụt đáy', () => {
+    const h = [
+      session(0, '2026-12-07', [log('dap-dui', [...sets([60], [12, 11, 10]), extra(5, 60)])]),
+      session(2, '2026-12-14', [log('dap-dui', [...sets([60], [12, 12, 10]), extra(6, 60)])]),
+    ];
+    const p = exerciseProgress(makePlan(), h).find((x) => x.exercise.id === 'dap-dui')!;
+    expect(p.points.map((x) => x.missed)).toEqual([false, false]);
+    expect(p.stalled).toBe(false);
+    const missed = [session(0, '2026-12-07', [log('dap-dui', sets([60], [12, 9, 9]))]), session(2, '2026-12-14', [log('dap-dui', sets([60], [11, 9, 8]))])];
+    expect(exerciseProgress(makePlan(), missed).find((x) => x.exercise.id === 'dap-dui')!.stalled).toBe(true);
+  });
+});

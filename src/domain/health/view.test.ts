@@ -10,6 +10,7 @@ import {
   dayTitle,
   doneSummary,
   droppedNote,
+  editEffects,
   estimateMinutes,
   exerciseSvg,
   formatDayLabel,
@@ -26,8 +27,10 @@ import {
   sessionDayLine,
   sessionSummary,
   setupText,
+  targetKey,
   targetNotes,
   todayState,
+  upcomingTargets,
   weekStrip,
 } from './view';
 
@@ -456,5 +459,91 @@ describe('lời lưu ý của Claude trên Hôm nay (cycleNote)', () => {
   it('không có ghi chú, hay ghi chú chỉ có khoảng trắng: không có dòng', () => {
     expect(cycleNote({}, [])).toBeNull();
     expect(cycleNote({ notes: '   ' }, [])).toBeNull();
+  });
+});
+
+// ——— Chặng 1 (ghi buổi tập): kỷ lục ở dòng Đã xong, buổi sau đổi theo bản sửa ———
+
+describe('chặng 1: dòng Đã xong có số kỷ lục', () => {
+  it('"Buổi B · 6 bài · 48 phút · 2 kỷ lục"; 0 hay không đưa thì không nói', () => {
+    expect(doneSummary('Buổi B', { exercises: 6, minutes: 48 }, 2)).toBe('Buổi B · 6 bài · 48 phút · 2 kỷ lục');
+    expect(doneSummary('Buổi B', { exercises: 6, minutes: null }, 1)).toBe('Buổi B · 6 bài · 1 kỷ lục');
+    expect(doneSummary('Buổi B', { exercises: 6, minutes: 48 }, 0)).toBe('Buổi B · 6 bài · 48 phút');
+    expect(doneSummary('Buổi B', { exercises: 6, minutes: 48 })).toBe('Buổi B · 6 bài · 48 phút');
+    expect(doneSummary('Buổi B', { exercises: 6, minutes: 48 }, Number.NaN)).toBe('Buổi B · 6 bài · 48 phút');
+  });
+});
+
+describe('chặng 1: đề bài lần tập tới của mọi bài (upcomingTargets)', () => {
+  const P = plan();
+
+  it('đi một vòng các buổi của lịch: buổi kế tiếp rồi các buổi sau, mỗi bài (cùng khoảng lần) một đề bài', () => {
+    const h = [session(0, '2026-12-14', [done('dap-dui', 10, 5), done('da-dui', 10, 50)])];
+    const up = upcomingTargets(P, h, '2026-12-16');
+    expect([...up.keys()]).toEqual(['ep-nguc|r10-12', 'keo-xo|r10-12', 'dap-dui|r10-12', 'da-dui|r10-12']);
+    expect(up.get('da-dui|r10-12')).toMatchObject({ load: 50, reasons: [] });
+    expect(targetKey({ exercise: 'plank', sec: 40 })).toBe('plank|s40');
+    // Chỉ cần vài khóa: đủ thì dừng.
+    expect([...upcomingTargets(P, h, '2026-12-16', undefined, new Set(['keo-xo|r10-12'])).keys()]).toEqual(['keo-xo|r10-12']);
+  });
+});
+
+describe('chặng 1: buổi sau đổi theo bản sửa (editEffects)', () => {
+  const P = plan();
+  // Buổi A (14/12) và buổi B (16/12); hôm nay 18/12, buổi kế tiếp là buổi A.
+  const a0 = session(0, '2026-12-14', [done('dap-dui', 10, 5), done('da-dui', 12, 50)].map((l, i) => (i === 1 ? { ...l, sets: l.sets.map((x, j) => (j === 2 ? { ...x, reps: 11 } : x)) } : l)));
+  const b1 = session(1, '2026-12-16', [done('ep-nguc', 10, 50), done('keo-xo', 10, 40)]);
+  const TODAY = '2026-12-18';
+  const setReps = (s: Session, li: number, reps: number[]): Session => ({ ...s, exercises: s.exercises.map((l, i) => (i === li ? { ...l, sets: l.sets.map((x, j) => ({ ...x, reps: reps[j] ?? x.reps })) } : l)), editedAt: 1 });
+
+  it('sửa cho đủ đỉnh: "Đá đùi máy lên 55 kg", dùng đúng chữ lý do của luật', () => {
+    const after = setReps(a0, 1, [12, 12, 12]);
+    expect(editEffects(P, [a0, b1], a0, after, TODAY)).toEqual([{ exercise: 'da-dui', name: 'Đá đùi máy', text: 'Đá đùi máy lên 55 kg', why: 'Tăng 5 kg: buổi trước đủ 3 × 12', dir: 'lên' }]);
+    // Lịch sử chưa có bản cũ cũng được (bản cùng id bị thay).
+    expect(editEffects(P, [b1], a0, after, TODAY)).toEqual(editEffects(P, [a0, b1], a0, after, TODAY));
+  });
+
+  it('sửa bỏ một lần tăng: giữ mức, nói lý do đã mất', () => {
+    const full = setReps(a0, 1, [12, 12, 12]);
+    expect(editEffects(P, [full, b1], full, a0, TODAY)).toEqual([{ exercise: 'da-dui', name: 'Đá đùi máy', text: 'Đá đùi máy giữ 50 kg', why: 'Không còn "Tăng 5 kg: buổi trước đủ 3 × 12"', dir: 'giữ' }]);
+  });
+
+  it('sửa buổi cũ hơn làm hết GIẢM: giữ mức', () => {
+    const miss = (s: Session) => setReps(s, 1, [9, 9, 9]);
+    const old = miss(a0);
+    const a2 = miss({ ...a0, id: 'a2', index: 2, date: '2026-12-18', startedAt: a0.startedAt + 4 * 86_400_000 });
+    const b3 = { ...b1, id: 'b3', index: 3, date: '2026-12-20' };
+    const h = [old, b1, a2, b3];
+    expect(upcomingTargets(P, h, '2026-12-22').get('da-dui|r10-12')).toMatchObject({ load: 45, reasons: [{ kind: 'giảm' }] });
+    const fixed = setReps(old, 1, [12, 12, 12]);
+    expect(editEffects(P, h, old, fixed, '2026-12-22')).toEqual([{ exercise: 'da-dui', name: 'Đá đùi máy', text: 'Đá đùi máy giữ 50 kg', why: 'Không còn "Giảm 5 kg: hai buổi liền chưa đủ 10 lần"', dir: 'giữ' }]);
+  });
+
+  it('sửa mức làm việc: buổi sau theo số đã sửa', () => {
+    const heavier = { ...a0, exercises: a0.exercises.map((l, i) => (i === 1 ? { ...l, sets: l.sets.map((x) => ({ ...x, load: 52.5, entered: true })) } : l)) };
+    expect(editEffects(P, [a0, b1], a0, heavier, TODAY)).toEqual([{ exercise: 'da-dui', name: 'Đá đùi máy', text: 'Đá đùi máy lên 52,5 kg', why: 'Theo số đã sửa', dir: 'lên' }]);
+  });
+
+  it('không đổi gì cho buổi sau: mảng rỗng; thêm hiệp thêm cũng không đổi gì', () => {
+    expect(editEffects(P, [a0, b1], a0, setReps(a0, 1, [12, 11, 10]), TODAY)).toEqual([]);
+    const withExtra = { ...a0, exercises: a0.exercises.map((l) => ({ ...l, sets: [...l.sets, { reps: 15, load: 80, done: true, extra: true }] })) };
+    expect(editEffects(P, [a0, b1], a0, withExtra, TODAY)).toEqual([]);
+    expect(editEffects(P, [a0, b1], a0, a0, TODAY)).toEqual([]);
+  });
+
+  it('đổi ngày buổi cuối thành có kỳ nghỉ dài: mỗi bài giảm một dòng, theo thứ tự lần tập tới', () => {
+    const a = session(0, '2026-11-20', [done('dap-dui', 10, 5), done('da-dui', 10, 50)]);
+    const b = session(1, '2026-12-02', [done('ep-nguc', 10, 50), done('keo-xo', 10, 40)]);
+    const moved = { ...b, date: '2026-11-21', startedAt: b.startedAt - 11 * 86_400_000 };
+    expect(editEffects(P, [a, b], b, moved, '2026-12-10')).toEqual([
+      { exercise: 'da-dui', name: 'Đá đùi máy', text: 'Đá đùi máy xuống 45 kg', why: 'Giảm còn 45 kg: nghỉ 19 ngày', dir: 'xuống' },
+      { exercise: 'ep-nguc', name: 'Ép ngực máy', text: 'Ép ngực máy xuống 45 kg', why: 'Giảm còn 45 kg: nghỉ 19 ngày', dir: 'xuống' },
+      { exercise: 'keo-xo', name: 'Kéo xô máy', text: 'Kéo xô máy xuống 35 kg', why: 'Giảm còn 35 kg: nghỉ 19 ngày', dir: 'xuống' },
+    ]);
+  });
+
+  it('chu kỳ đã đủ buổi: không còn buổi sau, không có gì để nói', () => {
+    const short = plan({ weeks: 1, schedule: { daysPerWeek: 2, weekdays: [1, 4] } });
+    expect(editEffects(short, [a0, b1], a0, setReps(a0, 1, [12, 12, 12]), TODAY)).toEqual([]);
   });
 });

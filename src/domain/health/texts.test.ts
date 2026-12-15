@@ -698,3 +698,60 @@ describe('v0.17.4: bốn lời nhờ viết lịch dùng chung luật, kho hình
     }
   });
 });
+
+describe('chặng 1: nhật ký chép cho Claude có bài kho ngoài lịch, hiệp thêm, ghi chú ghim, bài bỏ giữa chừng', () => {
+  const s4: Session = {
+    id: 's4', planId: 'p', index: 3, date: '2026-12-21', readiness: { kind: 'khỏe' }, status: 'xong', startedAt: 9, finishedAt: 10,
+    exercises: [
+      {
+        exercise: 'dap-dui-may', planned: 'dap-dui-may', row: 0,
+        sets: [{ reps: 12, load: 7, done: true }, { reps: 12, load: 7, done: true }, { reps: 12, load: 7, done: true }, { reps: 8, load: 6, done: true, extra: true }, { reps: 8, load: 6, done: false, extra: true, entered: true }],
+      },
+      { exercise: 'keo-mat-cap', planned: 'keo-xo-cap', row: 1, sets: [{ reps: 12, load: 10, done: true }, { reps: 12, load: 10, done: true }, { reps: 11, load: 10, done: true }] },
+      { exercise: 'plank', planned: 'plank', row: 2, skipped: 'đau', sets: [{ reps: 20, load: null, done: true }, { reps: 30, load: null, done: false }] },
+    ],
+  };
+  const prefs: MachineSetup[] = [
+    { exercise: 'dap-dui-may', values: { ghế: '4' }, note: 'Hạ chậm,\n không bật gối' },
+    { exercise: 'keo-mat-cap', values: {}, unit: 'nấc', step: 1 },
+  ];
+  const text = exportLog({ plan, sessions: [...sessions, s4], metrics: [], setups: prefs });
+
+  it('bài kho ngoài lịch: tên của kho, "(id, bài ngoài lịch, mã kho)", đơn vị theo lựa chọn riêng; lịch chép kèm vẫn là lịch gốc', () => {
+    expect(text).toContain('- Kéo cáp ngang mặt (keo-mat-cap, bài ngoài lịch, mã kho)\n  Số buổi tập: 1\n  Mức: nấc 10 (không đổi)');
+    expect(text).toContain('  21/12 10×12,12,11 (thay Kéo xô cáp)');
+    expect(text).toContain('Đổi sang bài khác: 1 lần (máy bận 1)');
+    const m = /```json\n([\s\S]*?)\n```/.exec(text)!;
+    expect(JSON.parse(m[1]).exercises.map((e: { id: string }) => e.id)).toEqual(['dap-dui-may', 'keo-xo-cap', 'plank']);
+  });
+
+  it('hiệp thêm đã tích chép sau hiệp đề bài "+ thêm"; mức của buổi theo hiệp đề bài; hiệp thêm chưa tích không chép', () => {
+    expect(text).toContain('  21/12 7×12,12,12 + thêm 6×8\n');
+    expect(text).toContain('Mức: nấc 6 → nấc 7');
+  });
+
+  it('ghi chú ghim của bài: một dòng riêng sau số chỉnh máy, gộp khoảng trắng', () => {
+    expect(text).toContain('  Chỉnh máy: ghế 4\n  Ghi chú bài này: Hạ chậm, không bật gối\n');
+    expect(exportLog({ plan, sessions, metrics: [], setups })).not.toContain('Ghi chú bài này');
+  });
+
+  it('bài bỏ giữa chừng vẫn chép các hiệp đã tích trước khi bỏ, kèm lý do; vẫn đếm vào số lần bỏ bài', () => {
+    expect(text).toContain('- Plank (plank)\n  Số buổi tập: 3');
+    expect(text).toContain('  21/12 20 giây (bỏ dở vì đau)');
+    expect(text).toContain('Bỏ bài: 2 lần (đau 2)');
+    expect(text).not.toContain('undefined');
+  });
+
+  it('lời nhờ sửa lịch: đơn vị của bài kho theo `ctx.setups`, không chép số chỉnh máy hay ghi chú ghim', () => {
+    const withPrefs = reviseRequest(plan, [...sessions, s4], 'khác', undefined, { setups: prefs });
+    expect(withPrefs).toContain('Mức: nấc 10 (không đổi)');
+    expect(withPrefs).not.toContain('Chỉnh máy');
+    expect(withPrefs).not.toContain('Ghi chú bài này');
+    expect(reviseRequest(plan, [...sessions, s4], 'khác')).toContain('Mức: 10 kg (không đổi)');
+  });
+
+  it('logIssues tính cả hiệp đã tích của bài bỏ giữa chừng', () => {
+    const noLoad: Session = { ...s4, id: 's5', index: 4, exercises: [{ exercise: 'keo-xo-cap', planned: 'keo-xo-cap', skipped: 'máy bận', sets: [{ reps: 10, load: null, done: true }] }] };
+    expect(logIssues(plan, [noLoad]).map((x) => x.text)).toEqual(['Kéo xô cáp: 1 buổi chưa ghi mức']);
+  });
+});
