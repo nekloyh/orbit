@@ -4,7 +4,8 @@
  * (lời chê số một của app tự chỉnh là "đổi tạ mà không nói vì sao").
  *
  * Năm luật: TĂNG (đủ đỉnh khoảng lần), GIẢM (hụt đáy nhiều buổi liền), SẴN SÀNG (mệt bớt hiệp, đau đổi bài),
- * TUẦN NHẸ (bớt hiệp), NGHỈ DÀI (giảm tạ buổi quay lại). Hai luật chạm nhau thì chọn phía an toàn: tạ thấp hơn, ít hiệp hơn.
+ * TUẦN NHẸ (bớt hiệp), NGHỈ DÀI (giảm tạ một lần, ở lần đầu mỗi bài được tập lại sau kỳ nghỉ). Hai luật chạm nhau thì chọn phía
+ * an toàn: tạ thấp hơn, ít hiệp hơn.
  */
 import { diffDays } from '../dates';
 import { CATALOG_SPECS } from './catalog';
@@ -302,6 +303,8 @@ interface Progress {
   load: number | null;
   previous: SetLog[];
   reasons: Reason[];
+  /** Kỳ nghỉ dài (số ngày) mà bài chưa được tập lại kể từ đó (`longBreakOf`); không có thì null. */
+  breakDays: number | null;
 }
 
 /** Hai khoảng lần khác nhau cách nhau bao nhiêu lần (chồng lên nhau là 0); khác kiểu (lần với giây) hay khác số giây là vô cùng. */
@@ -350,11 +353,15 @@ function carriedLoad(t: Today, ex: Exercise, goal: Goal): { load: number; from?:
 /**
  * TĂNG, GIẢM và gợi ý biến thể cho một bài, từ lịch sử cùng khoảng lần của chính bài đó. Mức gốc: mức làm việc của lần gần
  * nhất có ghi mức; chưa có thì `fallback` (mức của lịch); lịch cũng trống thì mức mang sang từ lịch khác (`carriedLoad`).
+ * Bài chưa được tập lại sau một kỳ nghỉ dài (`breakDays`) thì không TĂNG, không gợi ý biến thể; `buildTarget` giảm mức.
  */
 function progress(t: Today, ex: Exercise, goal: Goal, fallback: number | null, allowUp: boolean, prefer: RowRef): Progress {
   const { plan, finished } = t;
   const times = timesOf(plan, finished, ex.id, goal, prefer);
   const last = times.at(-1);
+  // Lần tập gần nhất của bài: lần gần nhất cùng khoảng lần ở lịch này (mức gốc lấy từ đó), hay lần ở lịch khác nếu mới hơn.
+  const breakDays = longBreakOf(t, laterDate(last?.session.date ?? null, lastElsewhere(t, ex)));
+  const up = allowUp && breakDays === null;
   const previous = last ? last.done.map((s) => ({ reps: s.reps, load: s.load, done: s.done })) : [];
   const reasons: Reason[] = [];
   const when = RULES.confirmSessions === 1 ? 'buổi trước' : `${countWord(RULES.confirmSessions)} buổi liền`;
@@ -363,9 +370,9 @@ function progress(t: Today, ex: Exercise, goal: Goal, fallback: number | null, a
   if (ex.unit === 'thân') {
     // Bài thân người không có mức tạ; chạm đỉnh thì gợi ý biến thể khó hơn, không tự đổi bài.
     const next = ex.next ? plan.exercises.find((e) => e.id === ex.next) : undefined;
-    const sets = allowUp && goal.reps && next ? hitTop(plan, times, goal, null) : null;
+    const sets = up && goal.reps && next ? hitTop(plan, times, goal, null) : null;
     if (next && sets !== null) reasons.push({ kind: 'biến thể', text: `Thử "${next.name}": ${when} đủ ${verified(sets)}` });
-    return { load: null, previous, reasons };
+    return { load: null, previous, reasons, breakDays };
   }
 
   let base: number | null = null;
@@ -379,7 +386,7 @@ function progress(t: Today, ex: Exercise, goal: Goal, fallback: number | null, a
       reasons.push({ kind: 'mức cũ', text: `Mức từ chu kỳ trước${from}` });
     }
   }
-  if (base === null) return { load: null, previous, reasons };
+  if (base === null) return { load: null, previous, reasons, breakDays };
   const step = isLoad(ex.step) ? ex.step : 0;
   let load = base;
   const missed = step > 0 ? missedBottom(times, goal) : null;
@@ -391,8 +398,8 @@ function progress(t: Today, ex: Exercise, goal: Goal, fallback: number | null, a
     }
   } else if (missed === 'graced') {
     // Không có ân hạn thì đã giảm: nói lý do giữ mức (giảm được thì mới nói). Nghỉ dài có lý do giảm riêng, nên không nói "Giữ".
-    if (base > step && !t.longBreak) reasons.push({ kind: 'bước lớn', text: `Giữ ${formatLoad(base, ex.unit)}: buổi đầu sau khi tăng bước lớn được hụt tới ${RULES.bigStepGrace} lần` });
-  } else if (step > 0 && allowUp) {
+    if (base > step && breakDays === null) reasons.push({ kind: 'bước lớn', text: `Giữ ${formatLoad(base, ex.unit)}: buổi đầu sau khi tăng bước lớn được hụt tới ${RULES.bigStepGrace} lần` });
+  } else if (step > 0 && up) {
     // Bước lớn (5 kg trên 40 kg): cần đủ đỉnh nhiều lần liền hơn mới tăng.
     const big = isBigStep(step, base);
     const need = big ? RULES.bigStepConfirm : RULES.confirmSessions;
@@ -405,7 +412,7 @@ function progress(t: Today, ex: Exercise, goal: Goal, fallback: number | null, a
       reasons.push({ kind: 'bước lớn', text: `Giữ ${formatLoad(base, ex.unit)}: bước ${formatStep(step, ex.unit)} là bước lớn, cần đủ đỉnh ${countWord(need)} buổi liền` });
     }
   }
-  return { load, previous, reasons };
+  return { load, previous, reasons, breakDays };
 }
 
 /** Bài không có trong danh sách bài (bộ đọc đã chặn; phòng hờ): không tăng giảm, không vùng đau. */
@@ -443,8 +450,11 @@ interface Today {
   deload: boolean;
   tired: boolean;
   pain: Region[];
-  longBreak: boolean;
-  breakDays: number;
+  today: string;
+  /** Ngày của các buổi đã xong trên mọi lịch (buổi của lịch này và `others`), mỗi ngày một lần, cũ trước: để tìm kỳ nghỉ. */
+  dates: string[];
+  /** Ngày tập gần nhất của từng bài ở lịch khác (`lastElsewhere`), tính một lần. */
+  elsewhere: Map<string, string | null>;
   byId: Map<string, Exercise>;
 }
 
@@ -452,11 +462,10 @@ function todayOf(plan: Plan, history: readonly Session[], readiness: Readiness, 
   const { mine, others } = splitHistory(history, scope);
   const finished = finishedSessions(mine);
   const index = nextIndex(finished);
-  // Nghỉ tính từ ngày tập gần nhất (ngày lớn nhất) trên mọi lịch, không theo thứ tự buổi. Hôm nay sớm hơn ngày đó thì không phải nghỉ dài.
-  const lastDate = [...finished, ...others].reduce<string | null>((m, s) => (m === null || s.date > m ? s.date : m), null);
+  // Kỳ nghỉ tính theo ngày của buổi trên mọi lịch, không theo thứ tự buổi (`longBreakOf`).
+  const dates = [...new Set([...finished, ...others].map((s) => s.date))].sort();
   const plans = new Map<string, Plan>();
   for (const p of scope?.plans ?? []) if (!plans.has(p.id)) plans.set(p.id, p.plan);
-  const breakDays = lastDate === null ? 0 : diffDays(today, lastDate);
   const byId = new Map<string, Exercise>();
   for (const e of plan.exercises) if (!byId.has(e.id)) byId.set(e.id, e);
   return {
@@ -469,10 +478,58 @@ function todayOf(plan: Plan, history: readonly Session[], readiness: Readiness, 
     deload: plan.deloadWeeks.includes(weekOf(plan, index)),
     tired: readiness.kind === 'mệt',
     pain: readiness.kind === 'đau' ? readiness.regions : [],
-    longBreak: lastDate !== null && breakDays > RULES.longBreakDays,
-    breakDays,
+    today,
+    dates,
+    elsewhere: new Map(),
     byId,
   };
+}
+
+const laterDate = (a: string | null, b: string | null): string | null => (a === null ? b : b === null || a >= b ? a : b);
+
+/**
+ * Luật NGHỈ DÀI của một bài: quãng dài nhất không có buổi nào (buổi đã xong của mọi lịch, D-121) giữa `since`, lần tập gần nhất
+ * của bài, và hôm nay; quãng đó quá `RULES.longBreakDays` ngày thì trả số ngày của nó, không thì null. Bài chưa tập lần nào
+ * (`since` null) tính từ buổi gần nhất, tức chỉ buổi quay lại.
+ * Nhờ vậy mỗi bài giảm đúng một lần sau kỳ nghỉ, ở lần đầu nó được tập lại, kể cả khi đó là buổi B hay C của tuần quay lại: tập
+ * rồi thì quãng tính từ lần đó, không còn kỳ nghỉ nào ở giữa. Ngưỡng vẫn là ngưỡng của một kỳ nghỉ: nghỉ 10 ngày thì không giảm
+ * dù bài đã 17 ngày chưa tập, và bài của lịch xoay vòng thưa (một bài ba tuần mới tới lượt) không bị giảm mãi khi người tập không nghỉ.
+ */
+function longBreakOf(t: Today, since: string | null): number | null {
+  const from = since ?? t.dates.at(-1);
+  if (from === undefined || !(from < t.today)) return null;
+  let prev = from;
+  let gap = 0;
+  for (const d of t.dates) {
+    if (d <= from) continue;
+    if (d > t.today) break;
+    gap = Math.max(gap, diffDays(d, prev));
+    prev = d;
+  }
+  gap = Math.max(gap, diffDays(t.today, prev));
+  return gap > RULES.longBreakDays ? gap : null;
+}
+
+/**
+ * Ngày gần nhất bài `ex` được tập (không bỏ, ít nhất một hiệp xong, khoảng lần nào cũng được) ở buổi đã xong của lịch khác.
+ * Mã của bài trong lịch đó theo `matchExercise`; lịch không có trong `plans` thì theo đúng mã. Không có thì null.
+ */
+function lastElsewhere(t: Today, ex: Exercise): string | null {
+  const known = t.elsewhere.get(ex.id);
+  if (known !== undefined) return known;
+  const idIn = new Map<string, string | null>();
+  let last: string | null = null;
+  for (const s of t.others) {
+    if (last !== null && s.date <= last) continue;
+    if (!idIn.has(s.planId)) {
+      const other = t.plans.get(s.planId);
+      idIn.set(s.planId, other ? (matchExercise(ex, t.plan, other)?.id ?? null) : ex.id);
+    }
+    const id = idIn.get(s.planId);
+    if (id && s.exercises.some((l) => l.exercise === id && !l.skipped && l.sets.some((x) => x.done))) last = s.date;
+  }
+  t.elsewhere.set(ex.id, last);
+  return last;
 }
 
 const exerciseOf = (t: Today, id: string): Exercise => t.byId.get(id) ?? unknownExercise(id);
@@ -494,22 +551,22 @@ function setsReason(kind: 'tuần nhẹ' | 'mệt', sets: number, planSets: numb
 /**
  * Đề bài của dòng lịch thứ `row` hôm nay, tập bằng bài `ex` (bài theo lịch hoặc bài thay thế). `first`: lý do đổi bài nếu có.
  * Bài thay thế dùng số hiệp của dòng lịch, khoảng lần (hay số giây) theo `goalFor`, mức tạ và lần trước của chính nó, và
- * không bao giờ TĂNG.
+ * không bao giờ TĂNG. Nghỉ dài tính riêng cho bài đang tập (`longBreakOf`), lý do ghi số ngày của kỳ nghỉ đó.
  */
 function buildTarget(t: Today, row: number, planned: Exercise, ex: Exercise, first: Reason[]): Target {
   const item = dayAt(t.plan, t.index).items[row];
   const goal = goalFor(t.plan, item, ex.id);
   const substitute = ex.id !== planned.id;
-  const allowUp = !t.tired && !t.deload && !t.longBreak && !substitute && !hurts(t, planned);
+  const allowUp = !t.tired && !t.deload && !substitute && !hurts(t, planned);
   const p = progress(t, ex, goal, substitute ? null : item.load, allowUp, { day: dayIndexOf(t.plan, t.index), row });
   const reasons: Reason[] = [...first, ...p.reasons];
 
   let load = p.load;
-  if (t.longBreak && load !== null && ex.unit !== 'thân') {
+  if (p.breakDays !== null && load !== null && ex.unit !== 'thân') {
     const before = load;
     load = afterBreak(load, isLoad(ex.step) ? ex.step : 0);
     const what = formatLoad(load, ex.unit);
-    reasons.push({ kind: 'nghỉ dài', text: `${load < before ? `Giảm còn ${what}` : `Giữ ${what}, tập nhẹ tay`}: nghỉ ${t.breakDays} ngày` });
+    reasons.push({ kind: 'nghỉ dài', text: `${load < before ? `Giảm còn ${what}` : `Giữ ${what}, tập nhẹ tay`}: nghỉ ${p.breakDays} ngày` });
   }
 
   let sets = goal.sets;

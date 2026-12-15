@@ -1,12 +1,15 @@
-/** Gói 0 (PLAN §7): 7 điểm phải thử trên iPhone thật, chạy ngay trong app. */
+/** Gói 0 (PLAN §7): 7 điểm phải thử trên iPhone thật, chạy ngay trong app. v0.17.5: một dòng về lần chuyển dữ liệu Sức khỏe (M-32). */
+import { useLiveQuery } from 'dexie-react-hooks';
 import { type ReactNode, useEffect, useState } from 'react';
 import { APP_VERSION, isIOS, isStandalone } from '../../app/env';
 import { canShareFiles, shareOrDownload } from '../../app/files';
 import { useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
+import type { HealthMeta } from '../../domain/health/types';
 import { formatNumber } from '../../domain/money';
 import { updateSettings } from '../../db/repo';
+import { db } from '../../db/schema';
 import { Button, Card } from '../../ui/controls';
 import { Page } from '../../ui/Page';
 
@@ -24,6 +27,21 @@ function Check({ n, title, ok, children }: { n: number; title: string; ok: boole
       <div className="mt-1.5 space-y-2 text-[13px] text-muted">{children}</div>
     </Card>
   );
+}
+
+type Migration = Extract<HealthMeta, { key: 'migration' }>;
+
+/** Dòng về lần chuyển dữ liệu Sức khỏe từ localStorage sang IndexedDB (dấu `migration` của healthMeta). */
+function migrationText(m: Migration | null | undefined): string {
+  if (m === undefined) return 'Dữ liệu Sức khỏe: đang đọc…';
+  if (m === null) return 'Dữ liệu Sức khỏe: chưa chuyển sang IndexedDB, còn ở localStorage (chưa có trong file sao lưu).';
+  const when = new Date(m.at).toLocaleString('vi-VN');
+  if (m.state === 'none') return `Dữ liệu Sức khỏe: ở IndexedDB; không có dữ liệu cũ cần chuyển (${when}).`;
+  if (m.state === 'skipped') return `Dữ liệu Sức khỏe: ở IndexedDB; không chép dữ liệu cũ vì kho mới đã có dữ liệu (${when}), dữ liệu cũ vẫn còn ở localStorage.`;
+  const counts = Object.entries(m.counts ?? {})
+    .map(([k, v]) => `${k} ${v}`)
+    .join(', ');
+  return `Dữ liệu Sức khỏe: đã chuyển từ localStorage sang IndexedDB lúc ${when}${m.appVersion ? ` (bản ${m.appVersion})` : ''}${counts ? ` · ${counts}` : ''}${m.broken ? ` · giữ ${m.broken} phần hỏng` : ''}.`;
 }
 
 function readInsets() {
@@ -56,6 +74,12 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
   }, []);
 
   const marker = settings?.diagMarker;
+  const migration = useLiveQuery(() =>
+    db.healthMeta.get('migration').then(
+      (m) => (m?.key === 'migration' ? m : null),
+      () => null,
+    ),
+  );
   return (
     <Page title="Kiểm tra thiết bị" onBack={onBack}>
       <div className="space-y-3">
@@ -64,6 +88,9 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
         </p>
         <p className="text-[13px] text-muted" data-testid="diag-viewport">
           Khổ màn {window.innerWidth} × {window.innerHeight} điểm · tỷ lệ điểm ảnh {window.devicePixelRatio}
+        </p>
+        <p className="text-[13px] text-muted" data-testid="diag-health-migration">
+          {migrationText(migration)}
         </p>
 
         <Check n={1} title="Chạy dạng app đã cài" ok={isStandalone()}>

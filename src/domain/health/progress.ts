@@ -347,6 +347,13 @@ function pointOf(plan: Plan, session: Session, logIdx: number, ex: Exercise): Ex
   return p;
 }
 
+/** Điểm `a` nặng hơn `b` (cùng buổi): mức cao hơn (không ghi mức là thấp nhất), cùng mức thì số lần (hay giây) cao hơn. */
+function heavier(a: ExercisePoint, b: ExercisePoint): boolean {
+  const la = a.load ?? -Infinity;
+  const lb = b.load ?? -Infinity;
+  return la > lb || (la === lb && a.best > b.best);
+}
+
 function valueText(metric: Metric, unit: LoadUnit, v: number): string {
   if (metric === 'sec') return `${num(v)} giây`;
   if (metric === 'reps') return `${num(v)} lần`;
@@ -372,9 +379,11 @@ export function exerciseProgress(plan: Plan, history: readonly Session[]): Exerc
       const p = pointOf(plan, s, i, exerciseById(plan, log.exercise));
       if (!p) return;
       const list = points.get(log.exercise) ?? [];
-      // Một bài hai dòng trong một buổi (hai khoảng lần): lấy dòng cuối, mỗi buổi một điểm.
-      if (list.at(-1)?.index === p.index) list[list.length - 1] = p;
-      else list.push(p);
+      // Một bài hai dòng trong một buổi (6–8 lần 80 kg và 12–15 lần 50 kg): mỗi buổi một điểm, là dòng nặng hơn (cùng mức thì
+      // dòng nhiều lần hơn). Không theo thứ tự nhật ký: "làm sau" dời dòng nặng xuống cuối thì điểm vẫn vậy.
+      const cur = list.at(-1);
+      if (cur?.index !== p.index) list.push(p);
+      else if (heavier(p, cur)) list[list.length - 1] = p;
       points.set(log.exercise, list);
     });
   }

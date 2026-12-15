@@ -190,8 +190,9 @@ function weekdayInline(date: string): string {
   return name.startsWith('Thứ') ? name.replace('Thứ', 'thứ') : name;
 }
 
-/** "thứ Năm 24/12", "Chủ nhật 27/12" (khác năm với `today` thì thêm năm): ngày của buổi tới. */
+/** "thứ Năm 24/12", "Chủ nhật 27/12" (khác năm với `today` thì thêm năm), "hôm nay": ngày của buổi tới. */
 export function dayDate(date: string, today: string): string {
+  if (date === today) return 'hôm nay';
   return `${weekdayInline(date)} ${formatDMShort(date, today)}`;
 }
 
@@ -228,8 +229,10 @@ export interface TodayState {
   /** `start`: hôm nay tập (hoặc đang tập dở). `done`: đã lưu xong một buổi hôm nay. `rest`: hôm nay không phải thứ tập. */
   kind: TodayKind;
   /**
-   * Ngày của buổi tới. `start`: hôm nay. `done`, `rest`: thứ tập đầu tiên sau hôm nay; tiến độ đếm theo số buổi nên chỉ cần thứ
-   * tập kế tiếp, không cần biết buổi trước tập vào thứ nào. Lịch không ghi thứ (`done`): null.
+   * Ngày của buổi tới. `start`: hôm nay. `rest`: thứ tập đầu tiên sau hôm nay. `done`: hôm nay nếu hôm nay là thứ tập mà chưa có
+   * buổi nào tính cho hôm nay (`trainedDates`: buổi vừa xong là buổi hôm qua lưu sau nửa đêm), không thì thứ tập đầu tiên sau hôm
+   * nay. Tiến độ đếm theo số buổi nên chỉ cần thứ tập kế tiếp, không cần biết buổi trước tập vào thứ nào. Lịch không ghi thứ
+   * (`done`): null.
    */
   nextDate: string | null;
   /** Buổi đã xong hôm nay (buổi xong sau cùng nếu có nhiều), khi `done`. */
@@ -239,16 +242,31 @@ export interface TodayState {
 const finishedAt = (s: Session): number => (typeof s.finishedAt === 'number' && Number.isFinite(s.finishedAt) ? s.finishedAt : Number.isFinite(s.startedAt) ? s.startedAt : -Infinity);
 
 /**
+ * Ngày đã tập: ngày của mỗi buổi đã xong (`date`, ngày bắt đầu buổi), kể cả buổi lưu sau nửa đêm. Dải 7 ngày và buổi tới của
+ * Hôm nay cùng dùng luật này, nên buổi thứ Hai lưu lúc 00:40 thứ Ba là buổi thứ Hai ở cả hai nơi: thứ Ba (nếu là thứ tập) vẫn còn
+ * buổi của nó, không bị giấu sau "Tập sớm" trong khi dải vẫn ghi thứ Ba chưa tập.
+ */
+export function trainedDates(sessions: readonly Session[]): Set<string> {
+  return new Set(sessions.filter((s) => s.status === 'xong').map((s) => s.date));
+}
+
+/**
  * Trạng thái của màn Hôm nay từ lịch, các buổi của lịch đang dùng (kể cả buổi đang tập) và hôm nay. Buổi đang tập dở thì luôn
- * `start` (để Tiếp tục buổi); đã lưu xong một buổi hôm nay thì `done`; hôm nay không thuộc `schedule.weekdays` thì `rest`; còn lại
- * `start`. Lịch không ghi thứ thì không bao giờ `rest`. "Tập sớm" là lựa chọn của màn hình, không nằm ở đây.
+ * `start` (để Tiếp tục buổi); đã lưu xong một buổi hôm nay (kể cả buổi lưu sau nửa đêm, D-123) thì `done`; hôm nay không thuộc
+ * `schedule.weekdays` thì `rest`; còn lại `start`. Lịch không ghi thứ thì không bao giờ `rest`. "Tập sớm" là lựa chọn của màn
+ * hình, không nằm ở đây.
  */
 export function todayState(plan: Pick<Plan, 'schedule'>, sessions: readonly Session[], today: string): TodayState {
   if (sessions.some((s) => s.status === 'đang tập')) return { kind: 'start', nextDate: today, session: null };
-  // Buổi bắt đầu trước nửa đêm và lưu sau nửa đêm mang ngày hôm qua, nhưng là buổi vừa tập: ngày lưu (giờ máy) cũng tính.
+  // Buổi bắt đầu trước nửa đêm và lưu sau nửa đêm mang ngày hôm qua, nhưng là buổi vừa tập: ngày lưu (giờ máy) cũng làm hôm nay
+  // thành Đã xong, để không mời tập tiếp ngay sau buổi vừa lưu. Buổi đó vẫn tính cho ngày của nó (`trainedDates`), nên hôm nay là
+  // thứ tập thì buổi tới là hôm nay.
   const doneToday = (s: Session) => s.date === today || (typeof s.finishedAt === 'number' && Number.isFinite(s.finishedAt) && toISODate(new Date(s.finishedAt)) === today);
   const done = sessions.filter((s) => s.status === 'xong' && doneToday(s)).reduce<Session | null>((m, s) => (m === null || finishedAt(s) >= finishedAt(m) ? s : m), null);
-  if (done) return { kind: 'done', nextDate: nextTrainingDate(plan, today), session: done };
+  if (done) {
+    const due = trainingWeekdays(plan).has(isoWeekday(today)) && !trainedDates(sessions).has(today);
+    return { kind: 'done', nextDate: due ? today : nextTrainingDate(plan, today), session: done };
+  }
   const days = trainingWeekdays(plan);
   if (days.size > 0 && !days.has(isoWeekday(today))) return { kind: 'rest', nextDate: nextTrainingDate(plan, today), session: null };
   return { kind: 'start', nextDate: today, session: null };
@@ -298,11 +316,11 @@ export interface StripDay {
 const STRIP_TEXT: Record<StripMark, string> = { done: 'đã tập', next: 'buổi tới', planned: 'ngày tập', off: 'nghỉ' };
 
 /**
- * Dải 7 ngày của tuần này (thứ Hai đến Chủ nhật). Đã tập: có buổi đã xong ngày đó (buổi của mọi lịch). Buổi tới: `nextDate`.
- * Thứ tập khác của lịch: vòng xám. Còn lại: chấm nhỏ.
+ * Dải 7 ngày của tuần này (thứ Hai đến Chủ nhật). Đã tập: có buổi đã xong tính cho ngày đó (`trainedDates`, buổi của mọi lịch).
+ * Buổi tới: `nextDate`. Thứ tập khác của lịch: vòng xám. Còn lại: chấm nhỏ.
  */
 export function weekStrip(plan: Pick<Plan, 'schedule'>, history: readonly Session[], today: string, nextDate: string | null): StripDay[] {
-  const trained = new Set(history.filter((s) => s.status === 'xong').map((s) => s.date));
+  const trained = trainedDates(history);
   const days = trainingWeekdays(plan);
   const monday = weekStart(today);
   return Array.from({ length: 7 }, (_, i) => {
@@ -357,10 +375,14 @@ export function raisedNext(plan: Plan, history: readonly Session[], session: Ses
     });
 }
 
-/** "Đạp đùi máy lên nấc 6", "Đạp đùi máy lên nấc 6, thêm 2 bài"; không bài nào lên thì null (không nói gì). */
+/**
+ * "Đạp đùi máy lên nấc 6", "Đạp đùi máy lên nấc 6, thêm 2 bài"; không bài nào lên thì null (không nói gì). "Thêm N bài" đếm bài
+ * khác nhau: hai dòng của cùng một bài (6–8 lần và 12–15 lần) cùng lên mức không thành "thêm 1 bài".
+ */
 export function raisedLine(list: readonly Raised[]): string | null {
   if (list.length === 0) return null;
-  return list.length === 1 ? list[0].text : `${list[0].text}, thêm ${list.length - 1} bài`;
+  const more = new Set(list.map((r) => r.exercise).filter((id) => id !== list[0].exercise)).size;
+  return more === 0 ? list[0].text : `${list[0].text}, thêm ${more} bài`;
 }
 
 /**

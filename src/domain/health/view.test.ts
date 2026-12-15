@@ -226,10 +226,26 @@ describe('trạng thái Hôm nay', () => {
   it('buổi bắt đầu trước nửa đêm, lưu sau nửa đêm: hôm sau vẫn là đã xong', () => {
     const startedAt = new Date('2026-12-15T23:50:00').getTime();
     const late = session(0, '2026-12-15', [], { startedAt, finishedAt: new Date('2026-12-16T00:40:00').getTime() });
-    // Thứ Tư 16/12 là thứ tập: không mời tập tiếp ngay sau buổi vừa lưu.
-    expect(todayState(P, [late], '2026-12-16')).toEqual({ kind: 'done', nextDate: '2026-12-18', session: late });
+    // Thứ Tư 16/12 là thứ tập: không mời tập tiếp ngay sau buổi vừa lưu. Buổi đó là buổi thứ Ba (ngày của buổi), nên thứ Tư
+    // vẫn là ngày tập chưa có buổi: buổi tới là hôm nay, như khi tập sớm thứ Ba mà lưu trước nửa đêm.
+    expect(todayState(P, [late], '2026-12-16')).toEqual({ kind: 'done', nextDate: '2026-12-16', session: late });
     // Ngày sau nữa thì không còn tính.
     expect(todayState(P, [late], '2026-12-18').kind).toBe('start');
+  });
+
+  it('buổi thứ Hai lưu lúc 00:40 thứ Ba (lịch T2 T3 T5 T6): vẫn đã xong, buổi tới là hôm nay, dải 7 ngày nói cùng một điều', () => {
+    const P4 = plan({ schedule: { daysPerWeek: 4, weekdays: [1, 2, 4, 5] } });
+    const mon = session(0, '2026-12-14', [], { startedAt: new Date('2026-12-14T23:30:00').getTime(), finishedAt: new Date('2026-12-15T00:40:00').getTime() });
+    const st = todayState(P4, [mon], '2026-12-15');
+    expect(st).toEqual({ kind: 'done', nextDate: '2026-12-15', session: mon });
+    expect(weekStrip(P4, [mon], '2026-12-15', st.nextDate).map((d) => d.mark)).toEqual(['done', 'next', 'off', 'planned', 'planned', 'off', 'off']);
+    expect(dayDate('2026-12-15', '2026-12-15')).toBe('hôm nay');
+    // Đã có buổi mang ngày hôm nay (tập thêm sau buổi qua nửa đêm): buổi tới là thứ tập sau hôm nay.
+    const tue = session(1, '2026-12-15', []);
+    expect(todayState(P4, [mon, tue], '2026-12-15')).toMatchObject({ kind: 'done', nextDate: '2026-12-17', session: tue });
+    // Hôm sau buổi qua nửa đêm là ngày nghỉ: buổi tới là thứ tập kế tiếp.
+    const fri = session(3, '2026-12-18', [], { startedAt: new Date('2026-12-18T23:30:00').getTime(), finishedAt: new Date('2026-12-19T00:40:00').getTime() });
+    expect(todayState(P4, [fri], '2026-12-19')).toMatchObject({ kind: 'done', nextDate: '2026-12-21' });
   });
 
   it('hai buổi cùng ngày: lấy buổi xong sau cùng', () => {
@@ -333,6 +349,19 @@ describe('bài lên mức sau buổi hôm nay', () => {
     expect(up.map((u) => u.text)).toEqual(['Ép ngực máy lên 55 kg', 'Kéo xô máy lên 42,5 kg']);
     expect(raisedLine(up)).toBe('Ép ngực máy lên 55 kg, thêm 1 bài');
     expect(raisedLine([])).toBeNull();
+  });
+
+  it('hai dòng của cùng một bài cùng lên mức: không thành "thêm 1 bài"', () => {
+    const two = plan({
+      schedule: { daysPerWeek: 1, weekdays: [1] },
+      days: [{ id: 'A', name: 'Thân dưới', items: [item('da-dui', { reps: [6, 8], load: 80 }), item('da-dui', { sets: 2, reps: [12, 15], load: 50 })] }],
+    });
+    const s = session(0, '2026-12-14', [{ ...done('da-dui', 8, 80), row: 0 }, { ...done('da-dui', 15, 50, 2), row: 1 }]);
+    const up = raisedNext(two, [s], s, '2026-12-14');
+    expect(up.map((u) => u.text)).toEqual(['Đá đùi máy lên 85 kg', 'Đá đùi máy lên 55 kg']);
+    expect(raisedLine(up)).toBe('Đá đùi máy lên 85 kg');
+    // Có thêm một bài khác lên mức thì mới "thêm 1 bài".
+    expect(raisedLine([...up, { exercise: 'ep-nguc', text: 'Ép ngực máy lên 45 kg' }])).toBe('Đá đùi máy lên 85 kg, thêm 1 bài');
   });
 
   it('buổi hôm nay mệt, bài bỏ, hay hết chu kỳ trước lần tập tới: không có bài lên', () => {

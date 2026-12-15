@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it } from 'vitest';
 import { nextSession } from '../../domain/health/engine';
-import { HealthDataError, readLegacy } from '../../domain/health/storeCore';
+import { HealthDataError, readLegacy, sealEnvelope, type HealthExport } from '../../domain/health/storeCore';
 import type { Session } from '../../domain/health/types';
+import { dropTestDbs, testDb, type DbControl } from '../../db/fixtures/healthTestDb';
+import type { OrbitDB } from '../../db/schema';
 import { demoData, seedDemo } from './devSeed';
-import { HEALTH_KEY_PREFIX, HealthWriteError, createLocalHealthStore, type StorageLike } from './store';
+import { createDexieHealthStore, type DexieHealthStore } from './dexieStore';
+import { HEALTH_KEY_PREFIX, HealthWriteError, createHealthFacade, createLocalHealthStore, type HealthStore, type StorageLike } from './store';
 
 /** Storage giả: đếm số lần ghi từng khóa, có thể bắt đầy bộ nhớ hay chặn hẳn. */
 class FakeStorage implements StorageLike {
@@ -41,18 +45,109 @@ function setup() {
   return { storage, store };
 }
 
-describe('kho localStorage', () => {
-  it('ghi theo phong bì có phiên bản, mở lại ra đúng dữ liệu', async () => {
-    const { storage, store } = setup();
-    await seedDemo(TODAY, store);
-    expect(storage.map.get(`${HEALTH_KEY_PREFIX}plans`)).toMatch(/^\{"v":1,"data":\[/);
-    const again = createLocalHealthStore(storage);
-    expect(again.exportAll()).toEqual(store.exportAll());
-    expect(again.snapshot().storageError).toBeNull();
+afterEach(async () => {
+  await dropTestDbs();
+});
+
+/** Chờ tới khi điều kiện đúng (kho IndexedDB đọc lại sau một thay đổi từ ngoài). */
+async function until(cond: () => boolean, ms = 2000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error('Hết giờ chờ');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
+/** File xuất xếp theo khóa: kho IndexedDB đọc lại theo thứ tự của bảng, không theo thứ tự ghi. */
+function norm(x: HealthExport): HealthExport {
+  const by = <T>(key: (v: T) => string | number) => (a: T, b: T) => {
+    const ka = key(a);
+    const kb = key(b);
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  };
+  return {
+    ...x,
+    plans: [...x.plans].sort(by((p) => `${String(p.importedAt).padStart(15, '0')}|${p.id}`)),
+    sessions: [...x.sessions].sort(by((s) => `${String(s.startedAt).padStart(15, '0')}|${s.id}`)),
+    metrics: [...x.metrics].sort(by((m) => m.id)),
+    setups: [...x.setups].sort(by((s) => s.exercise)),
+    ...(x.rawBroken ? { rawBroken: [...x.rawBroken].sort(by((b) => b.key)) } : {}),
+  };
+}
+
+async function openDexie(database: OrbitDB, opts: Parameters<typeof createDexieHealthStore>[1] = {}): Promise<DexieHealthStore> {
+  const store = createDexieHealthStore(database, { watch: false, ...opts });
+  await store.load();
+  return store;
+}
+
+/** Một kho thử của một loại, cùng các cách chạm vào nơi lưu bên dưới. */
+interface Kit {
+  store: HealthStore;
+  /** Mở lại kho trên cùng nơi lưu (như mở lại app). */
+  reopen(): Promise<HealthStore>;
+  setFull(on: boolean): void;
+  /** Nơi lưu chưa có lần ghi dữ liệu nào. */
+  untouched(): Promise<boolean>;
+  /** Kho khác cùng loại, nơi lưu riêng. */
+  another(): Promise<HealthStore>;
+}
+
+async function localKit(): Promise<Kit> {
+  const { storage, store } = setup();
+  return {
+    store,
+    reopen: async () => createLocalHealthStore(storage),
+    setFull: (on) => {
+      storage.full = on;
+    },
+    untouched: async () => storage.map.size === 0,
+    another: async () => setup().store,
+  };
+}
+
+async function dexieKit(): Promise<Kit & { database: OrbitDB; ctl: DbControl }> {
+  const { database, ctl } = testDb();
+  let t = 1_000;
+  let n = 0;
+  const store = await openDexie(database, { now: () => ++t, newId: () => `id-${++n}` });
+  return {
+    database,
+    ctl,
+    store,
+    reopen: () => openDexie(database),
+    setFull: (on) => {
+      ctl.full = on;
+    },
+    untouched: async () => ctl.mutations.length === 0,
+    another: () => openDexie(testDb().database),
+  };
+}
+
+const tickSet = (j: number) => (cur: Session): Session => ({
+  ...cur,
+  exercises: cur.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((x, k) => (k === j ? { ...x, done: true } : x)) } : l)),
+});
+
+async function begin(store: HealthStore): Promise<Session> {
+  const plan = store.activePlan()!;
+  return store.startSession(plan.id, nextSession(plan.plan, store.sessions(plan.id), { kind: 'khỏe' }, TODAY), { kind: 'khỏe' }, TODAY);
+}
+
+describe.each([
+  ['localStorage', localKit],
+  ['IndexedDB', dexieKit],
+] as const)('hợp đồng của kho (%s)', (_name, makeKit) => {
+  it('mở lại ra đúng dữ liệu, không cờ lỗi', async () => {
+    const kit = await makeKit();
+    await seedDemo(TODAY, kit.store);
+    const again = await kit.reopen();
+    expect(norm(again.exportAll())).toEqual(norm(kit.store.exportAll()));
+    expect(again.snapshot()).toMatchObject({ ready: true, storageError: null });
   });
 
   it('ảnh chụp giữ nguyên đối tượng cho tới lần đổi sau, và báo người nghe', async () => {
-    const { store } = setup();
+    const { store } = await makeKit();
     const a = store.snapshot();
     expect(store.snapshot()).toBe(a);
     let calls = 0;
@@ -65,45 +160,204 @@ describe('kho localStorage', () => {
     expect(calls).toBe(1);
   });
 
-  it('tích một hiệp chỉ ghi lại khóa của buổi đang tập', async () => {
-    const { storage, store } = setup();
+  it('tích hiệp rồi xong buổi: màn chỉ thấy thứ đã lưu, nơi gọi sửa tiếp đối tượng của nó không đổi kho, mở lại vẫn vậy', async () => {
+    const kit = await makeKit();
+    const { store } = kit;
     await seedDemo(TODAY, store);
-    const plan = store.activePlan()!;
-    const next = nextSession(plan.plan, store.sessions(plan.id), { kind: 'khỏe' }, TODAY);
-    const s = await store.startSession(plan.id, next, { kind: 'khỏe' }, TODAY);
-    storage.writes.clear();
+    const s = await begin(store);
     s.exercises[0].sets[0].done = true;
     await store.updateSession(s);
-    expect([...storage.writes.keys()]).toEqual([`${HEALTH_KEY_PREFIX}current`]);
     expect(store.currentSession()?.exercises[0].sets[0].done).toBe(true);
-    // Nơi gọi sửa tiếp đối tượng của nó thì dữ liệu đang hiện không đổi theo.
     s.exercises[0].sets[1].done = true;
     expect(store.currentSession()?.exercises[0].sets[1].done).toBe(false);
+    expect((await kit.reopen()).currentSession()?.exercises[0].sets.map((x) => x.done)).toEqual([true, false, false]);
 
     await store.finishSession(s.id, 'ổn');
     expect(store.currentSession()).toBeNull();
+    const plan = store.activePlan()!;
     expect(store.sessions(plan.id).filter((x) => x.status === 'xong')).toHaveLength(5);
+    const again = await kit.reopen();
+    expect(again.currentSession()).toBeNull();
+    expect(again.sessions(plan.id).find((x) => x.id === s.id)).toMatchObject({ status: 'xong', note: 'ổn' });
+  });
+
+  it('hai lần tích liền nhau không chờ nhau đều được lưu; buổi không còn đang tập thì không ghi gì, trả null', async () => {
+    const kit = await makeKit();
+    const { store } = kit;
+    await seedDemo(TODAY, store);
+    const s = await begin(store);
+    const a = store.updateCurrent(s.id, tickSet(0));
+    const b = store.updateCurrent(s.id, tickSet(1));
+    await Promise.all([a, b]);
+    expect(store.currentSession()!.exercises[0].sets.map((x) => x.done)).toEqual([true, true, false]);
+    expect((await kit.reopen()).currentSession()!.exercises[0].sets.map((x) => x.done)).toEqual([true, true, false]);
+    await store.discardSession(s.id);
+    expect(await store.updateCurrent(s.id, tickSet(2))).toBeNull();
+    expect(store.currentSession()).toBeNull();
+    expect((await kit.reopen()).currentSession()).toBeNull();
   });
 
   it('bộ nhớ đầy: lệnh ghi bị từ chối, dữ liệu đang hiện giữ nguyên, cờ full; ghi được lại thì hết cờ', async () => {
-    const { storage, store } = setup();
+    const kit = await makeKit();
+    const { store } = kit;
     await store.addMetric({ date: TODAY, kg: 70 });
     const before = store.snapshot().data;
-    storage.full = true;
-    await expect(store.addMetric({ date: '2026-12-15', kg: 71 })).rejects.toBeInstanceOf(HealthWriteError);
+    kit.setFull(true);
+    const err = await store.addMetric({ date: '2026-12-15', kg: 71 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HealthWriteError);
+    expect((err as HealthWriteError).reason).toBe('full');
     expect(store.snapshot().data).toBe(before);
     expect(store.snapshot().storageError).toBe('full');
-    storage.full = false;
+    expect((await kit.reopen()).metrics().map((m) => m.kg)).toEqual([70]);
+    kit.setFull(false);
     await store.addMetric({ date: '2026-12-15', kg: 71 });
     expect(store.snapshot().storageError).toBeNull();
     expect(store.metrics().map((m) => m.kg)).toEqual([70, 71]);
   });
 
   it('dữ liệu sai bị từ chối bằng HealthDataError, không ghi gì', async () => {
+    const kit = await makeKit();
+    await expect(kit.store.addMetric({ date: TODAY, kg: 5 })).rejects.toBeInstanceOf(HealthDataError);
+    await expect(kit.store.importAll({ format: 'khac' })).rejects.toBeInstanceOf(HealthDataError);
+    expect(await kit.untouched()).toBe(true);
+  });
+
+  it('chạm "Dùng lịch này" hai lần: lịch giống hệt trong vài giây không thêm bản thứ hai', async () => {
+    const kit = await makeKit();
+    const p = demoData(TODAY).plans[0].plan;
+    const [x, y] = await Promise.all([kit.store.savePlan(p, { activate: true }), kit.store.savePlan(p, { activate: true })]);
+    expect(y.id).toBe(x.id);
+    expect(kit.store.plans()).toHaveLength(1);
+    expect((await kit.reopen()).plans()).toHaveLength(1);
+  });
+
+  it('xuất rồi nhập cả kho (có hình SVG và buổi đang tập) ra đúng dữ liệu; file hỏng hay có mục trùng mã thì kho giữ nguyên', async () => {
+    const kit = await makeKit();
+    const { store } = kit;
+    await seedDemo(TODAY, store);
+    const p = demoData(TODAY).plans[0].plan;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+    const withSvg = { ...p, title: 'Có hình', exercises: p.exercises.map((e, i) => (i === 0 ? { ...e, image: { kind: 'svg' as const, svg } } : e)) };
+    const stored = await store.savePlan(withSvg, { activate: true });
+    expect(stored.plan.exercises[0].image).toEqual({ kind: 'svg', svg: expect.stringContaining('<circle') });
+    const next = nextSession(stored.plan, [], { kind: 'mệt' }, TODAY);
+    await store.startSession(stored.id, next, { kind: 'mệt' }, TODAY);
+    const file = JSON.stringify(store.exportAll());
+
+    const other = await kit.another();
+    await other.addMetric({ date: TODAY, kg: 60 });
+    await other.importAll(file);
+    expect(other.exportAll()).toEqual(store.exportAll());
+    expect(other.currentSession()?.planId).toBe(stored.id);
+
+    const before = norm(other.exportAll());
+    const broken = JSON.parse(file);
+    broken.sessions[0].date = 'hôm qua';
+    await expect(other.importAll(broken)).rejects.toBeInstanceOf(HealthDataError);
+    await expect(other.importAll('{không phải json')).rejects.toBeInstanceOf(HealthDataError);
+    // rt1 F6: hai buổi cùng mã thì xóa một là mất cả hai; từ chối cả file.
+    const twin = JSON.parse(file);
+    twin.sessions.push({ ...twin.sessions[0], index: 9 });
+    await expect(other.importAll(twin)).rejects.toThrow(/trùng mã/);
+    expect(norm(other.exportAll())).toEqual(before);
+  });
+
+  it('xóa một buổi đã xong rồi Hoàn tác (chạm hai lần): kho y như trước, mở lại cũng vậy', async () => {
+    const kit = await makeKit();
+    const { store } = kit;
+    await seedDemo(TODAY, store);
+    const plan = store.activePlan()!;
+    const exported = norm(store.exportAll());
+    const gone = store.sessions(plan.id)[1];
+    await store.deleteSession(gone.id);
+    expect((await kit.reopen()).sessions(plan.id).map((s) => s.id)).not.toContain(gone.id);
+    const [a, b] = await Promise.all([store.restoreSession(gone), store.restoreSession(gone)]);
+    expect([a, b]).toEqual([true, true]);
+    expect(norm(store.exportAll())).toEqual(exported);
+    expect(norm((await kit.reopen()).exportAll())).toEqual(exported);
+  });
+
+  it('hoàn tác xóa buổi cuối sau khi buổi kế tiếp đã bắt đầu ở đúng chỗ đó: không đưa lại', async () => {
+    const kit = await makeKit();
+    const { store } = kit;
+    await seedDemo(TODAY, store);
+    const plan = store.activePlan()!;
+    const last = store.sessions(plan.id).at(-1)!;
+    await store.deleteSession(last.id);
+    await begin(store);
+    expect(store.currentSession()?.index).toBe(last.index);
+    expect(await store.restoreSession(last)).toBe(false);
+    expect(store.sessions(plan.id).filter((s) => s.index === last.index)).toHaveLength(1);
+    expect((await kit.reopen()).sessions(plan.id).filter((s) => s.index === last.index)).toHaveLength(1);
+  });
+
+  it('xóa sạch: kho rỗng, mở lại vẫn rỗng', async () => {
+    const kit = await makeKit();
+    await seedDemo(TODAY, kit.store);
+    await kit.store.clearAll();
+    expect(kit.store.plans()).toEqual([]);
+    const again = await kit.reopen();
+    expect([again.plans(), again.metrics(), again.currentSession()]).toEqual([[], [], null]);
+  });
+
+  it('trường dành sẵn (loại hiệp, hiệp thêm, buổi tự do, vòng eo, nghỉ, ghi chú): ghi, mở lại, dùng tiếp, xuất rồi nhập vẫn còn đủ', async () => {
+    const kit = await makeKit();
+    const { store } = kit;
+    await seedDemo(TODAY, store);
+    await begin(store);
+    const file = store.exportAll();
+    const mark = (x: Session): Session => ({
+      ...x,
+      kind: 'tự do',
+      editedAt: 77,
+      exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, extra: true, group: 'A', note: 'Tay cầm rộng', sets: l.sets.map((t, k) => (k === 0 ? { ...t, kind: 'khởi động' as const, extra: true } : t)) } : l)),
+    });
+    file.sessions = file.sessions.map((x, i) => (i === 0 ? mark(x) : x));
+    file.current = mark(file.current!);
+    file.metrics = file.metrics.map((m, i) => (i === 0 ? { ...m, waistCm: 84 } : m));
+    file.setups = file.setups.map((x, i) => (i === 0 ? { ...x, unit: 'nấc' as const, step: 1, restSec: 120, note: 'Máy cạnh cửa' } : x));
+    await store.importAll(file);
+    expect(store.exportAll()).toEqual(file);
+    const reopened = await kit.reopen();
+    expect(norm(reopened.exportAll())).toEqual(norm(file));
+
+    const cur = reopened.currentSession()!;
+    await reopened.updateCurrent(cur.id, (x) => ({ ...x, exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((t, k) => (k === 1 ? { ...t, done: true } : t)) } : l)) }));
+    const m0 = file.metrics[0];
+    await reopened.addMetric({ date: m0.date, kg: 70 });
+    await reopened.saveSetup(file.setups[0].exercise, { ghế: '7' });
+    const finished = await reopened.finishSession(cur.id);
+
+    const again = await kit.reopen();
+    const out = again.exportAll();
+    expect(again.snapshot().storageError).toBeNull();
+    const done = out.sessions.find((x) => x.id === finished.id)!;
+    expect(done).toMatchObject({ kind: 'tự do', editedAt: 77, status: 'xong' });
+    expect(done.exercises[0]).toMatchObject({ extra: true, group: 'A', note: 'Tay cầm rộng' });
+    expect(done.exercises[0].sets.map((t) => [t.kind, t.extra, t.done])).toEqual([
+      ['khởi động', true, false],
+      [undefined, undefined, true],
+      [undefined, undefined, false],
+    ]);
+    expect(out.sessions.find((x) => x.id === file.sessions[0].id)).toEqual(file.sessions[0]);
+    expect(out.metrics.find((m) => m.id === m0.id)).toEqual({ ...m0, kg: 70, waistCm: 84 });
+    expect(out.setups.find((x) => x.exercise === file.setups[0].exercise)).toEqual({ ...file.setups[0], values: { ghế: '7' } });
+
+    const other = await kit.another();
+    await other.importAll(JSON.stringify(out));
+    expect(norm(other.exportAll())).toEqual(norm(out));
+  });
+});
+
+describe('kho localStorage (đường lui khi chưa chép được sang IndexedDB)', () => {
+  it('ghi theo phong bì có phiên bản; tích một hiệp chỉ ghi lại khóa của buổi đang tập', async () => {
     const { storage, store } = setup();
-    await expect(store.addMetric({ date: TODAY, kg: 5 })).rejects.toBeInstanceOf(HealthDataError);
-    await expect(store.importAll({ format: 'khac' })).rejects.toBeInstanceOf(HealthDataError);
-    expect(storage.map.size).toBe(0);
+    await seedDemo(TODAY, store);
+    expect(storage.map.get(`${HEALTH_KEY_PREFIX}plans`)).toMatch(/^\{"v":1,"data":\[/);
+    const s = await begin(store);
+    storage.writes.clear();
+    await store.updateCurrent(s.id, tickSet(0));
+    expect([...storage.writes.keys()]).toEqual([`${HEALTH_KEY_PREFIX}current`]);
   });
 
   it('phần hỏng: bỏ qua, giữ bản gốc ở khóa .hong, cờ corrupt; phần khác vẫn đọc được', async () => {
@@ -148,6 +402,44 @@ describe('kho localStorage', () => {
     expect(reopened.snapshot().storageError).toBe('corrupt');
   });
 
+  it('rt1 F5: phần hỏng chưa giữ được bản gốc lúc mở; xong buổi phải ghi phần đó: giữ bản gốc trước, không được thì không ghi gì', async () => {
+    const { storage, store } = setup();
+    await seedDemo(TODAY, store);
+    const good = store.exportAll().sessions;
+    const raw = sealEnvelope([...good, { ...good[0], id: 'hong', index: -1 }]); // một buổi đọc không được
+    storage.map.set(`${HEALTH_KEY_PREFIX}sessions`, raw);
+    storage.full = true;
+    const reopened = createLocalHealthStore(storage, { now: () => 5_000, newId: () => 'n1' });
+    storage.full = false;
+    expect(reopened.snapshot().storageError).toBe('corrupt');
+    const s = await begin(reopened);
+
+    // Vẫn đầy lúc xong buổi: từ chối, khóa các buổi giữ nguyên chuỗi gốc, buổi vẫn đang tập (không mất hiệp nào).
+    storage.full = true;
+    const err = await reopened.finishSession(s.id).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HealthWriteError);
+    expect(storage.map.get(`${HEALTH_KEY_PREFIX}sessions`)).toBe(raw);
+    expect(reopened.currentSession()?.id).toBe(s.id);
+
+    // Hết đầy: giữ bản gốc ở .hong rồi mới ghi.
+    storage.full = false;
+    await reopened.finishSession(s.id);
+    expect([...storage.map.values()]).toContain(raw);
+    expect([...storage.map.keys()].some((k) => k.startsWith(`${HEALTH_KEY_PREFIX}sessions.hong.`))).toBe(true);
+    expect(createLocalHealthStore(storage).sessions(s.planId).filter((x) => x.status === 'xong')).toHaveLength(good.length + 1);
+  });
+
+  it('rt1 F6: hai buổi cùng mã trong localStorage lúc mở: giữ bản đứng sau, bản gốc vào .hong, cờ corrupt', async () => {
+    const { storage, store } = setup();
+    await seedDemo(TODAY, store);
+    const good = store.exportAll().sessions;
+    storage.map.set(`${HEALTH_KEY_PREFIX}sessions`, sealEnvelope([...good, { ...good[0], note: 'bản sau' }]));
+    const reopened = createLocalHealthStore(storage, { now: () => 6_000 });
+    expect(reopened.snapshot().storageError).toBe('corrupt');
+    expect(reopened.exportAll().sessions.filter((x) => x.id === good[0].id)).toEqual([{ ...good[0], note: 'bản sau' }]);
+    expect(storage.map.has(`${HEALTH_KEY_PREFIX}sessions.hong.6000`)).toBe(true);
+  });
+
   it('cờ corrupt hết sau lần ghi thành công đầu tiên, và phần hỏng được ghi lại bằng dữ liệu sạch', async () => {
     const { storage, store } = setup();
     await seedDemo(TODAY, store);
@@ -178,57 +470,6 @@ describe('kho localStorage', () => {
     expect([...storage.map.keys()].some((k) => k.startsWith(`${key}.hong.`))).toBe(true);
   });
 
-  it('hàng đợi ghi: hai lần sửa buổi đang tập liền nhau (không chờ) đều được giữ', async () => {
-    const { store } = setup();
-    await seedDemo(TODAY, store);
-    const plan = store.activePlan()!;
-    const next = nextSession(plan.plan, store.sessions(plan.id), { kind: 'khỏe' }, TODAY);
-    const s = await store.startSession(plan.id, next, { kind: 'khỏe' }, TODAY);
-    const tick = (j: number) => (cur: typeof s) => ({ ...cur, exercises: cur.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((x, k) => (k === j ? { ...x, done: true } : x)) } : l)) });
-    const a = store.updateCurrent(s.id, tick(0));
-    const b = store.updateCurrent(s.id, tick(1));
-    await Promise.all([a, b]);
-    expect(store.currentSession()!.exercises[0].sets.map((x) => x.done)).toEqual([true, true, false]);
-    // Buổi không còn đang tập: không ghi gì, trả null.
-    await store.discardSession(s.id);
-    expect(await store.updateCurrent(s.id, tick(2))).toBeNull();
-    expect(store.currentSession()).toBeNull();
-  });
-
-  it('chạm "Dùng lịch này" hai lần: lịch giống hệt trong vài giây không thêm bản thứ hai', async () => {
-    const { store } = setup();
-    const p = demoData(TODAY).plans[0].plan;
-    const [x, y] = await Promise.all([store.savePlan(p, { activate: true }), store.savePlan(p, { activate: true })]);
-    expect(y.id).toBe(x.id);
-    expect(store.plans()).toHaveLength(1);
-  });
-
-  it('xuất rồi nhập cả kho (có hình SVG và buổi đang tập) ra đúng dữ liệu; file hỏng thì kho giữ nguyên', async () => {
-    const { store } = setup();
-    await seedDemo(TODAY, store);
-    const p = demoData(TODAY).plans[0].plan;
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
-    const withSvg = { ...p, title: 'Có hình', exercises: p.exercises.map((e, i) => (i === 0 ? { ...e, image: { kind: 'svg' as const, svg } } : e)) };
-    const stored = await store.savePlan(withSvg, { activate: true });
-    expect(stored.plan.exercises[0].image).toEqual({ kind: 'svg', svg: expect.stringContaining('<circle') });
-    const next = nextSession(stored.plan, [], { kind: 'mệt' }, TODAY);
-    await store.startSession(stored.id, next, { kind: 'mệt' }, TODAY);
-    const file = JSON.stringify(store.exportAll());
-
-    const other = setup().store;
-    await other.addMetric({ date: TODAY, kg: 60 });
-    await other.importAll(file);
-    expect(other.exportAll()).toEqual(store.exportAll());
-    expect(other.currentSession()?.planId).toBe(stored.id);
-
-    const before = other.exportAll();
-    const broken = JSON.parse(file);
-    broken.sessions[0].date = 'hôm qua';
-    await expect(other.importAll(broken)).rejects.toBeInstanceOf(HealthDataError);
-    await expect(other.importAll('{không phải json')).rejects.toBeInstanceOf(HealthDataError);
-    expect(other.exportAll()).toEqual(before);
-  });
-
   it('trình duyệt chặn lưu trữ: kho rỗng, cờ unavailable, ghi bị từ chối, không ném lúc đọc', async () => {
     const storage = new FakeStorage();
     storage.blocked = true;
@@ -239,129 +480,47 @@ describe('kho localStorage', () => {
     await expect(none.addMetric({ date: TODAY, kg: 70 })).rejects.toBeInstanceOf(HealthWriteError);
   });
 
-  it('xóa một buổi đã xong chỉ ghi lại khóa các buổi đã xong; mở lại không còn buổi đó', async () => {
+  it('xóa và hoàn tác một buổi chỉ ghi lại khóa các buổi đã xong; hoàn tác bị chặn thì không ghi gì', async () => {
     const { storage, store } = setup();
     await seedDemo(TODAY, store);
     const plan = store.activePlan()!;
-    const before = store.sessions(plan.id);
+    const gone = store.sessions(plan.id).at(-1)!;
     storage.writes.clear();
-    await store.deleteSession(before[before.length - 1].id);
-    expect([...storage.writes.keys()]).toEqual([`${HEALTH_KEY_PREFIX}sessions`]);
-    expect(createLocalHealthStore(storage).sessions(plan.id).map((s) => s.id)).toEqual(before.slice(0, -1).map((s) => s.id));
-  });
-
-  it('hoàn tác xóa buổi: đưa lại đúng buổi đó, chỉ ghi khóa các buổi đã xong; chạm hai lần không thêm bản sao', async () => {
-    const { storage, store } = setup();
-    await seedDemo(TODAY, store);
-    const plan = store.activePlan()!;
-    const exported = store.exportAll();
-    const gone = store.sessions(plan.id)[1];
     await store.deleteSession(gone.id);
-    storage.writes.clear();
-    // Hai lệnh liền nhau đi qua hàng đợi ghi: lệnh sau thấy buổi đã có, không ghi gì.
-    const [a, b] = await Promise.all([store.restoreSession(gone), store.restoreSession(gone)]);
-    expect([a, b]).toEqual([true, true]);
+    await store.restoreSession(gone);
     expect([...storage.writes.keys()]).toEqual([`${HEALTH_KEY_PREFIX}sessions`]);
-    expect(store.exportAll()).toEqual(exported);
-    expect(createLocalHealthStore(storage).exportAll()).toEqual(exported);
-  });
-
-  it('hoàn tác xóa buổi cuối sau khi buổi kế tiếp đã bắt đầu ở đúng chỗ đó: không đưa lại, không ghi gì', async () => {
-    const { storage, store } = setup();
-    await seedDemo(TODAY, store);
-    const plan = store.activePlan()!;
-    const last = store.sessions(plan.id).at(-1)!;
-    await store.deleteSession(last.id);
-    const h = store.sessions(plan.id);
-    await store.startSession(plan.id, nextSession(plan.plan, h, { kind: 'khỏe' }, TODAY), { kind: 'khỏe' }, TODAY);
-    expect(store.currentSession()?.index).toBe(last.index);
+    await store.deleteSession(gone.id);
+    await begin(store);
     storage.writes.clear();
-    expect(await store.restoreSession(last)).toBe(false);
+    expect(await store.restoreSession(gone)).toBe(false);
     expect(storage.writes.size).toBe(0);
-    expect(store.sessions(plan.id).filter((s) => s.index === last.index)).toHaveLength(1);
   });
 
-  it('xóa sạch', async () => {
+  it('xóa sạch xóa cả bản gốc .hong và ba cờ giao diện', async () => {
     const { storage, store } = setup();
     await seedDemo(TODAY, store);
+    storage.setItem(`${HEALTH_KEY_PREFIX}metrics.hong.5`, '{hỏng');
     storage.setItem('orbit.healthEarly', `${TODAY}|5`);
     storage.setItem('orbit.healthPainLater', `${TODAY}|gối`);
     storage.setItem('orbit.healthRest', JSON.stringify({ sessionId: 's', endsAt: 1, total: 60 }));
     await store.clearAll();
     expect(storage.map.size).toBe(0);
-    expect(store.plans()).toEqual([]);
   });
-});
 
-describe('M-32: trường dành sẵn và dữ liệu cũ của kho localStorage', () => {
-  /** Dữ liệu mẫu có buổi đang tập dở, kèm đủ trường dành sẵn (chưa màn nào ghi, nên chỉ đưa vào được bằng file nhập). */
-  async function seedReserved() {
+  it('readLegacy đọc đúng các khóa kho ghi: dữ liệu thật (lịch có hình, buổi đã xong, buổi đang tập, cân, số chỉnh máy) ra đủ, broken rỗng', async () => {
     const { storage, store } = setup();
     await seedDemo(TODAY, store);
-    const plan = store.activePlan()!;
-    await store.startSession(plan.id, nextSession(plan.plan, store.sessions(plan.id), { kind: 'khỏe' }, TODAY), { kind: 'khỏe' }, TODAY);
-    const file = store.exportAll();
-    const mark = (x: Session): Session => ({
-      ...x,
-      kind: 'tự do',
-      editedAt: 77,
-      exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, extra: true, group: 'A', note: 'Tay cầm rộng', sets: l.sets.map((t, k) => (k === 0 ? { ...t, kind: 'khởi động' as const, extra: true } : t)) } : l)),
-    });
-    file.sessions = file.sessions.map((x, i) => (i === 0 ? mark(x) : x));
-    file.current = mark(file.current!);
-    file.metrics = file.metrics.map((m, i) => (i === 0 ? { ...m, waistCm: 84 } : m));
-    file.setups = file.setups.map((x, i) => (i === 0 ? { ...x, unit: 'nấc' as const, step: 1, restSec: 120, note: 'Máy cạnh cửa' } : x));
-    await store.importAll(file);
-    return { storage, store, file };
-  }
-
-  it('trường dành sẵn qua kho: ghi, mở lại, ghi các phần khác, mở lại, xuất rồi nhập vẫn còn đủ', async () => {
-    const { storage, store, file } = await seedReserved();
-    expect(store.exportAll()).toEqual(file);
-    expect(createLocalHealthStore(storage).exportAll()).toEqual(file);
-
-    // Mở lại rồi dùng như thường: tích hiệp, cân lại cùng ngày, sửa số chỉnh máy, xong buổi.
-    const reopened = createLocalHealthStore(storage, { now: () => 9_000_000 });
-    const cur = reopened.currentSession()!;
-    await reopened.updateCurrent(cur.id, (x) => ({ ...x, exercises: x.exercises.map((l, i) => (i === 0 ? { ...l, sets: l.sets.map((t, k) => (k === 1 ? { ...t, done: true } : t)) } : l)) }));
-    const m0 = file.metrics[0];
-    await reopened.addMetric({ date: m0.date, kg: 70 });
-    await reopened.saveSetup(file.setups[0].exercise, { ghế: '7' });
-    const finished = await reopened.finishSession(cur.id);
-
-    const again = createLocalHealthStore(storage);
-    const out = again.exportAll();
-    expect(again.snapshot().storageError).toBeNull();
-    const done = out.sessions.find((x) => x.id === finished.id)!;
-    expect(done).toMatchObject({ kind: 'tự do', editedAt: 77, status: 'xong' });
-    expect(done.exercises[0]).toMatchObject({ extra: true, group: 'A', note: 'Tay cầm rộng' });
-    expect(done.exercises[0].sets.map((t) => [t.kind, t.extra, t.done])).toEqual([
-      ['khởi động', true, false],
-      [undefined, undefined, true],
-      [undefined, undefined, false],
-    ]);
-    expect(out.sessions[0]).toEqual(file.sessions[0]);
-    expect(out.metrics.find((m) => m.id === m0.id)).toEqual({ ...m0, kg: 70, waistCm: 84 });
-    expect(out.setups.find((x) => x.exercise === file.setups[0].exercise)).toEqual({ ...file.setups[0], values: { ghế: '7' } });
-
-    const other = setup().store;
-    await other.importAll(JSON.stringify(out));
-    expect(other.exportAll()).toEqual(out);
-  });
-
-  it('readLegacy đọc đúng các khóa kho ghi: dữ liệu thật (lịch, buổi đã xong, buổi đang tập, cân, số chỉnh máy) ra đủ, broken rỗng', async () => {
-    const { storage, store } = await seedReserved();
-    // Thêm một lịch có hình SVG (bộ đọc lọc hình lần nữa: hình đã lọc lúc nhập phải ra y nguyên, không bị coi là đã sửa).
+    await begin(store);
+    // Bộ đọc lọc hình lần nữa: hình đã lọc lúc nhập phải ra y nguyên, không bị coi là đã sửa.
     const p = demoData(TODAY).plans[0].plan;
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
     await store.savePlan({ ...p, title: 'Có hình', exercises: p.exercises.map((e, i) => (i === 0 ? { ...e, image: { kind: 'svg' as const, svg } } : e)) }, { activate: false });
     expect(store.plans()[1].plan.exercises[0].image).toMatchObject({ kind: 'svg' });
     const entries = [...storage.map].map(([key, raw]) => ({ key, raw }));
-    expect(entries.map((e) => e.key).sort()).toEqual(['current', 'metrics', 'plans', 'sessions', 'setups'].map((p) => `${HEALTH_KEY_PREFIX}${p}`));
+    expect(entries.map((e) => e.key).sort()).toEqual(['current', 'metrics', 'plans', 'sessions', 'setups'].map((x) => `${HEALTH_KEY_PREFIX}${x}`));
     const r = readLegacy(entries);
     const { format: _f, version: _v, ...data } = store.exportAll();
     expect(r).toEqual({ state: 'found', data, broken: [] });
-    // Kho đã xóa sạch: không còn gì để chép.
     await store.clearAll();
     expect(readLegacy([...storage.map].map(([key, raw]) => ({ key, raw }))).state).toBe('none');
   });
@@ -378,6 +537,243 @@ describe('M-32: trường dành sẵn và dữ liệu cũ của kho localStorage
       { key: `${HEALTH_KEY_PREFIX}metrics`, raw: '{hỏng' },
       { key: `${HEALTH_KEY_PREFIX}metrics.hong.5000`, raw: '{hỏng' },
     ]);
+  });
+});
+
+describe('kho IndexedDB (M-32)', () => {
+  it('tích một hiệp là một lần ghi nhỏ vào healthCurrent (cùng dòng rev); xong buổi ghi workouts và xóa healthCurrent trong một giao dịch', async () => {
+    const kit = await dexieKit();
+    await seedDemo(TODAY, kit.store);
+    const s = await begin(kit.store);
+    kit.ctl.mutations.length = 0;
+    await kit.store.updateCurrent(s.id, tickSet(0));
+    expect(kit.ctl.mutations).toEqual(['healthCurrent:put', 'healthMeta:put']);
+    kit.ctl.mutations.length = 0;
+    await kit.store.finishSession(s.id);
+    expect(kit.ctl.mutations.sort()).toEqual(['healthCurrent:delete', 'healthMeta:put', 'workouts:put']);
+    expect(await kit.database.healthMeta.get('rev')).toMatchObject({ key: 'rev', by: expect.stringMatching(/^w-/) });
+  });
+
+  it('xong buổi nguyên tử: xóa healthCurrent hỏng thì buổi không vào workouts, vẫn là buổi đang tập với đủ hiệp', async () => {
+    const kit = await dexieKit();
+    await seedDemo(TODAY, kit.store);
+    const s = await begin(kit.store);
+    await kit.store.updateCurrent(s.id, tickSet(0));
+    const before = kit.store.snapshot();
+    kit.ctl.failTable = 'healthCurrent';
+    await expect(kit.store.finishSession(s.id)).rejects.toBeInstanceOf(HealthWriteError);
+    expect(kit.store.snapshot().data).toBe(before.data);
+    kit.ctl.failTable = null;
+    expect(await kit.database.workouts.get(s.id)).toBeUndefined();
+    const again = await kit.reopen();
+    expect(again.currentSession()?.exercises[0].sets[0].done).toBe(true);
+    await again.finishSession(s.id);
+    expect(await kit.database.workouts.get(s.id)).toMatchObject({ status: 'xong' });
+    expect(await kit.database.healthCurrent.count()).toBe(0);
+  });
+
+  it('iOS cắt kết nối: mở lại kho và thử lại một lần thì lưu được; hỏng cả lần thử lại thì báo lỗi, màn giữ nguyên', async () => {
+    const kit = await dexieKit();
+    await seedDemo(TODAY, kit.store);
+    const s = await begin(kit.store);
+    kit.ctl.lost = 1;
+    await kit.store.updateCurrent(s.id, tickSet(0));
+    expect((await kit.reopen()).currentSession()!.exercises[0].sets[0].done).toBe(true);
+    kit.ctl.lost = 2;
+    const before = kit.store.snapshot().data;
+    const err = await kit.store.updateCurrent(s.id, tickSet(1)).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HealthWriteError);
+    expect((err as HealthWriteError).reason).toBe('unavailable');
+    expect(kit.store.snapshot().data).toBe(before);
+    expect(kit.store.snapshot().storageError).toBe('unavailable');
+    // Lần chạm sau (kết nối đã về) lưu bình thường, hết cờ.
+    await kit.store.updateCurrent(s.id, tickSet(1));
+    expect(kit.store.snapshot().storageError).toBeNull();
+    expect((await kit.reopen()).currentSession()!.exercises[0].sets.map((x) => x.done)).toEqual([true, true, false]);
+  });
+
+  it('thay đổi từ ngoài (khôi phục sao lưu ghi rev "backup"): kho đọc lại; xóa sạch (mất rev): kho về rỗng', async () => {
+    const { database } = testDb();
+    const store = await openDexie(database, { watch: true });
+    await store.addMetric({ date: TODAY, kg: 70 });
+    await database.transaction('rw', database.bodyMetrics, database.healthMeta, async () => {
+      await database.bodyMetrics.put({ id: 'ngoai', date: '2026-12-01', kg: 80 });
+      await database.healthMeta.put({ key: 'rev', by: 'backup', at: 1 });
+    });
+    await until(() => store.metrics().length === 2);
+    await database.transaction('rw', database.bodyMetrics, database.healthMeta, async () => {
+      await database.bodyMetrics.clear();
+      await database.healthMeta.delete('rev');
+    });
+    await until(() => store.metrics().length === 0);
+    // Khôi phục rồi Hoàn tác: hai lần ghi rev y hệt ({ by: 'backup' }) vẫn là hai thay đổi, kho đọc lại cả hai lần.
+    const restore = async (kg: number) =>
+      database.transaction('rw', database.bodyMetrics, database.healthMeta, async () => {
+        await database.bodyMetrics.clear();
+        await database.bodyMetrics.put({ id: 'ngoai', date: '2026-12-01', kg });
+        await database.healthMeta.put({ key: 'rev', by: 'backup' });
+      });
+    await restore(81);
+    await until(() => store.metrics()[0]?.kg === 81);
+    await restore(82);
+    await until(() => store.metrics()[0]?.kg === 82);
+    store.close();
+  });
+
+  it('lệnh ghi chạy sau một thay đổi từ ngoài mà kho chưa kịp đọc lại: không ghi đè, đọc lại rồi chạy lệnh trên dữ liệu mới', async () => {
+    const kit = await dexieKit();
+    await seedDemo(TODAY, kit.store);
+    const s = await begin(kit.store);
+    // Khôi phục một bản không có buổi đang tập, thêm một lần cân (kho này không nghe: watch false).
+    await kit.database.transaction('rw', kit.database.healthCurrent, kit.database.bodyMetrics, kit.database.healthMeta, async () => {
+      await kit.database.healthCurrent.clear();
+      await kit.database.bodyMetrics.put({ id: 'ngoai', date: '2026-12-01', kg: 80 });
+      await kit.database.healthMeta.put({ key: 'rev', by: 'backup', at: 2 });
+    });
+    // Buổi đã không còn: lần tích không được làm buổi sống lại.
+    expect(await kit.store.updateCurrent(s.id, tickSet(0))).toBeNull();
+    expect(await kit.database.healthCurrent.count()).toBe(0);
+    expect(kit.store.currentSession()).toBeNull();
+    await kit.store.addMetric({ date: TODAY, kg: 71 });
+    expect(kit.store.metrics().map((m) => m.id)).toContain('ngoai');
+    expect(await kit.database.bodyMetrics.get('ngoai')).toBeDefined();
+  });
+
+  it('dòng hỏng trong bảng: chuỗi gốc vào healthBroken rồi mới xóa (cùng giao dịch), cờ corrupt, xuất kèm rawBroken; mở lần sau sạch', async () => {
+    const kit = await dexieKit();
+    await seedDemo(TODAY, kit.store);
+    const bad = { id: 'hong', date: 'hôm qua', kg: 70 };
+    await kit.database.bodyMetrics.put(bad);
+    await kit.database.workouts.put({ ...kit.store.exportAll().sessions[0], id: 'tho', lạ: 1 } as unknown as Session);
+    const again = await kit.reopen();
+    expect(again.snapshot().storageError).toBe('corrupt');
+    expect(again.metrics().map((m) => m.id)).not.toContain('hong');
+    expect(again.exportAll().sessions.find((x) => x.id === 'tho')).not.toHaveProperty('lạ');
+    expect(await kit.database.bodyMetrics.get('hong')).toBeUndefined();
+    const kept = await kit.database.healthBroken.toArray();
+    expect(kept.map((b) => b.key).sort()).toEqual(['bodyMetrics/hong', 'workouts/tho']);
+    expect(JSON.parse(kept.find((b) => b.key === 'bodyMetrics/hong')!.raw)).toEqual(bad);
+    expect(again.exportAll().rawBroken?.map((b) => b.key).sort()).toEqual(['bodyMetrics/hong', 'workouts/tho']);
+    const third = await kit.reopen();
+    expect(third.snapshot().storageError).toBeNull();
+    expect(await kit.database.healthBroken.count()).toBe(2);
+  });
+
+  it('sửa lúc đọc không ghi được (đầy): dòng sửa trong bộ nhớ không bị ghi đè khi chưa có bản gốc; lệnh ghi sau mang bản gốc theo', async () => {
+    const kit = await dexieKit();
+    await seedDemo(TODAY, kit.store);
+    const plan = kit.store.exportAll().plans[0];
+    const odd = { ...plan, lạ: 'trường lạ' };
+    await kit.database.healthPlans.put(odd as typeof plan);
+    kit.ctl.full = true;
+    const again = await kit.reopen();
+    expect(again.snapshot().storageError).toBe('corrupt');
+    await expect(again.activatePlan(plan.id)).resolves.toBeUndefined(); // không đổi gì: không ghi
+    await expect(again.addMetric({ date: '2026-12-02', kg: 70 })).rejects.toBeInstanceOf(HealthWriteError);
+    expect(await kit.database.healthBroken.count()).toBe(0);
+    expect(await kit.database.healthPlans.get(plan.id)).toEqual(odd);
+    kit.ctl.full = false;
+    await again.addMetric({ date: '2026-12-02', kg: 70 });
+    expect((await kit.database.healthBroken.toArray()).map((b) => [b.key, JSON.parse(b.raw)])).toEqual([[`healthPlans/${plan.id}`, odd]]);
+    expect(await kit.database.healthPlans.get(plan.id)).toEqual(plan);
+    expect(again.snapshot().storageError).toBeNull();
+    expect(again.exportAll().rawBroken).toHaveLength(1);
+  });
+
+  it('hai buổi đang tập trong healthCurrent, hay buổi đang tập trùng mã buổi đã xong: giữ một, bản thừa vào healthBroken', async () => {
+    const kit = await dexieKit();
+    await seedDemo(TODAY, kit.store);
+    const s = await begin(kit.store);
+    const done = kit.store.exportAll().sessions[0];
+    await kit.database.healthCurrent.bulkPut([
+      { ...s, id: 'cu', startedAt: s.startedAt - 10 },
+      { ...done, status: 'đang tập' },
+    ]);
+    const again = await kit.reopen();
+    expect(again.currentSession()?.id).toBe(s.id);
+    expect((await kit.database.healthCurrent.toArray()).map((x) => x.id)).toEqual([s.id]);
+    expect((await kit.database.healthBroken.toArray()).map((b) => b.key).sort()).toEqual([`healthCurrent/${done.id}`, 'healthCurrent/cu'].sort());
+  });
+
+  it('kho không đọc được lúc mở: sẵn sàng với cờ unavailable và dữ liệu rỗng; lệnh ghi đọc lại trước, không ghi trên bản rỗng', async () => {
+    const kit = await dexieKit();
+    await seedDemo(TODAY, kit.store);
+    kit.ctl.down = true;
+    const store = createDexieHealthStore(kit.database, { watch: false });
+    await store.load();
+    expect(store.snapshot()).toMatchObject({ ready: true, storageError: 'unavailable' });
+    await expect(store.addMetric({ date: TODAY, kg: 70 })).rejects.toBeInstanceOf(HealthWriteError);
+    kit.ctl.down = false;
+    await store.activatePlan(store.plans()[0]?.id ?? 'chua-doc');
+    expect(store.plans()).toHaveLength(1);
+    await store.addMetric({ date: '2026-12-01', kg: 70 });
+    expect(store.metrics()).toHaveLength(4);
+  });
+
+  it('xóa sạch: xóa bảng và rev, giữ dấu chuyển dữ liệu (chưa có thì ghi none), xóa khóa localStorage cũ', async () => {
+    const { database } = testDb();
+    const storage = new FakeStorage();
+    storage.map.set(`${HEALTH_KEY_PREFIX}sessions`, '{hỏng');
+    storage.map.set('orbit.healthRest', '{}');
+    storage.map.set('orbit.khac', 'giữ');
+    const store = await openDexie(database, { storage });
+    await seedDemo(TODAY, store);
+    await database.healthBroken.put({ key: 'x', raw: 'y' });
+    await store.clearAll();
+    expect(await Promise.all([database.healthPlans.count(), database.workouts.count(), database.bodyMetrics.count(), database.healthBroken.count()])).toEqual([0, 0, 0, 0]);
+    expect(await database.healthMeta.toArray()).toEqual([{ key: 'migration', state: 'none', at: expect.any(Number) }]);
+    expect([...storage.map.keys()]).toEqual(['orbit.khac']);
+    expect(store.exportAll()).not.toHaveProperty('rawBroken');
+  });
+});
+
+describe('mặt tiền healthStore', () => {
+  function deferred<T>() {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  it('chưa mở xong: ready false, đọc ra rỗng, lệnh ghi chờ; mở xong thì Promise sẵn sàng đã ở trạng thái xong và lệnh ghi đã vào kho', async () => {
+    const gate = deferred<{ store: HealthStore }>();
+    const facade = createHealthFacade(() => gate.promise);
+    expect(facade.snapshot()).toMatchObject({ ready: false });
+    expect(facade.snapshot()).toBe(facade.snapshot());
+    expect([facade.plans(), facade.currentSession(), facade.exportAll().sessions]).toEqual([[], null, []]);
+    const ready = facade.whenReady!();
+    expect(facade.whenReady!()).toBe(ready);
+    const input = { date: TODAY, kg: 70 };
+    const write = facade.addMetric(input);
+    input.kg = 99; // nơi gọi sửa tiếp đối tượng của nó trong lúc chờ
+    let notified = 0;
+    facade.subscribe(() => notified++);
+    gate.resolve({ store: setup().store });
+    await ready;
+    expect((ready as Promise<void> & { status?: string }).status).toBe('fulfilled');
+    await write;
+    expect(facade.snapshot().ready).toBe(true);
+    expect(facade.metrics().map((m) => m.kg)).toEqual([70]);
+    expect(notified).toBeGreaterThan(0);
+  });
+
+  it('đang dùng kho cũ vì chưa chép được: cờ migration khi kho không lỗi gì; lỗi của kho (đầy) được báo trước', async () => {
+    const { storage, store } = setup();
+    const facade = createHealthFacade(async () => ({ store, notice: 'migration' }));
+    await facade.whenReady!();
+    expect(facade.snapshot().storageError).toBe('migration');
+    expect(facade.snapshot()).toBe(facade.snapshot());
+    storage.full = true;
+    await expect(facade.addMetric({ date: TODAY, kg: 70 })).rejects.toBeInstanceOf(HealthWriteError);
+    expect(facade.snapshot().storageError).toBe('full');
+  });
+
+  it('mở kho ném lỗi (không xảy ra): vẫn sẵn sàng, cờ unavailable, lệnh ghi bị từ chối, không ghi vào đâu', async () => {
+    const facade = createHealthFacade(() => Promise.reject(new Error('hỏng')));
+    await facade.whenReady!();
+    expect(facade.snapshot()).toMatchObject({ ready: true, storageError: 'unavailable' });
+    await expect(facade.addMetric({ date: TODAY, kg: 70 })).rejects.toBeInstanceOf(HealthWriteError);
   });
 });
 

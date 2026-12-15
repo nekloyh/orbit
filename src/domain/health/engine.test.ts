@@ -1603,3 +1603,97 @@ describe('v0.17.2 sửa sau soát chéo: đau không đếm trùng buổi của 
     expect(painStreak([a, b, c], 'gối', { planId: 'p1' })).toBe(2);
   });
 });
+
+// ——— rt1: nghỉ dài theo từng bài (buổi B, C của tuần quay lại) ———
+
+describe('nghỉ dài theo từng bài: bài của buổi B, C cũng giảm một lần, ở lần tập lại đầu tiên', () => {
+  // Lịch A/B, 2 buổi mỗi tuần; Xách tạ bước 2,5 kg. Tập tới 15/10 rồi nghỉ 24 ngày, quay lại 08/11 bằng buổi A.
+  const P = plan([day('A', [item('dap-dui')]), day('B', [item('xach-ta', { load: 40 }), item('hit-dat', { reps: [8, 12], load: null })])], {
+    weeks: 8,
+    schedule: { daysPerWeek: 2, weekdays: [1, 4] },
+  });
+  const at = (index: number, date: string, exercises: ExerciseLog[]) => session(index, exercises, { date });
+  const before = [
+    at(0, '2026-10-05', [hit('dap-dui', 60)]),
+    at(1, '2026-10-08', [hit('xach-ta', 40), hit('hit-dat', null)]),
+    at(2, '2026-10-12', [hit('dap-dui', 60)]),
+    at(3, '2026-10-15', [hit('xach-ta', 40), hit('hit-dat', null)]),
+  ];
+  const back = at(4, '2026-11-08', [hit('dap-dui', 55)]);
+
+  it('buổi B hai ngày sau buổi quay lại: không TĂNG theo buổi 26 ngày trước mà giảm, lý do nói đúng kỳ nghỉ', () => {
+    expect(nextSession(P, before, KHOE, '2026-11-08').targets[0]).toMatchObject({ load: 55, reasons: [{ kind: 'nghỉ dài', text: 'Giảm còn 55 kg: nghỉ 24 ngày' }] });
+    const [y, push] = nextSession(P, [...before, back], KHOE, '2026-11-10').targets;
+    expect(y).toMatchObject({ exercise: 'xach-ta', load: 35, reasons: [{ kind: 'nghỉ dài', text: 'Giảm còn 35 kg: nghỉ 24 ngày' }] });
+    // Bài thân người chưa tập lại sau kỳ nghỉ: không mời thử biến thể khó hơn.
+    expect(push.reasons).toEqual([]);
+  });
+
+  it('mỗi bài giảm đúng một lần: tập rồi thì các buổi sau đi tiếp từ mức đã giảm; bài bỏ ở buổi quay lại thì giảm ở lần sau, vẫn từ mức cũ', () => {
+    const h = [...before, back, at(5, '2026-11-10', [hit('xach-ta', 35), hit('hit-dat', null)])];
+    expect(nextSession(P, h, KHOE, '2026-11-12').targets[0]).toMatchObject({ exercise: 'dap-dui', load: 60, reasons: [{ kind: 'tăng' }] });
+    const h2 = [...h, at(6, '2026-11-12', [hit('dap-dui', 60)])];
+    expect(nextSession(P, h2, KHOE, '2026-11-15').targets[0]).toMatchObject({ exercise: 'xach-ta', load: 37.5, reasons: [{ kind: 'tăng' }] });
+    const skipped = [...before, at(4, '2026-11-08', [{ ...hit('dap-dui', 55), skipped: 'khác' }]), at(5, '2026-11-10', [hit('xach-ta', 35)])];
+    expect(nextSession(P, skipped, KHOE, '2026-11-12').targets[0]).toMatchObject({ load: 55, reasons: [{ kind: 'nghỉ dài', text: 'Giảm còn 55 kg: nghỉ 24 ngày' }] });
+  });
+
+  it('nghỉ 10 ngày thì chưa phải nghỉ dài, dù bài của buổi B đã 17 ngày chưa tập (giữ ngưỡng 14 ngày)', () => {
+    const h = [...before, at(4, '2026-10-25', [hit('dap-dui', 60)])];
+    expect(nextSession(P, h, KHOE, '2026-11-01').targets[0]).toMatchObject({ exercise: 'xach-ta', load: 42.5, reasons: [{ kind: 'tăng' }] });
+  });
+
+  it('lịch xoay vòng thưa (ba buổi, mỗi tuần một buổi): bài 21 ngày mới tập lại mà người tập không nghỉ thì không giảm', () => {
+    const slow = plan([day('A', [item('dap-dui')]), day('B', [item('xach-ta', { load: 40 })]), day('C', [item('ep-nguc', { load: 40 })])], {
+      weeks: 12,
+      schedule: { daysPerWeek: 1, weekdays: [1] },
+    });
+    const h = [at(0, '2026-10-05', [hit('dap-dui', 60)]), at(1, '2026-10-12', [hit('xach-ta', 40)]), at(2, '2026-10-19', [hit('ep-nguc', 40)]), at(3, '2026-10-26', [hit('dap-dui', 65)])];
+    expect(nextSession(slow, h, KHOE, '2026-11-02').targets[0]).toMatchObject({ exercise: 'xach-ta', load: 42.5, reasons: [{ kind: 'tăng' }] });
+  });
+
+  it('một bài hai dòng ở hai buổi (6–8 nặng, 12–15 nhẹ): dòng nhẹ cũng giảm ở lần tập lại đầu tiên của chính nó', () => {
+    const two = plan([day('A', [item('dap-dui', { reps: [6, 8], load: 80 })]), day('B', [item('dap-dui', { reps: [12, 15], load: 50 })])], {
+      weeks: 8,
+      schedule: { daysPerWeek: 2, weekdays: [1, 4] },
+    });
+    const h = [at(0, '2026-10-12', [log('dap-dui', rep(3, 8, 80))]), at(1, '2026-10-15', [log('dap-dui', rep(3, 15, 50))])];
+    expect(nextSession(two, h, KHOE, '2026-11-08').targets[0]).toMatchObject({ load: 70, reasons: [{ kind: 'nghỉ dài' }] });
+    const light = nextSession(two, [...h, at(2, '2026-11-08', [log('dap-dui', rep(3, 8, 70))])], KHOE, '2026-11-10').targets[0];
+    expect(light).toMatchObject({ load: 45, reasons: [{ kind: 'nghỉ dài', text: 'Giảm còn 45 kg: nghỉ 24 ngày' }] });
+  });
+
+  it('tập lịch khác sau kỳ nghỉ mà không có bài này: bài này vẫn giảm khi quay về lịch cũ', () => {
+    const P1 = plan([day('A', [item('dap-dui')])]);
+    const mine = [session(0, [hit('dap-dui', 60)])];
+    const other = (index: number, date: string) => session(index, [hit('ep-nguc', 40)], { id: `o${index}`, planId: 'p2', date, startedAt: 90_000 + index });
+    const t = nextSession(P1, [...mine, other(0, addDays(BASE, 42)), other(1, addDays(BASE, 43))], KHOE, addDays(BASE, 44), { planId: 'p1' }).targets[0];
+    expect(t).toMatchObject({ load: 55, reasons: [{ kind: 'nghỉ dài', text: 'Giảm còn 55 kg: nghỉ 42 ngày' }] });
+  });
+
+  it('mô phỏng tuần quay lại (lịch A/B/C, 3 buổi mỗi tuần, nghỉ 24 ngày): mỗi dòng giảm đúng một lần, không dòng nào tăng trước khi giảm', () => {
+    const abc = plan(
+      [
+        day('A', [item('dap-dui'), item('xach-ta', { load: 20 })]),
+        day('B', [item('ep-nguc', { load: 40 })]),
+        day('C', [item('keo-xo', { load: 7 }), item('dap-dui', { reps: [6, 8], load: 80 })]),
+      ],
+      { weeks: 8 },
+    );
+    const h: Session[] = [];
+    const cuts = new Map<string, number>();
+    let date = '2026-10-05';
+    for (let k = 0; k < 12; k++) {
+      if (k > 0) date = addDays(date, k === 6 ? 24 : k % 3 === 0 ? 3 : 2);
+      const n = nextSession(abc, h, KHOE, date);
+      for (const t of n.targets) {
+        const key = `${t.exercise}|${t.reps?.join('-')}`;
+        const kinds = t.reasons.map((r) => r.kind);
+        if (kinds.includes('nghỉ dài')) cuts.set(key, (cuts.get(key) ?? 0) + 1);
+        if (k >= 6 && !cuts.has(key)) expect(kinds).not.toContain('tăng');
+      }
+      h.push(session(n.index, n.targets.map((t) => log(t.exercise, rep(t.sets, t.reps![1], t.load), { row: t.row })), { date }));
+    }
+    expect(Object.fromEntries(cuts)).toEqual({ 'dap-dui|10-12': 1, 'xach-ta|10-12': 1, 'ep-nguc|10-12': 1, 'keo-xo|10-12': 1, 'dap-dui|6-8': 1 });
+  });
+});

@@ -279,11 +279,13 @@ export interface RawBroken {
  * Dòng của bảng healthMeta: chỉ có trên máy, không vào file sao lưu.
  * - `migration`: dấu của lần chuyển dữ liệu từ localStorage sang IndexedDB (M-32). `none`: không có dữ liệu cũ; `done`: đã chép;
  *   `skipped`: bảng đã có dữ liệu nên không chép.
- * - `rev`: cửa sổ nào ghi lần gần nhất (`by`), để cửa sổ khác biết mà đọc lại.
+ *   Xóa toàn bộ dữ liệu giữ dấu này (chưa có thì ghi `none`), để dữ liệu cũ ở localStorage không quay lại.
+ * - `rev`: ai ghi lần gần nhất (`by`: mã của cửa sổ, hay `backup` khi khôi phục), `at` để hai lần ghi của cùng một bên vẫn
+ *   khác nhau. Kho của một cửa sổ thấy `rev` khác lần mình đọc hay ghi thì đọc lại; xóa sạch thì xóa dòng này.
  */
 export type HealthMeta =
   | { key: 'migration'; state: 'none' | 'done' | 'skipped'; at: number; appVersion?: string; counts?: Record<string, number>; broken?: number }
-  | { key: 'rev'; by: string };
+  | { key: 'rev'; by: string; at?: number };
 
 /** `bước lớn`: giữ mức vì bước tăng của máy lớn so với mức (chờ đủ đỉnh thêm buổi, hoặc buổi đầu sau khi tăng được hụt ít). */
 export type ReasonKind = 'tăng' | 'giảm' | 'mệt' | 'đau' | 'tuần nhẹ' | 'nghỉ dài' | 'biến thể' | 'máy bận' | 'mức cũ' | 'bước lớn';

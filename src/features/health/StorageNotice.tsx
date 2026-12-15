@@ -1,10 +1,14 @@
-/** Báo khi kho Sức khỏe không lưu được hay đọc phải phần hỏng (cờ `storageError` của useHealth). Không có lỗi thì không vẽ gì. */
+/**
+ * Báo khi kho Sức khỏe không lưu được, đọc phải phần hỏng, hay chưa chép được dữ liệu sang IndexedDB (cờ `storageError` của
+ * useHealth). Không có lỗi thì không vẽ gì.
+ */
 import type { HealthStorageError } from './store';
 
 const TEXT: Record<Exclude<HealthStorageError, null>, string> = {
   unavailable: 'Trình duyệt đang chặn lưu trữ: dữ liệu Sức khỏe chưa lưu được trên máy này.',
   full: 'Bộ nhớ của trình duyệt đã đầy: lần ghi vừa rồi chưa lưu.',
   corrupt: 'Một phần dữ liệu Sức khỏe đọc không được nên đã bỏ qua.',
+  migration: 'Chưa chuyển được dữ liệu Sức khỏe sang kho mới; dữ liệu vẫn ở chỗ cũ, sẽ thử lại lần mở sau.',
 };
 
 export function StorageNotice({ error }: { error: HealthStorageError }) {

@@ -19,6 +19,7 @@ import {
 import fixture from './fixtures/backup-v1.json';
 import fixtureV2 from './fixtures/backup-v2.json';
 import fixtureV3 from './fixtures/backup-v3.json';
+import type { BodyMetric, Exercise, ExerciseLog, MachineSetup, Session, SetLog, StoredPlan } from '../domain/health/types';
 import type {
   AiSettings,
   BackupData,
@@ -211,7 +212,7 @@ describe('sao lưu', () => {
     expect((await repo.getSettings()).activeTracker).toBeUndefined();
 
     const v2 = parseBackupText(JSON.stringify(fixtureV2));
-    expect(v2.file.version).toBe(3); // file version 2 được nâng lên version 3 (chưa có Chia tiền)
+    expect(v2.file.version).toBe(4); // file version 2 được nâng lên version 4 (chưa có Chia tiền, Sức khỏe)
     expect([v2.file.data.splits, v2.file.data.splitGroups]).toEqual([[], []]);
     await importBackup(v2);
     expect(await db.transactions.count()).toBe(6);
@@ -222,7 +223,7 @@ describe('sao lưu', () => {
     ]);
     expect(await db.habitLogs.where('habitId').equals('h-read').count()).toBe(4);
     expect((await repo.getSettings()).activeTracker).toBe('habits');
-    expect((await exportBackup(NOW)).version).toBe(3);
+    expect((await exportBackup(NOW)).version).toBe(4);
   });
 
   it('DL-02: từ chối nhật ký thói quen sai id hoặc trỏ tới thói quen không có', async () => {
@@ -338,9 +339,87 @@ function everyField(): BackupFile {
     members: [{ name: 'Lan', parts: 2, amount: 100_000 }],
     createdAt: NOW,
   };
+  // Sức khỏe (file version 4): mọi trường tùy chọn, kể cả các trường dành sẵn chưa màn nào ghi (M-32).
+  const exercise: Required<Exercise> = {
+    id: 'dap-dui',
+    name: 'Đạp đùi máy',
+    equipment: 'máy',
+    unit: 'kg',
+    step: 5,
+    setup: ['ghế'],
+    regions: ['gối'],
+    cues: ['Lưng sát ghế'],
+    alternatives: ['plank'],
+    next: 'plank',
+    image: { kind: 'svg', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>' },
+  };
+  const storedPlan: Required<StoredPlan> = {
+    id: 'p1',
+    importedAt: NOW - 86_400_000,
+    active: true,
+    plan: {
+      format: 'orbit.workout',
+      version: 1,
+      title: 'Lịch 2 buổi',
+      weeks: 4,
+      startDate: '2026-12-01',
+      schedule: { daysPerWeek: 2, weekdays: [1, 4] },
+      exercises: [exercise, { id: 'plank', name: 'Plank', equipment: 'thân người', unit: 'thân', step: 0, setup: [], regions: [], cues: [], alternatives: [], image: { kind: 'catalog', id: 'plank' } }],
+      days: [
+        {
+          id: 'A',
+          name: 'Buổi A',
+          items: [
+            { exercise: 'dap-dui', sets: 3, reps: [10, 12], load: 50, restSec: 90 },
+            { exercise: 'plank', sets: 2, sec: 30, load: null, restSec: 45 },
+          ],
+        },
+      ],
+      deloadWeeks: [4],
+      notes: 'Khởi động 5 phút',
+    },
+  };
+  const setLog: Required<SetLog> = { reps: 12, load: 50, done: true, entered: true, kind: 'khởi động', extra: true };
+  const exerciseLog: Required<ExerciseLog> = {
+    exercise: 'dap-dui',
+    planned: 'dap-dui',
+    row: 0,
+    sets: [setLog, { reps: 10, load: null, done: false }],
+    effort: 1,
+    skipped: 'khác',
+    extra: true,
+    group: 'A1',
+    note: 'ghế số 4',
+  };
+  const workout: Required<Session> = {
+    id: 'w1',
+    planId: 'p1',
+    index: 0,
+    date: '2026-12-08',
+    readiness: { kind: 'đau', regions: ['vai', 'gối'] },
+    exercises: [exerciseLog],
+    status: 'xong',
+    startedAt: NOW - 7_200_000,
+    finishedAt: NOW - 3_600_000,
+    note: 'hơi mệt',
+    kind: 'tự do',
+    editedAt: NOW - 60_000,
+  };
+  const current: Session = {
+    id: 'w2',
+    planId: 'p1',
+    index: 1,
+    date: '2026-12-10',
+    readiness: { kind: 'khỏe' },
+    exercises: [{ exercise: 'dap-dui', planned: 'dap-dui', row: 0, sets: [{ reps: 10, load: 50, done: false }] }],
+    status: 'đang tập',
+    startedAt: NOW - 600_000,
+  };
+  const metric: Required<BodyMetric> = { id: 'm1', date: '2026-12-09', kg: 70.5, waistCm: 82 };
+  const prefs: Required<MachineSetup> = { exercise: 'dap-dui', values: { ghế: '4' }, unit: 'nấc', step: 1, restSec: 90, note: 'máy gần cửa sổ' };
   return {
     app: 'orbit',
-    version: 3,
+    version: 4,
     exportedAt: NOW,
     data: {
       transactions: [tx],
@@ -360,6 +439,12 @@ function everyField(): BackupFile {
       habitLogs: [{ id: 'h1:2026-12-02', habitId: 'h1', date: '2026-12-02', createdAt: NOW }],
       splits: [split],
       splitGroups: [{ id: 'sg1', name: 'Cà phê', members: ['Minh', 'Lan'], createdAt: NOW }],
+      healthPlans: [storedPlan],
+      workouts: [workout],
+      healthCurrent: [current],
+      bodyMetrics: [metric],
+      exercisePrefs: [prefs],
+      healthBroken: [{ key: 'orbit.health.sessions', raw: '{"v":1,"data":[' }],
     },
   };
 }
@@ -379,6 +464,12 @@ const TABLES: Record<keyof BackupData, string> = {
   habitLogs: 'lần đánh dấu thói quen',
   splits: 'lần chia tiền',
   splitGroups: 'nhóm chia tiền',
+  healthPlans: 'lịch tập',
+  workouts: 'buổi tập',
+  healthCurrent: 'buổi đang tập',
+  bodyMetrics: 'lần cân',
+  exercisePrefs: 'số chỉnh máy',
+  healthBroken: 'bản gốc dữ liệu Sức khỏe hỏng',
 };
 
 /** Sửa một bản sao của everyField() rồi kiểm: trả lời báo lỗi, hoặc null nếu file được nhận. */
@@ -463,6 +554,7 @@ describe('sao lưu v0.16.3: không thể làm mất dữ liệu', () => {
       current: { transactions: n + 1, from: '2026-11-05', to: '2026-12-12' },
       newer: 1,
       older: true,
+      health: { moved: true, file: { plans: 0, workouts: 0, metrics: 0, current: false }, current: { plans: 0, workouts: 0, metrics: 0, current: false }, currentHas: false, lost: 0 },
     });
     expect(previewRestore(current, old)).toMatchObject({ newer: 0, older: false });
     expect(previewRestore(current, current)).toMatchObject({ newer: 0, older: false });

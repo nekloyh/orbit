@@ -482,14 +482,26 @@ function readPlanItem(it: unknown): Plan['days'][number]['items'][number] | null
   return item;
 }
 
-function readList<T>(x: unknown, one: (y: unknown) => T | null): Read<T[]> {
+/**
+ * Đọc một danh sách. `keyOf`: mục trùng khóa thì mục đứng sau thắng (như bảng IndexedDB theo khóa chính, và như readLegacy),
+ * mục bị thay đếm vào `dropped`: kho localStorage khi đó giữ bản gốc ở `.hong` như mọi phần đọc không trọn.
+ */
+function readList<T>(x: unknown, one: (y: unknown) => T | null, keyOf?: (v: T) => string): Read<T[]> {
   if (!Array.isArray(x)) return { value: [], dropped: x === undefined || x === null ? 0 : 1 };
-  const value: T[] = [];
+  let value: T[] = [];
   let dropped = 0;
   for (const y of x) {
     const v = one(y);
     if (v === null) dropped += 1;
     else value.push(v);
+  }
+  if (keyOf) {
+    const last = new Map<string, T>();
+    for (const v of value) last.set(keyOf(v), v);
+    if (last.size < value.length) {
+      dropped += value.length - last.size;
+      value = value.filter((v) => last.get(keyOf(v)) === v);
+    }
   }
   return { value, dropped };
 }
@@ -506,7 +518,7 @@ export function readStoredPlan(x: unknown): Read<StoredPlan> | null {
 }
 
 /** Đúng một lịch đang dùng: thiếu thì lấy lịch nhập gần nhất, thừa thì giữ cái đầu. Không đổi gì thì trả lại đúng các đối tượng cũ. */
-function oneActive(plans: StoredPlan[]): StoredPlan[] {
+export function oneActive(plans: StoredPlan[]): StoredPlan[] {
   let seen = false;
   const value = plans.map((p) => {
     const active = p.active && !seen;
@@ -521,19 +533,27 @@ function oneActive(plans: StoredPlan[]): StoredPlan[] {
 /** Lịch đã lưu. `dropped` đếm cả lịch bị bỏ lẫn bài, dòng, buổi hỏng bị bỏ bên trong một lịch còn dùng được. */
 export function readPlans(x: unknown): Read<StoredPlan[]> {
   let inner = 0;
-  const outer = readList(x, (y) => {
-    const r = readStoredPlan(y);
-    if (r) inner += r.dropped;
-    return r?.value ?? null;
-  });
+  const outer = readList(
+    x,
+    (y) => {
+      const r = readStoredPlan(y);
+      if (r) inner += r.dropped;
+      return r?.value ?? null;
+    },
+    (p) => p.id,
+  );
   return { value: oneActive(outer.value), dropped: outer.dropped + inner };
 }
 
 export function readSessions(x: unknown): Read<Session[]> {
-  return readList(x, (y) => {
-    const s = readSession(y);
-    return s && s.status === 'xong' ? s : null;
-  });
+  return readList(
+    x,
+    (y) => {
+      const s = readSession(y);
+      return s && s.status === 'xong' ? s : null;
+    },
+    (s) => s.id,
+  );
 }
 
 export function readCurrent(x: unknown): Read<Session | null> {
@@ -551,7 +571,7 @@ export function readMetric(y: unknown): BodyMetric | null {
 }
 
 export function readMetrics(x: unknown): Read<BodyMetric[]> {
-  return readList(x, readMetric);
+  return readList(x, readMetric, (m) => m.id);
 }
 
 /** Số chỉnh máy của một bài (một dòng của bảng exercisePrefs). */
@@ -561,7 +581,7 @@ export function readSetup(y: unknown): MachineSetup | null {
 }
 
 export function readSetups(x: unknown): Read<MachineSetup[]> {
-  return readList(x, readSetup);
+  return readList(x, readSetup, (s) => s.exercise);
 }
 
 // ───────────────────────── Xuất, nhập cả kho ─────────────────────────
@@ -579,6 +599,28 @@ export function healthCounts(d: HealthData): { plans: number; sessions: number; 
   return { plans: d.plans.length, sessions: d.sessions.length, metrics: d.metrics.length, current: d.current !== null };
 }
 
+/**
+ * Số mục trùng mã trong một file xuất (đọc thô, trước bộ đọc): lịch, buổi đã xong, cân theo `id`; số chỉnh máy theo bài; buổi
+ * đang tập có mã của một buổi đã xong cũng tính. Mục không có mã là chữ thì để bộ đọc báo hỏng.
+ */
+function duplicateKeys(x: Record<string, unknown>): number {
+  const count = (list: unknown, field: 'id' | 'exercise', taken = new Set<string>()): number => {
+    if (!Array.isArray(list)) return 0;
+    let n = 0;
+    for (const y of list) {
+      const k = isObj(y) ? y[field] : undefined;
+      if (!isStr(k)) continue;
+      if (taken.has(k)) n += 1;
+      taken.add(k);
+    }
+    return n;
+  };
+  const sessionIds = new Set<string>();
+  let n = count(x.plans, 'id') + count(x.sessions, 'id', sessionIds) + count(x.metrics, 'id') + count(x.setups, 'exercise');
+  if (isObj(x.current) && isStr(x.current.id) && sessionIds.has(x.current.id)) n += 1;
+  return n;
+}
+
 /** Đọc file xuất của `exportAll` (đối tượng hoặc chuỗi JSON). Chặt: một mục hỏng là từ chối cả file, không nhập nửa vời. */
 export function importAll(json: unknown): HealthData {
   let x = json;
@@ -591,6 +633,9 @@ export function importAll(json: unknown): HealthData {
   }
   if (!isObj(x) || x.format !== HEALTH_EXPORT_FORMAT) throw new HealthDataError('Không phải file dữ liệu Sức khỏe');
   if (x.version !== HEALTH_EXPORT_VERSION) throw new HealthDataError(`File dữ liệu Sức khỏe bản ${String(x.version)} chưa đọc được`);
+  // Hai mục cùng mã: luật của kho tìm theo mã, nên xóa một buổi là mất cả hai và Hoàn tác chỉ đưa lại một. Từ chối cả file.
+  const dups = duplicateKeys(x);
+  if (dups > 0) throw new HealthDataError(`File có ${dups} mục trùng mã`);
   const plans = readPlans(x.plans);
   const sessions = readSessions(x.sessions);
   const current = readCurrent(x.current);

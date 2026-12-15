@@ -2,8 +2,10 @@
  * F-31 xuất JSON + CSV, N-04 sao lưu 1 chạm qua share sheet, F-32 khôi phục, F-33 trạng thái nhắc.
  * v0.16.3: bảng xác nhận so file với dữ liệu trên máy; khôi phục giữ bản chụp dữ liệu cũ trong bộ nhớ để Hoàn tác hoặc tải
  * về; lời hướng dẫn theo đường gửi file thật (chia sẻ hay tải về). Màn chào mở đúng trang này để khôi phục (D-68).
- * v0.17.1: mục Sức khỏe (xuất / nhập file riêng, vì dữ liệu Sức khỏe chưa vào file sao lưu cho tới M-32), tải sau bằng
- * React.lazy để kho Sức khỏe không vào gói này; khi mục đó hiện thì lời "đủ dữ liệu" của file sao lưu nói rõ chưa có Sức khỏe.
+ * v0.17.1: mục Sức khỏe (xuất / nhập file riêng), tải sau bằng React.lazy để kho Sức khỏe không vào gói này.
+ * v0.17.5 (M-32): file sao lưu có Sức khỏe. Lời "đủ dữ liệu" chỉ nói chưa có Sức khỏe khi dữ liệu Sức khỏe chưa chuyển được
+ * sang IndexedDB (còn ở localStorage, nên chưa vào file). Bảng xác nhận nói rõ Sức khỏe bị thay hay giữ nguyên: file của bản
+ * cũ (version 1–3) chưa có Sức khỏe nên khôi phục và Hoàn tác không đụng tới Sức khỏe.
  */
 import { Component, type ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { type ShareRoute, shareOrDownload, shareRoute } from '../../app/files';
@@ -14,12 +16,15 @@ import { transactionsToCSV } from '../../domain/exportFormats';
 import type { BackupFile } from '../../domain/types';
 import {
   BackupError,
+  HEALTH_NOT_MOVED,
   type CheckedBackup,
+  type HealthStats,
   type RestorePreview,
   backupFileName,
   backupProblem,
   exportBackup,
   hasOwnData,
+  healthMoved,
   importBackup,
   previewRestore,
   readBackupFile,
@@ -73,6 +78,8 @@ async function prepareFiles(): Promise<Prepared> {
 interface LastRestore {
   before: BackupFile;
   at: number;
+  /** File đã khôi phục chưa có Sức khỏe: Hoàn tác (và làm lại) không đụng tới Sức khỏe. */
+  keepHealth: boolean;
 }
 let lastRestore: LastRestore | null = null;
 const restoreListeners = new Set<() => void>();
@@ -102,8 +109,9 @@ function clock(ms: number): string {
  * Lời chỉ chỗ lưu theo máy (U-02, D-108) và theo đường gửi file thật (v0.16.3): Chrome Android không chia sẻ được .json nên
  * tải file về. iPhone (iOS 15 trở lên) luôn chia sẻ được file nên giữ câu cũ.
  */
-function whereText(route: ShareRoute, health = false): string {
-  const parts = health
+function whereText(route: ShareRoute, healthOutside = false): string {
+  // Chỉ khi dữ liệu Sức khỏe chưa chuyển được sang IndexedDB (còn ở localStorage): file sao lưu khi đó chưa có Sức khỏe.
+  const parts = healthOutside
     ? 'Gồm file JSON (đủ dữ liệu Tài chính và Thói quen, chưa có Sức khỏe; dùng để khôi phục) và file CSV giao dịch'
     : 'Gồm file JSON (đủ mọi dữ liệu, dùng để khôi phục) và file CSV giao dịch';
   if (isIOS()) return `Chọn "Lưu vào Tệp" → iCloud Drive để file nằm ngoài iPhone. ${parts} (mở bằng Numbers/Excel).`;
@@ -133,8 +141,8 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
   const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
-  /** Mục Sức khỏe đang hiện (đang chọn Sức khỏe hoặc kho Sức khỏe có dữ liệu). */
-  const [healthShown, setHealthShown] = useState(false);
+  /** Mục Sức khỏe đang hiện và dữ liệu Sức khỏe chưa vào file sao lưu (chưa chuyển được sang IndexedDB). */
+  const [healthOutside, setHealthOutside] = useState(false);
 
   const refresh = useCallback(() => {
     setPrepError(false);
@@ -175,7 +183,11 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
     try {
       const checked = await readBackupFile(file);
       const current = await exportBackup();
-      setPending({ checked, preview: previewRestore(checked.file, current), undoable: hasOwnData(current.data) });
+      const moved = await healthMoved();
+      // Dữ liệu Sức khỏe còn ở localStorage: file version 4 sẽ đè bảng Sức khỏe, nên từ chối ngay, không hỏi lại (importBackup
+      // cũng kiểm lần nữa trước khi ghi).
+      if (!checked.legacyHealth && !moved) throw new BackupError(HEALTH_NOT_MOVED);
+      setPending({ checked, preview: previewRestore(checked.file, current, checked.legacyHealth, moved), undoable: hasOwnData(current.data) });
     } catch (e) {
       if (e instanceof BackupError) {
         if (e.detail) console.warn('File sao lưu bị từ chối', e.detail);
@@ -197,7 +209,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
       const before = await importBackup(pending.checked);
       await ensureSeed();
       // Màn chào (chưa có dữ liệu) không cần Hoàn tác; bản chụp của lần khôi phục trước đó (nếu có) vẫn giữ.
-      if (pending.undoable) setLastRestore({ before, at: Date.now() });
+      if (pending.undoable) setLastRestore({ before, at: Date.now(), keepHealth: pending.checked.legacyHealth });
       setPending(null);
       showToast({ text: 'Đã khôi phục dữ liệu' });
       refresh();
@@ -216,15 +228,16 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
     setUndoing(true);
     setError('');
     try {
-      const replaced = await undoImport(last.before);
+      const { keepHealth } = last;
+      const replaced = await undoImport(last.before, { keepHealth });
       await ensureSeed();
       setLastRestore(null);
       showToast({
         text: 'Đã trở lại dữ liệu trước khi khôi phục',
         undo: async () => {
-          const before = await undoImport(replaced);
+          const before = await undoImport(replaced, { keepHealth });
           await ensureSeed();
-          setLastRestore({ before, at: last.at });
+          setLastRestore({ before, at: last.at, keepHealth });
           refresh();
         },
       });
@@ -287,7 +300,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
             </p>
           )}
           <p className="mt-2 text-[13px] text-muted" data-testid="backup-where">
-            {whereText(files?.route ?? 'download', healthShown)}
+            {whereText(files?.route ?? 'download', healthOutside)}
           </p>
           <Button
             variant="ghost"
@@ -301,7 +314,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
 
         <QuietBoundary>
           <Suspense fallback={null}>
-            <HealthBackup send={send} sending={sending} onShown={setHealthShown} />
+            <HealthBackup send={send} sending={sending} onOutside={setHealthOutside} />
           </Suspense>
         </QuietBoundary>
 
@@ -333,7 +346,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
           onClose={closeSheet}
           footer={
             <Button block variant="danger" disabled={restoring} onClick={() => void restore()} data-testid="restore-confirm">
-              {restoring ? 'Đang khôi phục…' : 'Thay toàn bộ dữ liệu hiện tại'}
+              {restoring ? 'Đang khôi phục…' : healthKept(pending) ? 'Thay dữ liệu Tài chính và Thói quen' : 'Thay toàn bộ dữ liệu hiện tại'}
             </Button>
           }
         >
@@ -344,7 +357,18 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
   );
 }
 
-function Side({ title, stats, children }: { title: string; stats: RestorePreview['file']; children?: ReactNode }) {
+/**
+ * File chưa có Sức khỏe mà trên máy có (hay có thể có: dữ liệu còn ở localStorage, chưa đếm được): khôi phục chỉ thay Tài
+ * chính và Thói quen.
+ */
+const healthKept = (p: Pending) => p.preview.health.file === null && (p.preview.health.currentHas || !p.preview.health.moved);
+
+/** Cùng cách viết với mục Sức khỏe của trang Sao lưu (HealthBackup). */
+function healthLine(s: HealthStats): string {
+  return `${s.plans} lịch · ${s.workouts} buổi đã tập · ${s.metrics} lần cân${s.current ? ' · 1 buổi đang tập dở' : ''}`;
+}
+
+function Side({ title, stats, health, children }: { title: string; stats: RestorePreview['file']; health?: { text: string; testId: string }; children?: ReactNode }) {
   return (
     <div className="min-w-0">
       <p className="m-0 text-[13px] leading-[18px] text-chu-phu">{title}</p>
@@ -353,6 +377,11 @@ function Side({ title, stats, children }: { title: string; stats: RestorePreview
       </p>
       <p className="m-0 text-[13px] leading-[18px]">{stats.to ? `mới nhất ${formatDMY(stats.to)}` : 'chưa có giao dịch'}</p>
       {children}
+      {health && (
+        <p className="m-0 mt-1 text-[13px] leading-[18px]" data-testid={health.testId}>
+          Sức khỏe: {health.text}
+        </p>
+      )}
     </div>
   );
 }
@@ -360,18 +389,41 @@ function Side({ title, stats, children }: { title: string; stats: RestorePreview
 function RestoreSummary({ pending }: { pending: Pending }) {
   const { checked, preview, undoable } = pending;
   const d = checked.file.data;
+  const h = preview.health;
+  // Phần Sức khỏe chỉ hiện khi một trong hai bên có dữ liệu Sức khỏe: người không dùng Sức khỏe không phải đọc thêm. Dữ
+  // liệu Sức khỏe chưa ở IndexedDB (h.current null) thì không so: số trên máy không đếm được, không hiện số 0.
+  const fileHas = h.file !== null && (h.file.plans + h.file.workouts + h.file.metrics > 0 || h.file.current);
+  const showHealth = h.current !== null && (h.currentHas || fileHas);
   return (
     <div className="space-y-3" data-testid="restore-summary">
       <div className="grid grid-cols-2 gap-3">
-        <Side title="Trong file" stats={preview.file}>
+        <Side
+          title="Trong file"
+          stats={preview.file}
+          health={showHealth ? { text: h.file ? healthLine(h.file) : 'chưa có', testId: 'restore-health-file' } : undefined}
+        >
           <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Xuất {ago(checked.file.exportedAt)}</p>
         </Side>
-        <Side title="Đang có trên máy" stats={preview.current} />
+        <Side
+          title="Đang có trên máy"
+          stats={preview.current}
+          health={showHealth && h.current ? { text: healthLine(h.current), testId: 'restore-health-current' } : undefined}
+        />
       </div>
       {preview.older && (
         <p className="m-0 text-[15px] leading-5 font-semibold text-bad" data-testid="restore-older">
           File cũ hơn dữ liệu trên máy
           {preview.newer > 0 ? `: ${preview.newer} khoản ghi hoặc sửa sau lúc xuất file sẽ mất.` : '. Khoản ghi sau lúc xuất file sẽ mất.'}
+        </p>
+      )}
+      {h.lost > 0 && (
+        <p className="m-0 text-[15px] leading-5 font-semibold text-bad" data-testid="restore-health-lost">
+          {h.lost} buổi tập trên máy chưa có trong file sẽ mất.
+        </p>
+      )}
+      {healthKept(pending) && (
+        <p className="m-0 text-[15px] leading-5 font-semibold" data-testid="restore-health-kept">
+          File chưa có Sức khỏe; dữ liệu Sức khỏe giữ nguyên.
         </p>
       )}
       <p className="m-0 text-[13px] leading-[18px]">

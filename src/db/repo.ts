@@ -43,6 +43,7 @@ import {
   prefixBounds,
   sumRowsOf,
 } from './ledgerSums';
+import { type StorageLike, browserStorage, keepMigrationMarker, removeHealthKeys } from './healthKeys';
 import { SCHEMA_VERSION, db } from './schema';
 
 export { WALLETS, walletName } from '../domain/wallets';
@@ -845,12 +846,19 @@ export async function setHabitDone(habitId: string, date: string, done: boolean,
   });
 }
 
-export async function wipeAllData(): Promise<void> {
+/**
+ * Xóa toàn bộ dữ liệu (Cài đặt). Sức khỏe (M-32): xóa các bảng, xóa `rev` (kho Sức khỏe đang mở thấy mà đọc lại), giữ dấu chuyển
+ * dữ liệu (chưa có thì ghi `none`) để dữ liệu cũ ở localStorage không bao giờ được chép lại; rồi xóa các khóa localStorage cũ
+ * như trước. `storage`: localStorage (test đưa bản giả).
+ */
+export async function wipeAllData(storage: StorageLike | null = browserStorage()): Promise<void> {
   await db.transaction('rw', db.tables, async () => {
     // ledgerSums tự về 0 khi xóa transactions; không xóa bảng đó để `rev` chỉ tăng, không trùng với đệm Kỷ lục cũ.
-    for (const table of db.tables) if (table.name !== LEDGER_SUMS) await table.clear();
+    for (const table of db.tables) if (table.name !== LEDGER_SUMS && table.name !== 'healthMeta') await table.clear();
+    await keepMigrationMarker(db, Date.now());
   });
   marksClearedBy.clear();
+  removeHealthKeys(storage);
 }
 
 

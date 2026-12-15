@@ -23,6 +23,7 @@ import {
   LEGACY_PREFIX,
   readLegacy,
   readMetric,
+  readMetrics,
   readPlans,
   readSession,
   readSessions,
@@ -416,6 +417,26 @@ describe('xuất, nhập, phong bì', () => {
     expect(() => importAll({ ...out, format: 'khac' })).toThrow(HealthDataError);
     expect(() => importAll({ ...out, version: 2 })).toThrow(/bản 2/);
     expect(() => importAll('{không phải json')).toThrow(HealthDataError);
+  });
+
+  it('rt1 F6: nhập file có mục trùng mã thì từ chối cả file (không thì xóa một buổi mất cả hai, Hoàn tác chỉ đưa lại một)', () => {
+    const out = exportAll(full());
+    const s = out.sessions[0];
+    expect(() => importAll({ ...out, sessions: [s, { ...s, index: 1, date: '2026-12-02' }] })).toThrow(/1 mục trùng mã/);
+    expect(() => importAll({ ...out, plans: [...out.plans, { ...out.plans[0], active: false }] })).toThrow(/trùng mã/);
+    expect(() => importAll({ ...out, metrics: [...out.metrics, { ...out.metrics[0], date: '2026-12-02' }] })).toThrow(/trùng mã/);
+    expect(() => importAll({ ...out, setups: [...out.setups, { ...out.setups[0], values: { ghế: '6' } }] })).toThrow(/trùng mã/);
+    // Buổi đang tập mang mã của một buổi đã xong.
+    expect(() => importAll({ ...out, current: { ...out.current!, id: s.id } })).toThrow(/trùng mã/);
+    expect(() => importAll({ ...out, sessions: [s, s] })).toThrow(HealthDataError);
+  });
+
+  it('đọc từ kho (localStorage) mục trùng mã: mục đứng sau thắng, mục bị thay đếm là đã bỏ', () => {
+    const out = exportAll(full());
+    const s = out.sessions[0];
+    const later = { ...s, note: 'bản sau' };
+    expect(readSessions([s, later])).toEqual({ value: [later], dropped: 1 });
+    expect(readMetrics([...out.metrics, { ...out.metrics[0], kg: 71 }])).toEqual({ value: [{ ...out.metrics[0], kg: 71 }], dropped: 1 });
   });
 
   it('đọc từ kho thì khoan dung: bỏ mục hỏng, đếm số đã bỏ, giữ đúng một lịch đang dùng', () => {

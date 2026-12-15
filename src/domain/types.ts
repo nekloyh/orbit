@@ -1,4 +1,5 @@
 /** Mô hình dữ liệu — SPEC-v0.1 §6. Số tiền luôn là số nguyên đồng, > 0. */
+import type { BodyMetric, MachineSetup, RawBroken, Session, StoredPlan } from './health/types';
 
 export const TX_KINDS = ['expense', 'income', 'refund', 'save', 'lend', 'borrow', 'repay', 'collect', 'transfer'] as const;
 export type TxKind = (typeof TX_KINDS)[number];
@@ -234,8 +235,8 @@ export interface Settings {
   roundSeen?: string;
 }
 
-/** Tracker lưu được trong cài đặt và file sao lưu (src/db/backup.ts chỉ nhận hai giá trị này). */
-export type SavedTrackerId = 'finance' | 'habits';
+/** Tracker lưu được trong cài đặt và file sao lưu ('health' từ file sao lưu version 4, M-32). */
+export type SavedTrackerId = 'finance' | 'habits' | 'health';
 /** Sức khỏe (D-120) là bản thử: lựa chọn nằm ở localStorage cho tới khi máy chính thêm 'health' vào lược đồ và file sao lưu. */
 export type TrackerId = SavedTrackerId | 'health';
 
@@ -276,6 +277,14 @@ export interface BackupData {
   habitLogs: HabitLog[];
   splits: Split[];
   splitGroups: SplitGroup[];
+  /** Sức khỏe (file version 4, M-32): mỗi trường là một bảng IndexedDB cùng tên (src/db/schema.ts). healthMeta không vào file. */
+  healthPlans: StoredPlan[];
+  workouts: Session[];
+  /** 0 hoặc 1 buổi đang tập. */
+  healthCurrent: Session[];
+  bodyMetrics: BodyMetric[];
+  exercisePrefs: MachineSetup[];
+  healthBroken: RawBroken[];
 }
 
 export interface BackupFile {

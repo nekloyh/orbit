@@ -289,6 +289,15 @@ describe('sửa buổi', () => {
     // `row` của dòng giữ nguyên (có hay không tùy kho đã ghi lúc bắt đầu buổi).
     expect(row).toBe(s0.exercises[0].row);
   });
+
+  it('swapLog giữ các trường dành sẵn của dòng (hiệp thêm, nhóm, ghi chú); dòng không có thì vẫn không có', () => {
+    const s0 = begin(plan);
+    const base = targetsForLogs(plan, [s0], s0)[0]!;
+    const marked = { ...s0, exercises: s0.exercises.map((l, i) => (i === 0 ? { ...l, extra: true, group: 'A', note: 'Tay cầm rộng' } : l)) };
+    expect(swapLog(marked, 0, { ...base, exercise: 'a2' }).exercises[0]).toMatchObject({ exercise: 'a2', extra: true, group: 'A', note: 'Tay cầm rộng' });
+    const plain = swapLog(s0, 0, { ...base, exercise: 'a2' }).exercises[0];
+    expect(['extra', 'group', 'note'].filter((k) => k in plain)).toEqual([]);
+  });
 });
 
 describe('gợi ý khởi động trong buổi', () => {

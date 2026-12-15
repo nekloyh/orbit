@@ -141,12 +141,18 @@ export function swapBlock(plan: Plan, session: Session, li: number, hasTarget = 
   return `${known.map((e) => e.name).join(', ')} đã có trong buổi`;
 }
 
-/** Thay dòng nhật ký bằng bài thay thế: `exercise` mới, `planned` và `row` giữ, hiệp dựng lại từ đề bài đã đổi, bỏ effort. */
+/**
+ * Thay dòng nhật ký bằng bài thay thế: `exercise` mới, hiệp dựng lại từ đề bài đã đổi, bỏ effort. Giữ những gì thuộc về dòng
+ * chứ không thuộc về bài: `planned`, `row` và các trường dành sẵn `extra`, `group`, `note`.
+ */
 export function swapLog(session: Session, li: number, target: Target): Session {
   return mapLog(session, li, (l) => {
     const next: ExerciseLog = { ...prefillLog(target), planned: l.planned };
     if (l.row !== undefined) next.row = l.row;
     else delete next.row;
+    if (l.extra !== undefined) next.extra = l.extra;
+    if (l.group !== undefined) next.group = l.group;
+    if (l.note !== undefined) next.note = l.note;
     return next;
   });
 }

@@ -1,50 +1,54 @@
 /**
- * Tracker đang mở (H-01) cho cả app. Tài chính và Thói quen lưu trong cài đặt (`settings.activeTracker`, có trong file sao lưu).
- * Sức khỏe (D-120) là bản thử trên máy phụ: lược đồ và file sao lưu chưa nhận giá trị 'health' (src/db/backup.ts chỉ nhận
- * 'finance' | 'habits', và máy phụ không sửa file đó), nên lưu 'health' vào cài đặt sẽ làm file sao lưu không khôi phục được.
- * Vì vậy lựa chọn Sức khỏe là một cờ ở localStorage, đè lên cài đặt; chọn tracker khác thì xóa cờ.
- * Khi máy chính thêm 'health' vào lược đồ: chuyển cờ vào `settings.activeTracker` và bỏ cờ này.
- * File này nằm trong gói chính nên chỉ chứa cờ, không nhập gì của tính năng Sức khỏe.
+ * Tracker đang mở (H-01) cho cả app, lưu trong cài đặt (`settings.activeTracker`, có trong file sao lưu).
+ * v0.17.0 – v0.17.4 lưu lựa chọn Sức khỏe bằng một cờ ở localStorage (`orbit.tracker.health`, đè lên cài đặt) vì file sao lưu
+ * chưa nhận 'health'. Từ v0.17.5 (M-32): cờ cũ còn thì vẫn là Sức khỏe; mở app thì chuyển cờ vào cài đặt
+ * (promoteLegacyHealthFlag) rồi bỏ cờ. Chọn tracker luôn ghi cài đặt và bỏ cờ.
+ * File này nằm trong gói chính nên không nhập gì của tính năng Sức khỏe.
  */
 import { useSyncExternalStore } from 'react';
+import { browserStorage, type StorageLike } from '../db/healthKeys';
 import { setActiveTracker } from '../db/repo';
 import type { Settings, TrackerId } from '../domain/types';
 import { useSettings } from './hooks';
 
-const KEY = 'orbit.tracker.health';
+/** Cờ của v0.17.0 – v0.17.4. */
+export const LEGACY_HEALTH_FLAG = 'orbit.tracker.health';
 
 export const TRACKER_NAMES: Record<TrackerId, string> = { finance: 'Tài chính', habits: 'Thói quen', health: 'Sức khỏe' };
 
 const listeners = new Set<() => void>();
 
-function readFlag(): boolean {
+function readFlag(storage: StorageLike | null): boolean {
   try {
-    return localStorage.getItem(KEY) === '1';
+    return storage?.getItem(LEGACY_HEALTH_FLAG) === '1';
   } catch {
     return false;
   }
 }
 
-let health = typeof window === 'undefined' ? false : readFlag();
+let flag = readFlag(browserStorage());
 
-function setFlag(on: boolean): void {
-  // Ném lỗi nếu trình duyệt chặn lưu trữ: nơi gọi (bảng Chọn tracker) báo "Chưa lưu được" và giữ nguyên tracker cũ.
-  if (on) localStorage.setItem(KEY, '1');
-  else localStorage.removeItem(KEY);
-  if (health !== on) {
-    health = on;
-    listeners.forEach((l) => l());
+function setFlagState(on: boolean): void {
+  if (flag === on) return;
+  flag = on;
+  listeners.forEach((l) => l());
+}
+
+/** Bỏ cờ cũ. Không ném: trình duyệt chặn lưu trữ thì cờ cũng không đọc được; trong lần mở này cờ coi như đã bỏ. */
+function dropFlag(storage: StorageLike | null): void {
+  try {
+    storage?.removeItem(LEGACY_HEALTH_FLAG);
+  } catch {
+    /* không xóa được: lần mở sau promoteLegacyHealthFlag ghi lại 'health' vào cài đặt, không mất lựa chọn nào */
   }
+  setFlagState(false);
 }
 
 if (typeof window !== 'undefined') {
-  // Cửa sổ khác đổi tracker: cửa sổ này đổi theo, như cài đặt (Dexie liveQuery) vẫn làm.
+  // Cửa sổ khác (bản cũ) đổi cờ: cửa sổ này đổi theo. Lựa chọn trong cài đặt thì đi theo Dexie liveQuery như mọi cài đặt.
   window.addEventListener('storage', (e) => {
-    if (e.key !== null && e.key !== KEY) return;
-    const on = readFlag();
-    if (on === health) return;
-    health = on;
-    listeners.forEach((l) => l());
+    if (e.key !== null && e.key !== LEGACY_HEALTH_FLAG) return;
+    setFlagState(readFlag(browserStorage()));
   });
 }
 
@@ -53,40 +57,50 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
-/** Đang chọn Sức khỏe (đọc ngoài React, ví dụ trong tác vụ khi mở app). */
-export function healthChosen(): boolean {
-  return health;
+const flagNow = () => flag;
+
+/** Cờ Sức khỏe cũ còn trên máy (chưa chuyển vào cài đặt). */
+export function useLegacyHealthFlag(): boolean {
+  return useSyncExternalStore(subscribe, flagNow, flagNow);
 }
 
-export function useHealthChosen(): boolean {
-  return useSyncExternalStore(subscribe, healthChosen, healthChosen);
-}
-
-/** Tracker đang mở theo cài đặt và cờ Sức khỏe. */
-export function activeTrackerOf(settings: Pick<Settings, 'activeTracker'> | undefined, healthOn = health): TrackerId {
-  return healthOn ? 'health' : (settings?.activeTracker ?? 'finance');
+/** Tracker đang mở: cờ cũ còn thì Sức khỏe, không thì theo cài đặt. */
+export function activeTrackerOf(settings: Pick<Settings, 'activeTracker'> | undefined, legacyFlag = flag): TrackerId {
+  return legacyFlag ? 'health' : (settings?.activeTracker ?? 'finance');
 }
 
 export function useActiveTracker(): TrackerId {
   const settings = useSettings();
-  return activeTrackerOf(settings, useHealthChosen());
+  return activeTrackerOf(settings, useLegacyHealthFlag());
 }
 
-/** Bỏ cờ Sức khỏe, về tracker trong cài đặt (Xóa toàn bộ dữ liệu). Không ném: trình duyệt chặn lưu trữ thì cờ cũng không có. */
-export function leaveHealth(): void {
+/** Đang mở tracker Sức khỏe. */
+export function useHealthChosen(): boolean {
+  return useActiveTracker() === 'health';
+}
+
+/**
+ * Chuyển cờ cũ vào cài đặt (gọi sau ensureSeed): ghi cài đặt trước, rồi mới bỏ cờ, để không lúc nào mất lựa chọn. Không ném:
+ * ghi cài đặt hỏng thì giữ cờ (vẫn là Sức khỏe), lần mở sau thử lại.
+ */
+export async function promoteLegacyHealthFlag(storage: StorageLike | null = browserStorage()): Promise<void> {
+  if (!readFlag(storage)) return;
   try {
-    setFlag(false);
-  } catch {
-    /* không đọc ghi được localStorage thì cờ không tồn tại */
-  }
-}
-
-/** Đổi tracker. Sang tracker lưu trong cài đặt: ghi cài đặt trước rồi mới bỏ cờ, để không thoáng hiện tracker cũ. */
-export async function chooseTracker(id: TrackerId): Promise<void> {
-  if (id === 'health') {
-    setFlag(true);
+    await setActiveTracker('health');
+  } catch (e) {
+    console.error('Orbit: chưa chuyển được lựa chọn Sức khỏe vào cài đặt', e);
     return;
   }
+  dropFlag(storage);
+}
+
+/** Bỏ cờ Sức khỏe cũ (Xóa toàn bộ dữ liệu: cài đặt cũng bị xóa nên về Tài chính). */
+export function leaveHealth(storage: StorageLike | null = browserStorage()): void {
+  dropFlag(storage);
+}
+
+/** Đổi tracker: ghi cài đặt (hỏng thì ném, nơi gọi báo "Chưa lưu được" và giữ tracker cũ), rồi bỏ cờ cũ nếu còn. */
+export async function chooseTracker(id: TrackerId, storage: StorageLike | null = browserStorage()): Promise<void> {
   await setActiveTracker(id);
-  setFlag(false);
+  dropFlag(storage);
 }

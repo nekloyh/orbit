@@ -1,14 +1,21 @@
 /**
- * Mục "Sức khỏe" của trang Sao lưu (M-32 chưa xong): dữ liệu Sức khỏe còn ở localStorage, CHƯA nằm trong file sao lưu của app,
- * nên mục này nói thẳng điều đó và cho xuất / nhập riêng một file `orbit.health` (exportAll / importAll của kho).
- * Nhập: đọc và kiểm cả file trước (importAll chặt, một mục hỏng là từ chối), hỏi lại kèm số lịch, buổi, cân nặng, rồi mới thay;
- * lỗi ở bước nào thì dữ liệu đang có giữ nguyên. Trang Sao lưu tải file này bằng React.lazy, nên kho Sức khỏe không vào gói
- * chính hay gói Sao lưu.
+ * Mục "Sức khỏe" của trang Sao lưu. Từ v0.17.5 (M-32) dữ liệu Sức khỏe ở IndexedDB và nằm trong file sao lưu của app; mục này
+ * nói rõ dữ liệu đã vào file sao lưu hay chưa, theo dấu chuyển dữ liệu (healthMeta 'migration'):
+ * - có dấu (đã chép, không có gì để chép, hay bảng đã có dữ liệu): đã có trong file sao lưu ở trên;
+ * - chưa có dấu (chép lỗi, kho đang chạy bằng localStorage dự phòng): CHƯA có trong file sao lưu, nên nói thẳng, và trang Sao
+ *   lưu đổi lời "đủ dữ liệu" (onOutside).
+ * Xuất riêng file `orbit.health` (exportAll của kho) còn tới khi dấu là `done`. Nhập file `orbit.health` (v0.17.0 – v0.17.4
+ * xuất ra) thì giữ mãi: đọc và kiểm cả file trước (importAll chặt, một mục hỏng là từ chối), hỏi lại kèm số lịch, buổi, cân
+ * nặng, rồi mới thay; lỗi ở bước nào thì dữ liệu đang có giữ nguyên. Trang Sao lưu tải file này bằng React.lazy, nên kho Sức
+ * khỏe không vào gói chính hay gói Sao lưu.
  */
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHealthChosen } from '../../app/tracker';
 import { useUI } from '../../app/ui';
 import type { HealthData } from '../../domain/health/storeCore';
+import type { HealthMeta } from '../../domain/health/types';
+import { db } from '../../db/schema';
 import { Button, Card, SectionTitle } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
 import { HealthDataError, HealthWriteError, healthCounts, healthStore, readHealthExport, useHealthSnapshot } from './store';
@@ -30,7 +37,22 @@ function countsLine(d: HealthData): string {
 
 const hasData = (d: HealthData) => d.plans.length + d.sessions.length + d.metrics.length + d.setups.length > 0 || d.current !== null;
 
-export function HealthBackup({ send, sending, onShown }: { send: SendFiles; sending: boolean; onShown: (shown: boolean) => void }) {
+type Migration = Extract<HealthMeta, { key: 'migration' }>;
+
+/** Dấu chuyển dữ liệu. undefined: đang đọc; null: chưa có dấu, hay không đọc được kho (coi như chưa vào file sao lưu). */
+function useMigration(): Migration | null | undefined {
+  return useLiveQuery(() =>
+    db.healthMeta.get('migration').then(
+      (m) => (m?.key === 'migration' ? m : null),
+      () => null,
+    ),
+  );
+}
+
+/**
+ * `onOutside(true)`: mục đang hiện mà dữ liệu Sức khỏe chưa vào file sao lưu của app (trang Sao lưu nói "chưa có Sức khỏe").
+ */
+export function HealthBackup({ send, sending, onOutside }: { send: SendFiles; sending: boolean; onOutside: (outside: boolean) => void }) {
   const { showToast } = useUI();
   const chosen = useHealthChosen();
   const snap = useHealthSnapshot();
@@ -40,9 +62,11 @@ export function HealthBackup({ send, sending, onShown }: { send: SendFiles; send
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
+  const migration = useMigration();
   const shown = chosen || hasData(snap.data);
+  const outside = shown && migration === null;
 
-  useEffect(() => onShown(shown), [shown, onShown]);
+  useEffect(() => onOutside(outside), [outside, onOutside]);
 
   // File dựng sẵn mỗi khi kho đổi: iOS chỉ mở bảng chia sẻ ngay trong cú chạm, không kịp dựng file sau khi chạm.
   const file = useMemo(() => {
@@ -50,7 +74,7 @@ export function HealthBackup({ send, sending, onShown }: { send: SendFiles; send
     return new File([JSON.stringify(healthStore.exportAll())], fileName(new Date()), { type: 'application/json' });
   }, [snap]);
 
-  if (!shown) return null;
+  if (!shown || migration === undefined) return null;
 
   const exportNow = () =>
     void send([file], 'Dữ liệu Sức khỏe Orbit', (result) => {
@@ -103,14 +127,18 @@ export function HealthBackup({ send, sending, onShown }: { send: SendFiles; send
       <Card>
         <SectionTitle>Sức khỏe</SectionTitle>
         <p className="m-0 text-[13px] leading-[18px] text-muted" data-testid="health-backup-note">
-          Lịch tập, buổi tập và cân nặng chưa có trong file sao lưu ở trên. Xuất file Sức khỏe riêng để giữ hoặc chuyển máy.
+          {migration === null
+            ? 'Lịch tập, buổi tập và cân nặng chưa có trong file sao lưu ở trên: chưa chuyển được sang kho mới, app sẽ thử lại lần mở sau. Xuất file Sức khỏe riêng để giữ.'
+            : 'Lịch tập, buổi tập và cân nặng đã có trong file sao lưu ở trên.'}
         </p>
         <p className="m-0 mt-2 text-[15px] leading-5" data-testid="health-backup-counts">
           Trên máy: {countsLine(snap.data)}
         </p>
-        <Button variant="secondary" block className="mt-3" disabled={sending} onClick={exportNow} data-testid="health-export">
-          Xuất dữ liệu Sức khỏe
-        </Button>
+        {migration?.state !== 'done' && (
+          <Button variant="secondary" block className="mt-3" disabled={sending} onClick={exportNow} data-testid="health-export">
+            Xuất dữ liệu Sức khỏe
+          </Button>
+        )}
         <input
           ref={picker}
           type="file"

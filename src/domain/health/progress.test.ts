@@ -561,3 +561,29 @@ describe('v0.17.2 sửa sau soát chéo: chuỗi tuần theo lịch của từng
     expect(weekStreak(now, [at('2026-12-14', 'la', 0), at('2026-12-16', 'la', 1)], today, plans)).toBe(0);
   });
 });
+
+// ——— rt1: một bài hai dòng trong một buổi ———
+
+describe('một bài hai dòng trong một buổi: điểm của buổi là dòng nặng', () => {
+  const P = makePlan([day('A', [item('dap-dui', { reps: [6, 8], load: 80 }), item('dap-dui', { sets: 2, reps: [12, 15], load: 50 })])], { schedule: { daysPerWeek: 1, weekdays: [1] } });
+  const s0 = session(0, '2026-10-05', [log('dap-dui', sets([80], [8, 8, 8]), { row: 0 }), log('dap-dui', sets([50], [15, 15]), { row: 1 })]);
+  const s1 = session(1, '2026-10-12', [log('dap-dui', sets([85], [8, 8, 8]), { row: 0 }), log('dap-dui', sets([55], [15, 15]), { row: 1 })]);
+
+  it('Tiến bộ và Kỷ lục theo dòng nặng (85 kg × 8), không theo dòng ghi sau cùng (55 kg × 15)', () => {
+    const [p] = exerciseProgress(P, [s0, s1]);
+    expect(p).toMatchObject({ metric: 'load', values: [80, 85], trend: '80 → 85 kg', up: true });
+    expect(p.points.map((x) => x.setsText)).toEqual(['80 kg × 8, 8, 8', '85 kg × 8, 8, 8']);
+    expect(cycleRecords([p])[0].text).toBe('85 kg × 8');
+  });
+
+  it('dời dòng nặng xuống cuối ("làm sau") không đổi điểm của buổi', () => {
+    const moved = { ...s1, exercises: [...s1.exercises].reverse() };
+    expect(exerciseProgress(P, [s0, moved])).toEqual(exerciseProgress(P, [s0, s1]));
+  });
+
+  it('hai dòng cùng mức (bài thân người): lấy dòng nhiều lần hơn, không theo thứ tự ghi', () => {
+    const body = makePlan([day('A', [item('hit-dat', { reps: [6, 8], load: null }), item('hit-dat', { reps: [12, 15], load: null })])], { schedule: { daysPerWeek: 1, weekdays: [1] } });
+    const s = session(0, '2026-10-05', [log('hit-dat', sets([null], [15, 14]), { row: 1 }), log('hit-dat', sets([null], [8, 8]), { row: 0 })]);
+    expect(exerciseProgress(body, [s])[0]).toMatchObject({ metric: 'reps', values: [15] });
+  });
+});

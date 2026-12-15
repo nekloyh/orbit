@@ -1,26 +1,36 @@
 /**
  * Kho dữ liệu của tracker Sức khỏe (D-120) và các hook đọc kho.
  *
- * Giao diện chỉ đọc ghi qua `HealthStore`. Bản hiện tại (`localHealthStore`) lưu ở localStorage vì lược đồ Dexie và file sao
- * lưu chỉ được đổi trên máy chính (src/db/schema.ts, src/db/backup.ts). Máy chính thay bằng bản Dexie cùng giao diện: đọc đồng
- * bộ từ bản sao trong bộ nhớ, ghi trả Promise; chuyển dữ liệu cũ bằng `exportAll()` → `importAll()`.
+ * Giao diện chỉ đọc ghi qua `healthStore` (giao diện ở ./storeApi.ts). Từ v0.17.5 (M-32) dữ liệu ở IndexedDB (./dexieStore.ts);
+ * lần mở đầu chép một lần dữ liệu cũ từ localStorage (src/db/healthLegacy.ts) rồi mới đọc. `healthStore` là mặt tiền: chưa đọc
+ * xong thì bản chụp `ready: false` (useHealthSnapshot treo màn trong Suspense, không thoáng hiện "Chưa có lịch tập"); chép
+ * hỏng thì dùng tiếp kho localStorage cũ bên dưới (chỉ trong bản này) kèm lời báo, và thử chép lại lần mở sau.
  * Luật của kho (một lịch đang dùng, một buổi đang tập, cân mỗi ngày một số) nằm ở src/domain/health/storeCore.ts.
  *
- * localStorage: mỗi phần một khóa `orbit.health.<phần>`, giá trị là phong bì `{ v: 1, data }`. Buổi đang tập có khóa riêng
- * (`orbit.health.current`), nên lần ghi mỗi khi tích một hiệp chỉ ghi lại vài kB, không ghi lại cả lịch (có thể có hình SVG).
+ * Kho localStorage (v0.17.0 – v0.17.4): mỗi phần một khóa `orbit.health.<phần>`, giá trị là phong bì `{ v: 1, data }`. Buổi
+ * đang tập có khóa riêng (`orbit.health.current`), nên lần ghi mỗi khi tích một hiệp chỉ ghi lại vài kB.
  * Không bao giờ ném lỗi vào lúc vẽ: kho không mở được, dữ liệu hỏng hay bộ nhớ đầy đều thành cờ `storageError`; chỉ lệnh ghi
  * mới trả Promise bị từ chối (để nút Lưu giữ nguyên màn và báo "Chưa lưu được", src/app/once.ts).
  */
-import { useMemo, useSyncExternalStore } from 'react';
+import { use, useMemo, useSyncExternalStore } from 'react';
 import { newId } from '../../domain/text';
 import * as core from '../../domain/health/storeCore';
 import type { HistoryScope } from '../../domain/health/engine';
-import type { HealthData, HealthExport, StoredPlan } from '../../domain/health/storeCore';
-import type { BodyMetric, MachineSetup, NextSession, Plan, Readiness, Session } from '../../domain/health/types';
+import type { HealthData, StoredPlan } from '../../domain/health/storeCore';
+import type { BodyMetric, MachineSetup, Session } from '../../domain/health/types';
+import { HEALTH_KEY_PREFIX, UI_KEYS, browserStorage, type StorageLike } from '../../db/healthKeys';
+import { ensureHealthMigrated } from '../../db/healthLegacy';
+import { type OrbitDB, db } from '../../db/schema';
+import { createDexieHealthStore } from './dexieStore';
+import { HealthWriteError, copy, isQuota, type HealthSnapshot, type HealthStorageError, type HealthStore } from './storeApi';
 
 export type { HealthData, HealthExport, StoredPlan } from '../../domain/health/storeCore';
+export type { HealthSnapshot, HealthStorageError, HealthStore } from './storeApi';
+export type { StorageLike } from '../../db/healthKeys';
+export { HEALTH_KEY_PREFIX, UI_KEYS } from '../../db/healthKeys';
+export { HealthWriteError } from './storeApi';
+export { HealthDataError } from '../../domain/health/storeCore';
 
-export const HEALTH_KEY_PREFIX = 'orbit.health.';
 const KEYS = {
   plans: 'orbit.health.plans',
   sessions: 'orbit.health.sessions',
@@ -28,13 +38,6 @@ const KEYS = {
   metrics: 'orbit.health.metrics',
   setups: 'orbit.health.setups',
 } as const satisfies Record<keyof HealthData, string>;
-/**
- * Cờ giao diện, ngoài kho Sức khỏe (không đặt dưới `orbit.health.` để kho không coi là dữ liệu, không vào file xuất):
- * "Tập sớm" (`ngày|số buổi`) và "Để sau" của thẻ đau (`ngày|vùng`) của màn Hôm nay; lần nghỉ đang chạy của màn Đang tập
- * (`{ sessionId, endsAt, total }`, session/useRestTimer.ts), để tải lại trang giữa giờ nghỉ không mất đồng hồ.
- * Xóa toàn bộ dữ liệu thì xóa cả ba.
- */
-export const UI_KEYS = { early: 'orbit.healthEarly', painLater: 'orbit.healthPainLater', rest: 'orbit.healthRest' } as const;
 type Part = keyof typeof KEYS;
 const PARTS = Object.keys(KEYS) as Part[];
 /**
@@ -52,102 +55,6 @@ const READERS: { [P in Part]: (x: unknown) => core.Read<HealthData[P]> } = {
   metrics: core.readMetrics,
   setups: core.readSetups,
 };
-
-/** `key` và `length` để tìm các bản gốc của khóa hỏng. */
-export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
-
-/**
- * `unavailable`: trình duyệt chặn lưu trữ (chế độ riêng tư, quyền); `full`: lần ghi gần nhất không vừa bộ nhớ;
- * `corrupt`: lúc mở kho có phần đọc không được và đã bị bỏ qua (bản gốc giữ ở khóa `.hong`).
- */
-export type HealthStorageError = 'unavailable' | 'full' | 'corrupt' | null;
-
-export interface HealthSnapshot {
-  /** Đã đọc xong kho. Bản localStorage đọc đồng bộ nên luôn true; bản Dexie sẽ có lúc false. */
-  ready: boolean;
-  data: HealthData;
-  storageError: HealthStorageError;
-}
-
-/** Lệnh ghi không thành vì bộ nhớ (không phải vì dữ liệu sai: lỗi đó là `HealthDataError`). */
-export class HealthWriteError extends Error {
-  readonly reason: 'full' | 'unavailable';
-  constructor(reason: 'full' | 'unavailable', cause?: unknown) {
-    super(reason === 'full' ? 'Bộ nhớ của trình duyệt đã đầy' : 'Trình duyệt không cho lưu', { cause });
-    this.reason = reason;
-  }
-}
-export { HealthDataError } from '../../domain/health/storeCore';
-
-export interface HealthStore {
-  /** Cho useSyncExternalStore: báo mỗi khi dữ liệu hay cờ lỗi đổi. */
-  subscribe(listener: () => void): () => void;
-  /** Ảnh chụp hiện tại; cùng một đối tượng cho tới lần đổi sau. */
-  snapshot(): HealthSnapshot;
-
-  /** Lịch đang dùng (đúng một khi có lịch). */
-  activePlan(): StoredPlan | null;
-  /** Mọi lịch đã nhập, theo thứ tự nhập. */
-  plans(): StoredPlan[];
-  /** Lưu lịch vừa nhập (không sửa `plan`); `activate` hoặc chưa có lịch thì thành lịch đang dùng. Lịch cũ vẫn giữ. */
-  savePlan(plan: Plan, opts: { activate: boolean }): Promise<StoredPlan>;
-  activatePlan(id: string): Promise<void>;
-  /** Xóa lịch cùng các buổi của nó. */
-  deletePlan(id: string): Promise<void>;
-
-  /** Mọi buổi của một lịch, kể cả buổi đang tập; lọc `status === 'xong'` khi đếm. */
-  sessions(planId: string): Session[];
-  /** Buổi đang tập dở (bất kể lịch nào), hoặc null. */
-  currentSession(): Session | null;
-  /**
-   * Bắt đầu buổi `next` (kết quả của nextSession với cùng `readiness`, `today`). Nhật ký điền sẵn: mỗi hiệp lấy số lần của
-   * hiệp đó lần trước, chưa có thì đáy khoảng lần; mức tạ theo đề bài; chưa hiệp nào xong. Đã có buổi đang tập của lịch này
-   * thì trả lại buổi đó.
-   */
-  startSession(planId: string, next: NextSession, readiness: Readiness, today: string): Promise<Session>;
-  /** Ghi lại buổi đang tập; gọi mỗi lần tích một hiệp (chỉ ghi khóa của buổi đang tập). */
-  updateSession(session: Session): Promise<void>;
-  /**
-   * Sửa buổi đang tập bằng `fn` áp lên bản MỚI NHẤT trong kho lúc tới lượt ghi (không phải bản chụp lúc vẽ): các lệnh ghi
-   * xếp hàng nối tiếp, nên hai cú chạm liền nhau không lệnh nào đè mất lệnh kia, kể cả khi kho ghi bất đồng bộ (Dexie, M-32).
-   * Buổi `sessionId` không còn đang tập thì không ghi gì và trả null. Màn Đang tập sửa buổi qua lệnh này.
-   */
-  updateCurrent(sessionId: string, fn: (s: Session) => Session): Promise<Session | null>;
-  finishSession(id: string, note?: string): Promise<Session>;
-  discardSession(id: string): Promise<void>;
-  /** Xóa một buổi đã xong (Nhật ký buổi → Xóa buổi này). Buổi đang tập thì dùng discardSession. */
-  deleteSession(id: string): Promise<void>;
-  /**
-   * Hoàn tác deleteSession: đưa lại đúng buổi đã xóa (luật ở storeCore.restoreSession). Trả true khi buổi có trong kho sau lệnh
-   * (vừa đưa lại, hay vốn còn đó); false khi không đưa lại được: lịch đã bị xóa, hay chỗ của buổi đã có một buổi khác.
-   */
-  restoreSession(session: Session): Promise<boolean>;
-
-  /** Cân nặng, mới nhất trước. */
-  metrics(): BodyMetric[];
-  /** Ghi cân một ngày (20–300 kg); ngày đã có số thì thay số đó, giữ id. */
-  addMetric(input: { date: string; kg: number }): Promise<BodyMetric>;
-  deleteMetric(id: string): Promise<void>;
-  setups(): MachineSetup[];
-  /** Nhớ số chỉnh máy của một bài ({ ghế: '5' }); ô trống bị bỏ. */
-  saveSetup(exercise: string, values: Record<string, string>): Promise<void>;
-
-  /** Toàn bộ kho thành một đối tượng JSON (bản sao), kèm bản gốc các khóa hỏng còn giữ (`rawBroken`). */
-  exportAll(): HealthExport;
-  /** Thay toàn bộ kho bằng file của exportAll. File có mục hỏng thì từ chối cả file (HealthDataError), kho giữ nguyên. */
-  importAll(json: unknown): Promise<void>;
-  /** Xóa sạch (Cài đặt → Xóa toàn bộ dữ liệu). */
-  clearAll(): Promise<void>;
-}
-
-function isQuota(e: unknown): boolean {
-  if (!(e instanceof Error) && !(typeof DOMException !== 'undefined' && e instanceof DOMException)) return false;
-  const x = e as { name?: string; code?: number };
-  return x.name === 'QuotaExceededError' || x.name === 'NS_ERROR_DOM_QUOTA_REACHED' || x.code === 22 || x.code === 1014;
-}
-
-/** Bản sao sâu của thứ nơi gọi đưa vào: nơi gọi sửa tiếp đối tượng của nó cũng không đổi dữ liệu đang hiện. */
-const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 /**
  * Kho trên một Storage (localStorage thật, hoặc Storage giả trong test). `storage` null: trình duyệt chặn lưu trữ, kho rỗng,
@@ -197,12 +104,15 @@ export function createLocalHealthStore(
 
   /** Phần đọc lúc mở kho có chỗ hỏng: lần ghi thành công sau đó ghi lại phần này bằng dữ liệu sạch rồi mới hết cờ `corrupt`. */
   let dirty = new Set<Part>();
-  /** Phần hỏng mà chưa giữ được bản gốc (bộ nhớ đầy): không tự ghi đè, cờ `corrupt` còn tới khi chính phần đó được ghi. */
-  let stuck = new Set<Part>();
+  /**
+   * Phần hỏng mà chưa giữ được bản gốc (bộ nhớ đầy), cùng chuỗi gốc của nó: không tự ghi đè. Lệnh ghi cần ghi phần đó thì thử
+   * giữ bản gốc lần nữa; vẫn không được thì từ chối cả lệnh (rt1 F5: xong buổi từng đè mất các buổi đọc không được).
+   */
+  let stuck = new Map<Part, string>();
 
   function load(): HealthSnapshot {
     dirty = new Set();
-    stuck = new Set();
+    stuck = new Map();
     if (!storage) return { ready: true, data: core.EMPTY_HEALTH, storageError: 'unavailable' };
     const data = { ...core.EMPTY_HEALTH } as Record<Part, unknown>;
     for (const part of PARTS) {
@@ -217,7 +127,7 @@ export function createLocalHealthStore(
       data[part] = read.value;
       if (env.corrupt || read.dropped > 0) {
         if (raw === null || keepBroken(part, raw)) dirty.add(part);
-        else stuck.add(part);
+        else stuck.set(part, raw);
       }
     }
     const corrupt = dirty.size > 0 || stuck.size > 0;
@@ -243,12 +153,22 @@ export function createLocalHealthStore(
     if (!storage) {
       throw new HealthWriteError('unavailable');
     }
+    // Phần đã hỏng lúc mở kho thì ghi lại luôn bằng dữ liệu sạch, để lần mở sau không còn hỏng.
+    const toWrite = PARTS.filter((p) => (parts.includes(p) || dirty.has(p)) && (next[p] !== snap.data[p] || resetFlags || dirty.has(p)));
+    for (const p of toWrite) {
+      const raw = stuck.get(p);
+      if (raw === undefined) continue;
+      // Chưa giữ được bản gốc của phần này: thử lại trước khi ghi đè; không được thì không ghi gì cả.
+      if (!keepBroken(p, raw)) {
+        snap = { ...snap, storageError: 'full' };
+        notify();
+        throw new HealthWriteError('full');
+      }
+      stuck.delete(p);
+    }
     const written: Part[] = [];
     try {
-      for (const p of PARTS) {
-        // Phần đã hỏng lúc mở kho thì ghi lại luôn bằng dữ liệu sạch, để lần mở sau không còn hỏng.
-        if (!parts.includes(p) && !dirty.has(p)) continue;
-        if (next[p] === snap.data[p] && !resetFlags && !dirty.has(p)) continue;
+      for (const p of toWrite) {
         storage.setItem(KEYS[p], core.sealEnvelope(next[p]));
         written.push(p);
       }
@@ -266,7 +186,6 @@ export function createLocalHealthStore(
       throw new HealthWriteError(reason, e);
     }
     dirty = new Set();
-    for (const p of written) stuck.delete(p);
     snap = { ready: true, data: next, storageError: stuck.size > 0 ? 'corrupt' : null };
     notify();
   }
@@ -398,27 +317,155 @@ export function createLocalHealthStore(
   };
 }
 
-/** localStorage nếu trình duyệt cho đọc; null nếu chặn (Safari riêng tư đời cũ, tắt cookie) hoặc không có cửa sổ (test). */
-function browserStorage(): StorageLike | null {
-  try {
-    const s = window.localStorage;
-    s.getItem(KEYS.plans);
-    return s;
-  } catch {
-    return null;
+/**
+ * Mặt tiền `healthStore`: chuyển mọi lệnh tới kho thật khi đã mở xong. Trước đó bản chụp `ready: false`, đọc đồng bộ ra rỗng,
+ * lệnh ghi chờ kho mở. `notice`: lời báo thêm vào bản chụp khi kho không lỗi gì (chép dữ liệu hỏng, đang dùng kho cũ).
+ */
+export function createHealthFacade(open: () => Promise<{ store: HealthStore; notice?: HealthStorageError }>): HealthStore {
+  const NOT_READY: HealthSnapshot = { ready: false, data: core.EMPTY_HEALTH, storageError: null };
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((l) => l());
+  let impl: HealthStore | null = null;
+  let notice: HealthStorageError = null;
+  let opened: Promise<HealthStore> | null = null;
+  let readyResolve: () => void = () => undefined;
+  const ready = new Promise<void>((r) => {
+    readyResolve = r;
+  });
+
+  function start(): Promise<HealthStore> {
+    opened ??= open()
+      .catch((e: unknown) => {
+        // Không tới đây (mở kho không ném); nếu tới thì kho rỗng báo `unavailable`, lệnh ghi bị từ chối: không ghi vào đâu cả.
+        console.error('Orbit: không mở được kho Sức khỏe', e);
+        return { store: createLocalHealthStore(null), notice: null };
+      })
+      .then(async (r) => {
+      // Kho chưa đọc xong thì chờ (bản IndexedDB): màn hình chỉ thôi treo khi đã có dữ liệu thật.
+      await r.store.whenReady?.();
+      impl = r.store;
+      notice = r.notice ?? null;
+      r.store.subscribe(notify);
+      notify();
+      // React đọc được ngay trạng thái đã xong của Promise này (`use`), không treo thêm một nhịp.
+      Object.assign(ready, { status: 'fulfilled', value: undefined });
+      readyResolve();
+      return r.store;
+    });
+    return opened;
   }
+
+  let inner: HealthSnapshot | null = null;
+  let outer: HealthSnapshot = NOT_READY;
+  function snapshot(): HealthSnapshot {
+    if (!impl) {
+      void start();
+      return NOT_READY;
+    }
+    const s = impl.snapshot();
+    if (!notice || s.storageError) return s;
+    if (s !== inner) {
+      inner = s;
+      outer = { ...s, storageError: notice };
+    }
+    return outer;
+  }
+
+  const call = <T>(f: (s: HealthStore) => Promise<T>): Promise<T> => (impl ? f(impl) : start().then(f));
+
+  return {
+    subscribe(listener) {
+      void start();
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    snapshot,
+    whenReady() {
+      void start();
+      return ready;
+    },
+    activePlan: () => impl?.activePlan() ?? null,
+    plans: () => impl?.plans() ?? [],
+    // Lệnh ghi trước khi kho mở xong: chép đầu vào ngay (nơi gọi có thể sửa tiếp đối tượng của nó trong lúc chờ).
+    savePlan: (plan, o) => {
+      const input = copy(plan);
+      return call((s) => s.savePlan(input, o));
+    },
+    activatePlan: (id) => call((s) => s.activatePlan(id)),
+    deletePlan: (id) => call((s) => s.deletePlan(id)),
+    sessions: (planId) => impl?.sessions(planId) ?? [],
+    currentSession: () => impl?.currentSession() ?? null,
+    startSession: (planId, next, readiness, today) => {
+      const input = copy({ next, readiness });
+      return call((s) => s.startSession(planId, input.next, input.readiness, today));
+    },
+    updateSession: (session) => {
+      const input = copy(session);
+      return call((s) => s.updateSession(input));
+    },
+    updateCurrent: (sessionId, fn) => call((s) => s.updateCurrent(sessionId, fn)),
+    finishSession: (id, note) => call((s) => s.finishSession(id, note)),
+    discardSession: (id) => call((s) => s.discardSession(id)),
+    deleteSession: (id) => call((s) => s.deleteSession(id)),
+    restoreSession: (session) => {
+      const input = copy(session);
+      return call((s) => s.restoreSession(input));
+    },
+    metrics: () => impl?.metrics() ?? [],
+    addMetric: (input) => {
+      const value = copy(input);
+      return call((s) => s.addMetric(value));
+    },
+    deleteMetric: (id) => call((s) => s.deleteMetric(id)),
+    setups: () => impl?.setups() ?? [],
+    saveSetup: (exercise, values) => {
+      const input = copy(values);
+      return call((s) => s.saveSetup(exercise, input));
+    },
+    exportAll: () => impl?.exportAll() ?? core.exportAll(core.EMPTY_HEALTH),
+    importAll: (json) => call((s) => s.importAll(json)),
+    clearAll: () => call((s) => s.clearAll()),
+  };
 }
 
-/** Kho dùng trong app cho tới khi máy chính có bản Dexie. */
-export const localHealthStore: HealthStore = createLocalHealthStore(browserStorage(), { listen: true });
+/**
+ * Mở kho: chép dữ liệu cũ (`migrate`, một lần, src/db/healthLegacy.ts) rồi dùng kho IndexedDB. Chép hỏng (IndexedDB lỗi, đầy bộ
+ * nhớ) thì không có gì bị ghi (giao dịch quay lui), dữ liệu vẫn nằm nguyên ở localStorage: dùng tiếp kho cũ trên đó, báo cho
+ * người dùng, lần mở sau thử lại. Đã chép xong thì không bao giờ quay về kho cũ (dữ liệu ghi vào đó sẽ không được chép nữa).
+ */
+export async function openHealthStore(
+  database: OrbitDB,
+  storage: StorageLike | null,
+  migrate: () => Promise<unknown>,
+  opts: { watch?: boolean } = {},
+): Promise<{ store: HealthStore; notice?: HealthStorageError }> {
+  try {
+    await migrate();
+  } catch (e) {
+    console.error('Orbit: chưa chuyển được dữ liệu Sức khỏe sang IndexedDB, dùng tiếp localStorage', e);
+    return { store: createLocalHealthStore(storage, { listen: opts.watch !== false }), notice: 'migration' };
+  }
+  const store = createDexieHealthStore(database, { storage, watch: opts.watch });
+  await store.load();
+  return { store };
+}
+
 /** Kho mà giao diện dùng: gọi lệnh ghi qua đây (`healthStore.addMetric(…)`). */
-export const healthStore: HealthStore = localHealthStore;
+export const healthStore: HealthStore = createHealthFacade(() => openHealthStore(db, browserStorage(), ensureHealthMigrated));
+// Mở kho ngay khi gói Sức khỏe tải xong (không chờ màn đầu tiên vẽ). Không có cửa sổ (test) thì chỉ mở khi được dùng.
+if (typeof window !== 'undefined') void healthStore.whenReady?.();
 
 /** Đọc và kiểm một file xuất của Sức khỏe mà không ghi gì (trang Sao lưu hỏi lại kèm số đếm trước khi nhập). */
 export { importAll as readHealthExport, healthCounts } from '../../domain/health/storeCore';
 
+/**
+ * Bản chụp của kho. Kho chưa đọc xong thì treo màn (React `use`) trong Suspense đang bọc nó (HealthShell, các trang chồng,
+ * mục Sức khỏe của trang Sao lưu đều tải sau nên đã có): không vẽ dữ liệu rỗng trong lúc chờ.
+ */
 export function useHealthSnapshot(store: HealthStore = healthStore): HealthSnapshot {
-  return useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  const snap = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  if (!snap.ready && store.whenReady) use(store.whenReady());
+  return snap;
 }
 
 /** Thứ màn hình cần của lịch đang dùng. Mọi mảng là bản chỉ đọc của kho: không sửa trực tiếp, ghi qua `healthStore`. */

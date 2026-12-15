@@ -12,7 +12,7 @@ import { allowBrowserTrial, browserTrialAllowed, isIOS, isStandalone } from './e
 import { PAPER, SURFACE_TOP } from '../ui/theme';
 import { useMonthTxs, usePlan, useSettings, useThemeColor, useWallets } from './hooks';
 import { useBackClose } from './backStack';
-import { activeTrackerOf, chooseTracker, useHealthChosen } from './tracker';
+import { activeTrackerOf, chooseTracker, promoteLegacyHealthFlag, useLegacyHealthFlag } from './tracker';
 import { useAppLifecycle } from './lifecycle';
 import { Overlays } from './Overlays';
 import { PwaProvider, usePwa } from './pwa';
@@ -76,13 +76,19 @@ function OpenedShell({ blocked }: { blocked: boolean }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    ensureSeed().then(
-      () => setReady(true),
-      (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
-    );
+    ensureSeed()
+      // M-32: cờ Sức khỏe cũ vào cài đặt trước khi vẽ (không ném), để không thoáng hiện tracker khác.
+      .then(() => promoteLegacyHealthFlag())
+      .then(
+        () => {
+          setReady(true);
+          migrateHealthWhenIdle();
+        },
+        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+      );
   }, []);
   const settings = useSettings();
-  const health = useHealthChosen();
+  const legacyHealth = useLegacyHealthFlag();
 
   // Cửa sổ khác (thẻ đang ngủ) giữ bản cũ và chưa nhường: bước nâng cấp chờ, tự mở tiếp khi cửa sổ đó đóng.
   if (!ready && blocked) {
@@ -117,7 +123,21 @@ function OpenedShell({ blocked }: { blocked: boolean }) {
       </>
     );
   }
-  return <Main tracker={activeTrackerOf(settings, health)} />;
+  return <Main tracker={activeTrackerOf(settings, legacyHealth)} />;
+}
+
+/**
+ * M-32: chép dữ liệu Sức khỏe cũ từ localStorage sang IndexedDB lúc rảnh, kể cả khi đang ở tracker khác, để bản sao lưu có
+ * Sức khỏe. Gói chép tải sau; máy đã chép rồi thì chỉ đọc một dòng dấu. Hỏng thì thôi: lần mở này kho Sức khỏe dùng tiếp
+ * localStorage, lần mở sau thử lại.
+ */
+function migrateHealthWhenIdle(): void {
+  const run = () =>
+    void import('../db/healthLegacy')
+      .then((m) => m.ensureHealthMigrated())
+      .catch((e: unknown) => console.error('Orbit: chưa chuyển được dữ liệu Sức khỏe', e));
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 5000 });
+  else setTimeout(run, 2000);
 }
 
 const TABS: NavTab<Tab>[] = [

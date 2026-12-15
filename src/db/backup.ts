@@ -2,9 +2,14 @@
  * Sao lưu (F-31) và khôi phục (F-32). File có `version`; file của bản cũ được nâng cấp trước khi kiểm tra.
  * v0.16.3: kiểm hết file (kiểu, ngày có thật, mã trùng, tham chiếu làm sai số) trước khi xóa bất cứ gì; khôi phục trả bản
  * chụp dữ liệu ngay trước đó để Hoàn tác; lúc sao lưu chạy đúng phần kiểm này trên file vừa xuất.
+ * v0.17.5 (M-32): file có dữ liệu Sức khỏe, kiểm từng dòng bằng đúng bộ đọc của kho Sức khỏe (storeCore). File của bản cũ
+ * (version 1–3) chưa có Sức khỏe: khôi phục không đụng tới Sức khỏe trên máy. File này chỉ được tải sau (trang Sao lưu, màn
+ * lỗi), nên zod và các bộ đọc Sức khỏe không vào gói chính.
  */
 import { z } from 'zod';
 import { formatDMY, isISODate, isISOMonth } from '../domain/dates';
+import { oneActive, readMetric, readSession, readSetup, readStoredPlan } from '../domain/health/storeCore';
+import type { Session } from '../domain/health/types';
 import { TX_KINDS, type BackupData, type BackupFile } from '../domain/types';
 import { walletListOf } from '../domain/wallets';
 import { db } from './schema';
@@ -13,8 +18,10 @@ import { db } from './schema';
  * Phiên bản file sao lưu, tách khỏi phiên bản IndexedDB (SCHEMA_VERSION): bảng chỉ có trên máy (key AI, bộ đếm) không nằm trong file.
  * Version 1: v0.1, v0.2. Version 2 (v0.3): thêm habits, habitLogs, settings.activeTracker.
  * Version 3 (v0.4): thêm splits, splitGroups (Chia tiền), transactions.splitId, debts.split.
+ * Version 4 (v0.17.5, M-32): thêm Sức khỏe (healthPlans, workouts, healthCurrent, bodyMetrics, exercisePrefs, healthBroken),
+ * settings.activeTracker nhận 'health'. healthMeta (dấu chuyển dữ liệu, cửa sổ ghi gần nhất) chỉ có trên máy, không vào file.
  */
-export const BACKUP_VERSION = 3;
+export const BACKUP_VERSION = 4;
 
 /** File lớn hơn thì từ chối trước khi đọc vào bộ nhớ: 20.000 giao dịch chỉ khoảng 5 MB. */
 export const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
@@ -138,6 +145,44 @@ const splitGroup = z.object({
   createdAt: z.number(),
 });
 
+/**
+ * Một dòng Sức khỏe qua đúng bộ đọc của kho (storeCore), như lúc kho đọc: dựng lại từ danh sách trường cho phép (kể cả các
+ * trường dành sẵn), kiểm kiểu và khoảng. Đọc không được thì báo lỗi ở đúng dòng đó; trường bộ đọc bỏ đi thì unknownFields
+ * báo như mọi bảng khác. `read` trả lời báo lỗi (chuỗi) khi dòng hỏng.
+ */
+function healthRow<T extends object>(read: (x: unknown) => T | string) {
+  return z.unknown().transform((x, ctx): T => {
+    const r = read(x);
+    if (typeof r !== 'string') return r;
+    ctx.addIssue({ code: 'custom', message: r, input: x });
+    return z.NEVER;
+  });
+}
+
+const UNREADABLE = 'không đọc được';
+
+/** Buổi tập: bảng workouts chỉ có buổi đã xong, healthCurrent chỉ có buổi đang tập (luật của kho). */
+const sessionRow = (status: Session['status'], wrong: string) =>
+  healthRow((x) => {
+    const s = readSession(x);
+    return s === null ? UNREADABLE : s.status === status ? s : wrong;
+  });
+
+const healthTables = {
+  // Lịch có bài, dòng hay buổi hỏng: kho vẫn dùng được phần còn lại, nhưng khôi phục không nhận nửa vời.
+  healthPlans: z.array(
+    healthRow((x) => {
+      const r = readStoredPlan(x);
+      return r === null ? UNREADABLE : r.dropped > 0 ? `có ${r.dropped} phần hỏng` : r.value;
+    }),
+  ),
+  workouts: z.array(sessionRow('xong', 'chưa xong')),
+  healthCurrent: z.array(sessionRow('đang tập', 'không phải buổi đang tập')),
+  bodyMetrics: z.array(healthRow((x) => readMetric(x) ?? UNREADABLE)),
+  exercisePrefs: z.array(healthRow((x) => readSetup(x) ?? UNREADABLE)),
+  healthBroken: z.array(z.object({ key: z.string().min(1), raw: z.string() })),
+};
+
 const tables = z.object({
   transactions: z.array(transaction),
   categories: z.array(category),
@@ -203,7 +248,7 @@ const tables = z.object({
       lastWalletId: z.string().optional(),
       walletOpening: z.record(z.string(), money).optional(),
       wallets: z.array(z.object({ id: z.string().min(1), name: z.string(), archived: z.boolean().optional() })).optional(),
-      activeTracker: z.enum(['finance', 'habits']).optional(),
+      activeTracker: z.enum(['finance', 'habits', 'health']).optional(),
       roundSeen: isoMonth.optional(),
       ai: z
         .object({
@@ -230,6 +275,7 @@ const tables = z.object({
   habitLogs: z.array(habitLog),
   splits: z.array(split),
   splitGroups: z.array(splitGroup),
+  ...healthTables,
 });
 
 /** Kiểm lúc biên dịch, không chạy gì: lược đồ và kiểu BackupData phải khớp từng trường, cả hai chiều (thiếu, thừa, tùy chọn). */
@@ -254,6 +300,12 @@ const TABLE_NAMES: Record<keyof BackupData, string> = {
   habitLogs: 'lần đánh dấu thói quen',
   splits: 'lần chia tiền',
   splitGroups: 'nhóm chia tiền',
+  healthPlans: 'lịch tập',
+  workouts: 'buổi tập',
+  healthCurrent: 'buổi đang tập',
+  bodyMetrics: 'lần cân',
+  exercisePrefs: 'số chỉnh máy',
+  healthBroken: 'bản gốc dữ liệu Sức khỏe hỏng',
 };
 
 type Row<K extends keyof BackupData> = BackupData[K][number];
@@ -273,12 +325,19 @@ const PRIMARY_KEY: { [K in keyof BackupData]: (row: Row<K>) => string } = {
   habitLogs: (r) => r.id,
   splits: (r) => r.id,
   splitGroups: (r) => r.id,
+  healthPlans: (r) => r.id,
+  workouts: (r) => r.id,
+  healthCurrent: (r) => r.id,
+  bodyMetrics: (r) => r.id,
+  exercisePrefs: (r) => r.exercise,
+  healthBroken: (r) => r.key,
 };
 
 /**
  * Mã trùng trong mọi bảng; ví, quỹ, khoản vay mà giao dịch trỏ tới phải có (thiếu thì số dư, số dư quỹ, số còn nợ sai);
  * khoản chuyển tiền phải có ví đến khác ví đi; lần đánh dấu thói quen phải có thói quen. Danh mục không có thì vẫn nhận:
- * app hiện "Danh mục đã xóa", số liệu không sai.
+ * app hiện "Danh mục đã xóa", số liệu không sai. Sức khỏe: nhiều nhất một buổi đang tập, không trùng mã với buổi đã xong;
+ * buổi tập của lịch đã xóa vẫn nhận (kho không hiện, không làm sai gì).
  */
 function checkLinks(d: BackupData, ctx: z.core.$RefinementCtx<BackupData>): void {
   const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message, input: undefined });
@@ -308,6 +367,12 @@ function checkLinks(d: BackupData, ctx: z.core.$RefinementCtx<BackupData>): void
   });
   d.habitLogs.forEach((l, i) => {
     if (!habits.has(l.habitId)) issue(['habitLogs', i, 'habitId'], 'không có trong file');
+  });
+  const finished = new Set(d.workouts.map((s) => s.id));
+  d.healthCurrent.forEach((s, i) => {
+    // Hai dòng cùng mã đã báo "trùng mã" ở trên.
+    if (i > 0 && s.id !== d.healthCurrent[0]!.id) issue(['healthCurrent', i], 'chỉ được có một buổi đang tập');
+    if (finished.has(s.id)) issue(['healthCurrent', i], 'trùng mã với một buổi tập đã xong');
   });
 }
 
@@ -357,7 +422,29 @@ const vietnamese: z.core.$ZodErrorMap = (iss) => {
   }
 };
 
-/** "giao dịch thứ 4 (05/12/2026, phở)" từ đường dẫn của lỗi; giao dịch kèm ngày và ghi chú để tìm được trong app. */
+/** Phần kèm sau tên dòng để tìm được dòng đó trong app: ngày và ghi chú của giao dịch, ngày của buổi tập, tên lịch. */
+function rowHint(table: keyof BackupData, row: unknown): string[] {
+  if (typeof row !== 'object' || row === null) return [];
+  const r = row as { date?: unknown; note?: unknown; plan?: { title?: unknown }; exercise?: unknown };
+  const date = isISODate(r.date) ? formatDMY(r.date) : '';
+  const text = (x: unknown) => (typeof x === 'string' ? x.trim().slice(0, 30) : '');
+  switch (table) {
+    case 'transactions':
+      return [date, text(r.note)].filter(Boolean);
+    case 'workouts':
+    case 'healthCurrent':
+    case 'bodyMetrics':
+      return [date].filter(Boolean);
+    case 'healthPlans':
+      return [text(r.plan?.title)].filter(Boolean);
+    case 'exercisePrefs':
+      return [text(r.exercise)].filter(Boolean);
+    default:
+      return [];
+  }
+}
+
+/** "giao dịch thứ 4 (05/12/2026, phở)", "buổi tập thứ 3 (14/12/2026)" từ đường dẫn của lỗi. */
 function rowLabel(path: PropertyKey[], file: Record<string, unknown>): { row: string; field: string } {
   const [root, table, index, ...rest] = path;
   const field = rest
@@ -370,11 +457,8 @@ function rowLabel(path: PropertyKey[], file: Record<string, unknown>): { row: st
   const name = TABLE_NAMES[table as keyof BackupData];
   if (typeof index !== 'number') return { row: `bảng ${name}`, field: '' };
   let row = `${name} thứ ${index + 1}`;
-  if (table === 'transactions') {
-    const t = ((file.data as Record<string, unknown[]>).transactions?.[index] ?? {}) as { date?: unknown; note?: unknown };
-    const parts = [isISODate(t.date) ? formatDMY(t.date) : '', typeof t.note === 'string' ? t.note.trim().slice(0, 30) : ''].filter(Boolean);
-    if (parts.length) row += ` (${parts.join(', ')})`;
-  }
+  const parts = rowHint(table as keyof BackupData, (file.data as Record<string, unknown[] | undefined>)[table]?.[index]);
+  if (parts.length) row += ` (${parts.join(', ')})`;
   return { row, field };
 }
 
@@ -412,6 +496,11 @@ export interface CheckedBackup {
   rounded: number;
   /** Trường bản này chưa biết, sẽ bị bỏ ("transactions.tags"). */
   unknown: string[];
+  /**
+   * File của bản trước v0.17.5 (version 1–3), chưa có Sức khỏe: khôi phục giữ nguyên dữ liệu Sức khỏe trên máy và lựa chọn
+   * tracker Sức khỏe, Hoàn tác cũng không đụng tới Sức khỏe.
+   */
+  legacyHealth: boolean;
 }
 
 /** Bước nâng cấp file sao lưu: MIGRATIONS[n] đưa file version n lên n + 1. */
@@ -420,6 +509,13 @@ const MIGRATIONS: Record<number, (file: Record<string, unknown>) => Record<strin
   1: (file) => ({ ...file, version: 2, data: { ...(file.data as object), habits: [], habitLogs: [] } }),
   // v0.3 → v0.4: chưa có Chia tiền.
   2: (file) => ({ ...file, version: 3, data: { ...(file.data as object), splits: [], splitGroups: [] } }),
+  // v0.4 – v0.17.4 → v0.17.5: chưa có Sức khỏe (lúc đó ở localStorage). Bảng rỗng chỉ để qua lược đồ: importBackup không thay
+  // Sức khỏe trên máy bằng các bảng này (legacyHealth).
+  3: (file) => ({
+    ...file,
+    version: 4,
+    data: { ...(file.data as object), healthPlans: [], workouts: [], healthCurrent: [], bodyMetrics: [], exercisePrefs: [], healthBroken: [] },
+  }),
 };
 
 /** Nâng cấp file bản cũ rồi kiểm hết. Lỗi thì ném BackupError có lời tiếng Việt; không đụng tới dữ liệu trên máy. */
@@ -447,7 +543,14 @@ export function checkBackup(raw: unknown): CheckedBackup {
   if (!parsed.success) throw issuesError(parsed.error.issues, file);
   const unknown = new Set<string>();
   unknownFields(file, parsed.data, '', unknown);
-  return { file: parsed.data, rounded: roundedCount, unknown: [...unknown].map((p) => p.replace(/^data\./, '')) };
+  // Có lịch thì đúng một lịch đang dùng (luật của kho): thiếu thì lấy lịch nhập gần nhất, thừa thì giữ cái đầu.
+  parsed.data.data.healthPlans = oneActive(parsed.data.data.healthPlans);
+  return {
+    file: parsed.data,
+    rounded: roundedCount,
+    unknown: [...unknown].map((p) => p.replace(/^data\./, '')),
+    legacyHealth: declared < 4,
+  };
 }
 
 export function parseBackupText(text: string): CheckedBackup {
@@ -492,97 +595,138 @@ export function backupProblem(text: string): string | null {
 
 // ---------- Xuất, khôi phục, hoàn tác ----------
 
-export async function exportBackup(now = Date.now()): Promise<BackupFile> {
-  const data: BackupData = await db.transaction('r', backupTables(), async () => ({
-    transactions: await db.transactions.toArray(),
-    categories: await db.categories.toArray(),
-    monthPlans: await db.monthPlans.toArray(),
-    dayMarks: await db.dayMarks.toArray(),
-    quickAdds: await db.quickAdds.toArray(),
-    recurrings: await db.recurrings.toArray(),
-    debts: await db.debts.toArray(),
-    goals: await db.goals.toArray(),
-    insightLogs: await db.insightLogs.toArray(),
-    settings: await db.settings.toArray(),
-    habits: await db.habits.toArray(),
-    habitLogs: await db.habitLogs.toArray(),
-    splits: await db.splits.toArray(),
-    splitGroups: await db.splitGroups.toArray(),
-  }));
+/** Bảng nằm trong file sao lưu, cùng tên với bảng IndexedDB. Bảng chỉ có trên máy (key AI, bộ đếm, lưu đệm, healthMeta) không bị khôi phục ghi đè. */
+const FINANCE_TABLES = [
+  'transactions',
+  'categories',
+  'monthPlans',
+  'dayMarks',
+  'quickAdds',
+  'recurrings',
+  'debts',
+  'goals',
+  'insightLogs',
+  'settings',
+  'habits',
+  'habitLogs',
+  'splits',
+  'splitGroups',
+] as const;
+const HEALTH_TABLES = ['healthPlans', 'workouts', 'healthCurrent', 'bodyMetrics', 'exercisePrefs', 'healthBroken'] as const;
+/** Kiểm lúc biên dịch: hai danh sách trên là đúng các bảng của BackupData, không thiếu, không thừa. */
+true satisfies Same<(typeof FINANCE_TABLES)[number] | (typeof HEALTH_TABLES)[number], keyof BackupData>;
+const ALL_TABLES: readonly (keyof BackupData)[] = [...FINANCE_TABLES, ...HEALTH_TABLES];
+
+const tablesOf = (names: readonly (keyof BackupData)[]) => names.map((n) => db.table(n));
+
+/**
+ * Chép dữ liệu Sức khỏe cũ (localStorage, v0.17.0 – v0.17.4) sang IndexedDB nếu chưa chép, để file xuất và bản chụp Hoàn tác
+ * có đủ Sức khỏe. Lỗi thì bỏ qua: sao lưu và khôi phục vẫn chạy, Sức khỏe khi đó còn ở chỗ cũ (mục Sức khỏe của trang Sao lưu
+ * nói rõ và vẫn xuất được file riêng). Tải sau, và không bao giờ gọi trong một giao dịch IndexedDB đang mở.
+ */
+async function migrateHealth(): Promise<void> {
+  try {
+    const { ensureHealthMigrated } = await import('./healthLegacy');
+    await ensureHealthMigrated();
+  } catch (e) {
+    console.warn('Chưa chép được dữ liệu Sức khỏe cũ sang IndexedDB', e);
+  }
+}
+
+/**
+ * Lời từ chối file version 4 khi dữ liệu Sức khỏe chưa chuyển được sang IndexedDB: dữ liệu thật khi đó chỉ ở localStorage,
+ * ghi bảng Sức khỏe từ file sẽ làm lần chép sau thôi không chép (dấu `skipped`) và dữ liệu cũ không còn hiện.
+ */
+export const HEALTH_NOT_MOVED =
+  'Chưa chuyển được dữ liệu Sức khỏe sang kho mới nên chưa khôi phục được file này. Đóng app, mở lại rồi thử lại; dữ liệu hiện có vẫn nguyên.';
+
+/** Dữ liệu Sức khỏe đã ở IndexedDB: lần chép từ localStorage đã có dấu cuối (`done`, `none`, `skipped`) trong healthMeta. */
+async function markerSet(): Promise<boolean> {
+  return (await db.healthMeta.get('migration'))?.key === 'migration';
+}
+
+/**
+ * Dữ liệu Sức khỏe đang ở IndexedDB, nên số đếm và file sao lưu nói đúng về Sức khỏe. false: chép từ localStorage chưa xong
+ * (lỗi, lần mở sau thử lại), kho Sức khỏe đang dùng localStorage; khôi phục file version 4 bị từ chối (HEALTH_NOT_MOVED).
+ */
+export async function healthMoved(): Promise<boolean> {
+  await migrateHealth();
+  return markerSet();
+}
+
+/** Đọc mọi bảng của file sao lưu trong một giao dịch (lồng được trong giao dịch ghi của replaceData). */
+async function snapshot(now = Date.now()): Promise<BackupFile> {
+  const data = await db.transaction('r', tablesOf(ALL_TABLES), async () => {
+    const out: Partial<Record<keyof BackupData, unknown[]>> = {};
+    for (const name of ALL_TABLES) out[name] = await db.table(name).toArray();
+    return out as BackupData;
+  });
   return { app: 'orbit', version: BACKUP_VERSION, exportedAt: now, data };
 }
 
-/** Bảng nằm trong file sao lưu. Bảng chỉ có trên máy (key AI, bộ đếm, lưu đệm) không bị khôi phục ghi đè. */
-function backupTables() {
-  return [
-    db.transactions,
-    db.categories,
-    db.monthPlans,
-    db.dayMarks,
-    db.quickAdds,
-    db.recurrings,
-    db.debts,
-    db.goals,
-    db.insightLogs,
-    db.settings,
-    db.habits,
-    db.habitLogs,
-    db.splits,
-    db.splitGroups,
-  ];
+export async function exportBackup(now = Date.now()): Promise<BackupFile> {
+  await migrateHealth();
+  return snapshot(now);
 }
 
 /**
  * Chụp dữ liệu hiện tại rồi thay bằng `next(bản chụp)`, cùng một giao dịch IndexedDB: lỗi giữa chừng thì không đổi gì.
- * Trả bản chụp (để Hoàn tác).
+ * Trả bản chụp đủ mọi bảng, kể cả Sức khỏe (để Hoàn tác, hay tải về).
+ * `health: false`: không xóa, không ghi bảng Sức khỏe nào (file chưa có Sức khỏe). Có thay Sức khỏe thì ghi `rev` của
+ * healthMeta trong cùng giao dịch, để kho Sức khỏe đang mở đọc lại.
+ * `needMoved`: trước khi ghi gì, trong cùng giao dịch, kiểm dữ liệu Sức khỏe đã ở IndexedDB; chưa thì ném HEALTH_NOT_MOVED.
  */
-async function replaceData(next: (current: BackupData) => BackupData): Promise<BackupFile> {
-  return db.transaction('rw', backupTables(), async () => {
-    const before = await exportBackup();
+async function replaceData(next: (current: BackupData) => BackupData, opts: { health: boolean; needMoved?: boolean }): Promise<BackupFile> {
+  const written: readonly (keyof BackupData)[] = opts.health ? ALL_TABLES : FINANCE_TABLES;
+  return db.transaction('rw', [...tablesOf(ALL_TABLES), db.healthMeta], async () => {
+    if (opts.needMoved && !(await markerSet())) throw new BackupError(HEALTH_NOT_MOVED);
+    const before = await snapshot();
     const d = next(before.data);
-    for (const table of backupTables()) await table.clear();
-    await db.transactions.bulkAdd(d.transactions);
-    await db.categories.bulkAdd(d.categories);
-    await db.monthPlans.bulkAdd(d.monthPlans);
-    await db.dayMarks.bulkAdd(d.dayMarks);
-    await db.quickAdds.bulkAdd(d.quickAdds);
-    await db.recurrings.bulkAdd(d.recurrings);
-    await db.debts.bulkAdd(d.debts);
-    await db.goals.bulkAdd(d.goals);
-    await db.insightLogs.bulkAdd(d.insightLogs);
-    await db.settings.bulkAdd(d.settings);
-    await db.habits.bulkAdd(d.habits);
-    await db.habitLogs.bulkAdd(d.habitLogs);
-    await db.splits.bulkAdd(d.splits);
-    await db.splitGroups.bulkAdd(d.splitGroups);
+    for (const name of written) await db.table(name).clear();
+    for (const name of written) await db.table(name).bulkAdd(d[name]);
+    // `at`: hai lần khôi phục liền nhau vẫn là hai `rev` khác nhau, kho đọc lại cả hai lần.
+    if (opts.health) await db.healthMeta.put({ key: 'rev', by: 'backup', at: Date.now() });
     return before;
   });
 }
 
 /**
- * Thay toàn bộ dữ liệu sổ bằng file đã kiểm (checkBackup), trong một giao dịch. Key AI giữ nguyên. Trả bản chụp dữ liệu
- * ngay trước khi thay, để Hoàn tác (undoImport) hoặc tải về.
+ * Thay dữ liệu bằng file đã kiểm (checkBackup), trong một giao dịch. Key AI giữ nguyên. File version 1–3 (chưa có Sức khỏe)
+ * thì Sức khỏe trên máy và lựa chọn tracker Sức khỏe giữ nguyên; file version 4 thay cả Sức khỏe, nhưng chỉ khi dữ liệu Sức
+ * khỏe đã ở IndexedDB (healthMoved), không thì từ chối trước khi ghi gì. Trả bản chụp dữ liệu ngay trước khi thay, để Hoàn
+ * tác (undoImport) hoặc tải về.
  */
-export async function importBackup({ file }: CheckedBackup): Promise<BackupFile> {
-  return replaceData((current) => {
-    // File không có cài đặt AI (file v0.1, hoặc sao lưu trước khi đụng tới AI): giữ cài đặt AI đang có trên máy.
-    const keepAi = current.settings.find((s) => s.id === 'app')?.ai;
-    return {
-      ...file.data,
-      // Dữ liệu này nằm trong một file từ lúc xuất: lần sao lưu gần nhất không cũ hơn lúc đó (W-08 không nhắc ngay sau khi
-      // khôi phục; "Sao lưu ngay" xuất file trước rồi mới ghi lastBackupAt nên file mang giá trị cũ).
-      settings: file.data.settings.map((s) => ({
-        ...s,
-        ...(s.ai || !keepAi ? {} : { ai: keepAi }),
-        lastBackupAt: Math.max(s.lastBackupAt ?? 0, file.exportedAt),
-      })),
-    };
-  });
+export async function importBackup({ file, legacyHealth }: CheckedBackup): Promise<BackupFile> {
+  await migrateHealth();
+  return replaceData(
+    (current) => {
+      const app = current.settings.find((s) => s.id === 'app');
+      // File không có cài đặt AI (file v0.1, hoặc sao lưu trước khi đụng tới AI): giữ cài đặt AI đang có trên máy.
+      const keepAi = app?.ai;
+      const keepHealthTracker = legacyHealth && app?.activeTracker === 'health';
+      return {
+        ...file.data,
+        // Dữ liệu này nằm trong một file từ lúc xuất: lần sao lưu gần nhất không cũ hơn lúc đó (W-08 không nhắc ngay sau khi
+        // khôi phục; "Sao lưu ngay" xuất file trước rồi mới ghi lastBackupAt nên file mang giá trị cũ).
+        settings: file.data.settings.map((s) => ({
+          ...s,
+          ...(s.ai || !keepAi ? {} : { ai: keepAi }),
+          ...(keepHealthTracker ? { activeTracker: 'health' as const } : {}),
+          lastBackupAt: Math.max(s.lastBackupAt ?? 0, file.exportedAt),
+        })),
+      };
+    },
+    { health: !legacyHealth, needMoved: !legacyHealth },
+  );
 }
 
-/** Hoàn tác khôi phục: đặt lại đúng bản chụp, nguyên tử như khôi phục. Trả dữ liệu vừa bị thay (để làm lại). */
-export async function undoImport(snapshot: BackupFile): Promise<BackupFile> {
-  return replaceData(() => snapshot.data);
+/**
+ * Hoàn tác khôi phục: đặt lại đúng bản chụp, nguyên tử như khôi phục. Trả dữ liệu vừa bị thay (để làm lại).
+ * `keepHealth`: lần khôi phục cần hoàn tác là file chưa có Sức khỏe (legacyHealth), vốn không đổi Sức khỏe, nên hoàn tác cũng
+ * không đụng tới: buổi tập ghi sau lúc khôi phục không mất.
+ */
+export async function undoImport(snapshotFile: BackupFile, { keepHealth = false }: { keepHealth?: boolean } = {}): Promise<BackupFile> {
+  return replaceData(() => snapshotFile.data, { health: !keepHealth });
 }
 
 /** Lỗi lúc ghi khôi phục (dữ liệu hiện tại giữ nguyên) thành lời tiếng Việt; chi tiết ghi console ở nơi gọi. */
@@ -619,6 +763,24 @@ export function backupStats(file: BackupFile): BackupStats {
   return { transactions: dates.length, from: dates[0] ?? null, to: dates[dates.length - 1] ?? null };
 }
 
+/** Số đếm Sức khỏe (cùng cách đếm với mục Sức khỏe của trang Sao lưu). */
+export interface HealthStats {
+  plans: number;
+  workouts: number;
+  metrics: number;
+  /** Có buổi đang tập dở. */
+  current: boolean;
+}
+
+export function healthStats(d: BackupData): HealthStats {
+  return { plans: d.healthPlans.length, workouts: d.workouts.length, metrics: d.bodyMetrics.length, current: d.healthCurrent.length > 0 };
+}
+
+/** Có bất cứ dòng Sức khỏe nào (kể cả số chỉnh máy, bản gốc phần hỏng). */
+export function hasHealthData(d: BackupData): boolean {
+  return HEALTH_TABLES.some((name) => d[name].length > 0);
+}
+
 export interface RestorePreview {
   file: BackupStats;
   current: BackupStats;
@@ -626,20 +788,52 @@ export interface RestorePreview {
   newer: number;
   /** File cũ hơn dữ liệu trên máy. */
   older: boolean;
+  health: {
+    /** Dữ liệu Sức khỏe đang ở IndexedDB (healthMoved). false: số đếm trên máy không biết được (dữ liệu ở localStorage). */
+    moved: boolean;
+    /** null: file version 1–3, chưa có Sức khỏe; khôi phục giữ nguyên Sức khỏe trên máy. */
+    file: HealthStats | null;
+    /** null khi chưa `moved`: không hiện số 0 cho dữ liệu đang ở chỗ khác. */
+    current: HealthStats | null;
+    /** Có dòng Sức khỏe nào trên máy (trong IndexedDB). */
+    currentHas: boolean;
+    /**
+     * Buổi tập trên máy chưa có trong file, khôi phục sẽ mất: không có trong file (theo mã), hay lưu, xong, sửa sau lúc xuất
+     * file; tính cả buổi đang tập dở. 0 với file version 1–3.
+     */
+    lost: number;
+  };
 }
 
-/** So file với dữ liệu đang có trên máy, cho bảng "Khôi phục từ file?". */
-export function previewRestore(file: BackupFile, current: BackupFile): RestorePreview {
+/** Buổi tập trên máy mà file không có, hoặc file chỉ có bản trước lúc xuất. */
+function lostWorkouts(file: BackupFile, current: BackupFile): number {
+  const inFile = new Set([...file.data.workouts, ...file.data.healthCurrent].map((s) => s.id));
+  const after = (s: Session) => Math.max(s.startedAt, s.finishedAt ?? 0, s.editedAt ?? 0) > file.exportedAt;
+  return [...current.data.workouts, ...current.data.healthCurrent].filter((s) => !inFile.has(s.id) || after(s)).length;
+}
+
+/**
+ * So file với dữ liệu đang có trên máy, cho bảng "Khôi phục từ file?". `legacyHealth`: file chưa có Sức khỏe (CheckedBackup);
+ * `moved`: dữ liệu Sức khỏe đang ở IndexedDB (healthMoved).
+ */
+export function previewRestore(file: BackupFile, current: BackupFile, legacyHealth = false, moved = true): RestorePreview {
   const f = backupStats(file);
   const c = backupStats(current);
   const newer = current.data.transactions.filter((t) => Math.max(t.createdAt, t.updatedAt) > file.exportedAt).length;
   const older = newer > 0 || (c.to !== null && (f.to === null || c.to > f.to));
-  return { file: f, current: c, newer, older };
+  const health = {
+    moved,
+    file: legacyHealth ? null : healthStats(file.data),
+    current: moved ? healthStats(current.data) : null,
+    currentHas: moved && hasHealthData(current.data),
+    lost: legacyHealth || !moved ? 0 : lostWorkouts(file, current),
+  };
+  return { file: f, current: c, newer, older, health };
 }
 
 /** Trên máy đã có dữ liệu của người dùng (không phải màn chào còn trống): khôi phục đè lên thì cần Hoàn tác. */
 export function hasOwnData(d: BackupData): boolean {
-  return d.transactions.length > 0 || d.settings.some((s) => s.onboardingDone);
+  return d.transactions.length > 0 || d.settings.some((s) => s.onboardingDone) || hasHealthData(d);
 }
 
 /** orbit-sao-luu-2026-11-30-2105.json */
