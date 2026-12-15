@@ -119,7 +119,10 @@ describe('sanitizeSvg: bộ thù địch', () => {
     ['fill url(#x)', `${HEAD}<circle r="5" fill="url(#x)"/></svg>`],
     ['fill url(http)', `${HEAD}<circle r="5" fill="url(http://evil.example/a.svg#x)"/></svg>`],
     ['stroke var()', `${HEAD}<circle r="5" stroke="var(--x)"/></svg>`],
-    ['fill rgb()', `${HEAD}<circle r="5" fill="rgb(1,2,3)"/></svg>`],
+    ['fill rgb() phần trăm', `${HEAD}<circle r="5" fill="rgb(10%,20%,30%)"/></svg>`],
+    ['fill rgb() quá 255', `${HEAD}<circle r="5" fill="rgb(1,2,256)"/></svg>`],
+    ['fill rgb() có url(', `${HEAD}<circle r="5" fill="rgb(1,2,url(x))"/></svg>`],
+    ['fill rgba()', `${HEAD}<circle r="5" fill="rgba(1,2,3,0.5)"/></svg>`],
     ['animate attributeName=href', `${HEAD}<animate attributeName="href" to="javascript:alert(1)"/></svg>`],
     ['set attributeName=href', `${HEAD}<set attributeName="href" to="javascript:alert(1)"/></svg>`],
     ['DOCTYPE billion laughs', '<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;">]><svg viewBox="0 0 1 1">&lol2;</svg>'],
@@ -161,7 +164,20 @@ describe('sanitizeSvg: bộ thù địch', () => {
     ['d quá dài', `${HEAD}<path d="M0 0${'L1 1'.repeat(1001)}"/></svg>`],
     ['số tràn 1e999 trong d', `${HEAD}<path d="M1e999 0"/></svg>`],
     ['số tràn trong r', `${HEAD}<circle r="1e999"/></svg>`],
-    ['số có đơn vị', `${HEAD}<circle r="5px"/></svg>`],
+    ['số có đơn vị em', `${HEAD}<circle r="5em"/></svg>`],
+    ['số có đơn vị %', `${HEAD}<circle r="5%"/></svg>`],
+    ['chỉ có px', `${HEAD}<circle r="px"/></svg>`],
+    ['px hai lần', `${HEAD}<circle r="5pxpx"/></svg>`],
+    ['px ở viewBox', '<svg viewBox="0 0 10px 10px"/>'],
+    ['px ở tọa độ đường', `${HEAD}<path d="M0 0L5px 5px"/></svg>`],
+    ['title có thẻ con', `${HEAD}<title><script>alert(1)</script></title></svg>`],
+    ['title có chú thích', `${HEAD}<title><!-- x --></title></svg>`],
+    ['title có thực thể', `${HEAD}<title>&lt;script&gt;</title></svg>`],
+    ['title có CDATA', `${HEAD}<title><![CDATA[x]]></title></svg>`],
+    ['title có thuộc tính', `${HEAD}<title onclick="alert(1)">x</title></svg>`],
+    ['title không đóng', `${HEAD}<title>x</svg>`],
+    ['title lồng svg', `${HEAD}<title><svg viewBox="0 0 1 1"/></title></svg>`],
+    ['title ngoài cùng', '<title>x</title>'],
     ['bán kính âm', `${HEAD}<circle r="-5"/></svg>`],
     ['opacity vượt 1', `${HEAD}<circle r="5" opacity="2"/></svg>`],
     ['viewBox NaN', '<svg viewBox="0 0 NaN 10"/>'],
@@ -172,7 +188,6 @@ describe('sanitizeSvg: bộ thù địch', () => {
     ['thiếu viewBox', '<svg xmlns="http://www.w3.org/2000/svg"/>'],
     ['chữ trong thân', `${HEAD}hello<path d="M0 0"/></svg>`],
     ['thẻ text', `${HEAD}<text x="1" y="1">Hi</text></svg>`],
-    ['title và desc', `${HEAD}<title>Kéo xô</title></svg>`],
     ['chú thích giấu thẻ kiểu HTML', `${HEAD}<!--><script>alert(1)</script>--></svg>`],
     ['chú thích --->', `${HEAD}<!--->< script>--></svg>`],
     ['chú thích có --', `${HEAD}<!-- a -- b --></svg>`],
@@ -376,5 +391,32 @@ describe('sanitizeSvg: tính chất trên đầu vào ngẫu nhiên', () => {
       if (checkProperties(s)) accepted++;
     }
     expect(accepted).toBeGreaterThan(5);
+  });
+});
+
+describe('sanitizeSvg: sửa lỗi thường gặp của LLM', () => {
+  it('bỏ lặng lẽ title và desc cùng chữ bên trong', () => {
+    const out = ok(`${HEAD}<title>Kéo xô</title><desc>Người tập kéo thanh</desc><circle cx="5" cy="5" r="2"/></svg>`);
+    expect(out).toBe('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140"><circle cx="5" cy="5" r="2"/></svg>');
+    expect(out).not.toContain('title');
+    expect(out).not.toContain('Kéo');
+  });
+
+  it('title nằm trong g cũng được bỏ, thân chỉ có title thì ra thẻ svg trống', () => {
+    expect(ok(`${HEAD}<g><title>a</title><path d="M0 0L1 1"/></g></svg>`)).toContain('<g><path d="M0 0L1 1"/></g>');
+    expect(ok(`${HEAD}<title></title></svg>`)).toBe('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140"/>');
+  });
+
+  it('đuôi px ở thuộc tính độ dài được bỏ khi viết lại', () => {
+    const out = ok(`${HEAD}<g stroke="#000" stroke-width="7px"><circle cx="18px" cy="60px" r='9px'/><rect x="1px" y="2px" width="3px" height="4px" rx="1px"/></g></svg>`);
+    expect(out).toContain('stroke-width="7"');
+    expect(out).toContain('r="9"');
+    expect(out).toContain('width="3" height="4"');
+    expect(out).not.toContain('px');
+    expect(sanitizeSvg(out)).toEqual({ ok: true, svg: out });
+  });
+
+  it('rgb(r,g,b) hợp lệ đổi thành hex', () => {
+    expect(ok(`${HEAD}<circle r="5" fill="rgb(1, 2, 255)" stroke="RGB(0,0,0)"/></svg>`)).toContain('fill="#0102ff" stroke="#000000"');
   });
 });

@@ -81,6 +81,7 @@ describe('targetsForLogs: ghép đề bài về dòng nhật ký', () => {
     const base = targetsForLogs(plan, [s0], s0)[0]!;
     const s = swapLog(s0, 0, { ...base, exercise: 'a2' });
     expect(s.exercises[0]).toMatchObject({ exercise: 'a2', planned: 'a' });
+    expect(swapLog({ ...s0, exercises: s0.exercises.map((l, k) => ({ ...l, row: k })) }, 0, { ...base, exercise: 'a2', row: undefined }).exercises[0].row).toBe(0);
     const t = targetsForLogs(plan, [s], s);
     expect(t[0]).toMatchObject({ exercise: 'a2', planned: 'a', sets: 3 });
     expect(t[0]?.reasons.map((r) => r.kind)).toEqual(['máy bận']);
@@ -107,6 +108,27 @@ describe('targetsForLogs: ghép đề bài về dòng nhật ký', () => {
     expect(s.exercises.map((l) => `${l.planned}:${l.sets.length}`)).toEqual(['a:2', 'a:3', 'b:3']);
     const t = targetsForLogs(twice, [s], s);
     expect(t.map((x) => x?.reps?.join('-'))).toEqual(['12-15', '6-8', '10-12']);
+  });
+
+  it('nhật ký có `row`: hai dòng cùng bài, cùng số hiệp, bị "làm sau" đổi thứ tự vẫn ghép đúng dòng', () => {
+    const twice = planOf([item('a', { load: 80, reps: [6, 8] }), item('b'), item('a', { load: 40 })]);
+    const s0 = begin(twice);
+    const withRow = { ...s0, exercises: s0.exercises.map((l, k) => ({ ...l, row: k })) };
+    const s = moveToEnd(withRow, 0);
+    expect(s.exercises.map((l) => l.row)).toEqual([1, 2, 0]);
+    const t = targetsForLogs(twice, [s], s);
+    expect(t.map((x) => x && [x.row, x.load])).toEqual([
+      [1, 40],
+      [2, 40],
+      [0, 80],
+    ]);
+  });
+
+  it('lịch sử có buổi của lịch khác: chỉ buổi của lịch này (theo `session.planId`) quyết định thứ tự buổi', () => {
+    const s = begin(plan);
+    const other: Session = { ...s, id: 'o1', planId: 'p2', status: 'xong', index: 0, date: '2026-12-01', startedAt: 1 };
+    const t = targetsForLogs(plan, [other, s], s);
+    expect(tgt(t)).toEqual(['a>a', 'b>b', 'c>c']);
   });
 
   it('chu kỳ đã đủ buổi hoặc thứ tự buổi đã đổi: không có đề bài, màn vẫn dùng được', () => {
@@ -198,7 +220,10 @@ describe('sửa buổi', () => {
     const s0 = begin(plan);
     const base = targetsForLogs(plan, [s0], s0)[0]!;
     const s = swapLog(setEffort(s0, 0, 2), 0, { ...base, exercise: 'a2', sets: 2, load: 30 });
-    expect(s.exercises[0]).toEqual({ exercise: 'a2', planned: 'a', sets: [{ reps: 10, load: 30, done: false }, { reps: 10, load: 30, done: false }] });
+    const { row, ...rest } = s.exercises[0];
+    expect(rest).toEqual({ exercise: 'a2', planned: 'a', sets: [{ reps: 10, load: 30, done: false }, { reps: 10, load: 30, done: false }] });
+    // `row` của dòng giữ nguyên (có hay không tùy kho đã ghi lúc bắt đầu buổi).
+    expect(row).toBe(s0.exercises[0].row);
   });
 });
 

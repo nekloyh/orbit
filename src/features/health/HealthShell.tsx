@@ -2,36 +2,28 @@
  * Tracker Sức khỏe (D-120, SPEC-v0.14 §6.2): 4 tab Hôm nay · Lịch · Tiến bộ · Kế hoạch, nút + ở giữa mở Ghi nhanh (cân nặng).
  * Tải sau trong gói riêng (src/app/App.tsx, Main); vỏ app không nhập tĩnh gì của thư mục này (trần 160 kB gzip).
  *
- * ── Cho người làm các màn còn lại ──────────────────────────────────────────────────────────────────────────────────
- * KHO (./store.ts). Đọc bằng hook, ghi bằng `healthStore` (mọi lệnh ghi trả Promise; lỗi bộ nhớ là HealthWriteError, dữ liệu
- * sai là HealthDataError; nút Lưu dùng useOnce của src/app/once.ts để giữ màn và báo "Chưa lưu được").
- *   useHealth(): { ready, plan: StoredPlan | null, sessions: Session[], activeSession: Session | null,
- *                  metrics: BodyMetric[] (mới nhất trước), setups: MachineSetup[], storageError }
- *     StoredPlan = { id, plan: Plan, importedAt, active }. `sessions` là mọi buổi của lịch đang dùng, kể cả buổi đang tập.
- *     HealthShell gọi useHealth một lần và truyền xuống mỗi tab qua props `health` (HealthTabProps ở ./nav.ts).
- *   healthStore: activePlan() · plans() · savePlan(plan, { activate }) · activatePlan(id) · deletePlan(id)
- *     · sessions(planId) · currentSession() · startSession(planId, next, readiness, today) · updateSession(session)
- *     · finishSession(id, note?) · discardSession(id) · deleteSession(id) · metrics() · addMetric({ date, kg }) · deleteMetric(id)
- *     · setups() · saveSetup(exercise, values) · exportAll() · importAll(json) · clearAll()
- *   Luật thuần (src/domain/health): nextSession, swapTarget, cycleProgress, formatTarget, formatLoad (engine.ts); parsePlan,
- *   resolveImages, comparePlans (plan.ts); buildPrompt, fixRequest, exportLog (texts.ts); chữ và phép tính nhỏ cho giao
- *   diện ở view.ts (sessionSummary, painChipLabel, setupText, parseKg, formatKg, exerciseSvg…).
- * MÀU (src/index.css). Tracker này không dùng Trăng, Nắng (vàng). Khối đầu tab: <TabScroll tone={HEALTH_TONE}> (./tone.ts: lớp hero-suc-khoe,
- *   band-top-cuc-quang, nen-cuc-quang-tren), hàng tên: <TrackerHeader name="Sức khỏe" tone="cuc-quang" />. Token:
- *   cuc-quang #7ED3B2 (nút +, hình tô: bg-cuc-quang), cuc-quang-nhat #DDF2E8 (nền nhấn nhẹ), cuc-quang-nen #E3F4EC (mép trên
- *   khối đầu, HEALTH_TOP ở ./tone.ts), chữ và thanh tiến độ màu thu #0F7553 (text-thu, ProgressBar tone="good").
- *   Chữ Đêm, nền đất, đỏ Sao Hỏa (lỗi, xóa) như cả app. Thang chữ PRODUCT.md §8 (src/ui/typeScale.test.ts chặn cỡ lạ).
- * MỞ TRANG, BẢNG (./nav.ts): openSession(ui, sessionId) · openImport(ui) · openQuickLog(ui); `ui` là useUI(). Trang đăng ký ở
- *   src/app/ui.tsx (PageRoute 'health-session', 'health-import'; SheetRoute 'health-quick-log') và src/app/Overlays.tsx.
- *   Bảng chỉ dùng trong một màn (như RegionSheet) thì vẽ tại chỗ bằng <Sheet>, không cần route. Hình bài: <ExerciseThumb>.
- * CHỖ GIỮ CHỖ, cần thay phần thân (giữ tên export và props):
- *   LichScreen.tsx     tab Lịch: buổi đã tập và buổi sắp tới theo tuần (schedule.weekdays), chạm xem nhật ký một buổi.
- *   TienBoScreen.tsx   tab Tiến bộ: mức tạ từng bài qua các buổi, cân nặng, cycleProgress.
- *   KeHoachScreen.tsx  tab Kế hoạch: lịch đang dùng, lời nhắc mẫu cho Claude, Nhập lịch (openImport), chép nhật ký (exportLog).
- *   SessionPage.tsx    màn Đang tập: mỗi bài một màn, tích hiệp (updateSession), nghỉ, đổi bài (swapTarget), xong buổi.
- *   ImportPage.tsx     Nhập lịch tập: dán chữ / chọn file → parsePlan → lỗi theo tên buổi, bài → savePlan.
- * Đã làm đủ: HomNayScreen, QuickLogSheet, RegionSheet, ExerciseThumb, StorageNotice. Dữ liệu mẫu: mở app với
- *   `?suckhoe-demo=1` khi đang ở tracker Sức khỏe và kho còn trống (./devSeed.ts). e2e: e2e/suc-khoe.spec.ts.
+ * ── Bản đồ cho người sửa ───────────────────────────────────────────────────────────────────────────────────────────
+ * KHO (./store.ts). Đọc bằng hook, ghi bằng `healthStore` (mọi lệnh ghi trả Promise và xếp hàng nối tiếp; lỗi bộ nhớ là
+ * HealthWriteError, dữ liệu sai là HealthDataError; nút Lưu dùng useOnce của src/app/once.ts để giữ màn và báo "Chưa lưu được").
+ *   useHealth(): { ready, plan, plans, sessions, history, scope, current, activeSession, metrics, setups, storageError }
+ *     `sessions`: buổi của lịch đang dùng, kể cả buổi đang tập. `history` + `scope`: buổi đã xong của MỌI lịch, đưa cho luật
+ *     (nextSession, swapTarget, cycleProgress tự lọc theo scope.planId). HealthShell gọi useHealth một lần và truyền xuống mỗi
+ *     tab qua props `health` (HealthTabProps ở ./nav.ts); màn không đọc kho lúc vẽ (healthStore.plans()…), chỉ đọc `health`.
+ *   healthStore: savePlan · activatePlan · deletePlan · startSession · updateCurrent(id, fn) (màn Đang tập sửa buổi qua lệnh
+ *     này) · finishSession · discardSession · deleteSession · addMetric · deleteMetric · saveSetup · exportAll · importAll · clearAll.
+ *   Luật thuần ở src/domain/health: engine.ts (đề bài, năm luật), plan.ts (bộ đọc lịch), sessionView.ts (màn Đang tập),
+ *   progress.ts (Lịch, Tiến bộ), planView.ts (Kế hoạch, Nhập lịch), texts.ts (lời nhắc, nhật ký cho Claude), view.ts.
+ * MÀU (src/index.css). Tracker này không dùng Trăng, Nắng (vàng). Khối đầu tab: <TabScroll tone={HEALTH_TONE}> (./tone.ts),
+ *   hàng tên: <TrackerHeader name="Sức khỏe" tone="cuc-quang" />. Token: cuc-quang #7ED3B2, cuc-quang-nhat #DDF2E8 (nền nhấn
+ *   nhẹ), cuc-quang-nen #E3F4EC (HEALTH_TOP), chữ và thanh tiến độ màu thu #0F7553. Chữ Đêm, nền đất, đỏ Sao Hỏa (lỗi, xóa)
+ *   như cả app. Thang chữ PRODUCT.md §8 (src/ui/typeScale.test.ts chặn cỡ lạ).
+ * CÁC MÀN. HomNayScreen (đề bài hôm nay, sẵn sàng, Bắt đầu / Tiếp tục buổi) · LichScreen (buổi theo tuần, nhật ký một buổi:
+ *   history/) · TienBoScreen (mức tạ từng bài, kỷ lục, cân nặng) · KeHoachScreen (lịch đang dùng, lời nhắc cho Claude, chép
+ *   nhật ký, lịch cũ: plan/) · SessionPage (Đang tập, mỗi bài một màn: session/) · ImportPage (Nhập lịch: dán chữ hoặc chọn
+ *   file) · QuickLogSheet (cân nặng, nút +) · HealthBackup (mục Sức khỏe của trang Sao lưu: xuất / nhập file riêng).
+ * MỞ TRANG, BẢNG (./nav.ts): openSession(ui, sessionId) · openImport(ui) · openQuickLog(ui); trang đăng ký ở src/app/ui.tsx và
+ *   src/app/Overlays.tsx. Bảng chỉ dùng trong một màn thì vẽ tại chỗ bằng <Sheet>, không cần route.
+ * Dữ liệu mẫu: mở app với `?suckhoe-demo=1` khi đang ở tracker Sức khỏe và kho còn trống (./devSeed.ts). e2e: e2e/suc-khoe*.spec.ts.
  * ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  */
 import { useEffect, useState } from 'react';

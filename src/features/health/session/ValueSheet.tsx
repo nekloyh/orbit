@@ -13,6 +13,8 @@ export function ValueSheet({
   value,
   step,
   onChange,
+  doneLabel = 'Xong',
+  onDone,
   onClose,
 }: {
   title: string;
@@ -21,6 +23,9 @@ export function ValueSheet({
   value: number;
   step: number;
   onChange: (v: number) => void;
+  doneLabel?: string;
+  /** Nút Xong (không phải vuốt đóng hay chạm nền): nhận số đang hiện. Có `onDone` thì số phải lớn hơn 0 mới bấm được. */
+  onDone?: (v: number) => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState(formatNum(value));
@@ -35,8 +40,16 @@ export function ValueSheet({
       title={title}
       onClose={onClose}
       footer={
-        <Button block onClick={onClose} data-testid="value-done">
-          Xong
+        <Button
+          block
+          disabled={onDone !== undefined && !((parseNum(text) ?? 0) > 0)}
+          onClick={() => {
+            onDone?.(parseNum(text) ?? value);
+            onClose();
+          }}
+          data-testid="value-done"
+        >
+          {doneLabel}
         </Button>
       }
     >

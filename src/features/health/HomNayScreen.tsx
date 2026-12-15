@@ -27,10 +27,11 @@ import { HEALTH_TONE } from './tone';
 export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTabProps & { readiness: Readiness; onReadiness: (r: Readiness) => void }) {
   const ui = useUI();
   const { today } = ui;
-  const { plan, sessions, activeSession, setups } = health;
+  const { plan, sessions, history, scope, activeSession, setups } = health;
   // Buổi đang tập dở thì đề bài theo câu trả lời lúc bắt đầu: danh sách ở đây khớp với màn Đang tập.
   const asked = activeSession?.readiness ?? readiness;
-  const next = useMemo(() => (plan ? nextSession(plan.plan, sessions, asked, today) : null), [plan, sessions, asked, today]);
+  // Buổi của mọi lịch: nghỉ dài tính trên mọi lịch, mức tạ mang qua chu kỳ trước (luật tự lọc theo `scope`).
+  const next = useMemo(() => (plan ? nextSession(plan.plan, history, asked, today, scope) : null), [plan, history, asked, today, scope]);
   const [regionsOpen, setRegionsOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const failed = useSaveFailed();
@@ -120,7 +121,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   const pain = asked.kind === 'đau' ? asked.regions : [];
   // Đang tập dở: danh sách theo chính buổi đó (bài đã đổi, đã dời xuống cuối, đã bỏ, số hiệp đã tích), khớp màn Đang tập.
   const rows: Row[] = activeSession
-    ? sessionRows(activeSession, targetsForLogs(plan.plan, sessions, activeSession), exercise)
+    ? sessionRows(activeSession, targetsForLogs(plan.plan, history, activeSession, health.plans), exercise)
     : next.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }));
 
   return (

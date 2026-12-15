@@ -5,11 +5,12 @@
  */
 import { type ComponentType, Suspense, lazy, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { AddScreen } from '../features/add/AddScreen';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
 import { type PageRoute, type SheetRoute, useUI } from './ui';
 
 const LOADERS = {
+  // Màn Ghi (lớn nhất trong gói chính cũ): tách gói riêng để khởi động nhẹ hơn, tải sẵn đầu tiên khi app rảnh.
+  add: () => import('../features/add/AddScreen'),
   settings: () => import('../features/settings/SettingsPage'),
   backup: () => import('../features/settings/BackupPage'),
   diagnostics: () => import('../features/settings/DiagnosticsPage'),
@@ -59,6 +60,7 @@ function named<M, K extends keyof M>(load: () => Promise<M>, key: K): M[K] {
   return lazy(() => load().then((m) => ({ default: m[key] as ComponentType<unknown> }))) as M[K];
 }
 
+const AddScreen = named(LOADERS.add, 'AddScreen');
 const SettingsPage = named(LOADERS.settings, 'SettingsPage');
 const BackupPage = named(LOADERS.backup, 'BackupPage');
 const DiagnosticsPage = named(LOADERS.diagnostics, 'DiagnosticsPage');
@@ -230,7 +232,13 @@ export function Overlays() {
     <>
       {/* Màn Thêm (z 35) nằm trên các trang (z 30): trang Ví mở được màn Chuyển ví. */}
       {/* Mở màn Thêm cho việc khác trong lúc màn đang mở (ví dụ nút "Sửa" của thông báo): vẽ lại từ đầu để điền sẵn đúng việc. */}
-      {add && <AddScreen key={JSON.stringify(add)} route={add} onClose={closeAdd} />}
+      {add && (
+        <ChunkBoundary key={JSON.stringify(add)} onClose={closeAdd}>
+          <Suspense fallback={null}>
+            <AddScreen route={add} onClose={closeAdd} />
+          </Suspense>
+        </ChunkBoundary>
+      )}
       {pages.map((p, i) => (
         <ChunkBoundary key={`${i}-${p.name}`} onClose={pop}>
           <Suspense fallback={null}>

@@ -6,8 +6,8 @@
  * Buổi "đã tập" là buổi `status === 'xong'`; mỗi thứ tự một buổi (trùng thì buổi bắt đầu sau thắng, như engine.ts).
  */
 import { addDays, diffDays, formatDMShort, weekStart, weekday } from '../dates';
-import { cycleProgress } from './engine';
-import { RULES, type BodyMetric, type Effort, type Exercise, type ExerciseLog, type LoadUnit, type Plan, type PlanDay, type PlanItem, type Readiness, type Session, type SetLog } from './types';
+import { cycleProgress, logGoal, type Goal } from './engine';
+import { RULES, type BodyMetric, type Effort, type Exercise, type ExerciseLog, type LoadUnit, type Plan, type PlanDay, type Readiness, type Session, type SetLog } from './types';
 import { regionList } from './view';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -46,15 +46,13 @@ const daysPerWeek = (plan: Plan): number => Math.max(1, Math.floor(plan.schedule
 const cycleWeeks = (plan: Plan): number => (Number.isFinite(plan.weeks) ? Math.max(0, Math.floor(plan.weeks)) : 0);
 const dayAt = (plan: Plan, k: number): PlanDay | undefined => (plan.days.length ? plan.days[k % plan.days.length] : undefined);
 
-/** Dòng lịch ứng với nhật ký thứ `logIdx` của buổi: nhật ký thứ j có `planned` = X ứng với dòng thứ j có X trong buổi (như engine.ts). */
-function itemOf(plan: Plan, session: Session, logIdx: number): PlanItem | undefined {
-  const planned = session.exercises[logIdx]?.planned;
-  let j = 0;
-  for (let i = 0; i < logIdx; i++) if (session.exercises[i].planned === planned) j++;
-  return dayAt(plan, session.index)?.items.filter((it) => it.exercise === planned)[j];
-}
+/**
+ * Mục tiêu thật của nhật ký thứ `logIdx` của buổi, như engine.ts (`logGoal`): dòng lịch theo `row` (dữ liệu cũ thì theo vị trí),
+ * tập bằng bài đã tập thật; bài giữ làm thay cho bài có lần thì tính bằng giây.
+ */
+const goalOf = (plan: Plan, session: Session, logIdx: number): Goal | undefined => logGoal(plan, session, logIdx);
 
-const isTimed = (item: PlanItem | undefined): boolean => !!item && item.sec !== undefined && !item.reps;
+const isTimed = (g: Goal | undefined): boolean => !!g && g.sec !== undefined && !g.reps;
 
 function exerciseById(plan: Plan, id: string): Exercise {
   return plan.exercises.find((e) => e.id === id) ?? { id, name: id, equipment: 'máy', unit: 'kg', step: 0, setup: [], regions: [], cues: [], alternatives: [] };
@@ -168,7 +166,7 @@ export function sessionLines(plan: Plan, session: Session): LogLine[] {
       line.skipped = SKIP_TEXT[log.skipped];
       return line;
     }
-    line.sets = formatSets(log.sets, ex.unit, isTimed(itemOf(plan, session, i)));
+    line.sets = formatSets(log.sets, ex.unit, isTimed(goalOf(plan, session, i)));
     if (log.effort !== undefined && line.sets) line.effort = effortLabel(log.effort);
     return line;
   });
@@ -265,7 +263,11 @@ export function weekLine(h: CycleHero): string {
   return `Tuần ${h.week}/${h.weeks}${h.deload ? ' · tuần nhẹ' : ''}`;
 }
 
-/** Dòng nghỉ dài: buổi gần nhất cách `today` quá `RULES.longBreakDays` ngày thì báo luật giảm tạ sẽ chạy; còn lại null. */
+/**
+ * Dòng nghỉ dài: buổi gần nhất cách `today` quá `RULES.longBreakDays` ngày thì báo luật nghỉ dài sẽ chạy; còn lại null.
+ * `history` nên gồm buổi của mọi lịch (như engine.ts: ngày tập gần nhất tính trên mọi lịch). Không nêu con số: luật giảm
+ * về bước gần nhất nên mỗi bài giảm khác nhau, có bài giữ mức (bước máy quá thô); số thật nằm ở lý do của từng bài.
+ */
 export function breakLine(history: readonly Session[], today: string): string | null {
   const finished = finishedSessions(history);
   if (finished.length === 0) return null;
@@ -273,7 +275,7 @@ export function breakLine(history: readonly Session[], today: string): string | 
   const last = finished.reduce((m, s) => (s.date > m ? s.date : m), finished[0].date);
   const days = diffDays(today, last);
   if (days <= RULES.longBreakDays) return null;
-  return `Đã nghỉ ${days} ngày: buổi tới giảm tạ còn ${Math.round(RULES.longBreakLoadFactor * 100)}%`;
+  return `Đã nghỉ ${days} ngày: buổi tới tập nhẹ hơn, mức tạ ghi ở từng bài`;
 }
 
 // ───────────────────────── Mức tạ từng bài ─────────────────────────
@@ -321,11 +323,11 @@ export interface ExerciseProgress {
 function pointOf(plan: Plan, session: Session, logIdx: number, ex: Exercise): ExercisePoint | null {
   const log = session.exercises[logIdx];
   if (!performed(log)) return null;
-  const item = itemOf(plan, session, logIdx);
-  const timed = isTimed(item);
+  const goal = goalOf(plan, session, logIdx);
+  const timed = isTimed(goal);
   const sets = log.sets.filter((s) => s.done).map((s) => ({ ...s }));
   const loads = sets.map((s) => s.load).filter(hasLoad);
-  const bottom = item ? (timed ? (item.sec ?? null) : (item.reps?.[0] ?? null)) : null;
+  const bottom = goal ? (timed ? (goal.sec ?? null) : (goal.reps?.[0] ?? null)) : null;
   const p: ExercisePoint = {
     index: session.index,
     date: session.date,
@@ -381,8 +383,11 @@ export function exerciseProgress(plan: Plan, history: readonly Session[]): Exerc
   });
   return ids.map((id) => {
     const ex = exerciseById(plan, id);
-    const pts = points.get(id) ?? [];
-    const metric: Metric = pts.at(-1)?.timed ? 'sec' : ex.unit === 'thân' || pts.every((p) => p.load === null) ? 'reps' : 'load';
+    const all = points.get(id) ?? [];
+    // Không so số lần với số giây: bài đo bằng giây (lần gần nhất đo bằng giây) chỉ lấy các lần đo bằng giây, và ngược lại.
+    const timed = all.at(-1)?.timed ?? false;
+    const pts = all.filter((p) => p.timed === timed);
+    const metric: Metric = timed ? 'sec' : ex.unit === 'thân' || pts.every((p) => p.load === null) ? 'reps' : 'load';
     const values = pts.map((p) => (metric === 'load' ? (p.load ?? 0) : p.best));
     const first = values[0];
     const latest = values[values.length - 1];

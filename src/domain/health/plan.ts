@@ -145,6 +145,23 @@ function scanObject(t: string, start: number, marker: number, budget: Budget): S
       i++;
       continue;
     }
+    if (c === '/' && (t[i + 1] === '/' || t[i + 1] === '*')) {
+      // Chú thích ngoài chuỗi (// … hết dòng, /* … */): bỏ. `/*` không có `*/` thì không phải chú thích, giữ nguyên.
+      if (t[i + 1] === '/') {
+        const e = t.indexOf('\n', i);
+        budget.left -= (e < 0 ? t.length : e) - i;
+        i = e < 0 ? t.length : e;
+        continue;
+      }
+      const e = t.indexOf('*/', i + 2);
+      if (e >= 0) {
+        budget.left -= e + 2 - i;
+        for (let k = i; k < e; k++) if (t[k] === '\n') out.push('\n');
+        if (!out.length || !/\s/.test(out[out.length - 1])) out.push(' ');
+        i = e + 2;
+        continue;
+      }
+    }
     if (c === '"') inStr = true;
     else if (c === '{' || c === '[') depth++;
     else if (c === '}' || c === ']') {
@@ -249,6 +266,9 @@ const get = (o: Obj, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefi
 const absent = (v: unknown) => v === undefined || v === null;
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const NUM_TEXT_RE = /^\s*\d+([.,]\d+)?\s*$/;
+/** Số viết thành chữ ("3", "2,5") thành số; mọi giá trị khác giữ nguyên để bước kiểm báo lỗi như cũ. */
+const coerce = (v: unknown): unknown => (typeof v === 'string' && NUM_TEXT_RE.test(v) ? Number(v.trim().replace(',', '.')) : v);
 
 function show(v: unknown): string {
   let s: string;
@@ -470,10 +490,11 @@ function readExercise(c: Ctx, raw: unknown, i: number, refs: ExerciseRefs, seen:
   else err(c, 'bad-unit', where, `đơn vị tạ (unit) ${show(rawUnit)} không có trong danh sách: ${quoteList(LOAD_UNITS)}`);
 
   let step = 0;
-  const rawStep = get(raw, 'step');
+  const rawStepText = get(raw, 'step');
+  const rawStep = coerce(rawStepText);
   if (unit !== 'thân') {
     if (absent(rawStep)) err(c, 'missing-step', where, 'thiếu bước tăng tạ (step), ví dụ 5 (kg) hoặc 1 (nấc)');
-    else if (!isNum(rawStep) || rawStep <= 0) err(c, 'bad-step', where, `bước tăng tạ (step) phải là số lớn hơn 0; file ghi ${show(rawStep)}`);
+    else if (!isNum(rawStep) || rawStep <= 0) err(c, 'bad-step', where, `bước tăng tạ (step) phải là số lớn hơn 0; file ghi ${show(rawStepText)}`);
     else step = rawStep;
   }
 
@@ -535,7 +556,7 @@ function readReps(v: unknown): [number, number] | null {
   let lo: unknown;
   let hi: unknown;
   if (typeof v === 'number') lo = hi = v;
-  else if (Array.isArray(v) && (v.length === 1 || v.length === 2)) [lo, hi = lo] = v as unknown[];
+  else if (Array.isArray(v) && (v.length === 1 || v.length === 2)) [lo, hi = lo] = v.map(coerce);
   else if (typeof v === 'string') {
     const m = /^\s*(\d+)\s*(?:[-–]\s*(\d+)\s*)?$/.exec(v);
     if (!m) return null;
@@ -560,30 +581,33 @@ function readItem(c: Ctx, raw: unknown, where0: string, k: number, refs: Exercis
   if (!exercise) err(c, 'missing-exercise', where, 'thiếu mã bài (exercise), ví dụ "keo-xo-may"');
   else if (refs.listed && !refs.ids.has(exercise)) err(c, 'unknown-exercise', where, `bài "${exercise}" không có trong danh sách bài (exercises) của lịch`);
 
-  const sets = get(raw, 'sets');
+  const sets = coerce(get(raw, 'sets'));
   if (absent(sets)) err(c, 'missing-sets', where, 'thiếu số hiệp (sets)');
   else if (!isInt(sets, 1, LIMITS.sets)) err(c, 'bad-sets', where, `số hiệp (sets) phải là số nguyên từ 1 đến ${LIMITS.sets}; file ghi ${show(sets)}`);
 
   const rawReps = get(raw, 'reps');
-  const rawSec = get(raw, 'sec');
+  const rawSecText = get(raw, 'sec');
+  const rawSec = coerce(rawSecText);
   let reps: [number, number] | null = null;
-  if (absent(rawReps) && absent(rawSec)) err(c, 'missing-reps', where, 'thiếu số lần (reps) hoặc số giây (sec)');
-  else if (!absent(rawReps) && !absent(rawSec)) err(c, 'both-reps-and-sec', where, 'có cả số lần (reps) lẫn số giây (sec); chỉ giữ một trong hai');
+  if (absent(rawReps) && absent(rawSecText)) err(c, 'missing-reps', where, 'thiếu số lần (reps) hoặc số giây (sec)');
+  else if (!absent(rawReps) && !absent(rawSecText)) err(c, 'both-reps-and-sec', where, 'có cả số lần (reps) lẫn số giây (sec); chỉ giữ một trong hai');
   else if (!absent(rawReps)) {
     reps = readReps(rawReps);
     if (!reps) err(c, 'bad-reps', where, `số lần (reps) phải là một số hoặc khoảng [đáy, đỉnh] từ 1 đến 100, đáy không lớn hơn đỉnh; file ghi ${show(rawReps)}`);
-  } else if (!isInt(rawSec, 5, 600)) err(c, 'bad-sec', where, `số giây mỗi hiệp (sec) phải là số nguyên từ 5 đến 600; file ghi ${show(rawSec)}`);
+  } else if (!isInt(rawSec, 5, 600)) err(c, 'bad-sec', where, `số giây mỗi hiệp (sec) phải là số nguyên từ 5 đến 600; file ghi ${show(rawSecText)}`);
 
-  const rawLoad = get(raw, 'load');
+  const rawLoadText = get(raw, 'load');
+  const rawLoad = coerce(rawLoadText);
   let load: number | null = null;
   if (!absent(rawLoad)) {
-    if (!isNum(rawLoad) || rawLoad < 0) err(c, 'bad-load', where, `mức tạ (load) phải là số không âm, hoặc null nếu chưa biết; file ghi ${show(rawLoad)}`);
+    if (!isNum(rawLoad) || rawLoad < 0) err(c, 'bad-load', where, `mức tạ (load) phải là số không âm, hoặc null nếu chưa biết; file ghi ${show(rawLoadText)}`);
     else load = rawLoad;
   }
 
-  const rest = get(raw, 'restSec');
+  const restText = get(raw, 'restSec');
+  const rest = coerce(restText);
   if (absent(rest)) err(c, 'missing-rest', where, 'thiếu thời gian nghỉ giữa hiệp (restSec, tính bằng giây)');
-  else if (!isInt(rest, 0, 600)) err(c, 'bad-rest', where, `thời gian nghỉ (restSec) phải là số giây nguyên từ 0 đến 600; file ghi ${show(rest)}`);
+  else if (!isInt(rest, 0, 600)) err(c, 'bad-rest', where, `thời gian nghỉ (restSec) phải là số giây nguyên từ 0 đến 600; file ghi ${show(restText)}`);
 
   if (c.errors.length > before || !exercise || !refs.ids.has(exercise)) return null;
   // Bài tập bằng thân người không có mức tạ (types.ts: load null khi `thân`).
@@ -673,9 +697,10 @@ function readPlan(c: Ctx, root: Obj): Plan | null {
     title = text;
   }
 
-  const weeks = get(root, 'weeks');
+  const weeksText = get(root, 'weeks');
+  const weeks = coerce(weeksText);
   if (absent(weeks)) err(c, 'missing-weeks', TOP, 'thiếu số tuần của chu kỳ (weeks)');
-  else if (!isInt(weeks, 1, LIMITS.weeks)) err(c, 'bad-weeks', TOP, `số tuần (weeks) phải là số nguyên từ 1 đến ${LIMITS.weeks}; file ghi ${show(weeks)}`);
+  else if (!isInt(weeks, 1, LIMITS.weeks)) err(c, 'bad-weeks', TOP, `số tuần (weeks) phải là số nguyên từ 1 đến ${LIMITS.weeks}; file ghi ${show(weeksText)}`);
   const weeksOk = isInt(weeks, 1, LIMITS.weeks);
 
   const rawStart = get(root, 'startDate');
@@ -689,14 +714,16 @@ function readPlan(c: Ctx, root: Obj): Plan | null {
   if (absent(sched)) err(c, 'missing-schedule', TOP, 'thiếu lịch trong tuần (schedule) với số buổi mỗi tuần (daysPerWeek)');
   else if (!isObj(sched)) err(c, 'bad-schedule', TOP, `lịch trong tuần (schedule) phải là một khối { "daysPerWeek": 3, "weekdays": [1, 3, 5] }; file ghi ${show(sched)}`);
   else {
-    const dpw = get(sched, 'daysPerWeek');
+    const dpwText = get(sched, 'daysPerWeek');
+    const dpw = coerce(dpwText);
     if (absent(dpw)) err(c, 'missing-days-per-week', TOP, 'thiếu số buổi mỗi tuần (schedule.daysPerWeek)');
-    else if (!isInt(dpw, 1, 7)) err(c, 'bad-days-per-week', TOP, `số buổi mỗi tuần (daysPerWeek) phải là số nguyên từ 1 đến 7; file ghi ${show(dpw)}`);
+    else if (!isInt(dpw, 1, 7)) err(c, 'bad-days-per-week', TOP, `số buổi mỗi tuần (daysPerWeek) phải là số nguyên từ 1 đến 7; file ghi ${show(dpwText)}`);
     else daysPerWeek = dpw;
-    const wd = get(sched, 'weekdays');
+    const wdText = get(sched, 'weekdays');
+    const wd = Array.isArray(wdText) ? wdText.map(coerce) : wdText;
     if (!absent(wd)) {
       if (!Array.isArray(wd) || !wd.every((d) => isInt(d, 1, 7)) || new Set(wd).size !== wd.length)
-        err(c, 'bad-weekdays', TOP, `thứ tập trong tuần (weekdays) phải là các số khác nhau từ 1 (thứ Hai) đến 7 (Chủ nhật); file ghi ${show(wd)}`);
+        err(c, 'bad-weekdays', TOP, `thứ tập trong tuần (weekdays) phải là các số khác nhau từ 1 (thứ Hai) đến 7 (Chủ nhật); file ghi ${show(wdText)}`);
       else weekdays = [...(wd as number[])].sort((a, b) => a - b);
     }
     if (daysPerWeek && weekdays.length && weekdays.length !== daysPerWeek)
@@ -704,11 +731,12 @@ function readPlan(c: Ctx, root: Obj): Plan | null {
   }
 
   let deloadWeeks: number[] = [];
-  const dl = get(root, 'deloadWeeks');
+  const dlText = get(root, 'deloadWeeks');
+  const dl = Array.isArray(dlText) ? dlText.map(coerce) : dlText;
   if (!absent(dl)) {
     const hi = weeksOk ? (weeks as number) : LIMITS.weeks;
     if (!Array.isArray(dl) || !dl.every((w) => isInt(w, 1, hi)))
-      err(c, 'bad-deload-weeks', TOP, `tuần nhẹ (deloadWeeks) phải là các số tuần từ 1 đến ${hi}; file ghi ${show(dl)}`);
+      err(c, 'bad-deload-weeks', TOP, `tuần nhẹ (deloadWeeks) phải là các số tuần từ 1 đến ${hi}; file ghi ${show(dlText)}`);
     else deloadWeeks = [...new Set(dl as number[])].sort((a, b) => a - b);
   }
 
@@ -784,7 +812,21 @@ export function parsePlanText(text: string, opts: ParseOptions): ParseResult {
   if (utf8Bytes(text, LIMITS.textBytes) > LIMITS.textBytes)
     return fail([{ code: 'too-large', where: TOP, message: `chữ dán vào quá dài (hơn ${LIMITS.textBytes / 1_000_000} MB); một lịch tập thường dưới 100 kB` }], []);
 
-  const found = extract(normalizeText(text));
+  const norm = normalizeText(text);
+  let found = extract(norm);
+  if (found.kind !== 'ok' && /[“”„‘’]/.test(norm)) {
+    // Dấu nháy cong (Word, Zalo, ghi chú trên điện thoại hay tự đổi): thử đổi thành nháy thẳng, trước hết chỉ “ ”, rồi cả ‘ ’.
+    // Chỉ thử khi bản gốc lỗi, nên dấu cong trong chuỗi của một file đọc được vẫn giữ nguyên.
+    for (const re of [/[“”„]/g, /[“”„‘’]/g]) {
+      const retry = extract(norm.replace(re, '"'));
+      if (retry.kind === 'ok') {
+        found = retry;
+        break;
+      }
+      // Bản đổi nháy vẫn lỗi: lời báo của nó chỉ đúng chỗ lỗi thật hơn "không thấy lịch tập".
+      if (retry.kind !== 'none' && (found.kind === 'none' || re.source.includes('‘'))) found = retry;
+    }
+  }
   switch (found.kind) {
     case 'none':
       return fail([{ code: 'no-plan', where: TOP, message: NO_PLAN }], []);

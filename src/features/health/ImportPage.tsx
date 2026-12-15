@@ -124,9 +124,9 @@ export function ImportPage({ onBack }: { onBack: () => void }) {
   };
 
   const activePlan = health.plan;
-  const progress = activePlan ? cycleProgress(activePlan.plan, health.sessions) : null;
+  const progress = activePlan ? cycleProgress(activePlan.plan, health.history, health.scope) : null;
   const switchText = progress ? switchQuestion(progress.done, progress.total) : null;
-  const inProgress = healthStore.currentSession() !== null;
+  const inProgress = health.current !== null;
 
   const save = (plan: Plan) =>
     guard(async () => {

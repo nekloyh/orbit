@@ -4,7 +4,7 @@
  * (rep, nghỉ, lý do, lần trước) không lưu, nên tính lại bằng `nextSession` rồi ghép về từng dòng nhật ký (`targetsForLogs`).
  * Mọi hàm sửa trả về buổi mới, không sửa buổi cũ.
  */
-import { nextSession, swapTarget } from './engine';
+import { nextSession, swapTarget, type HistoryScope } from './engine';
 import { prefillLog } from './storeCore';
 import type { Effort, Exercise, ExerciseLog, LoadUnit, MachineSetup, Plan, Session, SetLog, Target } from './types';
 
@@ -16,25 +16,28 @@ export function isEngineDropped(log: ExerciseLog): boolean {
 /**
  * Đề bài của từng dòng nhật ký (cùng thứ tự `session.exercises`), null khi không có: bài bị bỏ lúc bắt đầu, hay đề bài
  * không còn tính lại được (chu kỳ đã đủ buổi, thứ tự buổi đã đổi).
- * Ghép theo bài theo lịch (`planned`): trong số đề bài chưa ghép của cùng `planned`, ưu tiên cái có cùng số hiệp với dòng
- * nhật ký, rồi lấy cái đầu tiên. Nhờ vậy dòng bị dời xuống cuối hay bài xuất hiện hai lần trong ngày vẫn ghép đúng khi hai
- * dòng có số hiệp khác nhau; khi số hiệp cũng trùng thì theo thứ tự xuất hiện hiện tại.
+ * Nhật ký có `row` thì ghép với đề bài cùng `row`. Dữ liệu cũ không có `row`: ghép theo bài theo lịch (`planned`), trong số đề
+ * bài chưa ghép của cùng `planned` ưu tiên cái có cùng số hiệp với dòng nhật ký, rồi lấy cái đầu tiên.
  * Dòng đã đổi bài thay thế (`exercise` khác đề bài) thì đề bài tính lại bằng `swapTarget` cho đúng bài đang tập.
+ * `history` có thể chứa buổi của mọi lịch: lịch của buổi là `session.planId` (xem `HistoryScope` ở engine.ts); `plans` để mang
+ * mức từ lịch khác sang.
  */
-export function targetsForLogs(plan: Plan, history: readonly Session[], session: Session): (Target | null)[] {
+export function targetsForLogs(plan: Plan, history: readonly Session[], session: Session, plans?: HistoryScope['plans']): (Target | null)[] {
   const finished = history.filter((s) => s.status === 'xong');
-  const next = nextSession(plan, finished, session.readiness, session.date);
+  const scope: HistoryScope = { planId: session.planId, plans };
+  const next = nextSession(plan, finished, session.readiness, session.date, scope);
   const pool = next.finished || next.index !== session.index ? [] : [...next.targets];
   const used = pool.map(() => false);
   return session.exercises.map((log) => {
     if (isEngineDropped(log)) return null;
-    let pick = pool.findIndex((t, i) => !used[i] && t.planned === log.planned && t.sets === log.sets.length);
+    let pick = log.row === undefined ? -1 : pool.findIndex((t, i) => !used[i] && t.planned === log.planned && t.row === log.row);
+    if (pick < 0) pick = pool.findIndex((t, i) => !used[i] && t.planned === log.planned && t.sets === log.sets.length);
     if (pick < 0) pick = pool.findIndex((t, i) => !used[i] && t.planned === log.planned);
     if (pick < 0) return null;
     used[pick] = true;
     const t = pool[pick];
     if (log.exercise === t.exercise) return t;
-    return swapTarget(plan, finished, t, log.exercise, { readiness: session.readiness, today: session.date, why: 'máy bận' });
+    return swapTarget(plan, finished, t, log.exercise, { readiness: session.readiness, today: session.date, why: 'máy bận' }, scope);
   });
 }
 
@@ -95,9 +98,14 @@ export function alternativesOf(plan: Plan, session: Session, li: number): Exerci
   });
 }
 
-/** Thay dòng nhật ký bằng bài thay thế: `exercise` mới, `planned` giữ, hiệp dựng lại từ đề bài đã đổi, bỏ effort. */
+/** Thay dòng nhật ký bằng bài thay thế: `exercise` mới, `planned` và `row` giữ, hiệp dựng lại từ đề bài đã đổi, bỏ effort. */
 export function swapLog(session: Session, li: number, target: Target): Session {
-  return mapLog(session, li, (l) => ({ ...prefillLog(target), planned: l.planned }));
+  return mapLog(session, li, (l) => {
+    const next: ExerciseLog = { ...prefillLog(target), planned: l.planned };
+    if (l.row !== undefined) next.row = l.row;
+    else delete next.row;
+    return next;
+  });
 }
 
 /** Tích hoặc bỏ tích một hiệp. */

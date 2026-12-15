@@ -256,7 +256,7 @@ describe('dòng nghỉ dài', () => {
   it('quá 14 ngày thì báo, đúng 14 ngày thì không', () => {
     const s = [A0('2026-12-07')];
     expect(breakLine(s, '2026-12-21')).toBeNull();
-    expect(breakLine(s, '2026-12-23')).toBe('Đã nghỉ 16 ngày: buổi tới giảm tạ còn 90%');
+    expect(breakLine(s, '2026-12-23')).toBe('Đã nghỉ 16 ngày: buổi tới tập nhẹ hơn, mức tạ ghi ở từng bài');
   });
   it('tính từ ngày tập lớn nhất, không theo thứ tự buổi; chưa tập thì không nói', () => {
     expect(breakLine([session(0, '2026-12-20', []), session(1, '2026-12-08', [])], '2026-12-30')).toBeNull();
@@ -458,5 +458,42 @@ describe('hỏi trước khi xóa một buổi đã tập', () => {
     expect(deleteSessionText(plan, [a, b, c], c)).toBe('Các hiệp đã ghi của buổi này sẽ mất. Buổi kế tiếp lùi về Buổi A (buổi 3). Không hoàn tác được.');
     expect(deleteSessionText(plan, [a, b, c], b)).toBe('Các hiệp đã ghi của buổi này sẽ mất. Buổi này thành chưa tập; các buổi sau giữ nguyên. Không hoàn tác được.');
     expect(deleteSessionText(plan, [a], a)).toContain('lùi về Buổi A (buổi 1)');
+  });
+});
+
+// ——— v0.17.1: ghép dòng lịch bằng `row`, bài giữ làm thay ———
+
+describe('v0.17.1: nhật ký ghép với dòng lịch', () => {
+  it('"làm sau" đổi thứ tự: mỗi nhật ký lấy đáy khoảng lần của đúng dòng của nó', () => {
+    const plan = makePlan([day('A', [item('dap-dui', { reps: [6, 8], load: 80 }), item('dap-dui', { reps: [10, 12] })])]);
+    const s = session(0, '2026-12-07', [log('dap-dui', sets([60], [9, 9, 9]), { row: 1 }), log('dap-dui', sets([80], [8, 8, 8]), { row: 0 })]);
+    const pt = exerciseProgress(plan, [s])[0].points[0];
+    expect(pt).toMatchObject({ bottom: 6, missed: false, load: 80 });
+  });
+
+  it('bài giữ làm thay cho bài có lần, có dòng giữ trong lịch: hiện bằng giây', () => {
+    const plan = makePlan();
+    const s = session(0, '2026-12-07', [log('plank', sets([null], [35, 35, 35]), { planned: 'dap-dui', row: 0 })]);
+    expect(sessionLines(plan, s)[0]).toMatchObject({ sets: '35 giây × 3', replaced: 'Đạp đùi máy' });
+    expect(exerciseProgress(plan, [s]).find((p) => p.exercise.id === 'plank')).toMatchObject({ metric: 'sec', trend: '35 giây' });
+  });
+
+  it('không so số lần với số giây: bài đo bằng giây chỉ lấy các lần đo bằng giây', () => {
+    const plan = makePlan([day('A', [item('dap-dui')]), day('B', [item('plank', { reps: undefined, sec: 30, load: null })])], {
+      exercises: EXERCISES.map((e) => (e.id === 'plank' ? { ...e } : e)),
+    });
+    // Dữ liệu cũ: Plank làm thay bị ghi "Lần 12" ở dòng có lần. Nay Plank có dòng giữ nên lần đó cũng tính là giây.
+    const h = [session(0, '2026-12-07', [log('plank', sets([null], [12, 12]), { planned: 'dap-dui' })]), session(1, '2026-12-10', [log('plank', sets([null], [20, 20]))])];
+    const p = exerciseProgress(plan, h).find((x) => x.exercise.id === 'plank')!;
+    expect(p.metric).toBe('sec');
+    expect(p.points.every((x) => x.timed)).toBe(true);
+    // Bài thay không rõ kiểu (không dòng, không hình kho) giữ mục tiêu của dòng nó thay: thay dòng có lần thì đo bằng lần,
+    // thay dòng giữ thì đo bằng giây. Hai kiểu không lẫn vào một chuỗi.
+    const h2 = [
+      session(0, '2026-12-07', [log('xach-ta', sets([40], [12, 12]), { planned: 'dap-dui' })]),
+      session(2, '2026-12-14', [log('xach-ta', sets([20], [25, 25]), { planned: 'plank' })]),
+    ];
+    const p2 = exerciseProgress(makePlan(), h2).find((x) => x.exercise.id === 'xach-ta')!;
+    expect(p2).toMatchObject({ metric: 'sec', values: [25], trend: '25 giây' });
   });
 });

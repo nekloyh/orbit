@@ -677,3 +677,91 @@ describe('Hình "same", so lịch, tổng số buổi', () => {
     expect(totalSessions(FULL_PLAN)).toBe(18);
   });
 });
+
+describe('Sửa lỗi chữ thường gặp khi Claude web hoặc ứng dụng ghi chú soạn lịch', () => {
+  const base = () => minimalPlan() as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it('số viết thành chữ: "3", "120", "2.5", "2,5" đều được nhận', () => {
+    const p = base();
+    p.weeks = '4';
+    p.schedule = { daysPerWeek: '3', weekdays: ['1', '3', '5'] };
+    p.deloadWeeks = ['4'];
+    p.exercises[0].unit = 'kg';
+    p.exercises[0].equipment = 'tạ đơn';
+    p.exercises[0].step = '2,5';
+    const item = p.days[0].items[0];
+    item.sets = '3';
+    item.restSec = '120';
+    item.load = '2.5';
+    if ('reps' in item) item.reps = ['8', '12'];
+    const plan = okPlan(parse(pretty(p)));
+    expect(plan.weeks).toBe(4);
+    expect(plan.schedule).toEqual({ daysPerWeek: 3, weekdays: [1, 3, 5] });
+    expect(plan.deloadWeeks).toEqual([4]);
+    expect(plan.exercises[0].step).toBe(2.5);
+    expect(plan.days[0].items[0]).toMatchObject({ sets: 3, restSec: 120, load: 2.5 });
+  });
+
+  it('sec viết thành chữ, reps dạng "8-12" vẫn nhận; chữ không phải số vẫn bị báo đúng giá trị file ghi', () => {
+    const p = base();
+    const item = p.days[0].items[0];
+    delete item.reps;
+    item.sec = '60';
+    expect(okPlan(parse(pretty(p))).days[0].items[0].sec).toBe(60);
+    item.sec = 'một phút';
+    const e = errorsOf(parse(pretty(p)));
+    expect(e.map((x) => x.code)).toContain('bad-sec');
+    expect(e.find((x) => x.code === 'bad-sec')?.message).toContain('"một phút"');
+    delete item.sec;
+    item.reps = '8-12';
+    expect(okPlan(parse(pretty(p))).days[0].items[0].reps).toEqual([8, 12]);
+  });
+
+  it('số thập phân ở chỗ cần số nguyên vẫn bị từ chối', () => {
+    const p = base();
+    p.days[0].items[0].sets = '2.5';
+    expect(errorsOf(parse(pretty(p))).map((x) => x.code)).toContain('bad-sets');
+  });
+
+  it('chú thích // và /* */ ngoài chuỗi được bỏ; "http://" trong chuỗi giữ nguyên', () => {
+    const p = base();
+    p.notes = 'xem http://example.com/a // không phải chú thích /* cũng vậy */';
+    const text = pretty(p)
+      .replace('"format"', '// dòng đầu\n  "format"')
+      .replace('"version": 1,', '"version": 1, /* nhiều\n dòng, có "nháy" và { */\n')
+      .replace(/\n\s*"title"/, ' // đuôi dòng, có dấu phẩy,\n  "title"');
+    const plan = okPlan(parse(`Đây là lịch:\n${text}\nHết.`));
+    expect(plan.notes).toBe(p.notes);
+  });
+
+  it('dấu phẩy thừa trước } và ] được bỏ qua', () => {
+    const text = pretty(base()).replace(/\n(\s*)\]/g, ',\n$1]').replace(/\n\}$/, ',\n}');
+    expect(okPlan(parse(text)).title).toBe(base().title);
+  });
+
+  it('dấu nháy cong “ ” dùng làm nháy JSON được đổi lại', () => {
+    const text = pretty(base()).replace(/"/g, (_m, off: number) => (off % 2 ? '”' : '“'));
+    // đảo qua lại không bảo đảm khớp từng cặp; chỉ cần mọi nháy là nháy cong
+    const curly = pretty(base()).replace(/"([^"]*)"/g, '“$1”');
+    expect(text).not.toContain('"');
+    expect(okPlan(parse(curly)).title).toBe(base().title);
+  });
+
+  it('dấu nháy đơn cong ‘ ’ dùng làm nháy JSON cũng được', () => {
+    const curly = pretty(base()).replace(/"([^"]*)"/g, '‘$1’');
+    expect(okPlan(parse(curly)).title).toBe(base().title);
+  });
+
+  it('JSON hợp lệ có dấu cong trong chuỗi thì không bị sửa', () => {
+    const p = base();
+    p.notes = 'Tập “nhẹ” ở tuần đầu, đừng gắng sức’';
+    expect(okPlan(parse(pretty(p))).notes).toBe(p.notes);
+  });
+
+  it('đổi nháy xong vẫn lỗi thì báo lỗi chữ ở đúng dòng, không báo "không thấy lịch tập"', () => {
+    const curly = pretty(base()).replace(/"([^"]*)"/g, '“$1”').replace('“weeks”: ', '“weeks” ');
+    const e = errorsOf(parse(curly));
+    expect(e[0].code).toBe('bad-json');
+    expect(e[0].message).not.toContain('không thấy lịch tập');
+  });
+});

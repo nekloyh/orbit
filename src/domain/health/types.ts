@@ -52,7 +52,10 @@ export const RULES = {
   tiredSetCut: 1,
   /** Nghỉ quá bấy nhiêu ngày thì buổi quay lại giảm tạ. */
   longBreakDays: 14,
+  /** Buổi quay lại: mức nhân với hệ số này, làm tròn tới bước gần nhất. */
   longBreakLoadFactor: 0.9,
+  /** Mức sau khi làm tròn thấp hơn mức cũ nhân hệ số này (bước máy quá thô) thì giữ mức, tập nhẹ tay. */
+  longBreakMinFactor: 0.85,
 } as const;
 
 /** Hình của một bài: lấy từ kho của app, SVG đã qua bộ đọc tập con chặt, hoặc "giữ hình của lịch trước". */
@@ -140,6 +143,11 @@ export interface ExerciseLog {
   exercise: string;
   /** Bài theo lịch. */
   planned: string;
+  /**
+   * Chỉ số dòng lịch trong `items` của buổi (lấy từ `Target.row` lúc bắt đầu buổi). "Làm sau" đổi thứ tự nhật ký, nên luật ghép
+   * nhật ký với dòng lịch bằng số này; dữ liệu cũ không có thì ghép theo vị trí (nhật ký thứ j của bài X ứng với dòng thứ j có X).
+   */
+  row?: number;
   sets: SetLog[];
   effort?: Effort;
   /** Bỏ cả bài, kèm lý do. */
@@ -173,7 +181,7 @@ export interface MachineSetup {
   values: Record<string, string>;
 }
 
-export type ReasonKind = 'tăng' | 'giảm' | 'mệt' | 'đau' | 'tuần nhẹ' | 'nghỉ dài' | 'biến thể' | 'máy bận';
+export type ReasonKind = 'tăng' | 'giảm' | 'mệt' | 'đau' | 'tuần nhẹ' | 'nghỉ dài' | 'biến thể' | 'máy bận' | 'mức cũ';
 
 /** Lý do của một thay đổi so với lịch hoặc so với buổi trước, viết sẵn để hiện: "Tăng 5 kg: buổi trước đủ 3 × 12". */
 export interface Reason {
@@ -186,6 +194,8 @@ export interface Target {
   /** Bài sẽ tập (có thể là bài thay thế). */
   exercise: string;
   planned: string;
+  /** Chỉ số dòng lịch trong `NextSession.day.items`; nhật ký tạo từ đề bài ghi lại vào `ExerciseLog.row`. */
+  row?: number;
   sets: number;
   reps?: [number, number];
   sec?: number;
@@ -208,7 +218,7 @@ export interface NextSession {
   day: PlanDay;
   targets: Target[];
   /** Bài bị bỏ khỏi buổi (đau mà không có bài thay thế hợp). */
-  dropped: { planned: string; reason: Reason }[];
+  dropped: { planned: string; /** Chỉ số dòng lịch trong `day.items`. */ row: number; reason: Reason }[];
 }
 
 /** Một bài trong kho hình có sẵn của app. File nhập trỏ tới bằng `"catalog": "<id>"`. */

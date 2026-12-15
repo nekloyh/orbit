@@ -6,20 +6,22 @@ import { useState } from 'react';
 import { importedOn, deleteQuestion } from '../../../domain/health/planView';
 import { Button } from '../../../ui/controls';
 import { Sheet } from '../../../ui/Sheet';
+import type { Session } from '../../../domain/health/types';
 import { type StoredPlan, healthStore } from '../store';
 import { ConfirmSheet } from './ConfirmSheet';
 import { useAction } from './useAction';
 
 type Pending = { kind: 'reuse' | 'delete'; stored: StoredPlan };
 
-export function OldPlansSheet({ plans, onClose }: { plans: StoredPlan[]; onClose: () => void }) {
+/** `current`, `history`: buổi đang tập và buổi đã xong của mọi lịch (useHealth), để hỏi lại đúng số buổi sẽ mất. */
+export function OldPlansSheet({ plans, current, history, onClose }: { plans: StoredPlan[]; current: Session | null; history: Session[]; onClose: () => void }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const action = useAction();
   const old = [...plans].filter((p) => !p.active).sort((a, b) => b.importedAt - a.importedAt);
 
   const reuse = (stored: StoredPlan) => {
     // Đổi lịch bỏ buổi đang tập dở: có buổi dở thì hỏi trước.
-    if (healthStore.currentSession()) setPending({ kind: 'reuse', stored });
+    if (current) setPending({ kind: 'reuse', stored });
     else void doReuse(stored);
   };
   const doReuse = (stored: StoredPlan) =>
@@ -76,8 +78,8 @@ export function OldPlansSheet({ plans, onClose }: { plans: StoredPlan[]; onClose
           <p className="m-0 font-semibold [overflow-wrap:anywhere]">{pending.stored.plan.title}</p>
           <p className="m-0">
             {deleteQuestion({
-              sessions: healthStore.sessions(pending.stored.id).filter((s) => s.status === 'xong').length,
-              inProgress: healthStore.currentSession()?.planId === pending.stored.id,
+              sessions: history.filter((s) => s.planId === pending.stored.id).length,
+              inProgress: current?.planId === pending.stored.id,
               successor: null,
             })}
           </p>

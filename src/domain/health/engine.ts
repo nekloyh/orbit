@@ -7,6 +7,7 @@
  * TUẦN NHẸ (bớt hiệp), NGHỈ DÀI (giảm tạ buổi quay lại). Hai luật chạm nhau thì chọn phía an toàn: tạ thấp hơn, ít hiệp hơn.
  */
 import { diffDays } from '../dates';
+import { CATALOG_SPECS } from './catalog';
 import {
   REGIONS,
   RULES,
@@ -59,7 +60,7 @@ export function formatTarget(t: Target): string {
 const countWord = (n: number): string => (n === 2 ? 'hai' : String(n));
 
 /** Phần của một bài dùng cho luật: số hiệp, khoảng lần hoặc số giây. */
-interface Goal {
+export interface Goal {
   sets: number;
   reps?: [number, number];
   sec?: number;
@@ -68,6 +69,46 @@ interface Goal {
 function goalOf(item: PlanItem): Goal {
   const sets = Number.isFinite(item.sets) ? Math.max(1, Math.floor(item.sets)) : 1;
   return { sets, reps: item.reps && [item.reps[0], item.reps[1]], sec: item.sec };
+}
+
+const isTimedGoal = (g: Pick<Goal, 'reps' | 'sec'>): boolean => !g.reps && g.sec !== undefined;
+
+/** Bài thay thế giữ tư thế mà không có dòng nào trong lịch: mỗi hiệp bấy nhiêu giây. */
+export const SUBSTITUTE_SEC = 30;
+/** Bài thay thế có lần mà không có dòng nào trong lịch, thay cho một dòng giữ tư thế. */
+export const SUBSTITUTE_REPS: [number, number] = [8, 12];
+
+/**
+ * Bài `ex` tính bằng giây hay bằng lần: dòng đầu tiên của chính bài đó trong lịch (theo thứ tự buổi, thứ tự bài), không có thì
+ * hình trong kho (một tư thế là bài giữ), không biết thì null. Không phụ thuộc buổi nào, để đề bài lúc đổi bài và lúc đọc lại
+ * nhật ký luôn ra cùng một mục tiêu.
+ */
+function ownGoal(plan: Plan, exId: string): { timed: boolean; item?: PlanItem } | null {
+  for (const d of plan.days) {
+    const it = d.items.find((x) => x.exercise === exId);
+    if (it) return { timed: isTimedGoal(it), item: it };
+  }
+  const img = plan.exercises.find((e) => e.id === exId)?.image;
+  const spec = img?.kind === 'catalog' ? CATALOG_SPECS.get(img.id) : undefined;
+  return spec ? { timed: spec.poses.length === 1 } : null;
+}
+
+/**
+ * Mục tiêu khi tập dòng lịch `item` bằng bài `exId`. Bài của lịch, hay bài thay thế cùng kiểu (cùng giữ hoặc cùng có lần):
+ * đúng dòng lịch. Bài thay thế khác kiểu: số hiệp của dòng lịch, còn số giây (hay khoảng lần) lấy từ dòng của chính bài đó,
+ * không có dòng thì `SUBSTITUTE_SEC` giây hoặc `SUBSTITUTE_REPS` lần; Plank thay cho Đạp đùi không bao giờ thành "Lần 12".
+ */
+export function goalFor(plan: Plan, item: PlanItem, exId: string): Goal {
+  const g = goalOf(item);
+  if (exId === item.exercise) return g;
+  const own = ownGoal(plan, exId);
+  if (!own || own.timed === isTimedGoal(g)) return g;
+  if (own.timed) {
+    const sec = own.item?.sec;
+    return { sets: g.sets, sec: isLoad(sec) && sec > 0 ? sec : SUBSTITUTE_SEC };
+  }
+  const r = own.item?.reps;
+  return { sets: g.sets, reps: r ? [r[0], r[1]] : [SUBSTITUTE_REPS[0], SUBSTITUTE_REPS[1]] };
 }
 
 /** Cùng khoảng lần (hoặc cùng số giây): chỉ những lần như vậy mới so được mức tạ với nhau. */
@@ -88,7 +129,7 @@ interface Time {
 const startOf = (s: Session): number => (Number.isFinite(s.startedAt) ? s.startedAt : -Infinity);
 
 /** Buổi đã xong, mỗi thứ tự một buổi (trùng thì buổi bắt đầu sau thắng, rồi id lớn hơn), xếp theo thứ tự. Thứ tự hỏng bị bỏ. */
-function finishedSessions(history: Session[]): Session[] {
+function finishedSessions(history: readonly Session[]): Session[] {
   const byIndex = new Map<number, Session>();
   for (const s of history) {
     if (s.status !== 'xong' || !Number.isInteger(s.index) || s.index < 0) continue;
@@ -100,38 +141,91 @@ function finishedSessions(history: Session[]): Session[] {
 
 const EMPTY_DAY: PlanDay = { id: '', name: '', items: [] };
 const dayAt = (plan: Plan, k: number): PlanDay => (plan.days.length ? plan.days[k % plan.days.length] : EMPTY_DAY);
+const dayIndexOf = (plan: Plan, k: number): number => (plan.days.length ? k % plan.days.length : 0);
+
+/**
+ * Chỉ số dòng lịch (trong `items` của buổi) của nhật ký thứ `logIdx`, -1 khi không có. Nhật ký có `row` hợp lệ (đúng bài theo
+ * lịch ở dòng đó) thì theo `row`, vì "làm sau" đổi thứ tự nhật ký. Dữ liệu cũ không có `row`: nhật ký thứ j có `planned` = X
+ * ứng với dòng thứ j có X.
+ */
+export function rowOf(plan: Plan, session: Session, logIdx: number): number {
+  const items = dayAt(plan, session.index).items;
+  const log = session.exercises[logIdx];
+  if (!log) return -1;
+  const r = log.row;
+  if (typeof r === 'number' && Number.isInteger(r) && r >= 0 && r < items.length && items[r].exercise === log.planned) return r;
+  let j = 0;
+  for (let i = 0; i < logIdx; i++) if (session.exercises[i].planned === log.planned) j++;
+  for (let k = 0; k < items.length; k++) {
+    if (items[k].exercise !== log.planned) continue;
+    if (j === 0) return k;
+    j--;
+  }
+  return -1;
+}
+
+/**
+ * Mục tiêu đã dùng cho một nhật ký đã lưu. Nhật ký từ v0.17.1 có `row` và được ghi theo mục tiêu riêng của bài thay thế;
+ * nhật ký v0.17.0 (không có `row`) luôn ghi theo mục tiêu của dòng lịch, kể cả khi đổi sang bài giữ như Plank (số lần).
+ */
+function storedGoal(plan: Plan, item: PlanItem, log: ExerciseLog): Goal {
+  return log.row === undefined ? goalOf(item) : goalFor(plan, item, log.exercise);
+}
+
+/** Mục tiêu thật của nhật ký thứ `logIdx` (dòng lịch của nó, tập bằng bài đã tập thật); không tìm được dòng thì undefined. */
+export function logGoal(plan: Plan, session: Session, logIdx: number): Goal | undefined {
+  const r = rowOf(plan, session, logIdx);
+  const log = session.exercises[logIdx];
+  return r < 0 || !log ? undefined : storedGoal(plan, dayAt(plan, session.index).items[r], log);
+}
+
+/** Dòng lịch hôm nay mà đề bài đang tính, để buổi cùng loại (cùng buổi A) lấy đúng nhật ký của dòng đó khi bài có hai dòng. */
+interface RowRef {
+  day: number;
+  row: number;
+}
 
 /**
  * Các lần tập của một bài, chỉ lấy lần có cùng khoảng lần với `goal` theo dòng lịch của chính buổi đó
- * (một bài ở buổi nặng 6–8 và buổi nhẹ 12–15 là hai mạch tạ riêng). Nhật ký thứ j có `planned` = X ứng với dòng thứ j có X.
- * Lần làm thay (máy bận, đau) tính cho bài đã tập thật, không tính cho bài theo lịch.
+ * (một bài ở buổi nặng 6–8 và buổi nhẹ 12–15 là hai mạch tạ riêng). Lần làm thay (máy bận, đau) tính cho bài đã tập thật,
+ * không tính cho bài theo lịch. Ở buổi cùng loại với hôm nay, nhật ký của đúng dòng `prefer` thắng (dòng nặng và dòng nhẹ
+ * cùng khoảng lần không lấy nhầm của nhau); dòng đó không có thì lấy nhật ký hợp cuối cùng như trước.
  */
-function timesOf(plan: Plan, finished: Session[], exerciseId: string, goal: Goal): Time[] {
+function timesOf(plan: Plan, finished: Session[], exerciseId: string, goal: Goal, prefer?: RowRef): Time[] {
   const out: Time[] = [];
   for (const session of finished) {
     const items = dayAt(plan, session.index).items;
-    const seen = new Map<string, number>();
+    const sameDay = prefer !== undefined && dayIndexOf(plan, session.index) === prefer.day;
     let found: Time | null = null;
-    for (const log of session.exercises) {
-      const j = seen.get(log.planned) ?? 0;
-      seen.set(log.planned, j + 1);
-      if (log.exercise !== exerciseId || log.skipped) continue;
-      const item = items.filter((it) => it.exercise === log.planned)[j];
-      if (!item) continue;
-      const g = goalOf(item);
-      if (!sameRange(g, goal)) continue;
+    let own = false;
+    session.exercises.forEach((log, i) => {
+      if (own || log.exercise !== exerciseId || log.skipped) return;
+      const r = rowOf(plan, session, i);
+      if (r < 0) return;
+      const g = storedGoal(plan, items[r], log);
+      if (!sameRange(g, goal)) return;
       const done = log.sets.filter((s) => s.done);
-      if (done.length > 0) found = { session, log, done, sets: g.sets };
-    }
+      if (sameDay && r === prefer.row) {
+        own = true;
+        found = done.length > 0 ? { session, log, done, sets: g.sets } : null;
+      } else if (done.length > 0) found = { session, log, done, sets: g.sets };
+    });
     if (found) out.push(found);
   }
   return out;
 }
 
-/** Mức của hiệp cuối có ghi mức: người dùng sửa tay thì lần sau đi tiếp từ số đã tập thật. */
-function lastLoad(done: SetLog[]): number | null {
-  for (let i = done.length - 1; i >= 0; i--) if (isLoad(done[i].load)) return done[i].load;
-  return null;
+/**
+ * Mức làm việc của một lần tập: mức mà nhiều hiệp xong nhất đã tập (bằng phiếu thì mức cao hơn; hiệp không ghi mức bỏ qua).
+ * 40, 40, 30 là 40 chứ không phải 30 (hiệp cuối hạ tạ vì mỏi); người dùng đổi hẳn mức (cả buổi 45) thì lần sau đi từ 45.
+ */
+export function workLoad(done: readonly SetLog[]): number | null {
+  const count = new Map<number, number>();
+  for (const s of done) if (isLoad(s.load)) count.set(round2(s.load), (count.get(round2(s.load)) ?? 0) + 1);
+  let best: number | null = null;
+  let n = 0;
+  for (const [load, c] of count) if (c > n || (c === n && best !== null && load > best)) [best, n] = [load, c];
+  return best;
 }
 
 const daysPerWeek = (plan: Plan): number => Math.max(1, Math.floor(plan.schedule.daysPerWeek) || 1);
@@ -171,18 +265,20 @@ function missedBottom(times: Time[], goal: Goal): boolean {
   const b = bottom(goal);
   if (b === null || times.length < n) return false;
   const recent = times.slice(-n);
-  const load = lastLoad(recent[0].done);
-  return load !== null && recent.every(({ done }) => lastLoad(done) === load && done.some((s) => s.reps < b));
+  const load = workLoad(recent[0].done);
+  return load !== null && recent.every(({ done }) => workLoad(done) === load && done.some((s) => s.reps < b));
 }
 
 /**
- * Mức tạ sau khi nghỉ dài: 90% làm tròn xuống theo bước (bước 0 thì theo số nguyên), tối thiểu một bước
- * nhưng không bao giờ cao hơn mức đang có.
+ * Mức tạ sau khi nghỉ dài: `longBreakLoadFactor` (90%) làm tròn tới bước gần nhất (bước 0 thì số nguyên gần nhất).
+ * Số đó không thấp hơn mức thì giữ mức; thấp hơn `longBreakMinFactor` (85%) thì cũng giữ mức (một bước của máy quá thô so
+ * với mức: 15 kg bước 5 mà giảm là mất 33%), người dùng tập nhẹ tay; dưới một bước thì giữ. Không bao giờ cao hơn mức đang có.
  */
-function afterBreak(load: number, step: number): number {
+export function afterBreak(load: number, step: number): number {
   const unit = step > 0 ? step : 1;
-  const cut = Math.max(unit, Math.floor((load * RULES.longBreakLoadFactor) / unit + 1e-9) * unit);
-  return round2(Math.min(load, cut));
+  const near = round2(Math.round((load * RULES.longBreakLoadFactor) / unit) * unit);
+  if (near >= load || near < unit || near < load * RULES.longBreakMinFactor - 1e-9) return load;
+  return near;
 }
 
 interface Progress {
@@ -191,9 +287,33 @@ interface Progress {
   reasons: Reason[];
 }
 
-/** TĂNG, GIẢM và gợi ý biến thể cho một bài, từ lịch sử cùng khoảng lần của chính bài đó. `fallback`: mức của lịch khi chưa tập. */
-function progress(plan: Plan, finished: Session[], ex: Exercise, goal: Goal, fallback: number | null, allowUp: boolean): Progress {
-  const times = timesOf(plan, finished, ex.id, goal);
+/**
+ * Mức làm việc gần nhất của bài `ex` ở buổi đã xong của lịch khác, cùng đơn vị (đơn vị tra trong lịch của buổi đó; không biết
+ * lịch thì bỏ buổi đó). Buổi mới nhất trước: ngày lớn hơn, rồi bắt đầu sau.
+ */
+function carriedLoad(t: Today, ex: Exercise): number | null {
+  if (ex.unit === 'thân') return null;
+  const sorted = [...t.others].sort((a, b) => (a.date === b.date ? startOf(b) - startOf(a) : a.date < b.date ? 1 : -1));
+  for (const s of sorted) {
+    const unit = t.plans.get(s.planId)?.exercises.find((e) => e.id === ex.id)?.unit;
+    if (unit !== ex.unit) continue;
+    for (let i = s.exercises.length - 1; i >= 0; i--) {
+      const log = s.exercises[i];
+      if (log.exercise !== ex.id || log.skipped) continue;
+      const load = workLoad(log.sets.filter((x) => x.done));
+      if (load !== null) return load;
+    }
+  }
+  return null;
+}
+
+/**
+ * TĂNG, GIẢM và gợi ý biến thể cho một bài, từ lịch sử cùng khoảng lần của chính bài đó. Mức gốc: mức làm việc của lần gần
+ * nhất có ghi mức; chưa có thì `fallback` (mức của lịch); lịch cũng trống thì mức mang sang từ lịch khác (`carriedLoad`).
+ */
+function progress(t: Today, ex: Exercise, goal: Goal, fallback: number | null, allowUp: boolean, prefer: RowRef): Progress {
+  const { plan, finished } = t;
+  const times = timesOf(plan, finished, ex.id, goal, prefer);
   const last = times.at(-1);
   const previous = last ? last.done.map((s) => ({ reps: s.reps, load: s.load, done: s.done })) : [];
   const reasons: Reason[] = [];
@@ -208,7 +328,13 @@ function progress(plan: Plan, finished: Session[], ex: Exercise, goal: Goal, fal
     return { load: null, previous, reasons };
   }
 
-  const base = (last ? lastLoad(last.done) : null) ?? (isLoad(fallback) ? fallback : null);
+  let base: number | null = null;
+  for (let i = times.length - 1; i >= 0 && base === null; i--) base = workLoad(times[i].done);
+  if (base === null && isLoad(fallback)) base = fallback;
+  if (base === null) {
+    base = carriedLoad(t, ex);
+    if (base !== null) reasons.push({ kind: 'mức cũ', text: 'Mức từ chu kỳ trước' });
+  }
   if (base === null) return { load: null, previous, reasons };
   const step = isLoad(ex.step) ? ex.step : 0;
   let load = base;
@@ -233,10 +359,31 @@ function unknownExercise(id: string): Exercise {
   return { id, name: id, equipment: 'máy', unit: 'kg', step: 0, setup: [], regions: [], cues: [], alternatives: [] };
 }
 
+/**
+ * Phạm vi của lịch sử đưa vào. Có `planId`: lịch sử được phép chứa buổi của mọi lịch; chỉ buổi của lịch này dùng cho tiến độ
+ * và luật tăng giảm, buổi của mọi lịch dùng cho ngày tập gần nhất (luật nghỉ dài) và cho mức mang sang. Không có `planId`:
+ * mọi buổi coi là của lịch này (như v0.17.0). `plans`: các lịch đã lưu (`StoredPlan` dùng thẳng được), để biết đơn vị của bài
+ * ở buổi thuộc lịch khác; thiếu thì không mang mức từ lịch đó.
+ */
+export interface HistoryScope {
+  planId?: string;
+  plans?: readonly { id: string; plan: Plan }[];
+}
+
+/** Buổi của lịch này và buổi đã xong của các lịch khác. */
+function splitHistory(history: readonly Session[], scope: HistoryScope | undefined): { mine: Session[]; others: Session[] } {
+  const id = scope?.planId;
+  if (id === undefined) return { mine: [...history], others: [] };
+  return { mine: history.filter((s) => s.planId === id), others: history.filter((s) => s.planId !== id && s.status === 'xong') };
+}
+
 /** Bối cảnh hôm nay, dùng chung cho `nextSession` và `swapTarget`: mọi thứ tính từ dữ liệu, không đọc lại chữ của lý do. */
 interface Today {
   plan: Plan;
   finished: Session[];
+  /** Buổi đã xong của lịch khác (chỉ khi có `HistoryScope.planId`). */
+  others: Session[];
+  plans: Map<string, Plan>;
   total: number;
   index: number;
   deload: boolean;
@@ -247,17 +394,22 @@ interface Today {
   byId: Map<string, Exercise>;
 }
 
-function todayOf(plan: Plan, history: Session[], readiness: Readiness, today: string): Today {
-  const finished = finishedSessions(history);
+function todayOf(plan: Plan, history: readonly Session[], readiness: Readiness, today: string, scope?: HistoryScope): Today {
+  const { mine, others } = splitHistory(history, scope);
+  const finished = finishedSessions(mine);
   const index = nextIndex(finished);
-  // Nghỉ tính từ ngày tập gần nhất (ngày lớn nhất), không theo thứ tự buổi. Hôm nay sớm hơn ngày đó thì không phải nghỉ dài.
-  const lastDate = finished.reduce<string | null>((m, s) => (m === null || s.date > m ? s.date : m), null);
+  // Nghỉ tính từ ngày tập gần nhất (ngày lớn nhất) trên mọi lịch, không theo thứ tự buổi. Hôm nay sớm hơn ngày đó thì không phải nghỉ dài.
+  const lastDate = [...finished, ...others].reduce<string | null>((m, s) => (m === null || s.date > m ? s.date : m), null);
+  const plans = new Map<string, Plan>();
+  for (const p of scope?.plans ?? []) if (!plans.has(p.id)) plans.set(p.id, p.plan);
   const breakDays = lastDate === null ? 0 : diffDays(today, lastDate);
   const byId = new Map<string, Exercise>();
   for (const e of plan.exercises) if (!byId.has(e.id)) byId.set(e.id, e);
   return {
     plan,
     finished,
+    others,
+    plans,
     total: cycleTotal(plan),
     index,
     deload: plan.deloadWeeks.includes(weekOf(plan, index)),
@@ -286,21 +438,24 @@ function setsReason(kind: 'tuần nhẹ' | 'mệt', sets: number, planSets: numb
 }
 
 /**
- * Đề bài của một dòng lịch hôm nay, tập bằng bài `ex` (bài theo lịch hoặc bài thay thế). `first`: lý do đổi bài nếu có.
- * Bài thay thế dùng khoảng lần, số hiệp của dòng lịch nhưng mức tạ và lần trước của chính nó, và không bao giờ TĂNG.
+ * Đề bài của dòng lịch thứ `row` hôm nay, tập bằng bài `ex` (bài theo lịch hoặc bài thay thế). `first`: lý do đổi bài nếu có.
+ * Bài thay thế dùng số hiệp của dòng lịch, khoảng lần (hay số giây) theo `goalFor`, mức tạ và lần trước của chính nó, và
+ * không bao giờ TĂNG.
  */
-function buildTarget(t: Today, item: PlanItem, planned: Exercise, ex: Exercise, first: Reason[]): Target {
-  const goal = goalOf(item);
+function buildTarget(t: Today, row: number, planned: Exercise, ex: Exercise, first: Reason[]): Target {
+  const item = dayAt(t.plan, t.index).items[row];
+  const goal = goalFor(t.plan, item, ex.id);
   const substitute = ex.id !== planned.id;
   const allowUp = !t.tired && !t.deload && !t.longBreak && !substitute && !hurts(t, planned);
-  const p = progress(t.plan, t.finished, ex, goal, substitute ? null : item.load, allowUp);
+  const p = progress(t, ex, goal, substitute ? null : item.load, allowUp, { day: dayIndexOf(t.plan, t.index), row });
   const reasons: Reason[] = [...first, ...p.reasons];
 
   let load = p.load;
-  if (t.longBreak && load !== null) {
+  if (t.longBreak && load !== null && ex.unit !== 'thân') {
     const before = load;
     load = afterBreak(load, isLoad(ex.step) ? ex.step : 0);
-    reasons.push({ kind: 'nghỉ dài', text: `${load < before ? 'Giảm còn' : 'Giữ'} ${formatLoad(load, ex.unit)}: nghỉ ${t.breakDays} ngày` });
+    const what = formatLoad(load, ex.unit);
+    reasons.push({ kind: 'nghỉ dài', text: `${load < before ? `Giảm còn ${what}` : `Giữ ${what}, tập nhẹ tay`}: nghỉ ${t.breakDays} ngày` });
   }
 
   let sets = goal.sets;
@@ -313,14 +468,18 @@ function buildTarget(t: Today, item: PlanItem, planned: Exercise, ex: Exercise, 
     reasons.push(setsReason('mệt', sets, goal.sets));
   }
 
-  const out: Target = { exercise: ex.id, planned: planned.id, sets, load: ex.unit === 'thân' ? null : load, unit: ex.unit, restSec: item.restSec, previous: p.previous, reasons };
+  const out: Target = { exercise: ex.id, planned: planned.id, row, sets, load: ex.unit === 'thân' ? null : load, unit: ex.unit, restSec: item.restSec, previous: p.previous, reasons };
   if (goal.reps) out.reps = [goal.reps[0], goal.reps[1]];
   if (goal.sec !== undefined) out.sec = goal.sec;
   return out;
 }
 
-export function nextSession(plan: Plan, history: Session[], readiness: Readiness, today: string): NextSession {
-  const t = todayOf(plan, history, readiness, today);
+/**
+ * Đề bài của buổi tập kế tiếp. `history` có thể chứa buổi của mọi lịch khi đưa `scope.planId` (xem `HistoryScope`).
+ * Mỗi đề bài mang `row`: chỉ số dòng trong `day.items`; nhật ký tạo từ đề bài nên ghi lại số này (`ExerciseLog.row`).
+ */
+export function nextSession(plan: Plan, history: readonly Session[], readiness: Readiness, today: string, scope?: HistoryScope): NextSession {
+  const t = todayOf(plan, history, readiness, today, scope);
   const { index, total, deload } = t;
 
   if (index >= total) {
@@ -335,44 +494,53 @@ export function nextSession(plan: Plan, history: Session[], readiness: Readiness
   const targets: Target[] = [];
   const dropped: NextSession['dropped'] = [];
 
-  for (const item of day.items) {
+  day.items.forEach((item, row) => {
     const planned = exerciseOf(t, item.exercise);
     if (!hurts(t, planned)) {
-      targets.push(buildTarget(t, item, planned, planned, []));
-      continue;
+      targets.push(buildTarget(t, row, planned, planned, []));
+      return;
     }
     const alt = planned.alternatives
       .map((id) => t.byId.get(id))
       .find((a): a is Exercise => a !== undefined && a.id !== planned.id && !hurts(t, a) && !used.has(a.id));
     if (!alt) {
-      dropped.push({ planned: planned.id, reason: { kind: 'đau', text: `Bỏ "${planned.name}": ${painText(planned, t.pain)}, không có bài thay thế hợp` } });
-      continue;
+      dropped.push({ planned: planned.id, row, reason: { kind: 'đau', text: `Bỏ "${planned.name}": ${painText(planned, t.pain)}, không có bài thay thế hợp` } });
+      return;
     }
     used.add(alt.id);
-    targets.push(buildTarget(t, item, planned, alt, [painReason(planned, t.pain)]));
-  }
+    targets.push(buildTarget(t, row, planned, alt, [painReason(planned, t.pain)]));
+  });
 
   return { finished: false, index, total, week: weekOf(plan, index), deload, day, targets, dropped };
 }
 
+/** Dòng lịch hôm nay của đề bài: theo `row` nếu đúng bài theo lịch; không thì dòng cùng bài, cùng mục tiêu và giờ nghỉ, rồi dòng đầu. */
+function rowOfTarget(plan: Plan, index: number, target: Target): number {
+  const items = dayAt(plan, index).items;
+  const r = target.row;
+  if (typeof r === 'number' && Number.isInteger(r) && r >= 0 && r < items.length && items[r].exercise === target.planned) return r;
+  const rows = items.flatMap((it, k) => (it.exercise === target.planned ? [k] : []));
+  return rows.find((k) => sameRange(goalFor(plan, items[k], target.exercise), target) && items[k].restSec === target.restSec) ?? rows[0] ?? -1;
+}
+
 /**
  * Đổi bài giữa buổi (máy bận, hoặc đau phát ra lúc tập): đề bài tính lại như `nextSession` cho cùng dòng lịch hôm nay,
- * tập bằng bài `toExercise`, không bao giờ TĂNG. Đổi về đúng bài của lịch thì ra lại đúng đề bài của `nextSession`.
+ * tập bằng bài `toExercise`, không bao giờ TĂNG; bài giữ tư thế thay cho bài có lần thì tính bằng giây (`goalFor`).
+ * Đổi về đúng bài của lịch thì ra lại đúng đề bài của `nextSession`. `scope` như `nextSession`.
  * Bài lạ, đổi sang chính bài đang tập, hoặc không tìm được dòng lịch của đề bài: trả bản sao đề bài cũ.
  */
 export function swapTarget(
   plan: Plan,
-  history: Session[],
+  history: readonly Session[],
   target: Target,
   toExercise: string,
   ctx: { readiness: Readiness; today: string; why: 'máy bận' | 'đau' },
+  scope?: HistoryScope,
 ): Target {
-  const t = todayOf(plan, history, ctx.readiness, ctx.today);
+  const t = todayOf(plan, history, ctx.readiness, ctx.today, scope);
   const ex = t.byId.get(toExercise);
-  // Dòng lịch của đề bài: cùng bài theo lịch, ưu tiên dòng cùng khoảng lần và thời gian nghỉ (một bài có thể có hai dòng).
-  const items = dayAt(plan, t.index).items.filter((it) => it.exercise === target.planned);
-  const item = items.find((it) => sameRange(goalOf(it), target) && it.restSec === target.restSec) ?? items[0];
-  if (!ex || ex.id === target.exercise || !item) {
+  const row = rowOfTarget(plan, t.index, target);
+  if (!ex || ex.id === target.exercise || row < 0) {
     return { ...target, reps: target.reps && [target.reps[0], target.reps[1]], previous: target.previous.map((s) => ({ ...s })), reasons: target.reasons.map((r) => ({ ...r })) };
   }
   const planned = exerciseOf(t, target.planned);
@@ -382,12 +550,16 @@ export function swapTarget(
     if (hurts(t, planned) || ctx.why === 'đau') first.push(painReason(planned, t.pain));
     else first.push({ kind: 'máy bận', text: `Đổi từ "${planned.name}": máy bận` });
   }
-  return buildTarget(t, item, planned, ex, first);
+  return buildTarget(t, row, planned, ex, first);
 }
 
 /** Tiến độ chu kỳ cho giao diện: số buổi đã xong (mỗi thứ tự tính một lần), tuần của buổi sắp tới (không quá số tuần), số buổi còn. */
-export function cycleProgress(plan: Plan, history: Session[]): { done: number; total: number; week: number; weeks: number; remaining: number } {
-  const finished = finishedSessions(history);
+export function cycleProgress(
+  plan: Plan,
+  history: readonly Session[],
+  scope?: HistoryScope,
+): { done: number; total: number; week: number; weeks: number; remaining: number } {
+  const finished = finishedSessions(splitHistory(history, scope).mine);
   const total = cycleTotal(plan);
   const weeks = cycleWeeks(plan);
   const next = nextIndex(finished);

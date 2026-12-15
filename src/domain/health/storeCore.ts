@@ -57,6 +57,16 @@ export const HEALTH_EXPORT_VERSION = 1;
 export interface HealthExport extends HealthData {
   format: typeof HEALTH_EXPORT_FORMAT;
   version: typeof HEALTH_EXPORT_VERSION;
+  /**
+   * Bản gốc của các khóa kho đọc không được (`orbit.health.<phần>.hong.<ms>`), chỉ có khi còn bản nào. Nhập lại không dùng
+   * trường này; nó ở đây để lúc chuyển sang Dexie (M-32) hay lúc người dùng gửi file nhờ cứu thì không mất gì.
+   */
+  rawBroken?: RawBroken[];
+}
+
+export interface RawBroken {
+  key: string;
+  raw: string;
 }
 
 /** Cân nặng nhận được (kg). Ngoài khoảng này gần như chắc là gõ nhầm. */
@@ -80,14 +90,25 @@ export function activePlanOf(d: HealthData): StoredPlan | null {
   return d.plans.find((p) => p.active) ?? null;
 }
 
+/** Lưu cùng một lịch lần nữa trong khoảng này (ms) là chạm hai lần, không phải nhập lại: trả lịch đã lưu, không thêm bản sao. */
+export const DUPLICATE_PLAN_MS = 10_000;
+
 /**
  * Lưu một lịch vừa nhập. Hình "same" lấy từ lịch đang dùng (resolveImages). `activate` hoặc chưa có lịch nào đang dùng thì
  * lịch mới thành lịch đang dùng; buổi đang tập dở của lịch cũ khi đó bị bỏ (một buổi dở không có nghĩa với lịch khác).
+ * Lịch giống hệt một lịch vừa lưu trong DUPLICATE_PLAN_MS thì không lưu thêm (nút "Dùng lịch này" chạm hai lần).
  */
 export function savePlan(d: HealthData, plan: Plan, opts: { activate: boolean }, id: string, now: number): { data: HealthData; stored: StoredPlan } {
   const previous = activePlanOf(d);
+  const resolved = resolveImages(plan, previous?.plan ?? null);
+  const text = JSON.stringify(resolved);
+  const twin = d.plans.find((p) => now - p.importedAt >= 0 && now - p.importedAt < DUPLICATE_PLAN_MS && JSON.stringify(p.plan) === text);
+  if (twin) {
+    const data = opts.activate && !twin.active ? activatePlan(d, twin.id) : d;
+    return { data, stored: data.plans.find((p) => p.id === twin.id) ?? twin };
+  }
   const activate = opts.activate || previous === null;
-  const stored: StoredPlan = { id, plan: resolveImages(plan, previous?.plan ?? null), importedAt: now, active: activate };
+  const stored: StoredPlan = { id, plan: resolved, importedAt: now, active: activate };
   const plans = [...d.plans.map((p) => (activate && p.active ? { ...p, active: false } : p)), stored];
   const current = activate && d.current && d.current.planId !== id ? null : d.current;
   return { data: { ...d, plans, current }, stored };
@@ -145,15 +166,16 @@ export function prefillLog(t: Target): ExerciseLog {
 export function prefillLogs(next: NextSession): ExerciseLog[] {
   const out: ExerciseLog[] = [];
   let ti = 0;
-  for (const item of next.day.items) {
+  next.day.items.forEach((item, row) => {
     const t = next.targets[ti];
+    // `row`: dòng của bài trong buổi theo lịch, để đề bài ghép đúng dòng khi một bài có hai dòng trong cùng buổi.
     if (t && t.planned === item.exercise) {
-      out.push(prefillLog(t));
+      out.push({ ...prefillLog(t), row });
       ti += 1;
     } else if (next.dropped.some((x) => x.planned === item.exercise)) {
-      out.push({ exercise: item.exercise, planned: item.exercise, sets: [], skipped: 'đau' });
+      out.push({ exercise: item.exercise, planned: item.exercise, sets: [], skipped: 'đau', row });
     }
-  }
+  });
   // Phòng hờ: đề bài không khớp dòng lịch nào (không xảy ra với nextSession) thì vẫn không mất.
   for (; ti < next.targets.length; ti += 1) out.push(prefillLog(next.targets[ti]));
   return out;
@@ -291,6 +313,7 @@ function readExerciseLog(x: unknown): ExerciseLog | null {
   const out: ExerciseLog = { exercise: x.exercise, planned: x.planned, sets: sets as SetLog[] };
   if (x.effort === 0 || x.effort === 1 || x.effort === 2) out.effort = x.effort as Effort;
   if (x.skipped === 'đau' || x.skipped === 'máy bận' || x.skipped === 'khác') out.skipped = x.skipped;
+  if (Number.isInteger(x.row) && (x.row as number) >= 0) out.row = x.row as number;
   return out;
 }
 
@@ -317,16 +340,22 @@ export function readSession(x: unknown): Session | null {
 
 /**
  * Lịch đã lưu: lịch do chính app ghi (đã qua bộ đọc lúc nhập), nên chỉ kiểm khung và dựng lại; hình SVG qua bộ lọc lần nữa
- * vì nó sẽ vào `<img>` (hình hỏng thì bỏ hình, không bỏ cả lịch).
+ * vì nó sẽ vào `<img>` (hình hỏng thì bỏ hình, không bỏ cả lịch). Một bài, một dòng hay một buổi hỏng thì chỉ bỏ phần đó và
+ * đếm vào `dropped` (dòng trỏ tới bài đã bỏ cũng bỏ, bài thay thế trỏ tới bài đã bỏ thì quên); khung hỏng, hoặc bỏ xong không
+ * còn buổi nào có bài, thì null (bản gốc vẫn giữ ở khóa `.hong` của kho).
  */
-function readPlan(x: unknown): Plan | null {
+function readPlan(x: unknown): Read<Plan> | null {
   if (!isObj(x) || x.format !== WORKOUT_FORMAT || x.version !== WORKOUT_VERSION) return null;
   if (!isStr(x.title) || !isNum(x.weeks) || !isStr(x.startDate) || !isObj(x.schedule) || !Array.isArray(x.exercises) || !Array.isArray(x.days)) return null;
   if (!isNum(x.schedule.daysPerWeek) || !Array.isArray(x.schedule.weekdays) || !Array.isArray(x.deloadWeeks)) return null;
+  let dropped = 0;
+  const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isStr) : []);
   const exercises: Plan['exercises'] = [];
   for (const e of x.exercises) {
-    if (!isObj(e) || !isStr(e.id) || !isStr(e.name) || !isStr(e.equipment) || !LOAD_UNITS.includes(e.unit as never) || !isNum(e.step)) return null;
-    const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isStr) : []);
+    if (!isObj(e) || !isStr(e.id) || !isStr(e.name) || !isStr(e.equipment) || !LOAD_UNITS.includes(e.unit as never) || !isNum(e.step)) {
+      dropped += 1;
+      continue;
+    }
     const ex: Plan['exercises'][number] = {
       id: e.id,
       name: e.name,
@@ -347,20 +376,30 @@ function readPlan(x: unknown): Plan | null {
     }
     exercises.push(ex);
   }
+  const ids = new Set(exercises.map((e) => e.id));
+  if (dropped > 0) {
+    for (const ex of exercises) {
+      ex.alternatives = ex.alternatives.filter((a) => ids.has(a));
+      if (ex.next !== undefined && !ids.has(ex.next)) delete ex.next;
+    }
+  }
   const days: Plan['days'] = [];
   for (const day of x.days) {
-    if (!isObj(day) || !isStr(day.id) || !isStr(day.name) || !Array.isArray(day.items)) return null;
+    if (!isObj(day) || !isStr(day.id) || !isStr(day.name) || !Array.isArray(day.items)) {
+      dropped += 1;
+      continue;
+    }
     const items: Plan['days'][number]['items'] = [];
     for (const it of day.items) {
-      if (!isObj(it) || !isStr(it.exercise) || !isNum(it.sets) || !isNum(it.restSec) || (it.load !== null && !isNum(it.load))) return null;
-      const item: Plan['days'][number]['items'][number] = { exercise: it.exercise, sets: it.sets, load: it.load, restSec: it.restSec };
-      if (Array.isArray(it.reps) && it.reps.length === 2 && isNum(it.reps[0]) && isNum(it.reps[1])) item.reps = [it.reps[0], it.reps[1]];
-      else if (isNum(it.sec)) item.sec = it.sec;
-      else return null;
-      items.push(item);
+      const item = readPlanItem(it);
+      if (item && ids.has(item.exercise)) items.push(item);
+      else dropped += 1;
     }
-    days.push({ id: day.id, name: day.name, items });
+    // Buổi mất hết bài vì hỏng thì bỏ cả buổi (đếm thêm một); buổi vốn không có bài thì giữ như cũ.
+    if (items.length > 0 || day.items.length === 0) days.push({ id: day.id, name: day.name, items });
+    else dropped += 1;
   }
+  if (!days.some((day) => day.items.length > 0)) return null;
   const plan: Plan = {
     format: WORKOUT_FORMAT,
     version: WORKOUT_VERSION,
@@ -373,7 +412,16 @@ function readPlan(x: unknown): Plan | null {
     deloadWeeks: x.deloadWeeks.filter(isNum),
   };
   if (isStr(x.notes)) plan.notes = x.notes;
-  return plan;
+  return { value: plan, dropped };
+}
+
+function readPlanItem(it: unknown): Plan['days'][number]['items'][number] | null {
+  if (!isObj(it) || !isStr(it.exercise) || !isNum(it.sets) || !isNum(it.restSec) || (it.load !== null && !isNum(it.load))) return null;
+  const item: Plan['days'][number]['items'][number] = { exercise: it.exercise, sets: it.sets, load: it.load, restSec: it.restSec };
+  if (Array.isArray(it.reps) && it.reps.length === 2 && isNum(it.reps[0]) && isNum(it.reps[1])) item.reps = [it.reps[0], it.reps[1]];
+  else if (isNum(it.sec)) item.sec = it.sec;
+  else return null;
+  return item;
 }
 
 function readList<T>(x: unknown, one: (y: unknown) => T | null): Read<T[]> {
@@ -388,12 +436,17 @@ function readList<T>(x: unknown, one: (y: unknown) => T | null): Read<T[]> {
   return { value, dropped };
 }
 
+/** Lịch đã lưu. `dropped` đếm cả lịch bị bỏ lẫn bài, dòng, buổi hỏng bị bỏ bên trong một lịch còn dùng được. */
 export function readPlans(x: unknown): Read<StoredPlan[]> {
-  const r = readList(x, (y): StoredPlan | null => {
+  let inner = 0;
+  const outer = readList(x, (y): StoredPlan | null => {
     if (!isObj(y) || !isStr(y.id) || !isNum(y.importedAt)) return null;
     const plan = readPlan(y.plan);
-    return plan ? { id: y.id, plan, importedAt: y.importedAt, active: y.active === true } : null;
+    if (!plan) return null;
+    inner += plan.dropped;
+    return { id: y.id, plan: plan.value, importedAt: y.importedAt, active: y.active === true };
   });
+  const r = { value: outer.value, dropped: outer.dropped + inner };
   // Đúng một lịch đang dùng: thiếu thì lấy lịch nhập gần nhất, thừa thì giữ cái đầu.
   let seen = false;
   const value = r.value.map((p) => {
@@ -433,9 +486,17 @@ export function readSetups(x: unknown): Read<MachineSetup[]> {
 
 // ───────────────────────── Xuất, nhập cả kho ─────────────────────────
 
-export function exportAll(d: HealthData): HealthExport {
+/** `rawBroken`: bản gốc của các khóa hỏng mà kho còn giữ; rỗng thì file không có trường này. */
+export function exportAll(d: HealthData, rawBroken: readonly RawBroken[] = []): HealthExport {
+  const out: HealthExport = { format: HEALTH_EXPORT_FORMAT, version: HEALTH_EXPORT_VERSION, ...d };
+  if (rawBroken.length > 0) out.rawBroken = [...rawBroken];
   // Bản sao sâu: nơi nhận (máy chính, test) sửa thoải mái mà không chạm dữ liệu đang hiện.
-  return JSON.parse(JSON.stringify({ format: HEALTH_EXPORT_FORMAT, version: HEALTH_EXPORT_VERSION, ...d })) as HealthExport;
+  return JSON.parse(JSON.stringify(out)) as HealthExport;
+}
+
+/** Số đếm để hỏi lại trước khi nhập file (bảng xác nhận ở trang Sao lưu). */
+export function healthCounts(d: HealthData): { plans: number; sessions: number; metrics: number; current: boolean } {
+  return { plans: d.plans.length, sessions: d.sessions.length, metrics: d.metrics.length, current: d.current !== null };
 }
 
 /** Đọc file xuất của `exportAll` (đối tượng hoặc chuỗi JSON). Chặt: một mục hỏng là từ chối cả file, không nhập nửa vời. */

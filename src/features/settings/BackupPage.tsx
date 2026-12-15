@@ -2,8 +2,10 @@
  * F-31 xuất JSON + CSV, N-04 sao lưu 1 chạm qua share sheet, F-32 khôi phục, F-33 trạng thái nhắc.
  * v0.16.3: bảng xác nhận so file với dữ liệu trên máy; khôi phục giữ bản chụp dữ liệu cũ trong bộ nhớ để Hoàn tác hoặc tải
  * về; lời hướng dẫn theo đường gửi file thật (chia sẻ hay tải về). Màn chào mở đúng trang này để khôi phục (D-68).
+ * v0.17.1: mục Sức khỏe (xuất / nhập file riêng, vì dữ liệu Sức khỏe chưa vào file sao lưu cho tới M-32), tải sau bằng
+ * React.lazy để kho Sức khỏe không vào gói này; khi mục đó hiện thì lời "đủ dữ liệu" của file sao lưu nói rõ chưa có Sức khỏe.
  */
-import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Component, type ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { type ShareRoute, shareOrDownload, shareRoute } from '../../app/files';
 import { useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
@@ -29,6 +31,19 @@ import { isIOS } from '../../app/env';
 import { Button, Card, SectionTitle } from '../../ui/controls';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
+
+const HealthBackup = lazy(() => import('../health/HealthBackup').then((m) => ({ default: m.HealthBackup })));
+
+/** Phần Sức khỏe không tải được (ngoại tuyến lần đầu) thì chỉ ẩn phần đó: trang sao lưu và khôi phục vẫn dùng được (D-68). */
+class QuietBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 interface Prepared {
   json: File;
@@ -87,8 +102,10 @@ function clock(ms: number): string {
  * Lời chỉ chỗ lưu theo máy (U-02, D-108) và theo đường gửi file thật (v0.16.3): Chrome Android không chia sẻ được .json nên
  * tải file về. iPhone (iOS 15 trở lên) luôn chia sẻ được file nên giữ câu cũ.
  */
-function whereText(route: ShareRoute): string {
-  const parts = 'Gồm file JSON (đủ mọi dữ liệu, dùng để khôi phục) và file CSV giao dịch';
+function whereText(route: ShareRoute, health = false): string {
+  const parts = health
+    ? 'Gồm file JSON (đủ dữ liệu Tài chính và Thói quen, chưa có Sức khỏe; dùng để khôi phục) và file CSV giao dịch'
+    : 'Gồm file JSON (đủ mọi dữ liệu, dùng để khôi phục) và file CSV giao dịch';
   if (isIOS()) return `Chọn "Lưu vào Tệp" → iCloud Drive để file nằm ngoài iPhone. ${parts} (mở bằng Numbers/Excel).`;
   return route === 'download'
     ? `Hai file tải về thư mục Tải xuống của máy. Muốn giữ ở nơi khác thì tải lên Drive. ${parts} (mở bằng Google Trang tính/Excel).`
@@ -116,6 +133,8 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
   const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
+  /** Mục Sức khỏe đang hiện (đang chọn Sức khỏe hoặc kho Sức khỏe có dữ liệu). */
+  const [healthShown, setHealthShown] = useState(false);
 
   const refresh = useCallback(() => {
     setPrepError(false);
@@ -268,7 +287,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
             </p>
           )}
           <p className="mt-2 text-[13px] text-muted" data-testid="backup-where">
-            {whereText(files?.route ?? 'download')}
+            {whereText(files?.route ?? 'download', healthShown)}
           </p>
           <Button
             variant="ghost"
@@ -279,6 +298,12 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
             Chỉ xuất CSV giao dịch
           </Button>
         </Card>
+
+        <QuietBoundary>
+          <Suspense fallback={null}>
+            <HealthBackup send={send} sending={sending} onShown={setHealthShown} />
+          </Suspense>
+        </QuietBoundary>
 
         <Card>
           <SectionTitle>Khôi phục</SectionTitle>

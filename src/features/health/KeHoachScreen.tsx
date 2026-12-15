@@ -112,11 +112,11 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
   }
 
   const plan: Plan = stored.plan;
-  const progress = cycleProgress(plan, sessions);
+  const progress = cycleProgress(plan, health.history, health.scope);
   const finished = progress.remaining === 0;
   const logAtTop = logFirst(progress);
   const done = sessions.filter((s) => s.status === 'xong').length;
-  const others = healthStore.plans().filter((p) => p.id !== stored.id);
+  const others = health.plans.filter((p) => p.id !== stored.id);
   const oldCount = others.length;
   const successor = others.length ? others.reduce((a, b) => (b.importedAt > a.importedAt ? b : a)).plan.title : null;
   const copyLog = () => copy('log', exportLog({ plan, sessions, metrics, setups }), LOG_TITLE);
@@ -181,7 +181,7 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
       </TabScroll>
       {sheet}
       {openDay && <DaySheet plan={plan} day={openDay} onClose={() => setOpenDay(null)} />}
-      {oldOpen && <OldPlansSheet plans={healthStore.plans()} onClose={() => setOldOpen(false)} />}
+      {oldOpen && <OldPlansSheet plans={health.plans} current={health.current} history={health.history} onClose={() => setOldOpen(false)} />}
       {deleting && (
         <ConfirmSheet title="Xóa lịch này?" confirmLabel="Xóa lịch" danger busy={remove.busy} testId="health-delete-confirm" onConfirm={() => void doDelete()} onClose={() => setDeleting(false)}>
           <p className="m-0 font-semibold [overflow-wrap:anywhere]">{plan.title}</p>

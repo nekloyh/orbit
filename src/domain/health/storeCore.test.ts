@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextSession } from './engine';
 import {
+  DUPLICATE_PLAN_MS,
   EMPTY_HEALTH,
   HEALTH_EXPORT_FORMAT,
   HEALTH_EXPORT_VERSION,
@@ -14,6 +15,7 @@ import {
   discardSession,
   exportAll,
   finishSession,
+  healthCounts,
   importAll,
   openEnvelope,
   prefillLog,
@@ -145,6 +147,8 @@ describe('buổi tập', () => {
       ['keo-xo', null, 2],
       ['plank', null, 2],
     ]);
+    // `row`: chỉ số dòng lịch trong buổi, kể cả dòng bị bỏ vì đau.
+    expect(prefillLogs(next).map((l) => l.row)).toEqual([0, 1, 2]);
   });
 
   it('bắt đầu, ghi từng hiệp, xong: buổi xong sang danh sách đã xong, nextSession đi tiếp sang buổi B', () => {
@@ -273,6 +277,38 @@ describe('xuất, nhập, phong bì', () => {
     const r = readPlans(bad);
     expect(r.dropped).toBe(0);
     expect(r.value[0].plan.exercises[1].image).toBeUndefined();
+  });
+
+  it('lịch đã lưu có chỗ hỏng: bỏ đúng bài, dòng hay buổi hỏng và đếm; không còn buổi nào có bài thì bỏ cả lịch', () => {
+    const out = exportAll(full());
+    const bad = JSON.parse(JSON.stringify(out.plans));
+    bad[0].plan.exercises[0].unit = 'lạ'; // dap-dui hỏng: dòng của nó ở Buổi A cũng bỏ
+    bad[0].plan.days[0].items[1].sets = 'ba'; // dòng keo-xo ở Buổi A hỏng
+    const r = readPlans(bad);
+    expect(r.value).toHaveLength(1);
+    expect(r.dropped).toBe(3);
+    expect(r.value[0].plan.days.map((d) => d.items.map((it) => it.exercise))).toEqual([['plank'], ['keo-xo']]);
+    bad[0].plan.days[0].items = [];
+    bad[0].plan.days[1] = { id: 'B' };
+    expect(readPlans(bad)).toEqual({ value: [], dropped: 1 });
+  });
+
+  it('lưu lại đúng lịch vừa lưu trong vài giây thì không thêm bản sao; quá thời gian thì là lần nhập mới', () => {
+    const { d } = withPlan();
+    const again = savePlan(d, plan(), { activate: true }, 'p2', 1000 + DUPLICATE_PLAN_MS - 1);
+    expect(again.stored.id).toBe('p1');
+    expect(again.data).toBe(d);
+    expect(savePlan(d, plan(), { activate: true }, 'p2', 1000 + DUPLICATE_PLAN_MS).data.plans).toHaveLength(2);
+    expect(savePlan(d, plan('Khác'), { activate: true }, 'p2', 1001).data.plans).toHaveLength(2);
+  });
+
+  it('xuất kèm bản gốc hỏng khi có; nhập lại bỏ qua trường đó', () => {
+    const d = full();
+    const out = exportAll(d, [{ key: 'orbit.health.metrics.hong.1', raw: '{h' }]);
+    expect(out.rawBroken).toEqual([{ key: 'orbit.health.metrics.hong.1', raw: '{h' }]);
+    expect(importAll(out)).toEqual(d);
+    expect('rawBroken' in exportAll(d)).toBe(false);
+    expect(healthCounts(d)).toEqual({ plans: 1, sessions: 1, metrics: 1, current: true });
   });
 
   it('phong bì: null là rỗng, chữ hỏng hay bản lạ là hỏng', () => {

@@ -1,0 +1,159 @@
+/**
+ * Mục "Sức khỏe" của trang Sao lưu (M-32 chưa xong): dữ liệu Sức khỏe còn ở localStorage, CHƯA nằm trong file sao lưu của app,
+ * nên mục này nói thẳng điều đó và cho xuất / nhập riêng một file `orbit.health` (exportAll / importAll của kho).
+ * Nhập: đọc và kiểm cả file trước (importAll chặt, một mục hỏng là từ chối), hỏi lại kèm số lịch, buổi, cân nặng, rồi mới thay;
+ * lỗi ở bước nào thì dữ liệu đang có giữ nguyên. Trang Sao lưu tải file này bằng React.lazy, nên kho Sức khỏe không vào gói
+ * chính hay gói Sao lưu.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useHealthChosen } from '../../app/tracker';
+import { useUI } from '../../app/ui';
+import type { HealthData } from '../../domain/health/storeCore';
+import { Button, Card, SectionTitle } from '../../ui/controls';
+import { Sheet } from '../../ui/Sheet';
+import { HealthDataError, HealthWriteError, healthCounts, healthStore, readHealthExport, useHealthSnapshot } from './store';
+
+export type SendFiles = (list: File[], title: string, done?: (result: 'shared' | 'downloaded') => Promise<void> | void) => Promise<void>;
+
+/** Trần cỡ file nhập: lịch có hình SVG (≤ 8 kB mỗi hình, ≤ 60 bài) cộng nhật ký vài năm vẫn dưới mức này nhiều. */
+const MAX_FILE_BYTES = 5_000_000;
+
+function fileName(now: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `orbit-suc-khoe-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+}
+
+function countsLine(d: HealthData): string {
+  const c = healthCounts(d);
+  return `${c.plans} lịch · ${c.sessions} buổi đã tập · ${c.metrics} lần cân${c.current ? ' · 1 buổi đang tập dở' : ''}`;
+}
+
+const hasData = (d: HealthData) => d.plans.length + d.sessions.length + d.metrics.length + d.setups.length > 0 || d.current !== null;
+
+export function HealthBackup({ send, sending, onShown }: { send: SendFiles; sending: boolean; onShown: (shown: boolean) => void }) {
+  const { showToast } = useUI();
+  const chosen = useHealthChosen();
+  const snap = useHealthSnapshot();
+  /** File đã đọc và kiểm xong: `text` để nhập (kiểm lại lần nữa trong kho), `data` để hiện số đếm. */
+  const [pending, setPending] = useState<{ text: string; data: HealthData } | null>(null);
+  const [reading, setReading] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [error, setError] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
+  const shown = chosen || hasData(snap.data);
+
+  useEffect(() => onShown(shown), [shown, onShown]);
+
+  // File dựng sẵn mỗi khi kho đổi: iOS chỉ mở bảng chia sẻ ngay trong cú chạm, không kịp dựng file sau khi chạm.
+  const file = useMemo(() => {
+    void snap;
+    return new File([JSON.stringify(healthStore.exportAll())], fileName(new Date()), { type: 'application/json' });
+  }, [snap]);
+
+  if (!shown) return null;
+
+  const exportNow = () =>
+    void send([file], 'Dữ liệu Sức khỏe Orbit', (result) => {
+      showToast({ text: result === 'shared' ? 'Đã gửi file Sức khỏe' : 'Đã tải file Sức khỏe vào thư mục Tải xuống' });
+    });
+
+  const onPick = async (f: File | undefined) => {
+    setError('');
+    if (picker.current) picker.current.value = '';
+    if (!f) return;
+    if (f.size > MAX_FILE_BYTES) {
+      setError('File quá lớn, không phải file dữ liệu Sức khỏe.');
+      return;
+    }
+    setReading(true);
+    try {
+      const text = await f.text();
+      setPending({ text, data: readHealthExport(text) });
+    } catch (e) {
+      if (e instanceof HealthDataError) setError(`Không nhập được: ${e.message.charAt(0).toLowerCase()}${e.message.slice(1)}. Dữ liệu trên máy giữ nguyên.`);
+      else {
+        console.error('Đọc file Sức khỏe lỗi', e);
+        setError('Không đọc được file. Thử chọn lại.');
+      }
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const confirmImport = async () => {
+    if (!pending || importing) return;
+    setImporting(true);
+    try {
+      await healthStore.importAll(pending.text);
+      setPending(null);
+      showToast({ text: 'Đã nhập dữ liệu Sức khỏe' });
+    } catch (e) {
+      console.error('Nhập dữ liệu Sức khỏe lỗi', e);
+      setPending(null);
+      setError(
+        e instanceof HealthWriteError ? 'Chưa nhập được: bộ nhớ của trình duyệt đầy hoặc bị chặn. Dữ liệu trên máy giữ nguyên.' : 'Chưa nhập được. Dữ liệu trên máy giữ nguyên.',
+      );
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  return (
+    <>
+      <Card>
+        <SectionTitle>Sức khỏe</SectionTitle>
+        <p className="m-0 text-[13px] leading-[18px] text-muted" data-testid="health-backup-note">
+          Lịch tập, buổi tập và cân nặng chưa có trong file sao lưu ở trên. Xuất file Sức khỏe riêng để giữ hoặc chuyển máy.
+        </p>
+        <p className="m-0 mt-2 text-[15px] leading-5" data-testid="health-backup-counts">
+          Trên máy: {countsLine(snap.data)}
+        </p>
+        <Button variant="secondary" block className="mt-3" disabled={sending} onClick={exportNow} data-testid="health-export">
+          Xuất dữ liệu Sức khỏe
+        </Button>
+        <input
+          ref={picker}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          data-testid="health-import-input"
+          onChange={(e) => void onPick(e.target.files?.[0])}
+        />
+        <Button variant="ghost" className="mt-1 px-0" disabled={reading || importing} onClick={() => picker.current?.click()} data-testid="health-import-pick-file">
+          {reading ? 'Đang đọc file…' : 'Nhập dữ liệu Sức khỏe'}
+        </Button>
+        {error && (
+          <p className="m-0 mt-1 text-[15px] leading-5 text-bad" role="alert" data-testid="health-import-error">
+            {error}
+          </p>
+        )}
+      </Card>
+
+      {pending && (
+        <Sheet
+          title="Nhập dữ liệu Sức khỏe?"
+          onClose={() => !importing && setPending(null)}
+          footer={
+            <Button block variant="danger" disabled={importing} onClick={() => void confirmImport()} data-testid="health-import-confirm">
+              {importing ? 'Đang nhập…' : 'Thay dữ liệu Sức khỏe hiện tại'}
+            </Button>
+          }
+        >
+          <div className="space-y-3" data-testid="health-import-summary">
+            <div>
+              <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Trong file</p>
+              <p className="m-0 mt-0.5 text-[15px] leading-5 font-semibold" data-testid="health-import-file-counts">
+                {countsLine(pending.data)}
+              </p>
+            </div>
+            <div>
+              <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Đang có trên máy</p>
+              <p className="m-0 mt-0.5 text-[15px] leading-5">{countsLine(snap.data)}</p>
+            </div>
+            <p className="m-0 text-[13px] leading-[18px]">Toàn bộ dữ liệu Sức khỏe hiện tại sẽ được thay bằng dữ liệu trong file. Tài chính và Thói quen không đổi.</p>
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}

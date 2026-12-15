@@ -14,6 +14,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { newId } from '../../domain/text';
 import * as core from '../../domain/health/storeCore';
+import type { HistoryScope } from '../../domain/health/engine';
 import type { HealthData, HealthExport, StoredPlan } from '../../domain/health/storeCore';
 import type { BodyMetric, MachineSetup, NextSession, Plan, Readiness, Session } from '../../domain/health/types';
 
@@ -29,8 +30,13 @@ const KEYS = {
 } as const satisfies Record<keyof HealthData, string>;
 type Part = keyof typeof KEYS;
 const PARTS = Object.keys(KEYS) as Part[];
-/** Bản gốc của một khóa đọc không được, giữ lại một lần trước khi bị ghi đè (để còn cứu bằng tay). */
+/**
+ * Bản gốc của một khóa đọc không được: `orbit.health.<phần>.hong.<ms>`, giữ trước khi khóa bị ghi đè (để còn cứu bằng tay
+ * và để exportAll mang theo). Mỗi phần giữ nhiều nhất BROKEN_MAX bản, bỏ bản cũ nhất; cùng một chữ hỏng thì không giữ lần hai.
+ * Bản v0.17.0 giữ một bản ở `orbit.health.<phần>.hong` (không có giờ): vẫn tính là một bản, cũ nhất.
+ */
 const BROKEN_SUFFIX = '.hong';
+const BROKEN_MAX = 3;
 
 const READERS: { [P in Part]: (x: unknown) => core.Read<HealthData[P]> } = {
   plans: core.readPlans,
@@ -40,7 +46,8 @@ const READERS: { [P in Part]: (x: unknown) => core.Read<HealthData[P]> } = {
   setups: core.readSetups,
 };
 
-export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/** `key` và `length` để tìm các bản gốc của khóa hỏng. */
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
 /**
  * `unavailable`: trình duyệt chặn lưu trữ (chế độ riêng tư, quyền); `full`: lần ghi gần nhất không vừa bộ nhớ;
@@ -93,6 +100,12 @@ export interface HealthStore {
   startSession(planId: string, next: NextSession, readiness: Readiness, today: string): Promise<Session>;
   /** Ghi lại buổi đang tập; gọi mỗi lần tích một hiệp (chỉ ghi khóa của buổi đang tập). */
   updateSession(session: Session): Promise<void>;
+  /**
+   * Sửa buổi đang tập bằng `fn` áp lên bản MỚI NHẤT trong kho lúc tới lượt ghi (không phải bản chụp lúc vẽ): các lệnh ghi
+   * xếp hàng nối tiếp, nên hai cú chạm liền nhau không lệnh nào đè mất lệnh kia, kể cả khi kho ghi bất đồng bộ (Dexie, M-32).
+   * Buổi `sessionId` không còn đang tập thì không ghi gì và trả null. Màn Đang tập sửa buổi qua lệnh này.
+   */
+  updateCurrent(sessionId: string, fn: (s: Session) => Session): Promise<Session | null>;
   finishSession(id: string, note?: string): Promise<Session>;
   discardSession(id: string): Promise<void>;
   /** Xóa một buổi đã xong (Nhật ký buổi → Xóa buổi này). Buổi đang tập thì dùng discardSession. */
@@ -107,7 +120,7 @@ export interface HealthStore {
   /** Nhớ số chỉnh máy của một bài ({ ghế: '5' }); ô trống bị bỏ. */
   saveSetup(exercise: string, values: Record<string, string>): Promise<void>;
 
-  /** Toàn bộ kho thành một đối tượng JSON (bản sao). */
+  /** Toàn bộ kho thành một đối tượng JSON (bản sao), kèm bản gốc các khóa hỏng còn giữ (`rawBroken`). */
   exportAll(): HealthExport;
   /** Thay toàn bộ kho bằng file của exportAll. File có mục hỏng thì từ chối cả file (HealthDataError), kho giữ nguyên. */
   importAll(json: unknown): Promise<void>;
@@ -137,9 +150,48 @@ export function createLocalHealthStore(
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
 
+  /** Các khóa bản gốc hỏng của một phần (hoặc của mọi phần), cũ nhất trước. */
+  function brokenKeys(part?: Part): string[] {
+    if (!storage) return [];
+    const heads = (part ? [part] : PARTS).map((p) => KEYS[p] + BROKEN_SUFFIX);
+    const found: { key: string; at: number }[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      const head = key === null ? undefined : heads.find((h) => key === h || key.startsWith(`${h}.`));
+      if (key === null || head === undefined) continue;
+      const at = key === head ? 0 : Number(key.slice(head.length + 1));
+      if (Number.isFinite(at)) found.push({ key, at });
+    }
+    return found.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key)).map((x) => x.key);
+  }
+
+  /** Giữ bản gốc của một khóa hỏng (nhiều nhất BROKEN_MAX bản mỗi phần). Không giữ được thì thôi; phần đọc được vẫn dùng. */
+  /** Trả `true` khi đã có một bản giữ đúng chuỗi này (vừa ghi hay có từ trước): chỉ khi đó mới được ghi đè khóa gốc. */
+  function keepBroken(part: Part, raw: string): boolean {
+    if (!storage) return false;
+    try {
+      const keys = brokenKeys(part);
+      if (keys.some((k) => storage.getItem(k) === raw)) return true;
+      let at = now();
+      while (keys.includes(`${KEYS[part]}${BROKEN_SUFFIX}.${at}`)) at += 1;
+      storage.setItem(`${KEYS[part]}${BROKEN_SUFFIX}.${at}`, raw);
+      for (const old of keys.slice(0, Math.max(0, keys.length + 1 - BROKEN_MAX))) storage.removeItem(old);
+      return true;
+    } catch {
+      /* bộ nhớ đầy hay bị chặn: không giữ được bản gốc thì không tự ghi đè phần này */
+      return false;
+    }
+  }
+
+  /** Phần đọc lúc mở kho có chỗ hỏng: lần ghi thành công sau đó ghi lại phần này bằng dữ liệu sạch rồi mới hết cờ `corrupt`. */
+  let dirty = new Set<Part>();
+  /** Phần hỏng mà chưa giữ được bản gốc (bộ nhớ đầy): không tự ghi đè, cờ `corrupt` còn tới khi chính phần đó được ghi. */
+  let stuck = new Set<Part>();
+
   function load(): HealthSnapshot {
+    dirty = new Set();
+    stuck = new Set();
     if (!storage) return { ready: true, data: core.EMPTY_HEALTH, storageError: 'unavailable' };
-    let corrupt = false;
     const data = { ...core.EMPTY_HEALTH } as Record<Part, unknown>;
     for (const part of PARTS) {
       let raw: string | null;
@@ -152,28 +204,39 @@ export function createLocalHealthStore(
       const read = READERS[part](env.data);
       data[part] = read.value;
       if (env.corrupt || read.dropped > 0) {
-        corrupt = true;
-        try {
-          if (raw !== null && storage.getItem(KEYS[part] + BROKEN_SUFFIX) === null) storage.setItem(KEYS[part] + BROKEN_SUFFIX, raw);
-        } catch {
-          /* không giữ được bản gốc thì thôi; phần đọc được vẫn dùng */
-        }
+        if (raw === null || keepBroken(part, raw)) dirty.add(part);
+        else stuck.add(part);
       }
     }
+    const corrupt = dirty.size > 0 || stuck.size > 0;
     return { ready: true, data: data as unknown as HealthData, storageError: corrupt ? 'corrupt' : null };
   }
 
   let snap = load();
 
+  /**
+   * Hàng đợi ghi: mỗi lệnh ghi chạy khi lệnh trước đã xong (thành hay hỏng), và đọc dữ liệu lúc tới lượt. Bản localStorage
+   * ghi đồng bộ nên hàng đợi chỉ thêm một nhịp microtask; bản Dexie cần nó để hai lệnh ghi liền nhau không đè nhau.
+   */
+  let queue: Promise<unknown> = Promise.resolve();
+  function enqueue<T>(task: () => T): Promise<T> {
+    const run = queue.then(task);
+    queue = run.catch(() => undefined);
+    return run;
+  }
+
   /** Ghi các phần đã đổi rồi mới cho giao diện thấy: thứ đang hiện luôn là thứ đã lưu. Hỏng giữa chừng thì ghi lại bản cũ. */
   function commit(next: HealthData, parts: readonly Part[], resetFlags = false): void {
+    // Lệnh ghi trong hàng đợi có thể chạy sau khi kho bị xóa hay cửa sổ khác ghi: `next` luôn dựng từ `snap` lúc tới lượt.
     if (!storage) {
       throw new HealthWriteError('unavailable');
     }
     const written: Part[] = [];
     try {
-      for (const p of parts) {
-        if (next[p] === snap.data[p] && !resetFlags) continue;
+      for (const p of PARTS) {
+        // Phần đã hỏng lúc mở kho thì ghi lại luôn bằng dữ liệu sạch, để lần mở sau không còn hỏng.
+        if (!parts.includes(p) && !dirty.has(p)) continue;
+        if (next[p] === snap.data[p] && !resetFlags && !dirty.has(p)) continue;
         storage.setItem(KEYS[p], core.sealEnvelope(next[p]));
         written.push(p);
       }
@@ -190,7 +253,9 @@ export function createLocalHealthStore(
       notify();
       throw new HealthWriteError(reason, e);
     }
-    snap = { ready: true, data: next, storageError: !resetFlags && snap.storageError === 'corrupt' ? 'corrupt' : null };
+    dirty = new Set();
+    for (const p of written) stuck.delete(p);
+    snap = { ready: true, data: next, storageError: stuck.size > 0 ? 'corrupt' : null };
     notify();
   }
 
@@ -213,72 +278,102 @@ export function createLocalHealthStore(
 
     activePlan: () => core.activePlanOf(d()),
     plans: () => d().plans,
-    async savePlan(plan, o) {
-      const r = core.savePlan(d(), copy(plan), o, makeId(), now());
-      commit(r.data, ['plans', 'current']);
-      return r.stored;
+    savePlan(plan, o) {
+      const input = copy(plan);
+      return enqueue(() => {
+        const r = core.savePlan(d(), input, o, makeId(), now());
+        commit(r.data, ['plans', 'current']);
+        return r.stored;
+      });
     },
-    async activatePlan(id) {
-      commit(core.activatePlan(d(), id), ['plans', 'current']);
-    },
-    async deletePlan(id) {
-      commit(core.deletePlan(d(), id), ['plans', 'sessions', 'current']);
-    },
+    activatePlan: (id) => enqueue(() => commit(core.activatePlan(d(), id), ['plans', 'current'])),
+    deletePlan: (id) => enqueue(() => commit(core.deletePlan(d(), id), ['plans', 'sessions', 'current'])),
 
     sessions: (planId) => core.sessionsOf(d(), planId),
     currentSession: () => d().current,
-    async startSession(planId, next, readiness, today) {
-      const r = core.startSession(d(), { planId, next, readiness, today }, makeId(), now());
-      commit(r.data, ['current']);
-      return r.session;
+    startSession(planId, next, readiness, today) {
+      const input = copy({ planId, next, readiness, today });
+      return enqueue(() => {
+        const r = core.startSession(d(), input, makeId(), now());
+        commit(r.data, ['current']);
+        return r.session;
+      });
     },
-    async updateSession(session) {
-      commit(core.updateSession(d(), copy(session)), ['current']);
+    updateSession(session) {
+      const input = copy(session);
+      return enqueue(() => commit(core.updateSession(d(), input), ['current']));
     },
-    async finishSession(id, note) {
-      const r = core.finishSession(d(), id, note, now());
-      // Buổi xong ghi trước, rồi mới xóa buổi đang tập: hỏng giữa chừng thì buổi vẫn còn ở một trong hai chỗ.
-      commit(r.data, ['sessions', 'current']);
-      return r.session;
+    updateCurrent(sessionId, fn) {
+      return enqueue(() => {
+        const cur = d().current;
+        if (!cur || cur.id !== sessionId) return null;
+        const next = core.updateSession(d(), copy(fn(cur)));
+        commit(next, ['current']);
+        return next.current;
+      });
     },
-    async discardSession(id) {
-      commit(core.discardSession(d(), id), ['current']);
+    finishSession(id, note) {
+      return enqueue(() => {
+        const r = core.finishSession(d(), id, note, now());
+        // Buổi xong ghi trước, rồi mới xóa buổi đang tập: hỏng giữa chừng thì buổi vẫn còn ở một trong hai chỗ.
+        commit(r.data, ['sessions', 'current']);
+        return r.session;
+      });
     },
-    async deleteSession(id) {
-      commit(core.deleteSession(d(), id), ['sessions']);
-    },
+    discardSession: (id) => enqueue(() => commit(core.discardSession(d(), id), ['current'])),
+    deleteSession: (id) => enqueue(() => commit(core.deleteSession(d(), id), ['sessions'])),
 
     metrics: () => core.sortedMetrics(d()),
-    async addMetric(input) {
-      const r = core.addMetric(d(), input, makeId());
-      commit(r.data, ['metrics']);
-      return r.metric;
+    addMetric(input) {
+      const value = copy(input);
+      return enqueue(() => {
+        const r = core.addMetric(d(), value, makeId());
+        commit(r.data, ['metrics']);
+        return r.metric;
+      });
     },
-    async deleteMetric(id) {
-      commit(core.deleteMetric(d(), id), ['metrics']);
-    },
+    deleteMetric: (id) => enqueue(() => commit(core.deleteMetric(d(), id), ['metrics'])),
     setups: () => d().setups,
-    async saveSetup(exercise, values) {
-      commit(core.saveSetup(d(), exercise, values), ['setups']);
+    saveSetup(exercise, values) {
+      const input = copy(values);
+      return enqueue(() => commit(core.saveSetup(d(), exercise, input), ['setups']));
     },
 
-    exportAll: () => core.exportAll(d()),
-    async importAll(json) {
-      commit(core.importAll(json), PARTS, true);
-    },
-    async clearAll() {
-      if (storage) {
-        try {
-          for (const p of PARTS) {
-            storage.removeItem(KEYS[p]);
-            storage.removeItem(KEYS[p] + BROKEN_SUFFIX);
-          }
-        } catch (e) {
-          throw new HealthWriteError('unavailable', e);
+    exportAll() {
+      const raw: core.RawBroken[] = [];
+      try {
+        for (const key of brokenKeys()) {
+          const value = storage?.getItem(key);
+          if (value != null) raw.push({ key, raw: value });
         }
+      } catch {
+        /* bị chặn đọc: xuất phần còn lại */
       }
-      snap = { ready: true, data: core.EMPTY_HEALTH, storageError: storage ? null : 'unavailable' };
-      notify();
+      return core.exportAll(d(), raw);
+    },
+    importAll(json) {
+      // Đọc và kiểm cả file trước khi xếp hàng: file hỏng bị từ chối ngay, kho không đổi.
+      let data: HealthData;
+      try {
+        data = core.importAll(json);
+      } catch (e) {
+        return Promise.reject(e);
+      }
+      return enqueue(() => commit(data, PARTS, true));
+    },
+    clearAll() {
+      return enqueue(() => {
+        if (storage) {
+          try {
+            for (const k of [...brokenKeys(), ...PARTS.map((p) => KEYS[p])]) storage.removeItem(k);
+          } catch (e) {
+            throw new HealthWriteError('unavailable', e);
+          }
+        }
+        dirty = new Set();
+        snap = { ready: true, data: core.EMPTY_HEALTH, storageError: storage ? null : 'unavailable' };
+        notify();
+      });
     },
   };
 }
@@ -299,6 +394,9 @@ export const localHealthStore: HealthStore = createLocalHealthStore(browserStora
 /** Kho mà giao diện dùng: gọi lệnh ghi qua đây (`healthStore.addMetric(…)`). */
 export const healthStore: HealthStore = localHealthStore;
 
+/** Đọc và kiểm một file xuất của Sức khỏe mà không ghi gì (trang Sao lưu hỏi lại kèm số đếm trước khi nhập). */
+export { importAll as readHealthExport, healthCounts } from '../../domain/health/storeCore';
+
 export function useHealthSnapshot(store: HealthStore = healthStore): HealthSnapshot {
   return useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
 }
@@ -308,6 +406,14 @@ export interface HealthState {
   ready: boolean;
   /** Lịch đang dùng (`plan.plan` là Plan), hoặc null khi chưa nhập lịch nào. */
   plan: StoredPlan | null;
+  /** Mọi lịch đã nhập, theo thứ tự nhập. */
+  plans: StoredPlan[];
+  /** Buổi đã xong của MỌI lịch, theo giờ bắt đầu: đưa cho luật (nextSession, swapTarget…), luật tự lọc theo lịch. */
+  history: Session[];
+  /** Buổi đang tập dở, bất kể lịch nào. */
+  current: Session | null;
+  /** Phạm vi cho luật đi kèm `history`: `{ planId: lịch đang dùng, plans }` (rỗng khi chưa có lịch). */
+  scope: HistoryScope;
   /** Mọi buổi của lịch đang dùng, kể cả buổi đang tập, xếp theo thứ tự buổi. */
   sessions: Session[];
   /** Buổi đang tập dở của lịch đang dùng. */
@@ -326,6 +432,10 @@ export function useHealth(store: HealthStore = healthStore): HealthState {
     return {
       ready: snap.ready,
       plan,
+      plans: snap.data.plans,
+      history: [...snap.data.sessions].sort((a, b) => a.startedAt - b.startedAt),
+      current,
+      scope: plan ? { planId: plan.id, plans: snap.data.plans } : {},
       sessions: plan ? core.sessionsOf(snap.data, plan.id) : [],
       activeSession: plan && current?.planId === plan.id ? current : null,
       metrics: core.sortedMetrics(snap.data),

@@ -41,6 +41,9 @@ const PRESENTATION = [
 ] as const;
 
 /** Thuộc tính hình học theo từng thẻ; ngoài danh sách này và PRESENTATION là từ chối. */
+/** Thẻ chỉ có chữ mà LLM hay chèn để mô tả hình: bỏ cả thẻ lẫn chữ bên trong, không từ chối hình. */
+const SILENT_DROP_TAGS = new Set(['title', 'desc']);
+
 const ELEMENT_ATTRS: Record<string, readonly string[]> = {
   svg: ['xmlns', 'viewBox'],
   g: ['transform'],
@@ -76,6 +79,9 @@ const ATTR_ORDER = [
   ...PRESENTATION,
 ];
 const ATTR_RANK = new Map(ATTR_ORDER.map((name, k) => [name, k]));
+
+/** Thuộc tính độ dài: LLM hay viết kèm `px` ("7px"); bỏ đuôi đó khi viết lại (đơn vị khác vẫn bị từ chối). */
+const LENGTH_ATTRS = new Set(['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'stroke-width']);
 
 const DROPPED_ANY = new Set(['id', 'class', 'version', 'xml:space', 'role']);
 const DROPPED_ON_SVG = new Set(['width', 'height']);
@@ -268,8 +274,26 @@ function validTransform(v: string): boolean {
   return count > 0;
 }
 
+/** `rgb(12, 34, 56)` với ba số nguyên 0–255 thì đổi thành `#0c2238`; mọi dạng khác (phần trăm, số lẻ, rgba) là null. */
+function rgbToHex(lower: string): string | null {
+  if (!lower.startsWith('rgb(') || !lower.endsWith(')')) return null;
+  const parts = lower.slice(4, -1).split(',');
+  if (parts.length !== 3) return null;
+  let out = '#';
+  for (const part of parts) {
+    const t = part.trim();
+    if (t.length === 0 || t.length > 3) return null;
+    for (let k = 0; k < t.length; k++) if (!isDigit(t.charCodeAt(k))) return null;
+    const n = Number(t);
+    if (n > 255) return null;
+    out += n.toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
 function color(v: string): string | null {
   const lower = v.toLowerCase();
+  if (lower.startsWith('rgb(')) return rgbToHex(lower);
   if (lower === 'none') return lower;
   if (lower === 'currentcolor') return 'currentColor';
   if (COLOR_NAMES.has(lower)) return lower;
@@ -387,7 +411,9 @@ function checkAttrs(tag: string, raw: [string, string][]): [string, string][] {
       if (isDropped(tag, name)) continue;
       fail(`có thuộc tính không được phép: ${shortName(name)}`);
     }
-    const canonical = VALIDATORS[name](collapseWs(value));
+    let v = collapseWs(value);
+    if (LENGTH_ATTRS.has(name) && v.endsWith('px') && v.length > 2) v = v.slice(0, -2);
+    const canonical = VALIDATORS[name](v);
     if (canonical === null || hasForbiddenFragment(canonical)) fail(`giá trị không hợp lệ ở thuộc tính ${name}`);
     out.push([name, canonical]);
   }
@@ -489,6 +515,16 @@ function parse(s: string): SvgNode {
     const nameEnd = scanName(s, i + 1);
     const tag = s.slice(i + 1, nameEnd);
     if (tag.length === 0) fail('có dấu < đứng lẻ');
+    if (root && stack.length > 0 && SILENT_DROP_TAGS.has(tag)) {
+      // `<title>chữ</title>` không thuộc tính, chữ không chứa `<` (thực thể `&` đã bị chặn từ checkCharacters): bỏ lặng lẽ.
+      if (s[nameEnd] !== '>') fail(`có thẻ không được phép: ${shortName(tag)}`);
+      const closeTag = `</${tag}>`;
+      const end = s.indexOf(closeTag, nameEnd + 1);
+      if (end < 0 || s.slice(nameEnd + 1, end).includes('<')) fail(`thẻ ${tag} viết sai dạng`);
+      if (++count > MAX_ELEMENTS) fail(`quá nhiều hình con (hơn ${MAX_ELEMENTS})`);
+      i = end + closeTag.length;
+      continue;
+    }
     if (!Object.hasOwn(ELEMENT_ATTRS, tag)) fail(`có thẻ không được phép: ${shortName(tag)}`);
     if (tag === 'svg' && root) fail('có thẻ svg lồng trong svg');
     if (tag !== 'svg' && !root) fail('thẻ ngoài cùng phải là svg');

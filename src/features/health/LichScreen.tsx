@@ -52,7 +52,8 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
   }
 
   const viewed = viewing ? sessions.find((s) => s.id === viewing && s.status === 'xong') : undefined;
-  const rest = breakLine(sessions, today);
+  // Nghỉ tính trên buổi của mọi lịch (vừa tập lịch khác thì không phải nghỉ).
+  const rest = breakLine(health.history, today);
 
   return (
     <>
