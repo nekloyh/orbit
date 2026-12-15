@@ -1,7 +1,7 @@
 /**
  * Mảnh dùng chung của màn Hôm nay (v0.17.2): dòng "Buổi tới" kèm "Tập sớm ›", dòng bài lên mức, danh sách đề bài (trạng thái Bắt
  * đầu và Nghỉ), danh sách "Buổi vừa tập" (trạng thái Đã xong) và dải nền sau nút nổi. Chữ dựng ở src/domain/health/view.ts.
- * v0.17.4: dòng "Claude lưu ý: …" ở buổi đầu của chu kỳ.
+ * v0.17.4: dòng "Claude lưu ý: …" ở buổi đầu của chu kỳ. Chặng 1: dòng "Buổi vừa tập" mở bộ sửa buổi, nhãn "Kỷ lục".
  */
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { formatTarget } from '../../../domain/health/engine';
@@ -130,24 +130,62 @@ export function TargetList({ plan, rows, setups }: { plan: Plan; rows: TargetRow
   );
 }
 
-/** "Buổi vừa tập": mỗi bài một dòng, hình, tên, các hiệp đã ghi, dấu tích màu thu khi có hiệp xong (bài bỏ thì không). */
-export function DoneList({ plan, lines }: { plan: Plan; lines: LogLine[] }) {
+/**
+ * "Buổi vừa tập": mỗi bài một dòng, hình, tên, các hiệp đã ghi (bài có kỷ lục thêm "· Kỷ lục"), dấu tích màu thu khi có hiệp xong
+ * (bài bỏ thì không; bài bỏ giữa chừng vẫn hiện các hiệp đã tích). Chặng 1 mục 7: có `onOpen` thì mỗi dòng là một nút, chạm mở bộ
+ * sửa buổi ở đúng bài đó (`canOpen`: dòng nào mở được, bài bị bỏ lúc bắt đầu thì không).
+ */
+export function DoneList({
+  plan,
+  lines,
+  records,
+  onOpen,
+  canOpen,
+}: {
+  plan: Plan;
+  lines: LogLine[];
+  /** Chỉ số dòng nhật ký có kỷ lục (records.ts sessionRecords, `li`). */
+  records?: ReadonlySet<number>;
+  onOpen?: (li: number) => void;
+  canOpen?: (li: number) => boolean;
+}) {
   return (
     <ul className="m-0 flex list-none flex-col p-0" aria-label="Buổi vừa tập" data-testid="health-done-list">
       {lines.map((l, i) => {
         const ok = !l.skipped && l.sets !== '';
-        return (
-          <li key={`${l.exercise}-${i}`} className="flex items-center gap-3 py-2.5" data-testid="health-done-row">
+        const sets = l.skipped ? (l.sets ? `${l.sets} · ${l.skipped}` : l.skipped) : l.sets || 'Chưa xong hiệp nào';
+        const body = (
+          <>
             <ExerciseThumb exercise={exerciseIn(plan, l.exercise)} size={48} decorative />
-            <div className="flex min-w-0 flex-1 flex-col justify-center">
+            <span className="flex min-w-0 flex-1 flex-col justify-center">
+              {onOpen && <span className="sr-only">Sửa </span>}
               <span className="text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{l.name}</span>
-              <span className="text-[13px] leading-[18px] text-chu-phu tabular">{l.skipped ?? (l.sets || 'Chưa xong hiệp nào')}</span>
-            </div>
+              <span className="text-[13px] leading-[18px] text-chu-phu tabular">
+                {sets}
+                {records?.has(i) && (
+                  <span className="font-semibold text-thu" data-testid="health-done-record">
+                    {' '}
+                    · Kỷ lục
+                  </span>
+                )}
+              </span>
+            </span>
             {ok && (
               <span className="shrink-0 text-thu" data-testid="health-done-check">
                 <Icon name="check" size={22} stroke={2.4} />
                 <span className="sr-only">đã tập</span>
               </span>
+            )}
+          </>
+        );
+        return (
+          <li key={`${l.exercise}-${i}`} data-testid="health-done-row">
+            {onOpen && (canOpen?.(i) ?? true) ? (
+              <button type="button" onClick={() => onOpen(i)} className="press flex w-full items-center gap-3 py-2.5 text-left text-muc" data-testid="health-done-open">
+                {body}
+              </button>
+            ) : (
+              <div className="flex items-center gap-3 py-2.5">{body}</div>
             )}
           </li>
         );

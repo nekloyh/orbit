@@ -147,9 +147,42 @@ describe('targetsForLogs: ghép đề bài về dòng nhật ký', () => {
     expect(tgt(t)).toEqual(['a>a', 'b>b', 'c>c']);
   });
 
-  it('chu kỳ đã đủ buổi hoặc thứ tự buổi đã đổi: không có đề bài, màn vẫn dùng được', () => {
+  it('chu kỳ đã đủ buổi: không có đề bài, màn vẫn dùng được', () => {
     const s = begin(plan);
-    expect(targetsForLogs(plan, [s], { ...s, index: 7 })).toEqual([null, null, null]);
+    expect(targetsForLogs(plan, [s], { ...s, index: 12 })).toEqual([null, null, null]);
+  });
+
+  it('buổi sau một buổi đã xóa (lỗ ở thứ tự, D-124): vẫn có đề bài của chính nó, "Lần trước" là buổi trước lỗ, bài giữ vẫn đếm giây', () => {
+    const timed = planOf([item('a', { load: 50 }), item('p', { sec: 40, reps: undefined, load: null, sets: 2 })]);
+    const done = (index: number, date: string, reps: number[], sec: number[]): Session => {
+      const s = begin(timed, date);
+      return {
+        ...s,
+        id: `s${index}`,
+        index,
+        date,
+        status: 'xong',
+        startedAt: index * 1000,
+        exercises: [
+          { ...s.exercises[0], sets: reps.map((r) => ({ reps: r, load: 50, done: true })) },
+          { ...s.exercises[1], sets: sec.map((r) => ({ reps: r, load: null, done: true })) },
+        ],
+      };
+    };
+    const s0 = done(0, '2026-12-01', [12, 12, 12], [40, 40]);
+    // Buổi 1 đã xóa: buổi 2 còn giữ thứ tự 2.
+    const s2 = done(2, '2026-12-05', [11, 11, 10], [35, 35]);
+    const t = targetsForLogs(timed, [s0, s2], s2);
+    expect(t.map((x) => x && x.exercise)).toEqual(['a', 'p']);
+    expect(t[0]?.previous.map((p) => p.reps)).toEqual([12, 12, 12]);
+    expect(t[1]?.sec).toBe(40);
+    expect(t[1]?.reps).toBeUndefined();
+    // Không có lỗ thì như trước: buổi 1 có đề bài của buổi 1.
+    const s1 = { ...s2, id: 's1', index: 1 };
+    expect(targetsForLogs(timed, [s0, s1], s1).map((x) => x && x.exercise)).toEqual(['a', 'p']);
+    // Lỗ không làm mất luật nghỉ dài: vẫn tính từ buổi thật cuối cùng (01/12 → 20/12 là 19 ngày).
+    const late = { ...s2, date: '2026-12-20' };
+    expect(targetsForLogs(timed, [s0, late], late)[0]?.reasons.map((r) => r.kind)).toContain('nghỉ dài');
   });
 });
 
@@ -448,6 +481,25 @@ describe('chặng 1: thêm, bớt hiệp ngay tại chỗ', () => {
     expect(sets(session)).toEqual(sets(s0));
     // Số hiệp vừa bớt: số hiệp còn lại + 1.
     expect(sets(session).length + 1).toBe(4);
+  });
+
+  it('"Bớt" chạm hai lần nhanh trên cùng bản vẽ cũ: cú sau không bớt thêm hiệp thêm đã tích trước đó (không có Hoàn tác)', () => {
+    // Hiệp đề bài, hiệp thêm 1 đã tích, hiệp thêm 2 chưa chạm: màn thấy 5 hàng, cả hai cú chạm đều tính "bớt hàng 5".
+    const seen = addSet(toggleSet(addSet(begin(plan), 0), 0, 3), 0);
+    expect(sets(seen).map((x) => [x.extra === true, x.done])).toEqual([
+      [false, false],
+      [false, false],
+      [false, false],
+      [true, true],
+      [true, false],
+    ]);
+    const count = sets(seen).length;
+    const first = removeLastExtra(seen, 0, count).session;
+    expect(sets(first)).toHaveLength(4);
+    // Cú thứ hai áp lên buổi mới nhất (đã còn 4 hàng): không bớt gì, hiệp thêm đã tích còn nguyên.
+    expect(removeLastExtra(first, 0, count)).toEqual({ session: first, removed: null });
+    // Không đưa số hiệp thì như cũ: bớt hàng cuối (chính hiệp đã tích).
+    expect(removeLastExtra(first, 0).removed).toMatchObject({ extra: true, done: true });
   });
 
   it('"Xóa hiệp này" chỉ xóa hiệp thêm; hiệp đề bài giữ nguyên', () => {

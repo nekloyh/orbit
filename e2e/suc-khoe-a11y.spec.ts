@@ -1,10 +1,12 @@
 /**
  * v0.17.2 tracker Sức khỏe, phần không nhìn thấy: tiêu điểm của bảng trượt (vào bảng khi mở, Tab đi vòng trong bảng, về nút đã
  * mở khi đóng; ô tự focus thì giữ), nền trơ (inert) khi màn Đang tập hay bảng trượt mở, và vùng đọc ẩn nhận "Hết giờ nghỉ".
+ * Chặng 1 của "ghi buổi tập": bảng Giờ nghỉ, bảng của hiệp thêm, bảng Xong buổi cũng là lớp (nền trơ, tiêu điểm về nút đã mở),
+ * và vùng chạm của "+ Thêm hiệp", "Bớt", chữ giờ trên viên nghỉ, −15, +15.
  * Bảng mở bằng bàn phím (focus rồi Enter): WebKit không đặt tiêu điểm lên nút khi bấm chuột, nên "nút đã mở bảng" chỉ chắc
  * chắn khi đi bằng phím.
  */
-import { type Page, test as pwTest } from '@playwright/test';
+import { type Locator, type Page, test as pwTest } from '@playwright/test';
 import { NOW, expect, openHealth, settle, test } from './fixtures';
 
 async function startSession(page: Page) {
@@ -13,6 +15,9 @@ async function startSession(page: Page) {
   await expect(session).toBeVisible();
   return session;
 }
+
+/** Phần tử nằm trong vùng trơ (chính nó hay một tổ tiên có `inert`). */
+const inInert = (l: Locator) => l.evaluate((el) => el.closest('[inert]') !== null);
 
 /** Thử đặt tiêu điểm lên nút đầu tiên của thanh tab: nền trơ thì không được. */
 const navTakesFocus = (page: Page) =>
@@ -52,7 +57,7 @@ test('bảng trượt: tiêu điểm vào bảng khi mở, Tab và Shift+Tab đi
   const menuButton = page.getByTestId('session-menu');
   await menuButton.focus();
   await page.keyboard.press('Enter');
-  const menu = page.getByRole('dialog', { name: 'Bài này' });
+  const menu = page.getByRole('dialog', { name: 'Bài này', exact: true });
   await expect(menu).toBeFocused();
   await menu.getByRole('button', { name: 'Đóng', exact: true }).focus();
   await page.keyboard.press('Enter');
@@ -71,7 +76,7 @@ test('nền trơ (inert) khi màn Đang tập hay bảng trượt mở; bảng c
   expect(await navTakesFocus(page)).toBe(false);
   // Bảng mở trên màn Đang tập: nền vẫn trơ, đóng bảng thì nền vẫn trơ vì màn Đang tập còn mở.
   await page.getByTestId('session-menu').click();
-  await expect(page.getByRole('dialog', { name: 'Bài này' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Bài này', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(background).toHaveAttribute('inert', '');
@@ -185,4 +190,87 @@ test('− và + của hiệp hiện tại: mỗi nút có vùng chạm 44 × 44 
 
   await page.getByTestId('set-plus-0').click();
   await expect(reps).toHaveAttribute('aria-label', 'Hiệp 1, 16 lần. Chạm để sửa');
+});
+
+test('bảng Giờ nghỉ, bảng của hiệp thêm, bảng Xong buổi: mở bằng phím thì tiêu điểm vào bảng, màn Đang tập trơ trừ vùng đọc giờ nghỉ, Esc trả tiêu điểm về nút đã mở', async ({
+  app: page,
+}) => {
+  await openHealth(page, { demo: true });
+  await startSession(page);
+  for (const j of [0, 1, 2]) await page.getByTestId(`set-tick-${j}`).click();
+  await expect(page.getByTestId('rest-pill')).toBeVisible();
+
+  // Chữ giờ trên viên nghỉ là nút mở bảng Giờ nghỉ.
+  const open = page.getByTestId('rest-open');
+  await expect(open).toHaveAttribute('aria-label', /^Nghỉ \d:\d{2}\. Chạm để đổi giờ nghỉ$/);
+  await open.focus();
+  await page.keyboard.press('Enter');
+  const rest = page.getByRole('dialog', { name: 'Giờ nghỉ' });
+  await expect(rest).toBeFocused();
+  expect(await inInert(page.getByTestId('session-menu'))).toBe(true);
+  expect(await inInert(page.getByTestId('rest-skip'))).toBe(true);
+  expect(await inInert(page.getByTestId('rest-live'))).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(rest).toHaveCount(0);
+  await expect(open).toBeFocused();
+  expect(await inInert(page.getByTestId('session-menu'))).toBe(false);
+
+  // Số của hiệp thêm là nút mở bảng "Hiệp 4".
+  await page.getByTestId('set-add').click();
+  const num = page.getByTestId('set-num-3');
+  await num.focus();
+  await page.keyboard.press('Enter');
+  const set = page.getByRole('dialog', { name: 'Hiệp 4' });
+  await expect(set).toBeFocused();
+  expect(await inInert(page.getByTestId('set-add'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(set).toHaveCount(0);
+  await expect(num).toBeFocused();
+
+  // Bảng Xong buổi: ba con số đọc một lần; "+ Ghi chú" mở ô ghi chú và đưa tiêu điểm vào đó.
+  await page.getByTestId('session-seg').nth(5).click();
+  const next = page.getByTestId('session-next');
+  await next.focus();
+  await page.keyboard.press('Enter');
+  const finish = page.getByRole('dialog', { name: 'Xong buổi tập' });
+  await expect(finish).toBeFocused();
+  await expect(finish.getByRole('group', { name: /^1 bài · 3\/17 hiệp · \d+ phút$/ })).toBeVisible();
+  await finish.getByTestId('finish-note-open').click();
+  await expect(finish.getByTestId('finish-note')).toBeFocused();
+  await expect(finish.getByTestId('finish-note')).toHaveAccessibleName('Ghi chú cho buổi này');
+});
+
+test('vùng chạm: "+ Thêm hiệp", "Bớt" và chữ giờ cao 44 px, −15 / +15 / Bỏ qua nới tới 48 px; Bớt nằm xa cột ✓', async ({ app: page }) => {
+  await openHealth(page, { demo: true });
+  await startSession(page);
+  for (const j of [0, 1, 2]) await page.getByTestId(`set-tick-${j}`).click();
+  await page.getByTestId('set-add').click();
+  await expect(page.getByTestId('set-remove')).toBeVisible();
+  await settle(page);
+
+  await expect(async () => {
+    const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+    const add = await box('set-add');
+    const remove = await box('set-remove');
+    const tick = await box('set-tick-3');
+    const open = await box('rest-open');
+    expect(add.height).toBeGreaterThanOrEqual(44);
+    expect(remove.height).toBeGreaterThanOrEqual(44);
+    expect(remove.width).toBeGreaterThanOrEqual(44);
+    expect(open.height).toBeGreaterThanOrEqual(44);
+    expect(open.width).toBeGreaterThanOrEqual(120);
+    // Ngón cái đang tích không chạm nhầm Bớt: Bớt đứng bên trái, cách cột ✓ hơn 100 px.
+    expect(tick.x - (remove.x + remove.width)).toBeGreaterThan(100);
+  }).toPass({ timeout: 5_000 });
+
+  // Ba nút nhỏ của viên nghỉ cao 36 px; lớp `hit` nới vùng chạm lên 48 px: chạm sát trên hay dưới nút vẫn trúng nút.
+  for (const id of ['rest-minus', 'rest-plus', 'rest-skip']) {
+    const hits = await page.getByTestId(id).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      return [r.top - 3, r.bottom + 3].map((y) => document.elementFromPoint(x, y)?.closest('button') === el);
+    });
+    expect(hits, id).toEqual([true, true]);
+    expect((await page.getByTestId(id).boundingBox())!.width, id).toBeGreaterThanOrEqual(44);
+  }
 });

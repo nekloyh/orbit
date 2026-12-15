@@ -21,9 +21,10 @@ import { HEALTH_TONE } from './tone';
 
 export function TienBoScreen({ health, goTab }: HealthTabProps) {
   const { today } = useUI();
-  const { plan, sessions, metrics } = health;
+  const { plan, livePlan, sessions, metrics } = health;
   const [viewing, setViewing] = useState<string | null>(null);
-  const list = useMemo(() => (plan ? exerciseProgress(plan.plan, sessions) : []), [plan, sessions]);
+  // Lịch kèm bài kho: bài đổi từ kho có tên và đơn vị đã chọn (kg hay nấc), không hiện mã kho.
+  const list = useMemo(() => (plan ? exerciseProgress(livePlan ?? plan.plan, sessions) : []), [plan, livePlan, sessions]);
   const records = useMemo(() => cycleRecords(list), [list]);
   const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
 

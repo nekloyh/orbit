@@ -103,12 +103,20 @@ describe('recordIndex: kỷ lục mức và kỷ lục lần', () => {
     expect(hitOf(before, log('day-vai', [...sets(25, [7]), ...sets(20, [11, 10])]))).toEqual({ j: 0, kind: 'lần', prev: 6 });
   });
 
-  it('nhiều lần hơn mọi hiệp trước ở mức này trở lên: kỷ lục lần; bằng thì không', () => {
+  it('nhiều lần hơn mọi hiệp trước ở đúng mức này: kỷ lục lần; bằng thì không', () => {
     expect(hitOf([s0], log('day-vai', sets(20, [12, 13, 11])))).toEqual({ j: 1, kind: 'lần', prev: 12 });
     expect(hitOf([s0], log('day-vai', sets(20, [12, 12, 12])))).toBeNull();
-    // Hiệp nhẹ hơn: so với mọi hiệp từ mức đó trở lên.
-    expect(hitOf([s0], log('day-vai', sets(17.5, [13, 12, 12])))).toEqual({ j: 0, kind: 'lần', prev: 12 });
-    expect(hitOf([s0], log('day-vai', sets(17.5, [12, 12, 12])))).toBeNull();
+  });
+
+  it('kỷ lục lần không bao giờ nói sai "trước N lần": chỉ so với hiệp trước ở đúng mức đó, và phải hơn cả số lần ở mức nặng hơn', () => {
+    // Hiệp nhẹ chưa từng tập ở mức đó (hiệp thêm 17,5 kg sau các hiệp 20 kg): không có kỷ lục. Trước đây ra "17,5 kg × 13 · trước
+    // 12 lần", mà 12 lần là ở 20 kg.
+    expect(hitOf([s0], log('day-vai', sets(17.5, [13, 12, 12])))).toBeNull();
+    const light = session(1, [log('day-vai', [...sets(20, [12, 12, 12]), ...sets(17.5, [10], { extra: true })])]);
+    // Đã từng tập 17,5 kg × 10: 13 lần là kỷ lục, "trước" là số của chính mức 17,5 kg (10), không phải 12 lần ở 20 kg.
+    expect(hitOf([s0, light], log('day-vai', sets(17.5, [13])))).toEqual({ j: 0, kind: 'lần', prev: 10 });
+    // Hơn số cũ ở 17,5 kg mà chưa hơn 12 lần đã làm ở 20 kg: không phải kỷ lục.
+    expect(hitOf([s0, light], log('day-vai', sets(17.5, [12])))).toBeNull();
   });
 
   it('mỗi bài một hiệp: hiệp hơn nhất (nặng hơn, rồi nhiều lần hơn); bằng nhau thì hiệp trước', () => {
@@ -214,6 +222,14 @@ describe('sessionRecords: bảng Xong buổi, Hôm nay, chế độ sửa', () =
       { li: 0, exercise: 'day-vai', name: 'Đẩy vai máy', unit: 'kg', timed: false, j: 0, kind: 'mức', prev: 20, text: '22,5 kg × 12', before: 'trước 20 kg' },
       { li: 2, exercise: 'hit-dat', name: 'Hít đất', unit: 'thân', timed: false, j: 0, kind: 'lần', prev: 12, text: '15 lần', before: 'trước 12 lần' },
     ]);
+  });
+
+  it('`only`: chỉ tính dòng của một bài, ra đúng phần của bài đó trong kết quả đầy đủ (màn Đang tập báo kỷ lục sau cú tích)', () => {
+    const s1 = session(1, [log('day-vai', sets(22.5, [12, 12, 12])), log('cheo', sets(7, [13])), log('hit-dat', sets(null, [15]))]);
+    const all = sessionRecords(P, [s0, s1], s1, PLANS, []);
+    expect(all.map((r) => r.exercise)).toEqual(['day-vai', 'cheo', 'hit-dat']);
+    for (const r of all) expect(sessionRecords(P, [s0, s1], s1, PLANS, [], r.exercise)).toEqual([r]);
+    expect(sessionRecords(P, [s0, s1], s1, PLANS, [], 'plank')).toEqual([]);
   });
 
   it('hai dòng của cùng một bài trong buổi: một kỷ lục, hiệp nặng hơn', () => {

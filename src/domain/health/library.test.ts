@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOG, catalogEntry } from './catalog';
-import { catalogIdOf, libraryExercise, libraryStep, livePlans, muscleOf, muscleTitle, planWithLibrary, swapChoices, withExercise } from './library';
+import { asksUnit, catalogIdOf, libraryExercise, libraryStep, livePlans, muscleOf, muscleTitle, planWithLibrary, swapChoices, withExercise } from './library';
 import { MUSCLES, WORKOUT_FORMAT, WORKOUT_VERSION, type Exercise, type ExerciseLog, type MachineSetup, type Plan, type Session } from './types';
 
 const ex = (id: string, p: Partial<Exercise> = {}): Exercise => ({
@@ -223,5 +223,32 @@ describe('swapChoices: bảng Đổi bài', () => {
 
   it('dòng lạ thì không có phần nào', () => {
     expect(swapChoices(p, cur, 9)).toEqual([]);
+  });
+});
+
+describe('asksUnit: bảng mức hiệp đầu hỏi kg hay nấc chỉ khi bài kho chưa có số nào', () => {
+  const lib = libraryExercise('keo-mat-cap')!;
+  const now = session([log('keo-mat-cap', 'cheo')], { id: 'now', index: 1, date: '2026-12-04' });
+  const past = (done: boolean) => session([log('keo-mat-cap', 'dap', { sets: [{ reps: 12, load: 20, done }] })], { id: 'cu', status: 'xong' });
+
+  it('bài kho chưa tập bao giờ, chưa chọn đơn vị: hỏi', () => {
+    expect(asksUnit(plan(), lib, undefined, [], now)).toBe(true);
+    // Buổi trước có dòng bài này nhưng chưa tích hiệp nào: chưa có số nào mang đơn vị, vẫn hỏi.
+    expect(asksUnit(plan(), lib, undefined, [past(false)], now)).toBe(true);
+  });
+
+  it('đã có hiệp đã tích ở buổi trước (số đã gõ ở ô, chưa chọn đơn vị): không hỏi nữa, vì chọn nấc là đổi nhãn 20 kg đã ghi thành nấc 20', () => {
+    expect(asksUnit(plan(), lib, undefined, [past(true)], now)).toBe(false);
+    // Buổi đang tập đã có hiệp đã tích của bài này (dòng khác, hay số gõ ở ô rồi tích): cũng không hỏi.
+    const ticked = { ...now, exercises: [...now.exercises, log('keo-mat-cap', 'dap', { sets: [{ reps: 10, load: 20, done: true }] })] };
+    expect(asksUnit(plan(), lib, undefined, [], ticked)).toBe(false);
+    // Chính buổi đang tập nằm trong lịch sử (bản cũ cùng id) thì không tính là buổi trước.
+    expect(asksUnit(plan(), lib, undefined, [{ ...past(true), id: 'now' }], now)).toBe(true);
+  });
+
+  it('đã chọn đơn vị, bài của lịch đã lưu, bài thân người: không hỏi', () => {
+    expect(asksUnit(plan(), lib, { unit: 'nấc' }, [], now)).toBe(false);
+    expect(asksUnit(plan(), plan().exercises[2], undefined, [], now)).toBe(false);
+    expect(asksUnit(plan(), libraryExercise('hit-dat')!, undefined, [], now)).toBe(false);
   });
 });

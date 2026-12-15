@@ -1,4 +1,7 @@
-/** v0.17 tracker Sức khỏe (D-120): màn Đang tập, mỗi bài một màn. Dữ liệu mẫu `?suckhoe-demo=1` (buổi 5/18 = Buổi B, 6 bài, 17 hiệp). */
+/**
+ * v0.17 tracker Sức khỏe (D-120): màn Đang tập, mỗi bài một màn. Dữ liệu mẫu `?suckhoe-demo=1` (buổi 5/18 = Buổi B, 6 bài, 17 hiệp).
+ * Chặng 1 của "ghi buổi tập" (hiệp thêm, đầu màn, giờ nghỉ, kỷ lục): e2e/suc-khoe-hiep.spec.ts; đổi bài: e2e/suc-khoe-doi-bai.spec.ts.
+ */
 import type { Locator, Page } from '@playwright/test';
 import { NOW, asInstalledApp, editHealthRows, expect, healthRows, openHealth, test } from './fixtures';
 
@@ -15,7 +18,7 @@ const title = (page: Page) => page.getByTestId('session-title');
 const name = (page: Page) => page.getByTestId('exercise-name');
 const next = (page: Page) => page.getByTestId('session-next');
 const segs = (page: Page) => page.getByTestId('session-seg');
-const menu = (page: Page) => page.getByRole('dialog', { name: 'Bài này' });
+const menu = (page: Page) => page.getByRole('dialog', { name: 'Bài này', exact: true });
 
 /** Sửa lịch đã gieo thành 5 bài × 3 hiệp (bỏ Hít đất, Cuốn tay trước cáp 2 → 3 hiệp) rồi tải lại: đúng ca "5 × 3" của mục tiêu 22 chạm. */
 async function makeFiveByThree(page: Page) {
@@ -48,7 +51,8 @@ test('5 bài × 3 hiệp theo đề bài: từ "Bắt đầu buổi" tới buổ
     if (i === 5) await expect(page.getByRole('dialog', { name: 'Xong buổi tập' })).toBeVisible();
   }
   const finish = page.getByRole('dialog', { name: 'Xong buổi tập' });
-  await expect(page.getByTestId('finish-summary')).toHaveText(/^5 bài · 15\/15 hiệp · \d+ phút$/);
+  // Ba con số đọc một lần như dòng tóm tắt (chặng 1 mục 5); ghi chú gập lại nên không tốn chạm nào.
+  await expect(page.getByTestId('finish-summary')).toHaveAttribute('aria-label', /^5 bài · 15\/15 hiệp · \d+ phút$/);
   await tap(finish.getByTestId('finish-save'));
 
   await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
@@ -80,10 +84,12 @@ test('mỗi hiệp một cú chạm khi số đề bài đúng: 6 bài × 17 hi�
   expect(taps).toBe(25);
 });
 
-test('màn đầu tiên: hình qua <img>, ý hướng dẫn, số chỉnh máy, lý do giữ mức, cột Lần trước, hiệp hiện tại', async ({ app: page }) => {
+test('màn đầu tiên: hình qua <img>, ý hướng dẫn, số chỉnh máy, lý do giữ mức, cột Lần trước, hiệp hiện tại, "+ Thêm hiệp"', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   await startSession(page);
   await expect(title(page)).toHaveText('Bài 1/6');
+  // Dòng thứ hai của đầu màn: số hiệp đề bài và thời gian (chặng 1 mục 2).
+  await expect(page.getByTestId('session-subtitle')).toHaveText('0/17 hiệp · vừa bắt đầu');
   await expect(segs(page)).toHaveCount(6);
   await expect(segs(page).first()).toHaveAttribute('data-state', 'hiện tại');
   await expect(segs(page).nth(1)).toHaveAttribute('data-state', 'chưa');
@@ -104,6 +110,9 @@ test('màn đầu tiên: hình qua <img>, ý hướng dẫn, số chỉnh máy, 
   await expect(page.getByTestId('set-minus-0')).toBeVisible();
   await expect(page.getByTestId('set-plus-0')).toBeVisible();
   await expect(page.getByTestId('set-plus-1')).toHaveCount(0);
+  // Dưới bảng: "+ Thêm hiệp"; chưa có hiệp thêm nên chưa có Bớt.
+  await expect(page.getByTestId('set-add')).toHaveText('Thêm hiệp');
+  await expect(page.getByTestId('set-remove')).toHaveCount(0);
   await expect(next(page)).toHaveText('Bài tiếp: Móc đùi máy ngồi');
   // Bài sau cùng vùng gối: không có dòng khởi động.
   await segs(page).nth(1).click();
@@ -159,15 +168,17 @@ test('sửa mức tạ (nhận dấu phẩy) và số lần của một hiệp r
   await expect(page.getByTestId('set-reps-0')).toHaveText('13');
 });
 
-test('đồng hồ nghỉ: hiện sau khi tích, +30 giây, Bỏ qua; "Còn sức mấy lần?" sau hiệp cuối, chạm lần nữa thì bỏ chọn', async ({ app: page }) => {
+test('đồng hồ nghỉ: hiện sau khi tích, −15 và +15, Bỏ qua; "Sau hiệp 3, còn sức mấy lần?" sau hiệp cuối, chạm lần nữa thì bỏ chọn', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   await startSession(page);
   await expect(page.getByTestId('rest-pill')).toHaveCount(0);
   await tick(page, 0).click();
   // Đề bài đầu tiên nghỉ 75 giây. Đồng hồ test đứng yên nên chữ ổn định; chừa một giây phòng khi giờ nhích.
   await expect(page.getByTestId('rest-time')).toHaveText(/^Nghỉ 1:1[45]$/);
-  await page.getByTestId('rest-add').click();
-  await expect(page.getByTestId('rest-time')).toHaveText(/^Nghỉ 1:4[45]$/);
+  await page.getByTestId('rest-plus').click();
+  await expect(page.getByTestId('rest-time')).toHaveText(/^Nghỉ 1:(29|30)$/);
+  await page.getByTestId('rest-minus').click();
+  await expect(page.getByTestId('rest-time')).toHaveText(/^Nghỉ 1:1[45]$/);
   await page.getByTestId('rest-skip').click();
   await expect(page.getByTestId('rest-pill')).toHaveCount(0);
 
@@ -176,7 +187,7 @@ test('đồng hồ nghỉ: hiện sau khi tích, +30 giây, Bỏ qua; "Còn sứ
   await expect(page.getByTestId('effort')).toHaveCount(0);
   await tick(page, 2).click();
   const effort = page.getByTestId('effort');
-  await expect(effort).toContainText('Còn sức mấy lần?');
+  await expect(effort).toContainText('Sau hiệp 3, còn sức mấy lần?');
   const one = effort.getByRole('button', { name: '1–2' });
   await one.click();
   await expect(one).toHaveAttribute('aria-pressed', 'true');
@@ -246,70 +257,19 @@ test('"Máy đang bận": bài xuống cuối buổi, bài sau lên thay; bài c
   await expect(name(page)).toHaveText('Móc đùi máy ngồi');
 });
 
-test('đổi bài thay thế: chỉ khi chưa tích hiệp nào, ghi lý do máy bận, giữ sau khi tải lại', async ({ app: page }) => {
+test('Đổi bài chỉ khi chưa tích hiệp nào: tích rồi thì mục vẫn hiện, mờ đi, nói vì sao (bảng Đổi bài: suc-khoe-doi-bai.spec.ts)', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   await startSession(page);
   await page.getByTestId('session-menu').click();
-  await menu(page).getByTestId('menu-swap').click();
-  const options = page.getByRole('dialog', { name: 'Đổi bài thay thế' }).getByTestId('swap-option');
-  await expect(options).toHaveCount(1);
-  await expect(options.first()).toContainText('Đạp đùi máy');
-  await options.first().click();
-  await expect(name(page)).toHaveText('Đạp đùi máy');
-  await expect(page.getByTestId('session-reason')).toHaveText('Đổi từ "Đá đùi máy": máy bận');
-  await expect(page.getByTestId('set-row')).toHaveCount(3);
+  await expect(menu(page).getByTestId('menu-swap')).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toHaveCount(0);
 
-  // Tích một hiệp thì hết đường đổi: mục vẫn còn, mờ đi, kèm lý do.
   await tick(page, 0).click();
   await page.getByTestId('session-menu').click();
   await expect(menu(page).getByTestId('menu-skip')).toBeVisible();
   await expect(menu(page).getByTestId('menu-swap')).toBeDisabled();
   await expect(menu(page).getByTestId('menu-swap')).toContainText('Đã tích 1 hiệp');
-  await page.keyboard.press('Escape');
-
-  await page.getByRole('button', { name: 'Quay lại' }).click();
-  await page.reload();
-  // Hôm nay liệt kê đúng buổi đang tập dở: bài đã đổi và số hiệp đã tích, không phải bài theo lịch.
-  const first = page.getByTestId('health-target').first();
-  await expect(first).toContainText('Đạp đùi máy');
-  await expect(first).toContainText('1/3 hiệp');
-  await expect(first.getByTestId('health-reason')).toHaveText('Đổi từ "Đá đùi máy": máy bận');
-  await page.getByTestId('health-start').click();
-  await expect(name(page)).toHaveText('Đạp đùi máy');
-  await expect(tick(page, 0)).toHaveAttribute('aria-checked', 'true');
-});
-
-test('không đổi được bài thay thế: mục vẫn hiện, mờ đi, nói vì sao (bài thay thế đã có trong buổi, lịch không có)', async ({ app: page }) => {
-  await openHealth(page, { demo: true });
-  await startSession(page);
-  // Móc đùi đổi sang Đạp đùi máy: bài thay thế duy nhất của Đá đùi máy đã có trong buổi.
-  await segs(page).nth(1).click();
-  await page.getByTestId('session-menu').click();
-  await menu(page).getByTestId('menu-swap').click();
-  const options = page.getByRole('dialog', { name: 'Đổi bài thay thế' }).getByTestId('swap-option');
-  await expect(options.first()).toContainText('Đạp đùi máy');
-  await options.first().click();
-  await expect(name(page)).toHaveText('Đạp đùi máy');
-  await segs(page).first().click();
-  await expect(name(page)).toHaveText('Đá đùi máy');
-  await page.getByTestId('session-menu').click();
-  const swap = menu(page).getByTestId('menu-swap');
-  await expect(swap).toBeDisabled();
-  await expect(swap).toContainText('Đổi bài thay thế');
-  await expect(swap).toContainText('Đạp đùi máy đã có trong buổi');
-  await page.keyboard.press('Escape');
-
-  // Lịch không ghi bài thay thế nào cho Đẩy vai máy.
-  await page.getByRole('button', { name: 'Quay lại' }).click();
-  await editHealthRows<{ plan: { exercises: { id: string; alternatives: string[] }[] } }>(page, 'healthPlans', (rows) => {
-    rows[0].plan.exercises.find((e) => e.id === 'day-vai-may')!.alternatives = [];
-  });
-  await page.getByTestId('health-start').click();
-  await segs(page).nth(2).click();
-  await expect(name(page)).toHaveText('Đẩy vai máy');
-  await page.getByTestId('session-menu').click();
-  await expect(menu(page).getByTestId('menu-swap')).toBeDisabled();
-  await expect(menu(page).getByTestId('menu-swap')).toContainText('Lịch không có bài thay thế');
 });
 
 test('số điền sẵn từ lần trước, xám tới khi ghi: giống lần trước 1 chạm (✓), hơn một lần 2 chạm (+, ✓); −/+ chỉ ở hiệp hiện tại', async ({ app: page }) => {
@@ -426,7 +386,11 @@ test('xong buổi có ghi chú: dòng tóm tắt, lưu, Hôm nay chuyển sang b
   await next(page).click();
   const sheet = page.getByRole('dialog', { name: 'Xong buổi tập' });
   // Chỉ bài 1 có hiệp tích: "1 bài", như dòng của buổi này ở tab Lịch sau khi lưu.
-  await expect(page.getByTestId('finish-summary')).toHaveText(/^1 bài · 3\/17 hiệp · \d+ phút$/);
+  await expect(page.getByTestId('finish-summary')).toHaveAttribute('aria-label', /^1 bài · 3\/17 hiệp · \d+ phút$/);
+  // Không có kỷ lục nào (30 kg × 15 bằng lần trước): bảng không có phần Kỷ lục. Ghi chú gập sau "+ Ghi chú".
+  await expect(sheet.getByTestId('finish-records')).toHaveCount(0);
+  await expect(sheet.getByTestId('finish-note')).toHaveCount(0);
+  await sheet.getByTestId('finish-note-open').click();
   await sheet.getByTestId('finish-note').fill('Vai hơi mỏi, máy đạp đùi bận');
   // Ghi chú đã gõ: đóng nhầm (Quay lại của Android) thì hỏi, Tiếp tục sửa giữ chữ.
   // Nút Quay lại chỉ có trên Android (D-75); iPhone thì bỏ bước này.
@@ -495,7 +459,7 @@ test('buổi không còn đang tập (cửa sổ khác đã bỏ buổi) thì b�
   await other.goto('./');
   await other.getByTestId('health-start').click();
   await other.getByTestId('session-menu').click();
-  await other.getByRole('dialog', { name: 'Bài này' }).getByTestId('menu-discard').click();
+  await other.getByRole('dialog', { name: 'Bài này', exact: true }).getByTestId('menu-discard').click();
   await other.getByRole('dialog', { name: 'Bỏ cả buổi?' }).getByTestId('discard-confirm').click();
   await expect(other.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
   await other.close();

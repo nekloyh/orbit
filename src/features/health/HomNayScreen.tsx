@@ -5,8 +5,9 @@
  *   còn lại ở dòng dưới, view.ts dayHero), số bài và phút ước; câu hỏi sẵn sàng (Khỏe · Hơi mệt · Đau…), đổi là tính lại ngay,
  *   kèm một dòng chung nói hệ quả. Dưới: mỗi đề bài một dòng, bài bị bỏ ở cuối. Nút Đêm "Bắt đầu buổi" / "Tiếp tục buổi" nổi
  *   trên thanh tab, có dải nền đất phía sau.
- * - Đã xong (đã lưu một buổi hôm nay): "Đã xong", tóm tắt buổi, bài lên mức, buổi tới kèm "Tập sớm ›", dải 7 ngày; dưới là "Buổi
- *   vừa tập". Không có nút chính.
+ * - Đã xong (đã lưu một buổi hôm nay): "Đã xong", tóm tắt buổi (kèm "· 2 kỷ lục", records.ts sessionRecords), bài lên mức, buổi
+ *   tới kèm "Tập sớm ›", dải 7 ngày; dưới là "Buổi vừa tập", bài có kỷ lục thêm "· Kỷ lục". Không có nút chính. Chạm một dòng của
+ *   "Buổi vừa tập" mở bộ sửa buổi ở đúng bài đó (chặng 1 mục 7, history/EditFlow.tsx); đang tập dở một buổi thì không chạm được.
  * - Nghỉ (hôm nay không thuộc thứ tập của lịch): "Nghỉ", buổi tới kèm "Tập sớm ›", dải 7 ngày; dưới là đề bài của buổi tới.
  * "Tập sớm" chuyển sang trạng thái Bắt đầu cho buổi kế tiếp (hai chạm tới Đang tập), nhớ trên máy tới hết hôm nay hoặc tới khi tập
  * xong buổi đó. Thẻ đau lặp lại (D-122) nằm đầu danh sách ở cả ba trạng thái. Hết chu kỳ: mở bảng Chép nhật ký cho Claude.
@@ -19,7 +20,8 @@ import { useUI } from '../../app/ui';
 import { dayHeadingParts } from '../../domain/dates';
 import { nextSession } from '../../domain/health/engine';
 import { sessionLines, sessionStats } from '../../domain/health/progress';
-import { logStatus, targetsForLogs, visibleIndexes } from '../../domain/health/sessionView';
+import { sessionRecords } from '../../domain/health/records';
+import { isEngineDropped, logStatus, targetsForLogs, visibleIndexes } from '../../domain/health/sessionView';
 import type { Exercise, Readiness, Region, Session, Target } from '../../domain/health/types';
 import {
   cycleEndLine,
@@ -43,6 +45,7 @@ import { Button, EmptyState, SectionTitle, TextAction } from '../../ui/controls'
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { type HealthTabProps, openImport, openSession } from './nav';
+import { EditFlow, prefetchEditor } from './history/EditFlow';
 import { ExportLogSheet } from './plan/ExportLogSheet';
 import { RegionSheet } from './RegionSheet';
 import { UI_KEYS, healthStore } from './store';
@@ -80,7 +83,7 @@ function writeEarly(v: string): void {
 export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTabProps & { readiness: Readiness; onReadiness: (r: Readiness) => void }) {
   const ui = useUI();
   const { today } = ui;
-  const { plan, sessions, history, scope, activeSession, setups } = health;
+  const { plan, livePlan, liveScope, sessions, history, scope, activeSession, setups } = health;
   // Buổi đang tập dở thì đề bài theo câu trả lời lúc bắt đầu: danh sách ở đây khớp với màn Đang tập.
   const asked = activeSession?.readiness ?? readiness;
   // Buổi của mọi lịch: nghỉ dài tính trên mọi lịch, mức tạ mang qua chu kỳ trước (luật tự lọc theo `scope`).
@@ -90,6 +93,14 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   const state = useMemo(() => (plan ? todayState(plan.plan, sessions, today) : null), [plan, sessions, today]);
   const doneSession = state?.kind === 'done' ? state.session : null;
   const raised = useMemo(() => (plan && doneSession ? raisedLine(raisedNext(plan.plan, history, doneSession, today, scope)) : null), [plan, doneSession, history, today, scope]);
+  // Kỷ lục của buổi vừa tập: số đếm ở dòng tóm tắt, nhãn "Kỷ lục" ở dòng bài (lịch kèm bài kho: bài đổi từ kho có đơn vị).
+  const records = useMemo(
+    () => (livePlan && doneSession ? sessionRecords(livePlan, history, doneSession, liveScope.plans ?? health.plans, setups) : []),
+    [livePlan, doneSession, history, liveScope.plans, health.plans, setups],
+  );
+  const recordRows = useMemo(() => new Set(records.map((r) => r.li)), [records]);
+  /** Bộ sửa buổi đang mở từ "Buổi vừa tập": buổi và dòng nhật ký đã chạm. */
+  const [editing, setEditing] = useState<{ id: string; li: number } | null>(null);
   const [early, setEarly] = useState(readEarly);
   const [regionsOpen, setRegionsOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -101,6 +112,14 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   const dayNameRef = useRef<HTMLHeadingElement>(null);
   const statusRef = useRef<HTMLHeadingElement>(null);
   const focusDayName = useRef(false);
+
+  // Đã xong: tải sẵn gói bộ sửa khi màn đã rảnh, chạm một dòng bài thì trang trượt vào ngay.
+  const doneId = doneSession?.id;
+  useEffect(() => {
+    if (!doneId) return;
+    const id = window.setTimeout(prefetchEditor, 1500);
+    return () => window.clearTimeout(id);
+  }, [doneId]);
 
   const earlyKey = base ? `${today}|${base.index}` : null;
   const earlyToday = early !== null && early.split('|')[0] === today;
@@ -137,6 +156,8 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   };
 
   const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
+  // Vẽ ở mọi trạng thái: sửa ngày của buổi hôm nay thì Hôm nay đổi trạng thái mà bộ sửa, Nhật ký buổi vẫn mở.
+  const flow = editing ? <EditFlow key={`${editing.id}-${editing.li}`} health={health} sessionId={editing.id} start={{ kind: 'edit', li: editing.li }} onClose={() => setEditing(null)} /> : null;
   const todayLine = (
     <div className="mt-0.5 text-[15px] leading-5" data-testid="health-today-line">
       Hôm nay · {detail}
@@ -204,6 +225,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
           />
         </TabScroll>
         <ExportLogSheet open={logOpen} onClose={() => setLogOpen(false)} />
+        {flow}
       </>
     );
   }
@@ -212,7 +234,9 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   const painCard = base.painAlert ? (
     <PainAlertCard alert={base.painAlert} today={today} onLater={() => (kind === 'start' ? dayNameRef : statusRef).current?.focus({ preventScroll: true })} />
   ) : null;
-  const exercise = (id: string) => exerciseIn(plan.plan, id);
+  // Lịch kèm bài kho (useHealth().livePlan): bài đổi từ kho trong buổi đang tập có tên, hình, đơn vị và đề bài của chính nó.
+  const live = livePlan ?? plan.plan;
+  const exercise = (id: string) => exerciseIn(live, id);
   // Lưu ý của Claude chỉ trong buổi đầu của chu kỳ (key: lịch khác thì gập lại từ đầu).
   const note = cycleNote(plan.plan, sessions);
   const noteLine = note ? <ClaudeNote key={note} text={note} /> : null;
@@ -222,48 +246,59 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
     const strip = weekStrip(plan.plan, history, today, state.nextDate);
     const when = state.nextDate ? dayDate(state.nextDate, today) : base.day.name;
     const doneDay = doneSession ? planDayAt(plan.plan, doneSession.index) : undefined;
+    // Đang tập dở một buổi (kể cả của lịch khác): storeCore.editSession từ chối, nên dòng bài không mở bộ sửa.
+    const canEdit = health.current === null;
     return (
-      <TabScroll
-        testId="health-homnay-scroll"
-        tone={HEALTH_TONE}
-        paperClassName="pt-3"
-        band={
-          <>
-            {header}
-            {todayLine}
-            <h1 ref={statusRef} tabIndex={-1} className="so-lon m-0 outline-none" data-testid="health-status">
-              {kind === 'done' ? 'Đã xong' : 'Nghỉ'}
-            </h1>
-            {doneSession && (
-              <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold [overflow-wrap:anywhere]" data-testid="health-done-summary">
-                {doneSummary(dayTitle(doneSession.date, doneDay?.name ?? ''), sessionStats(doneSession))}
-              </p>
-            )}
-            <div className={kind === 'done' ? 'mt-3' : 'mt-1'}>
-              {kind === 'done' && raised && <RaisedLine text={raised} />}
-              <NextLine when={when} onEarly={goEarly} />
-            </div>
-            <WeekStrip days={strip} />
-          </>
-        }
-      >
-        <StorageNotice error={health.storageError} />
-        {painCard}
-        {doneSession ? (
-          <section className="flex flex-col" aria-labelledby="health-done-title">
-            <SectionTitle>
-              <span id="health-done-title">Buổi vừa tập</span>
-            </SectionTitle>
-            <DoneList plan={plan.plan} lines={sessionLines(plan.plan, doneSession)} />
-          </section>
-        ) : (
-          <section className="flex flex-col" aria-labelledby="health-next-day-title">
-            <NextDayHead title={dayTitle(state.nextDate ?? today, base.day.name)} summary={sessionSummary(base.targets)} />
-            {noteLine}
-            <TargetList plan={plan.plan} rows={base.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }))} setups={setups} />
-          </section>
-        )}
-      </TabScroll>
+      <>
+        <TabScroll
+          testId="health-homnay-scroll"
+          tone={HEALTH_TONE}
+          paperClassName="pt-3"
+          band={
+            <>
+              {header}
+              {todayLine}
+              <h1 ref={statusRef} tabIndex={-1} className="so-lon m-0 outline-none" data-testid="health-status">
+                {kind === 'done' ? 'Đã xong' : 'Nghỉ'}
+              </h1>
+              {doneSession && (
+                <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold [overflow-wrap:anywhere]" data-testid="health-done-summary">
+                  {doneSummary(dayTitle(doneSession.date, doneDay?.name ?? ''), sessionStats(doneSession), records.length)}
+                </p>
+              )}
+              <div className={kind === 'done' ? 'mt-3' : 'mt-1'}>
+                {kind === 'done' && raised && <RaisedLine text={raised} />}
+                <NextLine when={when} onEarly={goEarly} />
+              </div>
+              <WeekStrip days={strip} />
+            </>
+          }
+        >
+          <StorageNotice error={health.storageError} />
+          {painCard}
+          {doneSession ? (
+            <section className="flex flex-col" aria-labelledby="health-done-title">
+              <SectionTitle>
+                <span id="health-done-title">Buổi vừa tập</span>
+              </SectionTitle>
+              <DoneList
+                plan={livePlan ?? plan.plan}
+                lines={sessionLines(livePlan ?? plan.plan, doneSession)}
+                records={recordRows}
+                canOpen={(li) => !isEngineDropped(doneSession.exercises[li])}
+                onOpen={canEdit ? (li) => setEditing({ id: doneSession.id, li }) : undefined}
+              />
+            </section>
+          ) : (
+            <section className="flex flex-col" aria-labelledby="health-next-day-title">
+              <NextDayHead title={dayTitle(state.nextDate ?? today, base.day.name)} summary={sessionSummary(base.targets)} />
+              {noteLine}
+              <TargetList plan={live} rows={base.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }))} setups={setups} />
+            </section>
+          )}
+        </TabScroll>
+        {flow}
+      </>
     );
   }
 
@@ -278,7 +313,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   const hero = dayHero(next.day.name, dayCount ? ((next.index % dayCount) + dayCount) % dayCount : 0);
   const heroIsName = hero.line === null && hero.big === next.day.name.trim();
   const rows: TargetRow[] = activeSession
-    ? sessionRows(activeSession, targetsForLogs(plan.plan, history, activeSession, health.plans), exercise)
+    ? sessionRows(activeSession, targetsForLogs(live, history, activeSession, liveScope.plans ?? health.plans), exercise)
     : next.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }));
 
   return (
@@ -341,7 +376,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
             {endLine}
           </p>
         )}
-        <TargetList plan={plan.plan} rows={rows} setups={setups} />
+        <TargetList plan={live} rows={rows} setups={setups} />
         {next.dropped.length > 0 && (
           <section className="mt-3 flex flex-col gap-1 border-t border-ke-nhat pt-3" aria-label="Bỏ hôm nay" data-testid="health-dropped">
             {next.dropped.map((d, i) => (
@@ -372,6 +407,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
           }}
         />
       )}
+      {flow}
     </>
   );
 }

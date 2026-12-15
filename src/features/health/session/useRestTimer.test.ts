@@ -1,7 +1,8 @@
 /**
  * Đồng hồ nghỉ (createRestTimer) với đồng hồ giả: đếm đúng, chỉ báo khi số giây hiện ra đổi (màn không vẽ lại 4 lần mỗi
  * giây), hết giờ thì rung, dải "Hết giờ nghỉ" 3 giây rồi "Nghỉ quá" đếm tiếp tới khi tích hiệp, sang bài hay chạm để ẩn,
- * +30 giây, Bỏ qua, kiểm bù khi màn hiện lại sau lúc khóa máy, và nhớ lần nghỉ qua lần tải lại trang (M-34).
+ * −15, +15, đổi độ dài lần nghỉ đang chạy (bảng Giờ nghỉ), Bỏ qua, kiểm bù khi màn hiện lại sau lúc khóa máy, và nhớ lần nghỉ
+ * qua lần tải lại trang (M-34).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BEEPS, BEEP_GAIN, RESTORE_OVERTIME_MS, type RestEnv, type RestMemory, type RestState, type SavedRest, beep, createRestTimer, restoreRest } from './useRestTimer';
@@ -165,6 +166,39 @@ describe('createRestTimer', () => {
     expect(timer.get()).toEqual(IDLE);
   });
 
+  it('−15 trừ vào giờ kết thúc; trừ quá giờ còn lại thì hết giờ ngay: dải "Hết giờ nghỉ", rung', () => {
+    const { timer, env } = setup();
+    timer.begin(60);
+    vi.advanceTimersByTime(10_000);
+    timer.add(-15);
+    expect(timer.get()).toEqual(counting(35));
+    timer.add(15);
+    expect(timer.get()).toEqual(counting(50));
+    vi.advanceTimersByTime(40_000);
+    expect(timer.get()).toEqual(counting(10));
+    timer.add(-15);
+    expect(timer.get()).toEqual(BAND);
+    expect(env.vibrate).toHaveBeenCalledWith(200);
+  });
+
+  it('đổi độ dài (retarget) tính từ lúc bắt đầu nghỉ, kể cả khi đã ±15; đã nghỉ quá số mới thì hết giờ ngay; không đếm thì thôi', () => {
+    const { timer, env } = setup();
+    timer.retarget(120);
+    expect(timer.get()).toEqual(IDLE);
+    timer.begin(90);
+    timer.add(15);
+    vi.advanceTimersByTime(20_000);
+    expect(timer.get()).toEqual(counting(85));
+    // Bảng Giờ nghỉ chọn 2:00: còn 120 − 20 = 100 giây.
+    timer.retarget(120);
+    expect(timer.get()).toEqual(counting(100));
+    // Chọn 1:00 sau 70 giây nghỉ: đã quá, hết giờ ngay.
+    vi.advanceTimersByTime(50_000);
+    timer.retarget(60);
+    expect(timer.get()).toEqual(BAND);
+    expect(env.vibrate).toHaveBeenCalledTimes(1);
+  });
+
   it('tích hiệp mới (begin) lúc đang hiện "Hết giờ nghỉ" hay "Nghỉ quá": tắt lời báo, hẹn lặng cũ không cắt đồng hồ mới', () => {
     const { timer } = setup();
     timer.begin(5);
@@ -286,6 +320,10 @@ describe('đồng hồ nghỉ nhớ qua lần tải lại trang', () => {
     first.timer.begin(75);
     expect(mem.saved()).toEqual({ sessionId: 's1', endsAt: Date.now() + 75_000, total: 75 });
     first.timer.add(30);
+    expect(mem.saved()).toEqual({ sessionId: 's1', endsAt: Date.now() + 105_000, total: 105 });
+    first.timer.add(-15);
+    expect(mem.saved()).toEqual({ sessionId: 's1', endsAt: Date.now() + 90_000, total: 90 });
+    first.timer.retarget(105);
     expect(mem.saved()).toEqual({ sessionId: 's1', endsAt: Date.now() + 105_000, total: 105 });
     vi.advanceTimersByTime(40_000);
 

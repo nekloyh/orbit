@@ -1,16 +1,62 @@
-/** Thân màn của một bài: hình to, tên, ý hướng dẫn, gợi ý khởi động, số chỉnh máy, lý do, bảng hiệp, "Còn sức mấy lần?". */
-import { useCallback } from 'react';
-import { setupLine } from '../../../domain/health/sessionView';
-import type { Effort, Exercise, ExerciseLog, MachineSetup, Target } from '../../../domain/health/types';
+/**
+ * Thân màn của một bài: hình to, tên, ý hướng dẫn, ghi chú ghim, gợi ý khởi động, số chỉnh máy, lý do, bảng hiệp (kèm "+ Thêm
+ * hiệp · Bớt"), "Sau hiệp 3, còn sức mấy lần?".
+ * Ghi chú ghim (chặng 1 mục 4, PinnedNote): lời tự nhắc của người tập cho bài này (`MachineSetup.note`), dưới ý hướng dẫn, trên
+ * dòng Máy; chạm khối mở bảng có ô ghi chú. Chưa có thì không thêm gì.
+ * `mode='edit'` (bộ sửa buổi đã lưu): không hình to, không khối ghim, không dòng Máy, không khởi động, không lý do của đề bài
+ * hôm nay; bảng hiệp ở chế độ sửa (SetTable). Bài đã bỏ chỉ ghi các hiệp đã tích: không "Làm lại bài này", không "Buổi sau giữ".
+ */
+import { effortQuestion, formatNum, loadBox, setupLine } from '../../../domain/health/sessionView';
+import type { Effort, Exercise, ExerciseLog, MachineSetup, SetLog, Target } from '../../../domain/health/types';
 import { Chip, TextAction } from '../../../ui/controls';
 import { ExerciseArt, useHasArt } from './ExerciseArt';
+import { PinnedNote } from './PinnedNote';
+import { reducedMotion } from './RestPill';
+import type { SessionMode } from './SessionFrame';
 import { SetTable } from './SetTable';
+
+/** Thời gian theo dõi chân màn sau khi câu "còn sức" hiện ra: đủ cho lần lưu xong và viên nghỉ (hay lời báo kỷ lục) hiện. */
+const EFFORT_FOLLOW_MS = 1500;
+
+/**
+ * Câu "Sau hiệp 3, còn sức mấy lần?" hiện ra thì cuộn tới nó. Viên nghỉ, hay lời báo kỷ lục ở hiệp cuối của buổi, hiện sau khi
+ * lưu xong, tức sau cú cuộn này, làm vùng cuộn ngắn lại và che mất hàng nút: trong 1,5 giây đầu, vùng cuộn ngắn lại thì cuộn lại
+ * lần nữa. Chỉ lúc câu hỏi vừa hiện, nên không xô hàng hiệp khi tích bình thường.
+ */
+function revealEffort(el: HTMLElement | null) {
+  if (!el) return;
+  const reveal = () => el.scrollIntoView?.({ block: 'end', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  reveal();
+  const main = el.closest('main');
+  if (!main || typeof ResizeObserver === 'undefined') return;
+  let height = main.clientHeight;
+  const watch = new ResizeObserver(() => {
+    if (main.clientHeight < height) reveal();
+    height = main.clientHeight;
+  });
+  watch.observe(main);
+  const stop = setTimeout(() => watch.disconnect(), EFFORT_FOLLOW_MS);
+  return () => {
+    clearTimeout(stop);
+    watch.disconnect();
+  };
+}
 
 const EFFORTS: { value: Effort; label: string }[] = [
   { value: 0, label: '0' },
   { value: 1, label: '1–2' },
   { value: 2, label: '3+' },
 ];
+
+/** "15 kg × 8, 15 kg × 7" (bài thân người: "8, 7"; bài giữ: "40 giây") cho các hiệp đã tích của một bài đã bỏ. */
+function doneList(sets: readonly SetLog[], unit: Exercise['unit'], isSec: boolean): string {
+  return sets
+    .map((s) => {
+      const reps = isSec ? `${formatNum(s.reps)} giây` : formatNum(s.reps);
+      return unit === 'thân' || s.load === null || isSec ? reps : `${loadBox(s.load, unit)} × ${reps}`;
+    })
+    .join(', ');
+}
 
 export function ExercisePane({
   exercise,
@@ -25,6 +71,14 @@ export function ExercisePane({
   onEffort,
   onSetup,
   onUnskip,
+  mode = 'live',
+  record = null,
+  halo = null,
+  baseline,
+  onAdd,
+  onRemove,
+  onSetMenu,
+  onNote,
 }: {
   exercise: Exercise;
   log: ExerciseLog;
@@ -40,29 +94,48 @@ export function ExercisePane({
   onEffort: (e: Effort) => void;
   onSetup: () => void;
   onUnskip: () => void;
+  mode?: SessionMode;
+  /** Hiệp kỷ lục của bài (nhãn "Kỷ lục" ở cột Lần trước), null khi không có. */
+  record?: number | null;
+  /** Chỉ 'live': hàng vừa phá kỷ lục, vòng ✓ có quầng. */
+  halo?: number | null;
+  /** Chỉ 'edit': hiệp của bản đã lưu (ô đã sửa có viền). */
+  baseline?: readonly SetLog[];
+  /** "+ Thêm hiệp", "− Bớt", chạm số của hiệp thêm (xem SetTable). */
+  onAdd?: () => void;
+  onRemove?: () => void;
+  onSetMenu?: (j: number) => void;
+  /** Chạm khối ghi chú ghim. Không có thì dùng `onSetup` (bảng Chỉnh máy có ô ghi chú). */
+  onNote?: () => void;
 }) {
+  const live = mode === 'live';
   const hasArt = useHasArt(exercise);
-  // Câu "Còn sức mấy lần?" hiện ra thì cuộn tới nó: viên nghỉ vừa hiện ngay dưới làm vùng cuộn ngắn lại.
-  const showEffort = useCallback((el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }), []);
   const line = exercise.setup.length > 0 ? setupLine(exercise, setups) : null;
-  const lastDone = log.sets.length > 0 && log.sets[log.sets.length - 1].done;
+  const note = live ? setups.find((s) => s.exercise === exercise.id)?.note?.trim() : undefined;
+  const question = effortQuestion(log);
+  const isSec = target?.sec !== undefined;
+  const done = log.sets.filter((s) => s.done);
+  // Ý hướng dẫn: khi có hình to thì một dòng chữ nhỏ dưới tên; không có hình thì ô hình đã hiện các ý cỡ lớn. Chế độ sửa không có
+  // ô hình nên luôn là dòng chữ nhỏ.
+  const smallCues = exercise.cues.length > 0 && (hasArt || !live);
   return (
     <div className="flex flex-col" data-testid="exercise-pane" data-exercise={exercise.id}>
-      <ExerciseArt exercise={exercise} />
-      <h2 className="ten-man m-0 mt-3 text-balance [overflow-wrap:anywhere]" data-testid="exercise-name">
+      {live && <ExerciseArt exercise={exercise} />}
+      <h2 className={`ten-man m-0 text-balance [overflow-wrap:anywhere] ${live ? 'mt-3' : 'mt-1'}`} data-testid="exercise-name">
         {exercise.name}
       </h2>
-      {hasArt && exercise.cues.length > 0 && (
+      {smallCues && (
         <p className="m-0 mt-0.5 text-[13px] leading-5 text-chu-phu" data-testid="exercise-cues">
           {exercise.cues.join(' · ')}
         </p>
       )}
-      {warmup && (
+      {note && <PinnedNote note={note} onEdit={onNote ?? onSetup} />}
+      {live && warmup && (
         <p className="m-0 mt-0.5 text-[13px] leading-[18px] text-chu-phu" data-testid="exercise-warmup">
           {warmup}
         </p>
       )}
-      {exercise.setup.length > 0 && (
+      {live && exercise.setup.length > 0 && (
         <div className="mt-1 flex items-center gap-1" data-testid="exercise-setup">
           <p className="m-0 min-w-0 text-[13px] leading-[18px] text-chu-phu">{line ? `Máy: ${line}` : 'Máy: chưa ghi số chỉnh'}</p>
           <TextAction onClick={onSetup} data-testid="setup-edit" aria-label={line ? 'Sửa số chỉnh máy' : 'Ghi số chỉnh máy'}>
@@ -70,26 +143,52 @@ export function ExercisePane({
           </TextAction>
         </div>
       )}
-      {target?.reasons.map((r, i) => (
-        <p key={i} className="m-0 mt-1 text-[13px] leading-[18px] font-semibold text-thu" data-testid="session-reason">
-          {r.text}
-        </p>
-      ))}
+      {live &&
+        target?.reasons.map((r, i) => (
+          <p key={i} className="m-0 mt-1 text-[13px] leading-[18px] font-semibold text-thu" data-testid="session-reason">
+            {r.text}
+          </p>
+        ))}
 
       {log.skipped ? (
         <div className="mt-4 flex flex-col items-start gap-1 border-t border-ke-nhat pt-3" data-testid="exercise-skipped">
           <p className="m-0 text-[15px] leading-[22px] font-semibold">Đã bỏ bài này{log.skipped === 'đau' ? ' vì đau' : ''}</p>
-          <TextAction onClick={onUnskip} data-testid="unskip">
-            Làm lại bài này
-          </TextAction>
+          {done.length > 0 && (
+            <p className="m-0 text-[13px] leading-[18px] text-chu-phu" data-testid="exercise-skipped-sets">
+              Đã ghi {done.length} hiệp: {doneList(done, exercise.unit, isSec)}.
+              {live && target && target.load !== null && exercise.unit !== 'thân' ? ` Buổi sau giữ ${loadBox(target.load, exercise.unit)}.` : ''}
+            </p>
+          )}
+          {/* Chế độ sửa: bỏ bài không đổi được (bộ sửa chỉ đổi hiệp và câu trả lời còn sức), và "buổi sau" là chuyện của khối hệ quả. */}
+          {live && (
+            <TextAction onClick={onUnskip} data-testid="unskip">
+              Làm lại bài này
+            </TextAction>
+          )}
         </div>
       ) : (
         <div className="mt-4">
-          <SetTable log={log} unit={exercise.unit} isSec={target?.sec !== undefined} previous={target?.previous ?? []} step={step} onTick={onTick} onEdit={onEdit} onStep={onStep} />
-          {lastDone && (
-            <div ref={showEffort} className="mt-3 border-t border-ke-nhat pt-3" data-testid="effort">
+          <SetTable
+            log={log}
+            unit={exercise.unit}
+            isSec={isSec}
+            previous={target?.previous ?? []}
+            step={step}
+            onTick={onTick}
+            onEdit={onEdit}
+            onStep={onStep}
+            mode={mode}
+            record={record}
+            halo={halo}
+            baseline={baseline}
+            onAdd={onAdd}
+            onRemove={onRemove}
+            onSetMenu={onSetMenu}
+          />
+          {question && (
+            <div ref={live ? revealEffort : undefined} className="mt-3 border-t border-ke-nhat pt-3" data-testid="effort">
               <p className="m-0 text-[13px] leading-[18px] font-semibold" id="effort-q">
-                Còn sức mấy lần?
+                {question}
               </p>
               <div className="mt-2 flex gap-2" role="group" aria-labelledby="effort-q">
                 {EFFORTS.map((e) => (

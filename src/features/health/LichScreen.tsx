@@ -2,7 +2,7 @@
  * Lịch của tracker Sức khỏe (D-120): thấy ngay đã tập gì và sắp tới gì, theo tuần của chu kỳ. Tiến độ tính theo số buổi, không theo
  * ngày: buổi thứ k thuộc tuần `floor(k / daysPerWeek) + 1` (src/domain/health/progress.ts). Khối đầu: tên chu kỳ, "7/18" bằng số
  * chính, "Tuần 3/6", thanh tiến độ một đoạn mỗi tuần. Dưới: mỗi tuần một khối, tuần của buổi kế tiếp mở sẵn, các tuần khác gập
- * thành một dòng. Chạm buổi đã tập mở Nhật ký buổi.
+ * thành một dòng. Chạm buổi đã tập mở Nhật ký buổi; từ đó sửa được buổi (chặng 1 mục 7, history/EditFlow.tsx).
  */
 import { useMemo, useState } from 'react';
 import { useUI } from '../../app/ui';
@@ -10,7 +10,7 @@ import { breakLine, buildWeeks, cycleHero, weekLine } from '../../domain/health/
 import { Button, EmptyState } from '../../ui/controls';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
-import { SessionLogSheet } from './history/SessionLogSheet';
+import { EditFlow } from './history/EditFlow';
 import { WeekBlockView } from './history/WeekBlockView';
 import type { HealthTabProps } from './nav';
 import { StorageNotice } from './StorageNotice';
@@ -51,7 +51,6 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
     );
   }
 
-  const viewed = viewing ? sessions.find((s) => s.id === viewing && s.status === 'xong') : undefined;
   // Nghỉ tính trên buổi của mọi lịch (vừa tập lịch khác thì không phải nghỉ).
   const rest = breakLine(health.history, today);
 
@@ -96,7 +95,7 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
           ))}
         </div>
       </TabScroll>
-      {viewed && <SessionLogSheet plan={plan.plan} session={viewed} sessions={sessions} onClose={() => setViewing(null)} />}
+      {viewing && <EditFlow key={viewing} health={health} sessionId={viewing} start={{ kind: 'log' }} onClose={() => setViewing(null)} />}
     </>
   );
 }

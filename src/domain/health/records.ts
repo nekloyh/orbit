@@ -4,7 +4,8 @@
  *
  * Kỷ lục của một hiệp là một trong hai:
  * - `mức`: mức nặng hơn mọi hiệp trước đó đã đủ đáy khoảng lần của chính nó, và hiệp này cũng đủ đáy khoảng lần của nó;
- * - `lần`: nhiều lần (hay nhiều giây) hơn mọi hiệp trước đó ở mức này hoặc nặng hơn.
+ * - `lần`: nhiều lần (hay nhiều giây) hơn mọi hiệp trước đó ở đúng mức này (phải có hiệp đó) và hơn cả số lần ở các mức nặng hơn;
+ *   số cũ hiện kèm ("trước 12 lần") là số ở đúng mức này, nên không bao giờ nói 12 lần ở 50 kg như thể ở 30 kg.
  * So trên mọi chu kỳ, chỉ cùng đơn vị (kg không bao giờ so với nấc) và cùng kiểu (lần không so với giây). Chưa có hiệp nào trước
  * đó thì không có gì để phá: hiệp đầu tiên của một bài không phải kỷ lục. Hiệp khởi động và giảm tạ không tính; hiệp thêm loại
  * thường thì tính. Không dùng 1RM ước tính: với máy đánh số nấc, con số đó vô nghĩa.
@@ -80,10 +81,19 @@ export function recordBase(
   plans: readonly { id: string; plan: Plan }[],
   setups: readonly MachineSetup[],
 ): RecordBase {
+  return baseFrom(exId, unit, timed, latestCopies(before), plansById(plans), setups);
+}
+
+function plansById(plans: readonly { id: string; plan: Plan }[]): Map<string, Plan> {
   const byId = new Map<string, Plan>();
   for (const p of plans) if (!byId.has(p.id)) byId.set(p.id, p.plan);
+  return byId;
+}
+
+/** Như `recordBase`, với các buổi đã lọc sẵn (`latestCopies`) và lịch đã tra sẵn theo id: `sessionRecords` dựng một lần cho cả buổi. */
+function baseFrom(exId: string, unit: LoadUnit, timed: boolean, copies: readonly Session[], byId: ReadonlyMap<string, Plan>, setups: readonly MachineSetup[]): RecordBase {
   const out: RecordBase = { unit, timed, sets: [] };
-  for (const s of latestCopies(before)) {
+  for (const s of copies) {
     const plan = byId.get(s.planId);
     if (!plan) continue;
     let u: LoadUnit | null | undefined;
@@ -110,7 +120,7 @@ export function recordBase(
 export interface RecordHit {
   j: number;
   kind: 'mức' | 'lần';
-  /** `mức`: mức nặng nhất trước đó đã đủ đáy. `lần`: số lần (giây) nhiều nhất trước đó ở mức này trở lên. */
+  /** `mức`: mức nặng nhất trước đó đã đủ đáy. `lần`: số lần (giây) nhiều nhất trước đó ở đúng mức này (bài thân người: mọi hiệp). */
   prev: number;
 }
 
@@ -144,9 +154,17 @@ export function recordIndex(log: Pick<ExerciseLog, 'sets'>, goal: Pick<Goal, 're
       load = s.load;
       if (topReached !== null && isNum(bottom) && s.reps >= bottom && load > topReached + EPS) hit = { j, kind: 'mức', prev: topReached };
       else {
-        let prev = -Infinity;
-        for (const b of base.sets) if (b.load !== null && b.load >= load - EPS && b.reps > prev) prev = b.reps;
-        if (prev > -Infinity && s.reps > prev + EPS) hit = { j, kind: 'lần', prev };
+        // `lần`: chỉ so với hiệp trước ở đúng mức này (có hiệp đó mới có kỷ lục), để "trước 12 lần" luôn là 12 lần ở chính mức này.
+        // Nhiều hơn mà vẫn chưa hơn số lần ở một mức nặng hơn thì không phải kỷ lục (đã làm được bằng ấy ở mức nặng hơn). Hiệp nhẹ
+        // (hiệp thêm 30 kg sau ba hiệp 50 kg) chưa từng tập ở mức đó thì không có kỷ lục số lần.
+        let same = -Infinity;
+        let heavier = -Infinity;
+        for (const b of base.sets) {
+          if (b.load === null) continue;
+          if (Math.abs(b.load - load) <= EPS) same = Math.max(same, b.reps);
+          else if (b.load > load) heavier = Math.max(heavier, b.reps);
+        }
+        if (same > -Infinity && s.reps > same + EPS && s.reps > heavier + EPS) hit = { j, kind: 'lần', prev: same };
       }
     }
     if (!hit) continue;
@@ -186,6 +204,8 @@ function beforeText(hit: RecordHit, unit: LoadUnit, timed: boolean): string {
  * `plan`: lịch của buổi (bản có bài kho, `planWithLibrary`, hay lịch đã lưu đều được); `history`: các buổi đã xong của mọi lịch
  * (có chính buổi này cũng được); `plans`: các lịch đã lưu, để đọc buổi của chu kỳ khác; `setups`: số chỉnh máy (đơn vị bài kho).
  * Bảng Xong buổi hiện tối đa 3 dòng; Hôm nay ghi "2 kỷ lục" (`length`) và "· Kỷ lục" ở dòng bài có `li` tương ứng.
+ * `only`: chỉ xét các dòng của bài này (kết quả đúng bằng phần của bài đó trong kết quả đầy đủ): màn Đang tập báo kỷ lục sau cú
+ * tích chỉ cần bài vừa tích, không tính lại cả buổi lần thứ hai (bản đầy đủ đã tính một lần khi màn vẽ lại).
  */
 export function sessionRecords(
   plan: Plan,
@@ -193,13 +213,17 @@ export function sessionRecords(
   session: Session,
   plans: readonly { id: string; plan: Plan }[],
   setups: readonly MachineSetup[],
+  only?: string,
 ): SessionRecord[] {
   if (!validIndex(session) || !Array.isArray(session.exercises)) return [];
-  const before = historyBefore(history, session);
+  // Lịch sử trước buổi, lọc bản mới nhất mỗi buổi và tra lịch theo id: một lần cho cả buổi, không phải một lần mỗi bài.
+  let copies: Session[] | null = null;
+  let byId: Map<string, Plan> | null = null;
   const bases = new Map<string, RecordBase>();
   const byExercise = new Map<string, SessionRecord & { load: number; reps: number }>();
   session.exercises.forEach((log, li) => {
     if (!log || log.skipped || !Array.isArray(log.sets) || isEngineDropped(log)) return;
+    if (only !== undefined && log.exercise !== only) return;
     const unit = unitIn(plan, log.exercise, setups);
     const goal = logGoal(plan, session, li);
     if (!unit || !goal) return;
@@ -207,7 +231,9 @@ export function sessionRecords(
     const key = `${log.exercise}|${unit}|${timed}`;
     let base = bases.get(key);
     if (!base) {
-      base = recordBase(log.exercise, unit, timed, before, plans, setups);
+      copies ??= latestCopies(historyBefore(history, session));
+      byId ??= plansById(plans);
+      base = baseFrom(log.exercise, unit, timed, copies, byId, setups);
       bases.set(key, base);
     }
     const hit = recordIndex(log, goal, base);

@@ -33,11 +33,19 @@ export function historyBefore(history: readonly Session[], session: Session): Se
  * Dòng đã đổi bài thay thế (`exercise` khác đề bài) thì đề bài tính lại bằng `swapTarget` cho đúng bài đang tập.
  * `history` có thể chứa buổi của mọi lịch: lịch của buổi là `session.planId` (xem `HistoryScope` ở engine.ts); `plans` để mang
  * mức từ lịch khác sang.
+ * Buổi đã xóa để lại lỗ ở thứ tự buổi (D-124 giữ nguyên thứ tự): buổi sau lỗ mở để sửa thì thêm một buổi giả đã xong, không bài
+ * nào, ngay trước nó (thứ tự buổi kế tiếp là thứ tự lớn nhất + 1), như `upcomingTargets` ở view.ts. Ngày của buổi giả là ngày
+ * muộn nhất đã có trong lịch sử trước buổi, nên không thêm ngày mới và không đổi cách tính kỳ nghỉ dài.
  */
 export function targetsForLogs(plan: Plan, history: readonly Session[], session: Session, plans?: HistoryScope['plans']): (Target | null)[] {
   const finished = historyBefore(history, session).filter((s) => s.status === 'xong');
   const scope: HistoryScope = { planId: session.planId, plans };
-  const next = nextSession(plan, finished, session.readiness, session.date, scope);
+  let next = nextSession(plan, finished, session.readiness, session.date, scope);
+  if (!next.finished && next.index < session.index) {
+    const date = finished.reduce((d, s) => (s.date > d ? s.date : d), '') || session.date;
+    const gap: Session = { id: '~lo', planId: session.planId, index: session.index - 1, date, readiness: { kind: 'khỏe' }, exercises: [], status: 'xong', startedAt: 0 };
+    next = nextSession(plan, [...finished, gap], session.readiness, session.date, scope);
+  }
   const pool = next.finished || next.index !== session.index ? [] : [...next.targets];
   const used = pool.map(() => false);
   return session.exercises.map((log) => {
@@ -217,11 +225,13 @@ export function addSet(session: Session, li: number): Session {
 /**
  * "Bớt": bỏ hàng cuối nếu đó là hiệp thêm. `removed` là hiệp vừa bỏ (hiệp đã tích thì màn báo "Đã bớt hiệp 4 · Hoàn tác"; số
  * hiệp là số hiệp còn lại + 1), null khi hàng cuối là hiệp của đề bài (không bớt được) và buổi giữ nguyên.
+ * `count`: chỉ bớt khi dòng còn đúng bấy nhiêu hiệp (số hiệp màn thấy lúc chạm). Hai cú chạm "Bớt" nhanh tính trên cùng một bản
+ * vẽ cũ: không có điều kiện này thì cú thứ hai bớt luôn hàng trước đó, có khi là hiệp đã tích, mà không có Hoàn tác.
  */
-export function removeLastExtra(session: Session, li: number): { session: Session; removed: SetLog | null } {
+export function removeLastExtra(session: Session, li: number, count?: number): { session: Session; removed: SetLog | null } {
   const log = session.exercises[li];
   const last = log?.sets.at(-1);
-  if (!log || !last || !isExtra(last)) return { session, removed: null };
+  if (!log || !last || !isExtra(last) || (count !== undefined && log.sets.length !== count)) return { session, removed: null };
   return { session: mapLog(session, li, (l) => ({ ...l, sets: l.sets.slice(0, -1) })), removed: last };
 }
 

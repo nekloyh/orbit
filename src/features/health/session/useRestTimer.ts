@@ -107,7 +107,16 @@ export interface RestTimer {
    * hay không: iOS chỉ cho phát tiếng từ AudioContext được resume ngay trong cú chạm.
    */
   unlock: () => void;
+  /**
+   * Cộng (hay trừ, số âm) vào lần nghỉ đang chạy: −15, +15 trên viên nghỉ. Trừ quá giờ thì hết giờ ngay (dải, rung). Không đếm
+   * thì không làm gì.
+   */
   add: (sec: number) => void;
+  /**
+   * Đổi độ dài của lần nghỉ đang chạy thành `sec` giây, tính từ lúc bắt đầu nghỉ (bảng Giờ nghỉ: số mới áp ngay). Đã nghỉ quá
+   * `sec` thì hết giờ ngay. Không đếm thì không làm gì.
+   */
+  retarget: (sec: number) => void;
   /** Dừng hẳn: thôi đếm, thôi báo hết giờ. */
   skip: () => void;
   /** Ẩn lời báo hết giờ (dải hay viên "Nghỉ quá"); đang đếm thì không làm gì. Gọi khi sang bài. */
@@ -132,7 +141,7 @@ const TICK_MS = 250;
 /** Dải "Hết giờ nghỉ" (nhấp nháy 3 lần) dài bấy nhiêu, rồi thành viên "Nghỉ quá". */
 const OVER_MS = 3000;
 
-/** Lần nghỉ đang chạy, nhớ qua lần tải lại trang. `total`: số giây của lần nghỉ (kể cả +30 giây), để nhận ra số hỏng. */
+/** Lần nghỉ đang chạy, nhớ qua lần tải lại trang. `total`: số giây của lần nghỉ (kể cả −15, +15), để nhận ra số hỏng. */
 export interface SavedRest {
   sessionId: string;
   endsAt: number;
@@ -192,7 +201,7 @@ export interface RestPersist {
 
 export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVisible }, persist?: RestPersist): RestTimer {
   let endAt: number | null = null;
-  /** Số giây của lần nghỉ đang đếm (kể cả +30 giây), chỉ để ghi nhớ. */
+  /** Số giây của lần nghỉ đang đếm (kể cả −15, +15), để ghi nhớ và để đổi độ dài (`retarget`) tính từ lúc bắt đầu nghỉ. */
   let total = 0;
   /** Giờ kết thúc của lần nghỉ vừa hết, còn giữ khi đang báo hết giờ (dải hay "Nghỉ quá"); null khi không báo. */
   let endedAt: number | null = null;
@@ -307,7 +316,16 @@ export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVis
     add(sec) {
       if (endAt === null) return;
       endAt += sec * 1000;
-      total += sec;
+      // `total` không xuống dưới 1 giây: bộ đọc lại (restoreRest) coi lần nghỉ 0 giây là số hỏng.
+      total = Math.max(1, total + sec);
+      remember();
+      check();
+    },
+    retarget(sec) {
+      if (endAt === null) return;
+      const startedAt = endAt - total * 1000;
+      total = Math.max(1, sec);
+      endAt = startedAt + total * 1000;
       remember();
       check();
     },

@@ -53,6 +53,18 @@ export function libraryExercise(id: string, pref?: Pick<MachineSetup, 'unit' | '
   };
 }
 
+/**
+ * Bảng mức của hiệp đầu có hỏi kg hay nấc không (bài kho chưa tập bao giờ): bài không có trong lịch đã lưu (`stored`), có mức
+ * (không phải thân người), chưa chọn đơn vị (`pref.unit`), và chưa có hiệp đã tích nào của bài này, ở các buổi trước (`history`,
+ * mọi lịch) lẫn ở buổi đang tập (`session`). Đã có hiệp đã tích thì các số đó đã mang đơn vị mặc định: hỏi lại mà chọn khác là đổi
+ * nhãn cả lịch sử (20 kg thành nấc 20).
+ */
+export function asksUnit(stored: Plan, exercise: Pick<Exercise, 'id' | 'unit'>, pref: Pick<MachineSetup, 'unit'> | undefined, history: readonly Session[], session: Session): boolean {
+  if (exercise.unit === 'thân' || pref?.unit !== undefined || stored.exercises.some((e) => e.id === exercise.id)) return false;
+  const ticked = (s: Session) => s.exercises.some((l) => l.exercise === exercise.id && l.sets.some((x) => x.done));
+  return !history.some((s) => s.id !== session.id && ticked(s)) && !ticked(session);
+}
+
 /** Thêm bài `ex` vào một bản lịch ở bộ nhớ; lịch đã có bài cùng id thì trả lại đúng lịch đó. Không sửa `plan`. */
 export function withExercise(plan: Plan, ex: Exercise): Plan {
   return plan.exercises.some((e) => e.id === ex.id) ? plan : { ...plan, exercises: [...plan.exercises, ex] };

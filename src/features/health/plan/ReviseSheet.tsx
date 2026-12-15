@@ -34,7 +34,7 @@ export function ReviseSheet({ open, onClose, reason, onImport }: { open: boolean
 
 function ReviseBody({ initial, onClose, onImport }: { initial?: ReviseReason; onClose: () => void; onImport?: () => void }) {
   const ui = useUI();
-  const { plan: stored, sessions, history, scope } = useHealth();
+  const { plan: stored, sessions, history, scope, setups } = useHealth();
   const { copy, sheet } = useCopy();
   const [reason, setReason] = useState<ReviseReason | null>(initial ?? null);
   const [note, setNote] = useState('');
@@ -46,10 +46,11 @@ function ReviseBody({ initial, onClose, onImport }: { initial?: ReviseReason; on
   const injury = reason === 'chấn thương' && alert !== null;
   const text = useMemo(() => {
     if (!plan || !reason) return '';
-    const ctx = { today: ui.today };
+    // `setups`: bài kho ngoài lịch giữ đơn vị đã chọn (kg hay nấc) trong lời nhờ sửa lịch.
+    const ctx = { today: ui.today, setups };
     const said = note.trim() || undefined;
     return injury && alert ? injuryRequest(plan, sessions, alert, said, ctx) : reviseRequest(plan, sessions, reason, said, ctx);
-  }, [plan, reason, note, injury, alert, sessions, ui.today]);
+  }, [plan, reason, note, injury, alert, sessions, ui.today, setups]);
   const copied = text !== '' && copiedText === text;
 
   const doCopy = () =>

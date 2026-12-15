@@ -199,7 +199,8 @@ test('đã lưu buổi hôm nay: Đã xong, bài lên mức, buổi tới, Buổ
   await saveTodaySession(page);
   await expect(page.getByTestId('health-status')).toHaveText('Đã xong');
   await expect(page.getByTestId('health-today-line')).toHaveText('Hôm nay · thứ Ba 1/12');
-  await expect(page.getByTestId('health-done-summary')).toHaveText('Thứ Ba: buổi B · 6 bài · 48 phút');
+  // Chặng 1: dòng tóm tắt đếm kỷ lục của buổi (records.ts sessionRecords); bài có kỷ lục thêm "· Kỷ lục" ở Buổi vừa tập.
+  await expect(page.getByTestId('health-done-summary')).toHaveText('Thứ Ba: buổi B · 6 bài · 48 phút · 5 kỷ lục');
   // Đá đùi đủ đỉnh hai buổi liền ở 30 kg (bước 5 kg là bước lớn): lần tập tới 35 kg. Các bài khác chờ thêm một buổi đủ đỉnh.
   await expect(page.getByTestId('health-raised')).toHaveText('Đá đùi máy lên 35 kg');
   await expect(page.getByTestId('health-next-date')).toHaveText('Buổi tới: thứ Tư 2/12');
@@ -212,6 +213,8 @@ test('đã lưu buổi hôm nay: Đã xong, bài lên mức, buổi tới, Buổ
   await expect(rows.first()).toContainText('Đá đùi máy');
   await expect(rows.first()).toContainText('30 kg × 15, 15, 15');
   await expect(page.getByTestId('health-done-check')).toHaveCount(6);
+  await expect(page.getByTestId('health-done-record')).toHaveCount(5);
+  await expect(rows.first().getByTestId('health-done-record')).toHaveCount(0);
 
   await page.getByTestId('health-early').click();
   await expect(page.getByTestId('health-day-name')).toHaveText('Buổi C');

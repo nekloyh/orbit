@@ -45,7 +45,7 @@ Bốn tab và nút Ghi ở giữa thanh tab: Tổng quan, Giao dịch, Ghi, Th�
 
 Tracker thứ hai là Thói quen (Hôm nay, Lịch, Thống kê, danh sách), đổi ở Cài đặt. Dữ liệu hai tracker độc lập.
 
-Tracker thứ ba là Sức khỏe (v0.17, D-120): Hôm nay, Lịch, Tiến bộ, Kế hoạch, nút + ghi cân nặng. Lịch tập do Claude web soạn từ lời nhắc mẫu của app, nhập bằng cách dán; màn Đang tập mỗi bài một màn, số lần điền sẵn theo buổi trước (xám là gợi ý, đen là đã ghi, −/+ ở hiệp hiện tại); năm luật tự chỉnh buổi sau, mỗi thay đổi một dòng lý do, kèm luật bước lớn và thẻ đau lặp lại. Hôm nay có ba trạng thái Bắt đầu, Đã xong, Nghỉ (v0.17.2, D-123). Hết chu kỳ thì chép nhật ký cho Claude qua một bảng ba câu hỏi; giữa chu kỳ thì "Nhờ Claude sửa lịch". Màu riêng Cực quang. Chi tiết ở SPEC-v0.14 mục 6.2; dữ liệu nằm trong Dexie và trong file sao lưu từ v0.17.5 (D-126).
+Tracker thứ ba là Sức khỏe (v0.17, D-120): Hôm nay, Lịch, Tiến bộ, Kế hoạch, nút + ghi cân nặng. Lịch tập do Claude web soạn từ lời nhắc mẫu của app, nhập bằng cách dán; màn Đang tập mỗi bài một màn, số lần điền sẵn theo buổi trước (xám là gợi ý, đen là đã ghi, −/+ ở hiệp hiện tại); năm luật tự chỉnh buổi sau, mỗi thay đổi một dòng lý do, kèm luật bước lớn và thẻ đau lặp lại. Hôm nay có ba trạng thái Bắt đầu, Đã xong, Nghỉ (v0.17.2, D-123). Hết chu kỳ thì chép nhật ký cho Claude qua một bảng ba câu hỏi; giữa chu kỳ thì "Nhờ Claude sửa lịch". Màu riêng Cực quang. Chi tiết ở SPEC-v0.14 mục 6.2; dữ liệu nằm trong Dexie và trong file sao lưu từ v0.17.5 (D-126). Từ v0.17.6 (D-127) màn Đang tập cho thêm bớt hiệp, nhớ giờ nghỉ và ghi chú theo bài, báo kỷ lục khi tích, đổi sang bài bất kỳ trong kho; buổi đã lưu sửa được bằng chính màn đó.
 
 ## 4. Mã tính năng
 

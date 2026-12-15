@@ -56,13 +56,25 @@ function useSheetFocus(panel: RefObject<HTMLDivElement | null>) {
  * khung bảng + 8 px, đo lại khi bảng cao thấp (xóa một dòng). Bảng quá cao thì thông báo dừng dưới mép trên an toàn, đè lên
  * đầu bảng chứ không đè ô nhập. Gỡ biến trong lượt dọn trước khi vẽ (useLayoutEffect): bảng đóng cùng lúc hiện thông báo
  * ("Đã ghi 78,4 kg") thì thông báo hiện ngay ở chỗ thường, không nhảy.
+ * `'footer'` (chặng 1, Nhật ký buổi sau khi lưu bản sửa): bảng gần cao kín màn nên "trên mép bảng" là đè lên đầu bảng; thông báo
+ * nằm đè đúng hàng nút của chân bảng (đáy thông báo trùng đáy hàng nút, cùng lề 16 px), như trang phác. Đo theo vị trí chân bảng
+ * trong khung bảng nên bảng đang trượt vào hay đang bị kéo cũng không lệch.
  */
-function useToastAbove(panel: RefObject<HTMLDivElement | null>, on: boolean) {
+function useToastAbove(panel: RefObject<HTMLDivElement | null>, foot: RefObject<HTMLDivElement | null>, mode: 'above' | 'footer' | null) {
   useLayoutEffect(() => {
     const el = panel.current;
-    if (!on || !el) return;
+    const f = foot.current;
+    if (!mode || !el) return;
     const root = document.documentElement;
-    const lift = () => root.style.setProperty('--toast-bottom', `min(${Math.round(el.offsetHeight) + 8}px, calc(100dvh - var(--top) - 64px))`);
+    const lift = () => {
+      if (mode === 'footer' && f) {
+        // Phần dưới chân bảng: lề dưới của khung (vùng thanh Home) + lề dưới của chân bảng (12 px).
+        const below = el.offsetHeight - (f.offsetTop + f.offsetHeight) + (Number.parseFloat(getComputedStyle(f).paddingBottom) || 0);
+        root.style.setProperty('--toast-bottom', `${Math.max(0, Math.round(below))}px`);
+        return;
+      }
+      root.style.setProperty('--toast-bottom', `min(${Math.round(el.offsetHeight) + 8}px, calc(100dvh - var(--top) - 64px))`);
+    };
     lift();
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(lift);
     watch?.observe(el);
@@ -70,7 +82,7 @@ function useToastAbove(panel: RefObject<HTMLDivElement | null>, on: boolean) {
       watch?.disconnect();
       root.style.removeProperty('--toast-bottom');
     };
-  }, [panel, on]);
+  }, [panel, foot, mode]);
 }
 
 /**
@@ -109,7 +121,8 @@ export function useAskClose(dirty: boolean | undefined, close: () => void, quest
  * tên 22px một dòng (D-53). Không có `footer` thì có nút "Đóng" viền ở cuối; có `footer` thì nút ✕ nằm ở tiêu đề.
  * Đóng thêm được bằng chạm nền tối hoặc kéo tay nắm/tiêu đề xuống. `dirty`: đã nhập khác lúc mở, đóng mà không lưu thì hỏi.
  * `toastAbove`: thông báo hiện lúc bảng đang mở nổi trên mép bảng, không che ô nhập hay dòng cuối (bảng Ghi nhanh của Sức khỏe:
- * "Đã xóa 72,5 kg · Hoàn tác" khi bảng vẫn mở). Tắt thì thông báo ở chỗ thường.
+ * "Đã xóa 72,5 kg · Hoàn tác" khi bảng vẫn mở). Tắt thì thông báo ở chỗ thường. `toastOverFooter`: thông báo đè lên hàng nút
+ * của chân bảng, cho bảng gần cao kín màn (Nhật ký buổi: "Đã lưu bản sửa · Hoàn tác").
  */
 export function Sheet({
   title,
@@ -118,6 +131,7 @@ export function Sheet({
   footer,
   dirty,
   toastAbove,
+  toastOverFooter,
 }: {
   title: string;
   onClose: () => void;
@@ -125,10 +139,12 @@ export function Sheet({
   footer?: ReactNode;
   dirty?: boolean;
   toastAbove?: boolean;
+  toastOverFooter?: boolean;
 }) {
   const [close, ask] = useAskClose(dirty, onClose);
   useBackClose(close);
   const panel = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   // Gắn một lần; hàm đóng mới nhất đọc qua useEffectEvent (trước đây gỡ rồi gắn lại sau mỗi lần vẽ). Esc chỉ đóng lớp trên
   // cùng: hai bảng chồng nhau thì một lần Esc không đóng cả hai.
   const onEscape = useEffectEvent(() => close());
@@ -138,7 +154,7 @@ export function Sheet({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   useSheetFocus(panel);
-  useToastAbove(panel, !!toastAbove);
+  useToastAbove(panel, foot, toastOverFooter ? 'footer' : toastAbove ? 'above' : null);
   const drag = useDragDismiss('y', close, () => panel.current?.offsetHeight ?? 400, false, dirty);
 
   return (
@@ -168,7 +184,7 @@ export function Sheet({
             </div>
             {/* -mt/pt 6px: vùng chạm của chip hàng đầu không bị khung cuộn cắt (D-108); phần tay nắm nằm trên (relative) nên vẫn kéo được. */}
             <div className="-mt-1.5 min-h-0 overflow-y-auto overscroll-contain px-4 pt-1.5 pb-4">{children}</div>
-            <div className="px-4 pt-1 pb-3">
+            <div ref={foot} className="px-4 pt-1 pb-3">
               {footer ?? (
                 <Button variant="secondary" block onClick={close}>
                   Đóng
