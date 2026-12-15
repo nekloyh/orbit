@@ -1,6 +1,7 @@
 /**
  * v0.17.1 tracker Sức khỏe: ba chỗ chưa có test giao diện. Đồng hồ nghỉ chạy tới 0 (v0.17.2: dải nhấp nháy rồi "Nghỉ quá"),
- * báo lỗi kho lưu trữ (bộ nhớ đầy, dữ liệu hỏng), "Xóa toàn bộ dữ liệu" dọn cả kho Sức khỏe lẫn cờ tracker.
+ * báo lỗi kho lưu trữ (bộ nhớ đầy, dữ liệu hỏng), "Xóa toàn bộ dữ liệu" dọn cả kho Sức khỏe lẫn cờ tracker. M-34: đồng hồ nghỉ
+ * còn sau khi tải lại trang.
  */
 import { type Page, test as pwTest } from '@playwright/test';
 import { NOW, expect, openHealth, test } from './fixtures';
@@ -105,6 +106,67 @@ pwTest('"Nghỉ quá" tắt khi tích hiệp kế (đếm nghỉ mới) hoặc k
   await expect(page.getByTestId('rest-pill')).toHaveCount(0);
   await page.clock.runFor(5_000);
   await expect(page.getByTestId('rest-overtime')).toHaveCount(0);
+});
+
+/**
+ * Tải lại trang (như iOS tắt app web chạy nền rồi mở lại), rồi mở lại màn Đang tập bằng "Tiếp tục buổi". App khởi động và mở
+ * trang cần hẹn giờ, nên cho giờ chạy lại suốt lúc đó; `awayMs`: nhảy giờ tới chừng ấy trong lúc còn ở Hôm nay (màn Đang tập
+ * chưa mở, đồng hồ nghỉ không chạy). Mở xong thì dừng giờ một giây sau, để từng bước sau đó chạy tay.
+ */
+async function reloadAndOpen(page: Page, awayMs = 0) {
+  await page.reload();
+  await page.clock.resume();
+  await expect(page.getByTestId('health-start')).toHaveText('Tiếp tục buổi');
+  if (awayMs) await page.clock.fastForward(awayMs);
+  await page.getByTestId('health-start').click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toBeVisible();
+  const t = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t + 1000);
+}
+
+/** Số giây trên viên nghỉ ("Nghỉ 0:44" → 44). */
+async function restSeconds(page: Page): Promise<number> {
+  const m = /^Nghỉ (\d+):(\d{2})$/.exec(await page.getByTestId('rest-time').innerText());
+  expect(m).not.toBeNull();
+  return Number(m![1]) * 60 + Number(m![2]);
+}
+
+pwTest('tải lại trang giữa giờ nghỉ: đồng hồ đếm tiếp; tải lại khi đã hết giờ: thẳng viên "Nghỉ quá", không dải (M-34)', async ({ page }) => {
+  await restPage(page);
+  await tickAndPause(page, 0);
+  // Bài đầu của buổi B nghỉ 75 giây; 30 giây sau trang bị tắt (iOS chuyển sang nghe nhạc) rồi mở lại.
+  await page.clock.runFor(30_000);
+  await expect(page.getByTestId('rest-time')).toHaveText(/^Nghỉ 0:4[0-9]$/);
+  await reloadAndOpen(page);
+  // Đếm tiếp từ giờ kết thúc đã nhớ: không bắt đầu lại từ 1:15, không mất (lúc tải lại giờ vẫn chạy vài giây).
+  await expect(page.getByTestId('rest-pill')).toBeVisible();
+  const left = await restSeconds(page);
+  expect(left).toBeGreaterThanOrEqual(30);
+  expect(left).toBeLessThanOrEqual(44);
+  await page.clock.runFor(10_000);
+  // Lần đọc đầu có thể sớm hơn lần vẽ của nhịp vừa qua một giây.
+  await expect.poll(async () => left - (await restSeconds(page))).toBeGreaterThanOrEqual(10);
+  expect(left - (await restSeconds(page))).toBeLessThanOrEqual(11);
+
+  // Tải lại lần nữa; giờ nghỉ hết trong lúc còn ở Hôm nay (đi vắng thêm 60 giây), rồi mới mở lại màn Đang tập.
+  await reloadAndOpen(page, 60_000);
+  const pill = page.getByTestId('rest-overtime');
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveText(/^Nghỉ quá 0:[2-5][0-9]$/);
+  // Người dùng vừa đi vắng: không dải nhấp nháy, không đọc "Hết giờ nghỉ".
+  await expect(page.getByTestId('rest-over')).toHaveCount(0);
+  await expect(page.getByTestId('rest-pill')).toHaveCount(0);
+  await expect(page.getByTestId('rest-live')).toHaveText('');
+  await page.clock.runFor(3_000);
+  await expect(page.getByTestId('rest-over')).toHaveCount(0);
+  await expect(pill).toBeVisible();
+
+  // Chạm viên để ẩn: tải lại sau đó không còn gì.
+  await pill.click();
+  await expect(pill).toHaveCount(0);
+  await reloadAndOpen(page);
+  await expect(page.getByTestId('rest-overtime')).toHaveCount(0);
+  await expect(page.getByTestId('rest-pill')).toHaveCount(0);
 });
 
 test('bộ nhớ trình duyệt đầy: lần ghi hỏng và hiện lời báo "Bộ nhớ của trình duyệt đã đầy"', async ({ app: page }) => {

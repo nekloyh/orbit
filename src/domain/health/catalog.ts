@@ -144,8 +144,6 @@ const ARM = [['sh', 'el'], ['el', 'wr']] as const;
  */
 const FRONT: Record<string, Pt> = { shL: [48, 60], shR: [72, 60], hip: [60, 96] };
 const FRONT_HEAD: Pt = [60, 44];
-/** Đùi hướng về người xem nên ngắn lại; gối mép ghế, bàn chân trên sàn. */
-const FRONT_LEGS: Record<string, Pt> = { knL: [54, 102], knR: [66, 102], anL: [53, 128], anR: [67, 128] };
 const FRONT_BODY: Ref[][] = [['shL', 'shR'], [[60, 60], 'hip'], ['hip', 'knL', 'anL'], ['hip', 'knR', 'anR']];
 /** Tay buông, nắm tay cầm hai bên ghế. */
 const FRONT_HANDS: Ref[][] = [['shL', [46, 90]], ['shR', [74, 90]]];
@@ -163,6 +161,19 @@ const FRONT_STAND_BODY: Ref[][] = [
   [[55, 36], 'hip'],
   ['hip', 'knL', 'anL'],
   ['hip', 'knR', 'anR'],
+];
+
+/** Người ngồi ghế không tựa, mặt quay phải, ngực áp đệm (máy chèo, máy bay vai sau). */
+const CHEST: Record<string, Pt> = { toe: [76, 128], ank: [66, 128], kn: [64, 106], hip: [34, 108], sh: [38, 72] };
+const CHEST_HEAD: Pt = [39.5, 56];
+const CHEST_BODY: Ref[][] = [['toe', 'ank', 'kn', 'hip', 'sh'], ['sh', 'el', 'wr']];
+const CHEST_LIMBS = [['sh', 'hip'], ['hip', 'kn'], ['kn', 'ank'], ['sh', 'el'], ['el', 'wr']] as const;
+/** Mặt ghế và chân ghế; đệm ngực là khối xám dày (khung kín rộng 4) sát ngực, trụ đệm xuống mặt ghế. */
+const CHEST_SEAT: Pt[][] = [
+  [[14, 110], [46, 110]],
+  [[30, 110], [30, 128]],
+  [[43, 78], [43, 104], [47, 104], [47, 78], [43, 78]],
+  [[45, 104], [45, 110]],
 ];
 
 interface Def {
@@ -385,26 +396,30 @@ const DEFS: readonly Def[] = [
     },
   },
   {
-    // Nhìn thẳng, như các máy nhìn thẳng khác chỉ vẽ ghế và phần chuyển động: tay mở rộng, ôm vào trước ngực.
+    // Nhìn nghiêng, lưng áp tháp máy cao (tháp là tựa lưng). Tay cầm (xanh) treo dưới càng từ xà trên đầu,
+    // càng giữ nguyên độ dài; khuỷu hơi gập: đầu mở ra sau lưng, cuối ôm về trước ngực. Bay vai sau là chiều ngược lại.
     id: 'ep-nguc-may',
     name: 'Ép ngực máy',
     equipment: 'máy',
     regions: ['vai', 'khuỷu'],
     cues: ['Ngực mở, vai hạ', 'Khuỷu hơi gập', 'Mở tay ra chậm'],
     spec: {
-      frame: FRONT_FRAME,
+      frame: [[[35, 128], [35, 14], [46, 14]], [[35, 114], [66, 114]], [[54, 114], [54, 128]]],
+      limbs: [...SEAT_LIMBS, ...ARM],
       poses: [
         {
-          j: { ...FRONT, ...FRONT_LEGS, elL: [32, 63], wrL: [18, 58], elR: [88, 63], wrR: [102, 58] },
-          head: FRONT_HEAD,
-          body: [...FRONT_BODY, ...FRONT_ARMS],
-          move: [[[18, 52], [18, 64]], [[102, 52], [102, 64]]],
+          j: { toe: [84, 128], ank: [74, 128], kn: [72, 110], hip: [42, 110], sh: [42, 76], el: [26, 78], wr: [10, 74] },
+          head: [43, 60],
+          body: [SEAT_BODY, ['sh', 'el', 'wr']],
+          frame: [[[46, 14], [10, 66]]],
+          move: [[[10, 66], [10, 82]]],
         },
         {
-          j: { ...FRONT, ...FRONT_LEGS, elL: [52, 64], wrL: [56, 68], elR: [68, 64], wrR: [64, 68] },
-          head: FRONT_HEAD,
-          body: [...FRONT_BODY, ...FRONT_ARMS],
-          move: [[[56, 62], [56, 74]], [[64, 62], [64, 74]]],
+          j: { toe: [84, 128], ank: [74, 128], kn: [72, 110], hip: [42, 110], sh: [42, 76], el: [60, 78], wr: [78, 74] },
+          head: [43, 60],
+          body: [SEAT_BODY, ['sh', 'el', 'wr']],
+          frame: [[[46, 14], [78, 66]]],
+          move: [[[78, 66], [78, 82]]],
         },
       ],
     },
@@ -467,54 +482,59 @@ const DEFS: readonly Def[] = [
     },
   },
   {
-    // Ngực áp đệm (khung đứng trước ngực), tay nắm tay cầm trên thanh trượt, kéo khuỷu ra sau lưng.
+    // Ngồi, ngực áp đệm; tay cầm dọc (xanh) treo dưới càng con lắc, trục trên cao phía trước, càng giữ nguyên độ dài.
+    // Đầu: với tay ra trước xuống thấp; cuối: khuỷu ra sau lưng, tay cầm về sát đệm.
     id: 'cheo-may-ngoi',
     name: 'Chèo máy ngồi',
     equipment: 'máy',
     regions: ['lưng trên', 'vai', 'khuỷu'],
     cues: ['Ngực áp đệm', 'Kéo khuỷu ra sau', 'Siết bả vai'],
     spec: {
-      frame: [[[16, 114], [46, 114]], [[30, 114], [30, 128]], [[43, 70], [43, 96], [100, 96]], [[100, 128], [100, 8], [84, 8]]],
-      limbs: [['sh', 'hip'], ['hip', 'kn'], ['kn', 'ank'], ['sh', 'el'], ['el', 'wr']],
+      frame: [...CHEST_SEAT, [[96, 128], [96, 6], [74.4, 6]]],
+      limbs: CHEST_LIMBS,
       poses: [
         {
-          j: { ...SEAT, sh: [36, 76], el: [54, 78], wr: [72, 78] },
-          head: [37, 60],
-          body: [SEAT_BODY, ['sh', 'el', 'wr']],
-          frame: [[[84, 8], [74, 71]]],
-          move: [[[74, 71], [74, 85]]],
+          j: { ...CHEST, el: [60, 82], wr: [82, 90] },
+          head: CHEST_HEAD,
+          body: CHEST_BODY,
+          frame: [[[74.4, 6], [84, 84]]],
+          move: [[[84, 84], [84, 98]]],
         },
         {
-          j: { ...SEAT, sh: [36, 76], el: [24, 88], wr: [42, 82] },
-          head: [37, 60],
-          body: [SEAT_BODY, ['sh', 'el', 'wr']],
-          frame: [[[84, 8], [44, 75]]],
-          move: [[[44, 75], [44, 89]]],
+          j: { ...CHEST, el: [21, 89], wr: [46, 87] },
+          head: CHEST_HEAD,
+          body: CHEST_BODY,
+          frame: [[[74.4, 6], [48, 80]]],
+          move: [[[48, 80], [48, 94]]],
         },
       ],
     },
   },
   {
-    // Cùng máy với ép ngực, quay mặt vào đệm: tay thẳng chụm trước ngực rồi mở ngang vai.
+    // Ngược với ép ngực: quay mặt vào máy, ngực áp đệm; càng treo từ trục ngay trên vai.
+    // Tay thẳng ngang vai: đầu nắm tay cầm trước mặt, cuối mở ra sau.
     id: 'bay-vai-sau-may',
     name: 'Bay vai sau máy',
     equipment: 'máy',
     regions: ['vai', 'lưng trên'],
     cues: ['Ngực áp đệm', 'Mở tay ngang vai', 'Không nhún vai'],
     spec: {
-      frame: FRONT_FRAME,
+      frame: [...CHEST_SEAT, [[96, 128], [96, 20], [40, 20]]],
+      limbs: CHEST_LIMBS,
       poses: [
         {
-          j: { ...FRONT, ...FRONT_LEGS, elL: [52, 64], wrL: [56, 68], elR: [68, 64], wrR: [64, 68] },
-          head: FRONT_HEAD,
-          body: [...FRONT_BODY, ...FRONT_ARMS],
-          move: [[[56, 62], [56, 74]], [[64, 62], [64, 74]]],
+          j: { ...CHEST, el: [55, 72], wr: [71, 72] },
+          head: CHEST_HEAD,
+          body: CHEST_BODY,
+          frame: [[[40, 20], [72, 64]]],
+          move: [[[72, 64], [72, 80]]],
         },
         {
-          j: { ...FRONT, ...FRONT_LEGS, elL: [32, 60], wrL: [16, 60], elR: [88, 60], wrR: [104, 60] },
-          head: FRONT_HEAD,
-          body: [...FRONT_BODY, ...FRONT_ARMS],
-          move: [[[16, 54], [16, 66]], [[104, 54], [104, 66]]],
+          j: { ...CHEST, el: [23, 71], wr: [8, 70] },
+          head: CHEST_HEAD,
+          body: CHEST_BODY,
+          frame: [[[40, 20], [8, 62]]],
+          move: [[[8, 62], [8, 78]]],
         },
       ],
     },
@@ -546,7 +566,9 @@ const DEFS: readonly Def[] = [
     },
   },
   {
-    // Ghế duỗi lưng 45°: đệm đỡ đùi sát hông, gót móc dưới con lăn, tay khoanh trước ngực.
+    // Ghế duỗi lưng 45°, khung tam giác: dầm nghiêng dưới chân (cách chân một khoảng để không lẫn vào chân), cột, đế.
+    // Đệm đùi là khối xám dày dừng ngay dưới hông, con lăn sau gót, bàn đạp dưới chân; tay xuôi sát thân.
+    // Đầu: gập ở hông quanh mép đệm; cuối: cả người thẳng một đường theo chân.
     id: 'duoi-lung-may',
     name: 'Duỗi lưng máy',
     equipment: 'máy',
@@ -554,22 +576,22 @@ const DEFS: readonly Def[] = [
     cues: ['Gập ở hông, lưng thẳng', 'Lên tới thẳng người, không ưỡn', 'Hạ chậm'],
     spec: {
       frame: [
-        [[12, 114], [19.5, 122]],
-        [[13.5, 128], [54.9, 86.7], [54.9, 128]],
-        [[47.5, 87.7], [56.7, 78.5]],
-        [[48.2, 91.3], [58.8, 80.7]],
-        [[19.2, 97.6], [14.2, 102.6], [8, 108], [12, 114]],
+        [[46.3, 80.2], [61.8, 64.6], [65.4, 68.2], [49.8, 83.7], [46.3, 80.2]],
+        [[16.9, 89], [10.9, 101.4], [25.1, 115.6], [57.6, 83], [57.6, 128]],
+        [[12, 128], [69.6, 128]],
+        [[14.4, 86.5], [19.4, 86.5], [19.4, 91.5], [14.4, 91.5], [14.4, 86.5]],
       ],
+      arrow: [112, 84],
       limbs: [['ank', 'kn'], ['kn', 'hip'], ['hip', 'sh'], ['sh', 'el'], ['el', 'wr']],
       poses: [
         {
-          j: { toe: [23, 117], ank: [16, 110], kn: [37.2, 88.8], hip: [58.4, 67.6], sh: [74.4, 95.3], el: [62.2, 86.2], wr: [67.4, 97.1] },
-          head: [82.7, 109.6],
+          j: { toe: [25.1, 107.1], ank: [18, 100], kn: [38.5, 79.5], hip: [59, 59], sh: [79.6, 88.5], el: [70.1, 79.3], wr: [61.5, 69.5] },
+          head: [88.8, 101.6],
           body: [['toe', 'ank', 'kn', 'hip', 'sh'], ['sh', 'el', 'wr']],
         },
         {
-          j: { toe: [23, 117], ank: [16, 110], kn: [37.2, 88.8], hip: [58.4, 67.6], sh: [81.1, 44.9], el: [75.4, 59.1], wr: [84.6, 51.3] },
-          head: [92.7, 33.3],
+          j: { toe: [25.1, 107.1], ank: [18, 100], kn: [38.5, 79.5], hip: [59, 59], sh: [84.5, 33.5], el: [77, 44.5], wr: [68.9, 54.8] },
+          head: [95.8, 22.2],
           body: [['toe', 'ank', 'kn', 'hip', 'sh'], ['sh', 'el', 'wr']],
         },
       ],
@@ -604,27 +626,37 @@ const DEFS: readonly Def[] = [
     },
   },
   {
-    // Nhìn nghiêng: thanh đòn (xanh) nằm trên lưng sau gáy, ray dẫn thẳng đứng đi qua thanh đòn.
+    // Nhìn thẳng: hai ray dẫn (xám) hai bên, thanh đòn (xanh) nằm sau gáy nối hai ray, bánh tạ ở hai đầu đòn.
+    // Tay nắm đòn, khuỷu chúc xuống; xuống thì đòn trượt theo ray, gối mở theo mũi chân.
     id: 'smith-squat',
     name: 'Squat máy Smith',
     equipment: 'máy',
     regions: ['gối', 'hông', 'lưng dưới'],
     cues: ['Chân đặt hơi trước thanh đòn', 'Lưng thẳng, gót đạp sàn', 'Gối theo hướng mũi chân'],
     spec: {
-      frame: [[[41, 128], [41, 6]]],
-      limbs: [['sh', 'hip'], ['hip', 'kn'], ['kn', 'ank'], ['sh', 'el'], ['el', 'wr']],
+      frame: [[[12, 128], [12, 6]], [[98, 128], [98, 6]]],
+      arrow: [115, 96],
+      limbs: [['shL', 'elL'], ['elL', 'wrL'], ['shR', 'elR'], ['elR', 'wrR'], ['knL', 'anL'], ['knR', 'anR']],
       poses: [
         {
-          j: { toe: [70, 128], ank: [60, 128], kn: [59, 98], hip: [55, 68], sh: [53, 36], el: [43, 50], wr: [41, 41] },
-          head: [55, 20],
-          body: [['toe', 'ank', 'kn', 'hip', 'sh'], ['sh', 'el', 'wr']],
-          move: [[[36, 41], [46, 41]]],
+          j: {
+            shL: [43, 36], shR: [67, 36], hip: [55, 72], knL: [48, 100], knR: [62, 100], anL: [44, 128], anR: [66, 128],
+            elL: [33, 50], wrL: [30, 33], elR: [77, 50], wrR: [80, 33],
+          },
+          head: [55, 18],
+          body: [['shL', 'shR'], [[55, 36], 'hip'], ['hip', 'knL', 'anL'], ['hip', 'knR', 'anR'], ...FRONT_ARMS],
+          move: [[[12, 32], [98, 32]]],
+          bells: [bell(12, 32, 8, 26), bell(98, 32, 8, 26)],
         },
         {
-          j: { toe: [70, 128], ank: [60, 128], kn: [77, 103], hip: [47, 103], sh: [53.7, 71.7], el: [41, 83.3], wr: [40.9, 74.1] },
-          head: [58.9, 56.5],
-          body: [['toe', 'ank', 'kn', 'hip', 'sh'], ['sh', 'el', 'wr']],
-          move: [[[35.9, 74.1], [45.9, 74.1]]],
+          j: {
+            shL: [43, 66], shR: [67, 66], hip: [55, 98], knL: [36, 102], knR: [74, 102], anL: [44, 128], anR: [66, 128],
+            elL: [33, 80], wrL: [30, 63], elR: [77, 80], wrR: [80, 63],
+          },
+          head: [55, 48],
+          body: [['shL', 'shR'], [[55, 66], 'hip'], ['hip', 'knL', 'anL'], ['hip', 'knR', 'anR'], ...FRONT_ARMS],
+          move: [[[12, 62], [98, 62]]],
+          bells: [bell(12, 62, 8, 26), bell(98, 62, 8, 26)],
         },
       ],
     },

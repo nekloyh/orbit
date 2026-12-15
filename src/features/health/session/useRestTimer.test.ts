@@ -1,10 +1,10 @@
 /**
  * Đồng hồ nghỉ (createRestTimer) với đồng hồ giả: đếm đúng, chỉ báo khi số giây hiện ra đổi (màn không vẽ lại 4 lần mỗi
  * giây), hết giờ thì rung, dải "Hết giờ nghỉ" 3 giây rồi "Nghỉ quá" đếm tiếp tới khi tích hiệp, sang bài hay chạm để ẩn,
- * +30 giây, Bỏ qua, và kiểm bù khi màn hiện lại sau lúc khóa máy.
+ * +30 giây, Bỏ qua, kiểm bù khi màn hiện lại sau lúc khóa máy, và nhớ lần nghỉ qua lần tải lại trang (M-34).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type RestEnv, type RestState, createRestTimer } from './useRestTimer';
+import { RESTORE_OVERTIME_MS, type RestEnv, type RestMemory, type RestState, type SavedRest, createRestTimer, restoreRest } from './useRestTimer';
 
 const IDLE: RestState = { remaining: null, over: false, overtime: null };
 const counting = (remaining: number): RestState => ({ remaining, over: false, overtime: null });
@@ -238,5 +238,154 @@ describe('createRestTimer', () => {
     off();
     timer.begin(10);
     expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe('restoreRest: lần nghỉ đã nhớ còn dùng được không', () => {
+  const at = 1_000_000;
+  const rest = (p: Partial<SavedRest> = {}): SavedRest => ({ sessionId: 's1', endsAt: at + 30_000, total: 75, ...p });
+
+  it('còn giờ: đếm tiếp; đã hết dưới 10 phút: "Nghỉ quá"; từ 10 phút: quên', () => {
+    expect(restoreRest(rest(), 's1', at)).toEqual({ kind: 'count', rest: rest() });
+    expect(restoreRest(rest(), 's1', at + 30_000)).toEqual({ kind: 'over', rest: rest() });
+    expect(restoreRest(rest(), 's1', at + 30_000 + RESTORE_OVERTIME_MS - 1)?.kind).toBe('over');
+    expect(restoreRest(rest(), 's1', at + 30_000 + RESTORE_OVERTIME_MS)).toBeNull();
+  });
+
+  it('khác buổi, hỏng, hay còn nhiều giờ hơn chính lần nghỉ (giờ máy chỉnh lùi): quên', () => {
+    expect(restoreRest(rest(), 's2', at)).toBeNull();
+    expect(restoreRest(rest({ total: 20 }), 's1', at)).toBeNull();
+    for (const bad of [null, undefined, 'x', 42, [], {}, { ...rest(), endsAt: '1' }, { ...rest(), total: 0 }, { ...rest(), endsAt: Number.NaN }, { ...rest(), sessionId: 1 }, { ...rest(), endsAt: at + 1e12, total: 1e10 }]) {
+      expect(restoreRest(bad, 's1', at)).toBeNull();
+    }
+  });
+});
+
+describe('đồng hồ nghỉ nhớ qua lần tải lại trang', () => {
+  /** Bộ nhớ giả: giữ đúng thứ đã ghi qua JSON, như localStorage. */
+  function memory(initial: unknown = null) {
+    let raw: string | null = initial === null ? null : JSON.stringify(initial);
+    const write = vi.fn((r: SavedRest | null) => {
+      raw = r === null ? null : JSON.stringify(r);
+    });
+    return { memory: { read: () => (raw === null ? null : (JSON.parse(raw) as unknown)), write } satisfies RestMemory, saved: () => (raw === null ? null : (JSON.parse(raw) as SavedRest)), write };
+  }
+  /** Một lần mở màn Đang tập của buổi `sessionId`: đồng hồ mới (như sau khi tải lại trang), gắn ngay. */
+  function open(mem: ReturnType<typeof memory>, sessionId = 's1') {
+    const { env, showAgain } = fakeEnv();
+    const timer = createRestTimer(env, { sessionId, memory: mem.memory });
+    const notify = vi.fn();
+    timer.subscribe(notify);
+    const detach = timer.attach();
+    return { timer, env, notify, detach, showAgain };
+  }
+
+  it('tích hiệp nhớ giờ kết thúc; +30 giây ghi lại; tải lại giữa giờ nghỉ thì đếm tiếp theo giờ thật', () => {
+    const mem = memory();
+    const first = open(mem);
+    first.timer.begin(75);
+    expect(mem.saved()).toEqual({ sessionId: 's1', endsAt: Date.now() + 75_000, total: 75 });
+    first.timer.add(30);
+    expect(mem.saved()).toEqual({ sessionId: 's1', endsAt: Date.now() + 105_000, total: 105 });
+    vi.advanceTimersByTime(40_000);
+
+    // Trang bị tắt (không chạy hàm dọn nào), 20 giây sau mở lại.
+    vi.setSystemTime(Date.now() + 20_000);
+    const again = open(mem);
+    expect(again.timer.get()).toEqual(counting(45));
+    vi.advanceTimersByTime(1_000);
+    expect(again.timer.get()).toEqual(counting(44));
+    // Hết giờ khi đang nhìn: như thường lệ, dải rồi rung.
+    vi.advanceTimersByTime(44_000);
+    expect(again.timer.get()).toEqual(BAND);
+    expect(again.env.vibrate).toHaveBeenCalledWith(200);
+  });
+
+  it('tải lại sau khi đã hết giờ (dưới 10 phút): vào thẳng "Nghỉ quá", không dải, không rung, không bíp, đếm tiếp', () => {
+    const mem = memory();
+    open(mem).timer.begin(60);
+    vi.setSystemTime(Date.now() + 60_000 + 95_000);
+    const again = open(mem);
+    expect(again.timer.get()).toEqual(overtime(95));
+    const seen: RestState[] = [];
+    again.notify.mockImplementation(() => seen.push(again.timer.get()));
+    vi.advanceTimersByTime(5_000);
+    expect(again.timer.get()).toEqual(overtime(100));
+    expect(seen.every((s) => !s.over)).toBe(true);
+    expect(again.env.vibrate).not.toHaveBeenCalled();
+    expect(again.env.beep).not.toHaveBeenCalled();
+    // Màn hiện lại (mở khóa máy) cũng không bật dải.
+    again.showAgain();
+    expect(again.timer.get().over).toBe(false);
+    // Chạm viên: ẩn và quên.
+    again.timer.dismiss();
+    expect(again.timer.get()).toEqual(IDLE);
+    expect(mem.saved()).toBeNull();
+    expect(open(mem).timer.get()).toEqual(IDLE);
+  });
+
+  it('tải lại lúc đang hiện dải "Hết giờ nghỉ": vào thẳng "Nghỉ quá"', () => {
+    const mem = memory();
+    const first = open(mem);
+    first.timer.begin(5);
+    vi.advanceTimersByTime(6_000);
+    expect(first.timer.get()).toEqual(BAND);
+    const again = open(mem);
+    expect(again.timer.get()).toEqual(overtime(1));
+  });
+
+  it('hết giờ từ 10 phút trở lên, hay lần nghỉ của buổi khác: quên, không hiện gì', () => {
+    const mem = memory();
+    open(mem).timer.begin(60);
+    vi.setSystemTime(Date.now() + 60_000 + RESTORE_OVERTIME_MS);
+    expect(open(mem).timer.get()).toEqual(IDLE);
+    expect(mem.saved()).toBeNull();
+
+    open(mem).timer.begin(60);
+    const other = open(mem, 's2');
+    expect(other.timer.get()).toEqual(IDLE);
+    expect(mem.saved()).toBeNull();
+  });
+
+  it('Bỏ qua quên; ẩn lời báo lúc đang đếm (sang bài) vẫn nhớ; tích hiệp mới ghi đè', () => {
+    const mem = memory();
+    const { timer } = open(mem);
+    timer.begin(60);
+    timer.skip();
+    expect(mem.saved()).toBeNull();
+
+    timer.begin(60);
+    timer.dismiss();
+    expect(mem.saved()?.endsAt).toBe(Date.now() + 60_000);
+
+    vi.advanceTimersByTime(70_000);
+    expect(timer.get().overtime).not.toBeNull();
+    timer.begin(90);
+    expect(mem.saved()).toEqual({ sessionId: 's1', endsAt: Date.now() + 90_000, total: 90 });
+  });
+
+  it('đóng màn (✕) rồi mở lại, hay StrictMode gắn hai lần: không quên, lấy lại từ chỗ nhớ', () => {
+    const mem = memory();
+    const first = open(mem);
+    first.timer.begin(60);
+    first.detach();
+    vi.advanceTimersByTime(10_000);
+    expect(mem.saved()).not.toBeNull();
+    expect(open(mem).timer.get()).toEqual(counting(50));
+
+    // StrictMode: gắn, dọn, gắn lại trên cùng một đồng hồ đang ở "Nghỉ quá" đã lấy lại.
+    vi.advanceTimersByTime(80_000);
+    const strict = open(mem);
+    expect(strict.timer.get()).toEqual(overtime(30));
+    strict.detach();
+    expect(strict.timer.get()).toEqual(IDLE);
+    strict.timer.attach();
+    expect(strict.timer.get()).toEqual(overtime(30));
+  });
+
+  it('không có gì đã nhớ: mở màn không ghi gì vào bộ nhớ', () => {
+    const mem = memory();
+    open(mem);
+    expect(mem.write).not.toHaveBeenCalled();
   });
 });

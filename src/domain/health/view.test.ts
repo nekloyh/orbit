@@ -3,9 +3,9 @@ import { catalogEntry } from './catalog';
 import { nextSession } from './engine';
 import { WORKOUT_FORMAT, WORKOUT_VERSION, type Exercise, type ExerciseLog, type Plan, type PlanItem, type Readiness, type Reason, type Session } from './types';
 import {
-  bigDayName,
   cycleEndLine,
   dayDate,
+  dayHero,
   dayTitle,
   doneSummary,
   droppedNote,
@@ -110,11 +110,52 @@ describe('nhãn ngày của lần cân', () => {
   });
 });
 
-describe('cỡ tên buổi ở Hôm nay', () => {
-  it('tên ngắn dùng số chính, tên dài dùng cỡ tên màn', () => {
-    expect(bigDayName('Buổi B')).toBe(true);
-    expect(bigDayName('Thân dưới A')).toBe(true);
-    expect(bigDayName('Thứ Hai: ngực, vai giữa, tay sau')).toBe(false);
+describe('tên buổi trên khối đầu của Hôm nay (dayHero)', () => {
+  it('tên tới 12 ký tự hiện nguyên, không dòng dưới', () => {
+    expect(dayHero('Buổi B', 1)).toEqual({ big: 'Buổi B', line: null });
+    expect(dayHero('Thân trên A', 0)).toEqual({ big: 'Thân trên A', line: null });
+    expect(dayHero('  Đẩy  ', 0)).toEqual({ big: 'Đẩy', line: null });
+    expect(dayHero('Thứ Hai', 0)).toEqual({ big: 'Thứ Hai', line: null });
+    // Đếm theo ký tự đã ghép dấu: "Thân dưới" gõ dấu rời (NFD) vẫn là 9 ký tự.
+    expect(dayHero('Thân dưới A1'.normalize('NFD'), 0).line).toBeNull();
+  });
+
+  it('tên dán ở dạng tách dấu (NFD) có thứ ở đầu: vẫn nhận ra thứ, không lấy "Thứ Hai" làm chữ lớn', () => {
+    expect(dayHero('Thứ Hai: ngực, vai giữa, tay sau'.normalize('NFD'), 0)).toEqual(dayHero('Thứ Hai: ngực, vai giữa, tay sau', 0));
+    expect(dayHero('Thứ Hai: ngực, vai giữa, tay sau'.normalize('NFD'), 0).big).not.toBe('Thứ Hai');
+  });
+
+  it('phần đầu ngắn trước ":" hay " – " là chữ lớn, phần sau là dòng dưới (giữ nguyên chữ)', () => {
+    expect(dayHero('Thân trên: ngực, lưng', 0)).toEqual({ big: 'Thân trên', line: 'ngực, lưng' });
+    expect(dayHero('Buổi A: chân và mông', 0)).toEqual({ big: 'Buổi A', line: 'chân và mông' });
+    expect(dayHero('Đẩy – ngực, vai, tay sau', 2)).toEqual({ big: 'Đẩy', line: 'ngực, vai, tay sau' });
+    expect(dayHero('Kéo - lưng, tay trước', 2)).toEqual({ big: 'Kéo', line: 'lưng, tay trước' });
+    // Gạch nối không có khoảng trắng là một phần của tên, không phải chỗ tách.
+    expect(dayHero('Push-pull toàn thân nhẹ', 1)).toEqual({ big: 'Buổi B', line: 'Push-pull toàn thân nhẹ' });
+  });
+
+  it('mở đầu bằng một thứ: bỏ thứ đó; phần còn lại ngắn thì thành chữ lớn, dài thì "Buổi" và chữ cái theo vị trí buổi', () => {
+    expect(dayHero('Thứ Năm: thân trên', 1)).toEqual({ big: 'Thân trên', line: null });
+    expect(dayHero('Thứ Hai: ngực, vai giữa, tay sau', 0)).toEqual({ big: 'Buổi A', line: 'Ngực, vai giữa, tay sau' });
+    expect(dayHero('Thứ Bảy: thân dưới và bụng', 2)).toEqual({ big: 'Buổi C', line: 'Thân dưới và bụng' });
+    expect(dayHero('Chủ nhật - thân trên nhẹ', 3)).toEqual({ big: 'Buổi D', line: 'Thân trên nhẹ' });
+    expect(dayHero('Thứ 2: Đẩy – ngực, vai giữa', 0)).toEqual({ big: 'Đẩy', line: 'ngực, vai giữa' });
+    expect(dayHero('T6 đùi sau, mông, lưng dưới', 4)).toEqual({ big: 'Buổi E', line: 'Đùi sau, mông, lưng dưới' });
+  });
+
+  it('không có phần đầu dùng được: "Buổi" và chữ cái, dòng dưới là cả tên', () => {
+    expect(dayHero('Thân trên nặng', 0)).toEqual({ big: 'Buổi A', line: 'Thân trên nặng' });
+    expect(dayHero('Ngực, vai, tay sau', 2)).toEqual({ big: 'Buổi C', line: 'Ngực, vai, tay sau' });
+    // Phần đầu dài quá 12 ký tự thì không dùng.
+    expect(dayHero('Thân trên nặng tay: ngực', 1)).toEqual({ big: 'Buổi B', line: 'Thân trên nặng tay: ngực' });
+    // Không có phần sau thì cũng không tách.
+    expect(dayHero('Ngực vai tay sau nặng:', 6)).toEqual({ big: 'Buổi G', line: 'Ngực vai tay sau nặng:' });
+    expect(dayHero('Ngực vai tay sau nặng', -1).big).toBe('Buổi A');
+  });
+
+  it('chữ lớn không bao giờ quá 12 ký tự', () => {
+    const names = ['Thân trên: ngực, lưng', 'Thứ Hai: ngực, vai giữa, tay sau', 'Chân, mông, bắp chân và bụng dưới', 'Lưng, vai sau, tay trước', 'Thứ Năm: ngực trên, lưng, vai, tay'];
+    for (const [i, n] of names.entries()) expect([...dayHero(n, i).big].length).toBeLessThanOrEqual(12);
   });
 });
 
@@ -255,6 +296,7 @@ describe('chữ của trạng thái Đã xong và Nghỉ', () => {
     expect(dayTitle('2026-12-24', 'Thứ Hai: ngực, vai giữa')).toBe('Thứ Năm: ngực, vai giữa');
     expect(dayTitle('2026-12-24', 'Thứ Hai')).toBe('Thứ Năm');
     expect(dayTitle('2026-12-27', 'Chủ nhật - chạy bộ')).toBe('Chủ nhật: chạy bộ');
+    expect(dayTitle('2026-12-24', 'Thứ 2: ngực, vai')).toBe('Thứ Năm: ngực, vai');
     expect(doneSummary('Thứ Ba: thân dưới', { exercises: 4, minutes: 41 })).toBe('Thứ Ba: thân dưới · 4 bài · 41 phút');
     expect(doneSummary('Thứ Ba: thân dưới', { exercises: 4, minutes: null })).toBe('Thứ Ba: thân dưới · 4 bài');
   });

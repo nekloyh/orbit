@@ -1,9 +1,10 @@
 /**
  * Nhật ký buổi (D-120): chạm một buổi đã tập ở tab Lịch. Ngày, tên buổi, sẵn sàng, ghi chú, rồi từng bài. Cuối bảng là
- * "Xóa buổi này" (tập nhầm, ghi nhầm), có hỏi lại nói rõ tiến độ sẽ đổi thế nào (progress.ts, deleteSessionText).
+ * "Xóa buổi này" (tập nhầm, ghi nhầm), có hỏi lại nói rõ tiến độ sẽ đổi thế nào (progress.ts, deleteSessionText). Xóa xong
+ * thì thông báo "Đã xóa buổi 4" có Hoàn tác: đưa lại đúng buổi đó (healthStore.restoreSession).
  */
 import { useMemo, useState } from 'react';
-import { useUI } from '../../../app/ui';
+import { UNDO_FAILED, useUI } from '../../../app/ui';
 import { formatDayHeading } from '../../../domain/dates';
 import { cycleProgress } from '../../../domain/health/engine';
 import { deleteSessionText, readinessLabel, sessionLines, sessionStatsText } from '../../../domain/health/progress';
@@ -25,8 +26,18 @@ export function SessionLogSheet({ plan, session, sessions, onClose }: { plan: Pl
   const total = cycleProgress(plan, []).total;
   const doDelete = () =>
     remove.run(async () => {
-      await healthStore.deleteSession(session.id);
-      ui.showToast({ text: 'Đã xóa buổi tập' });
+      // Giữ bản của buổi lúc xóa: Hoàn tác đưa lại đúng bản này.
+      const gone = session;
+      await healthStore.deleteSession(gone.id);
+      ui.showToast({
+        text: `Đã xóa buổi ${gone.index + 1}`,
+        undo: async () => {
+          if (await healthStore.restoreSession(gone)) return;
+          // Hiếm (đã lưu một buổi khác vào đúng chỗ này, hay đã xóa lịch): báo lý do và bỏ lời "Đã hoàn tác" chung.
+          ui.showToast({ text: 'Không hoàn tác được: lịch đã đổi sau lúc xóa' });
+          return UNDO_FAILED;
+        },
+      });
       onClose();
     });
   return (

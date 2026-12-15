@@ -186,7 +186,7 @@ export function deleteSessionText(plan: Plan, history: readonly Session[], sessi
   } else {
     parts.push('Buổi này thành chưa tập; các buổi sau giữ nguyên.');
   }
-  parts.push('Không hoàn tác được.');
+  // Xóa xong có Hoàn tác trên thông báo (M-34), nên lời hỏi không còn câu "Không hoàn tác được".
   return parts.join(' ');
 }
 

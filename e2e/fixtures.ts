@@ -83,8 +83,14 @@ export function fab(page: Page) {
 export async function onboardingStep(page: Page, testId: 'onboarding-wallets' | 'onboarding-plan' | 'onboarding-start') {
   await expect(page.getByTestId('onboarding-step')).toBeVisible();
   const target = page.getByTestId(testId);
-  for (let i = 0; i < 2 && !(await target.isVisible()); i++) await page.getByTestId('onboarding-later').click();
-  await expect(target).toBeVisible();
+  const want = { 'onboarding-wallets': 2, 'onboarding-plan': 3, 'onboarding-start': 4 }[testId];
+  // Bước hiện tại có thể đổi ngay sau lúc đọc (kế hoạch vừa lưu ở trang trước tới chậm một nhịp): đọc lại số bước mỗi lượt và
+  // thử lại cả khối, không bấm theo một lần đọc cũ. Trước đây vòng lặp đôi khi bấm "Để sau" đúng lúc nút đó biến mất ở bước 4.
+  await expect(async () => {
+    const step = Number(/Bước (\d)/.exec((await page.getByTestId('onboarding-step').textContent()) ?? '')?.[1]);
+    if (step < want) await page.getByTestId('onboarding-later').click({ timeout: 1000 });
+    await expect(target).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   return target;
 }
 

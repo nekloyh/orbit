@@ -2,7 +2,8 @@
  * Màn Đang tập (D-120, SPEC-v0.14 §6.2): toàn màn hình, mỗi bài một màn, mở bằng openSession(ui, sessionId) (./nav.ts).
  * Buổi (Session trong kho) là nguồn thật: thứ tự bài, số từng hiệp, bài đã bỏ đều nằm ở đó và ghi ngay mỗi lần chạm
  * (healthStore.updateCurrent). Đề bài (khoảng lần, nghỉ, lý do, lần trước) không lưu: tính lại bằng nextSession và ghép về
- * từng dòng nhật ký (domain/health/sessionView.ts). Trong màn chỉ giữ vài thứ tạm: bài đang xem, bảng đang mở, đồng hồ nghỉ.
+ * từng dòng nhật ký (domain/health/sessionView.ts). Trong màn chỉ giữ vài thứ tạm: bài đang xem, bảng đang mở, đồng hồ nghỉ
+ * (đồng hồ nhớ lần nghỉ ở localStorage nên tải lại trang vẫn đếm tiếp, session/useRestTimer.ts).
  * Đóng bằng ✕ không mất gì: buổi vẫn đang tập, Hôm nay có nút "Tiếp tục buổi". Mở lại thì vào bài đầu tiên chưa xong.
  */
 import { useMemo, useState } from 'react';
@@ -87,7 +88,7 @@ function Live({
 }) {
   const ui = useUI();
   const failed = useSaveFailed();
-  const timer = useRestTimer();
+  const timer = useRestTimer(session.id);
   useWakeLock();
   const [pos, setPos] = useState(() => firstOpenPosition(session));
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -103,6 +104,8 @@ function Live({
   const discard = async () => {
     try {
       await healthStore.discardSession(session.id);
+      // Buổi không còn: quên luôn lần nghỉ đã nhớ (useRestTimer), tải lại trang không còn gì để đếm.
+      timer.skip();
       ui.showToast({ text: 'Đã bỏ buổi tập' });
       onBack();
     } catch (e) {
@@ -162,6 +165,7 @@ function Live({
   const finish = () => setSheet(doneSetCount(session) === 0 ? { kind: 'empty' } : { kind: 'finish', at: Date.now() });
   const saveFinish = async (note: string) => {
     await healthStore.finishSession(session.id, note || undefined);
+    timer.skip();
     ui.showToast({ text: 'Đã lưu buổi tập' });
     onBack();
   };

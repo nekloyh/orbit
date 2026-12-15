@@ -104,10 +104,52 @@ export function exerciseSvg(exercise: Pick<Exercise, 'id' | 'image'>): string | 
   return null;
 }
 
-/** Tên buổi ngắn ("Buổi B", "Đẩy") hiện bằng số chính 64; tên dài kiểu "Thứ Hai: ngực, vai giữa, tay sau" thì cỡ tên màn 28, để khối đầu không chiếm nửa màn. */
+/** Tên buổi tới chừng này ký tự thì hiện nguyên bằng số chính 64 ở khối đầu của Hôm nay. */
 export const BIG_DAY_NAME_CHARS = 12;
-export function bigDayName(name: string): boolean {
-  return [...name.trim()].length <= BIG_DAY_NAME_CHARS;
+
+/** Một thứ trong tuần đứng đầu tên buổi: "Thứ Hai", "thứ 2", "Chủ nhật", "T2", "CN". */
+const WEEKDAY_HEAD = String.raw`(?:thứ\s+(?:hai|ba|tư|năm|sáu|bảy)|thứ\s*[2-7]|chủ\s+nhật|t[2-7]|cn)`;
+const WEEKDAY_ONLY = new RegExp(`^${WEEKDAY_HEAD}$`, 'iu');
+const WEEKDAY_PREFIX = new RegExp(`^${WEEKDAY_HEAD}(?=$|[\\s:,.–—-])\\s*[:,.–—-]?\\s*`, 'iu');
+/** Chỗ tách phần đầu của tên buổi: dấu hai chấm, hay gạch có khoảng trắng hai bên ("Đẩy – ngực, vai"). */
+const HEAD_SPLIT = /\s*:\s*|\s+[–—-]\s+/u;
+
+const chars = (s: string): number => [...s.normalize('NFC')].length;
+
+export interface DayHero {
+  /** Chữ lớn (cỡ 64): tên ngắn, phần đầu ngắn của tên, hay "Buổi B". */
+  big: string;
+  /** Dòng dưới chữ lớn (kiểu dòng phụ, trước "6 bài · khoảng 35 phút"), null khi tên ngắn hiện nguyên. */
+  line: string | null;
+}
+
+/**
+ * Tên buổi trên khối đầu của Hôm nay, không thêm cỡ chữ mới (thang 6 cỡ, src/ui/typeScale.test.ts):
+ * - Tên tới 12 ký tự hiện nguyên: "Buổi B", "Thân trên A".
+ * - Tên mở đầu bằng một thứ ("Thứ Năm: thân dưới") thì bỏ thứ đó trước (tiến độ đếm theo số buổi nên buổi có thể rơi vào thứ
+ *   khác, như `dayTitle`); phần còn lại tới 12 ký tự thì thành chữ lớn ("Thân dưới").
+ * - Có phần đầu ngắn trước ":" hay " – " (tới 12 ký tự, không phải một thứ): phần đầu là chữ lớn, phần sau là dòng dưới, giữ
+ *   nguyên chữ ("Thân trên: ngực, lưng" → "Thân trên" / "ngực, lưng").
+ * - Không thì chữ lớn là "Buổi" và chữ cái theo vị trí buổi trong lịch (`position` đếm từ 0: A, B, C…, như mẫu lịch và tên
+ *   buổi Claude hay đặt; không dùng số để khỏi lẫn với "buổi 7/18" ngay trên), dòng dưới là cả tên, viết hoa chữ đầu
+ *   ("Thứ Hai: ngực, vai giữa, tay sau" → "Buổi A" / "Ngực, vai giữa, tay sau").
+ * Tiêu đề cho trình đọc màn hình vẫn là tên đầy đủ (HomNayScreen).
+ */
+export function dayHero(name: string, position: number): DayHero {
+  // NFC: tên dán từ nơi khác có thể ở dạng tách dấu, khi đó "Thứ Hai" không khớp mẫu thứ.
+  const full = name.normalize('NFC').trim();
+  if (chars(full) <= BIG_DAY_NAME_CHARS) return { big: full, line: null };
+  const rest = full.replace(WEEKDAY_PREFIX, '').trim() || full;
+  if (chars(rest) <= BIG_DAY_NAME_CHARS) return { big: upperFirst(rest), line: null };
+  const m = HEAD_SPLIT.exec(rest);
+  if (m && m.index > 0) {
+    const head = rest.slice(0, m.index).trim();
+    const tail = rest.slice(m.index + m[0].length).trim();
+    if (tail && chars(head) <= BIG_DAY_NAME_CHARS && !WEEKDAY_ONLY.test(head)) return { big: head, line: tail };
+  }
+  const n = Number.isInteger(position) && position >= 0 ? position : 0;
+  const label = n < 26 ? String.fromCharCode(65 + n) : String(n + 1);
+  return { big: `Buổi ${label}`, line: upperFirst(rest) };
 }
 
 /** Chữ cái đầu của tên bài, viết hoa, cho ô hình khi bài không có hình. */
@@ -208,10 +250,7 @@ export function todayState(plan: Pick<Plan, 'schedule'>, sessions: readonly Sess
  */
 export function dayTitle(date: string, dayName: string): string {
   const head = WEEKDAYS_VI[weekday(date)];
-  const rest = dayName
-    .trim()
-    .replace(/^(thứ\s+(hai|ba|tư|năm|sáu|bảy)|chủ\s+nhật|t[2-7]|cn)(?=$|[\s:,.–-])\s*[:,.–-]?\s*/iu, '')
-    .trim();
+  const rest = dayName.normalize('NFC').trim().replace(WEEKDAY_PREFIX, '').trim();
   if (!rest) return head;
   const lower = rest.length > 1 && rest[1] === rest[1].toLocaleUpperCase('vi') && rest[1] !== rest[1].toLocaleLowerCase('vi') ? rest : rest[0].toLocaleLowerCase('vi') + rest.slice(1);
   return `${head}: ${lower}`;

@@ -27,7 +27,7 @@ import {
   type Session,
   type SetLog,
 } from './types';
-import { estimateMinutes } from './view';
+import { BIG_DAY_NAME_CHARS, estimateMinutes } from './view';
 
 /** Ví dụ đúng định dạng, đưa nguyên văn vào lời nhờ: cách chặn lỗi định dạng tốt nhất. */
 export const EXAMPLE_JSON = `{
@@ -191,6 +191,7 @@ export function buildPrompt(catalog: readonly Pick<CatalogEntry, 'id' | 'name' |
     `- items: sets là số nguyên từ 1 đến ${LIMITS.sets}. reps là [đáy, đỉnh], số nguyên từ 1 đến 100, đáy không lớn hơn đỉnh; hoặc sec là số giây nguyên từ 5 đến 600 với bài giữ tư thế; chỉ ghi đúng một trong hai. load là mức khởi đầu theo unit của bài (số không âm). Bài chưa biết mức: load null và thêm vào cues ý "${FIND_LOAD_CUE}"; Orbit sẽ hỏi mức khi tập. restSec là số giây nghỉ nguyên từ 0 đến 600.`,
     '- weekdays: 1 là thứ Hai, 7 là Chủ nhật; số phần tử bằng daysPerWeek.',
     '- days: mỗi phần tử là một buổi tập. Ứng dụng đi lần lượt qua các buổi theo thứ tự rồi quay vòng, mỗi tuần tập daysPerWeek buổi.',
+    `- name của buổi: tên ngắn tối đa ${BIG_DAY_NAME_CHARS} ký tự (ví dụ "Thân trên", "Đẩy", "Buổi A"), vì app in tên này bằng chữ rất lớn. Muốn ghi nhóm cơ thì thêm sau dấu hai chấm (phần trước dấu hai chấm vẫn tối đa ${BIG_DAY_NAME_CHARS} ký tự), app in phần sau ở dòng dưới: "Thân trên: ngực, lưng". Không mở đầu bằng thứ trong tuần: tiến độ đếm theo số buổi nên buổi có thể rơi vào thứ khác.`,
     '- notes (không bắt buộc): một đoạn ghi chú chung cho cả chu kỳ, dưới 500 ký tự. Lưu ý sức khỏe dài hơn ba câu thì viết vào đây, không viết vào title hay cues.',
     today && monday
       ? `- startDate: ngày có thật, dạng YYYY-MM-DD. Hôm nay là ${weekdayName(today)} ${today}; ghi thứ Hai tới (${monday}), hoặc hôm nay nếu tôi muốn bắt đầu ngay.`

@@ -22,6 +22,7 @@ import {
   prefillLogs,
   readPlans,
   readSessions,
+  restoreSession,
   saveSetup,
   savePlan,
   sealEnvelope,
@@ -255,6 +256,105 @@ describe('buổi tập', () => {
     // Buổi đang tập không xóa bằng lệnh này; id lạ không đổi gì.
     expect(deleteSession(cur, 's3')).toBe(cur);
     expect(deleteSession(cur, 'khac')).toBe(cur);
+  });
+});
+
+describe('hoàn tác xóa buổi (restoreSession)', () => {
+  const today = '2026-12-01';
+  /** Lịch có `n` buổi đã xong s1…sn, buổi k bắt đầu lúc k×100. `start`/`save`: bắt đầu (và lưu) buổi kế tiếp trên `x`. */
+  function done(n: number) {
+    const { d, planId } = withPlan();
+    const p = activePlanOf(d)!.plan;
+    const start = (x: HealthData, id: string, at: number) =>
+      startSession(x, { planId, next: nextSession(p, sessionsOf(x, planId), { kind: 'khỏe' }, today), readiness: { kind: 'khỏe' }, today }, id, at).data;
+    const save = (x: HealthData, id: string, at: number) => finishSession(start(x, id, at), id, undefined, at + 50).data;
+    let data = d;
+    for (let k = 1; k <= n; k++) data = save(data, `s${k}`, k * 100);
+    return { data, planId, start, save, next: (x: HealthData) => nextSession(p, sessionsOf(x, planId), { kind: 'khỏe' }, today).index };
+  }
+  const byId = (x: HealthData, id: string): Session => x.sessions.find((s) => s.id === id)!;
+
+  it('xóa không đánh số lại buổi nào; xóa rồi đưa lại thì kho y như trước, kể cả thứ tự trong danh sách', () => {
+    const { data, next } = done(3);
+    for (const id of ['s3', 's2', 's1']) {
+      const gone = deleteSession(data, id);
+      expect(gone.sessions.map((s) => s.index)).toEqual(data.sessions.filter((s) => s.id !== id).map((s) => s.index));
+      const r = restoreSession(gone, byId(data, id));
+      expect(r.ok).toBe(true);
+      expect(r.data).toEqual(data);
+    }
+    // Xóa buổi cuối lùi tiến độ một buổi; đưa lại thì tiến độ về như cũ.
+    const gone = deleteSession(data, 's3');
+    expect(next(gone)).toBe(2);
+    expect(next(restoreSession(gone, byId(data, 's3')).data)).toBe(3);
+  });
+
+  it('id đã có (chạm Hoàn tác hai lần): không đổi gì, vẫn báo có', () => {
+    const { data } = done(2);
+    const r = restoreSession(data, byId(data, 's2'));
+    expect(r).toEqual({ data, ok: true });
+    expect(r.data).toBe(data);
+  });
+
+  it('lịch đã bị xóa: không đưa lại', () => {
+    const { data, planId } = done(2);
+    const gone = deletePlan(deleteSession(data, 's2'), planId);
+    const r = restoreSession(gone, byId(data, 's2'));
+    expect(r.ok).toBe(false);
+    expect(r.data).toBe(gone);
+  });
+
+  it('buổi lưu sau lúc xóa đã lấy đúng thứ tự đó: buổi mới thắng, không đưa lại, không có hai buổi cùng thứ tự', () => {
+    const x = done(3);
+    // Xóa buổi cuối: buổi kế tiếp lấy lại thứ tự 2, và được lưu trước khi chạm Hoàn tác (cửa sổ khác).
+    const withNew = x.save(deleteSession(x.data, 's3'), 's4', 1000);
+    expect(byId(withNew, 's4').index).toBe(2);
+    const r = restoreSession(withNew, byId(x.data, 's3'));
+    expect(r.ok).toBe(false);
+    expect(r.data).toBe(withNew);
+    expect(sessionsOf(r.data, x.planId).map((s) => `${s.id}:${s.index}`)).toEqual(['s1:0', 's2:1', 's4:2']);
+  });
+
+  it('đã có sẵn một bản ẩn cùng thứ tự (bắt đầu trước) từ trước lúc xóa: vẫn đưa lại được buổi đã xóa', () => {
+    const x = done(2);
+    // Dữ liệu cũ: s0 cùng thứ tự với s2 nhưng bắt đầu trước, là bản ẩn; xóa s2 thì s0 hiện ra, Hoàn tác phải đưa s2 về.
+    const hidden: Session = { ...byId(x.data, 's2'), id: 's0', startedAt: 150, finishedAt: 160 };
+    const data = { ...x.data, sessions: [...x.data.sessions, hidden] };
+    const r = restoreSession(deleteSession(data, 's2'), byId(x.data, 's2'));
+    expect(r.ok).toBe(true);
+    expect(r.data.sessions.map((s) => s.id).sort()).toEqual(['s0', 's1', 's2']);
+  });
+
+  it('buổi bắt đầu sau lúc xóa (còn đang tập) ở đúng thứ tự đó: cũng không đưa lại', () => {
+    const x = done(3);
+    const cur = x.start(deleteSession(x.data, 's3'), 's4', 1000);
+    expect(cur.current?.index).toBe(2);
+    const r = restoreSession(cur, byId(x.data, 's3'));
+    expect(r.ok).toBe(false);
+    expect(r.data).toBe(cur);
+  });
+
+  it('buổi khác thứ tự lưu sau lúc xóa không cản: đưa lại về đúng chỗ, các màn vẫn xếp theo thứ tự rồi giờ bắt đầu', () => {
+    const x = done(3);
+    const s2 = byId(x.data, 's2');
+    // Xóa buổi giữa (thứ tự 1): buổi kế tiếp vẫn là thứ tự 3, lưu xong rồi mới Hoàn tác.
+    const gone = deleteSession(x.data, 's2');
+    expect(x.next(gone)).toBe(3);
+    const saved = x.save(gone, 's4', 1000);
+    const r = restoreSession(saved, s2);
+    expect(r.ok).toBe(true);
+    expect(sessionsOf(r.data, x.planId).map((s) => `${s.id}:${s.index}`)).toEqual(['s1:0', 's2:1', 's3:2', 's4:3']);
+    // Trong danh sách lưu, buổi đưa lại nằm trước buổi đầu tiên bắt đầu sau nó.
+    expect(r.data.sessions.map((s) => s.id)).toEqual(['s1', 's2', 's3', 's4']);
+    expect(byId(r.data, 's2')).toEqual(s2);
+    expect(x.next(r.data)).toBe(4);
+  });
+
+  it('buổi không phải buổi đã xong hay hỏng: lỗi dữ liệu, kho không đổi', () => {
+    const { data } = done(1);
+    const s1 = byId(data, 's1');
+    expect(() => restoreSession(data, { ...s1, id: 'x', status: 'đang tập' })).toThrow(HealthDataError);
+    expect(() => restoreSession(data, { ...s1, id: 'y', date: 'hôm qua' })).toThrow(HealthDataError);
   });
 });
 

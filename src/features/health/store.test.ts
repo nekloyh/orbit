@@ -249,11 +249,43 @@ describe('kho localStorage', () => {
     expect(createLocalHealthStore(storage).sessions(plan.id).map((s) => s.id)).toEqual(before.slice(0, -1).map((s) => s.id));
   });
 
+  it('hoàn tác xóa buổi: đưa lại đúng buổi đó, chỉ ghi khóa các buổi đã xong; chạm hai lần không thêm bản sao', async () => {
+    const { storage, store } = setup();
+    await seedDemo(TODAY, store);
+    const plan = store.activePlan()!;
+    const exported = store.exportAll();
+    const gone = store.sessions(plan.id)[1];
+    await store.deleteSession(gone.id);
+    storage.writes.clear();
+    // Hai lệnh liền nhau đi qua hàng đợi ghi: lệnh sau thấy buổi đã có, không ghi gì.
+    const [a, b] = await Promise.all([store.restoreSession(gone), store.restoreSession(gone)]);
+    expect([a, b]).toEqual([true, true]);
+    expect([...storage.writes.keys()]).toEqual([`${HEALTH_KEY_PREFIX}sessions`]);
+    expect(store.exportAll()).toEqual(exported);
+    expect(createLocalHealthStore(storage).exportAll()).toEqual(exported);
+  });
+
+  it('hoàn tác xóa buổi cuối sau khi buổi kế tiếp đã bắt đầu ở đúng chỗ đó: không đưa lại, không ghi gì', async () => {
+    const { storage, store } = setup();
+    await seedDemo(TODAY, store);
+    const plan = store.activePlan()!;
+    const last = store.sessions(plan.id).at(-1)!;
+    await store.deleteSession(last.id);
+    const h = store.sessions(plan.id);
+    await store.startSession(plan.id, nextSession(plan.plan, h, { kind: 'khỏe' }, TODAY), { kind: 'khỏe' }, TODAY);
+    expect(store.currentSession()?.index).toBe(last.index);
+    storage.writes.clear();
+    expect(await store.restoreSession(last)).toBe(false);
+    expect(storage.writes.size).toBe(0);
+    expect(store.sessions(plan.id).filter((s) => s.index === last.index)).toHaveLength(1);
+  });
+
   it('xóa sạch', async () => {
     const { storage, store } = setup();
     await seedDemo(TODAY, store);
     storage.setItem('orbit.healthEarly', `${TODAY}|5`);
     storage.setItem('orbit.healthPainLater', `${TODAY}|gối`);
+    storage.setItem('orbit.healthRest', JSON.stringify({ sessionId: 's', endsAt: 1, total: 60 }));
     await store.clearAll();
     expect(storage.map.size).toBe(0);
     expect(store.plans()).toEqual([]);

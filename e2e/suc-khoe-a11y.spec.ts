@@ -150,34 +150,38 @@ test('− và + của hiệp hiện tại: mỗi nút có vùng chạm 44 × 44 
   await page.getByTestId('set-stepper-0').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   // Màn Đang tập trượt vào từ phải (anim-page-in): đo khi còn trượt thì hàng lệch sang phải, một phần ra ngoài màn.
   await settle(page);
-  // Đo bằng elementFromPoint: nút nào nhận cú chạm ở từng điểm trên hàng, từ mép phải ô Mức tới mép trái ✓.
-  const spans = await page.evaluate(() => {
-    const ids = ['set-load-0', 'set-minus-0', 'set-reps-0', 'set-plus-0', 'set-tick-0'];
-    const els = ids.map((id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!);
-    const minus = els[1].getBoundingClientRect();
-    const y = minus.top + minus.height / 2;
-    const out: Record<string, [number, number]> = {};
-    for (let x = Math.floor(els[0].getBoundingClientRect().left); x <= Math.ceil(els[4].getBoundingClientRect().right); x += 0.5) {
-      const hit = document.elementFromPoint(x, y)?.closest('button');
-      const i = hit ? els.indexOf(hit) : -1;
-      if (i < 0) continue;
-      const id = ids[i];
-      const cur = out[id];
-      out[id] = cur ? [Math.min(cur[0], x), Math.max(cur[1], x)] : [x, x];
+  // Đo lại tới khi đúng (tối đa 5 giây): WebKit trong container đôi khi còn dịch hàng vài px sau khi hiệu ứng báo xong, đo một lần
+  // thì có lượt nút ✓ chỉ còn 34 px trong màn. Ngưỡng không nới: hàng đứng yên thì mỗi nút đủ 44 px.
+  await expect(async () => {
+    // Đo bằng elementFromPoint: nút nào nhận cú chạm ở từng điểm trên hàng, từ mép phải ô Mức tới mép trái ✓.
+    const spans = await page.evaluate(() => {
+      const ids = ['set-load-0', 'set-minus-0', 'set-reps-0', 'set-plus-0', 'set-tick-0'];
+      const els = ids.map((id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!);
+      const minus = els[1].getBoundingClientRect();
+      const y = minus.top + minus.height / 2;
+      const out: Record<string, [number, number]> = {};
+      for (let x = Math.floor(els[0].getBoundingClientRect().left); x <= Math.ceil(els[4].getBoundingClientRect().right); x += 0.5) {
+        const hit = document.elementFromPoint(x, y)?.closest('button');
+        const i = hit ? els.indexOf(hit) : -1;
+        if (i < 0) continue;
+        const id = ids[i];
+        const cur = out[id];
+        out[id] = cur ? [Math.min(cur[0], x), Math.max(cur[1], x)] : [x, x];
+      }
+      return { spans: out, height: minus.height };
+    });
+    expect(spans.height).toBeGreaterThanOrEqual(44);
+    // Mỗi nút là một hộp thật rộng 44 px. Lấy mẫu mỗi 0,5 px nên số đo lệch được tối đa 0,5 px, không hơn.
+    for (const id of ['set-minus-0', 'set-reps-0', 'set-plus-0', 'set-tick-0']) {
+      expect(spans.spans[id], id).toBeDefined();
+      const [a, b] = spans.spans[id];
+      expect(b - a + 0.5, id).toBeGreaterThanOrEqual(43.5);
+      expect(await page.getByTestId(id).evaluate((el) => el.getBoundingClientRect().width), id).toBeGreaterThanOrEqual(44);
     }
-    return { spans: out, height: minus.height };
-  });
-  expect(spans.height).toBeGreaterThanOrEqual(44);
-  // Mỗi nút là một hộp thật rộng 44 px. Lấy mẫu mỗi 0,5 px nên số đo lệch được tối đa 0,5 px, không hơn.
-  for (const id of ['set-minus-0', 'set-reps-0', 'set-plus-0', 'set-tick-0']) {
-    expect(spans.spans[id], id).toBeDefined();
-    const [a, b] = spans.spans[id];
-    expect(b - a + 0.5, id).toBeGreaterThanOrEqual(43.5);
-    expect(await page.getByTestId(id).evaluate((el) => el.getBoundingClientRect().width), id).toBeGreaterThanOrEqual(44);
-  }
-  // Các vùng nối tiếp nhau, không chồng: mép phải vùng này nhỏ hơn mép trái vùng sau.
-  const order = ['set-load-0', 'set-minus-0', 'set-reps-0', 'set-plus-0', 'set-tick-0'];
-  for (let i = 1; i < order.length; i++) expect(spans.spans[order[i - 1]][1]).toBeLessThan(spans.spans[order[i]][0]);
+    // Các vùng nối tiếp nhau, không chồng: mép phải vùng này nhỏ hơn mép trái vùng sau.
+    const order = ['set-load-0', 'set-minus-0', 'set-reps-0', 'set-plus-0', 'set-tick-0'];
+    for (let i = 1; i < order.length; i++) expect(spans.spans[order[i - 1]][1]).toBeLessThan(spans.spans[order[i]][0]);
+  }).toPass({ timeout: 5_000 });
 
   await page.getByTestId('set-plus-0').click();
   await expect(reps).toHaveAttribute('aria-label', 'Hiệp 1, 16 lần. Chạm để sửa');

@@ -6,8 +6,15 @@
  *
  * Đồng hồ là một kho nhỏ ngoài React (createRestTimer): kiểm giờ 4 lần mỗi giây nhưng chỉ báo khi số giây hiện ra đổi, và chỉ
  * viên nghỉ (RestPill, qua useRestState) nghe kho. Màn Đang tập giữ đồng hồ (useRestTimer) mà không vẽ lại theo từng nhịp.
+ *
+ * Tải lại trang không mất giờ nghỉ (M-34): iOS hay tắt app web đang chạy nền (chuyển sang nghe nhạc lúc nghỉ). Lần nghỉ đang
+ * chạy được nhớ ở `orbit.healthRest` (`{ sessionId, endsAt, total }`, ngoài kho Sức khỏe, không vào file xuất, Xóa toàn bộ dữ
+ * liệu thì xóa). Màn Đang tập mở lại cho đúng buổi đó: còn giờ thì đếm tiếp; đã hết dưới 10 phút thì vào thẳng viên "Nghỉ quá"
+ * (không nháy, không bíp, không đọc: người dùng đang không nhìn); lâu hơn thì quên. Quên khi ẩn lời báo, Bỏ qua, xong hay bỏ
+ * buổi; tích hiệp mới thì ghi đè.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { UI_KEYS } from '../store';
 
 type AudioCtor = typeof AudioContext;
 
@@ -97,8 +104,68 @@ const TICK_MS = 250;
 /** Dải "Hết giờ nghỉ" (nhấp nháy 3 lần) dài bấy nhiêu, rồi thành viên "Nghỉ quá". */
 const OVER_MS = 3000;
 
-export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVisible }): RestTimer {
+/** Lần nghỉ đang chạy, nhớ qua lần tải lại trang. `total`: số giây của lần nghỉ (kể cả +30 giây), để nhận ra số hỏng. */
+export interface SavedRest {
+  sessionId: string;
+  endsAt: number;
+  total: number;
+}
+
+/** Nơi nhớ lần nghỉ; test thay bằng bản giả. `read` trả thứ đã ghi (chưa kiểm), `write(null)` là quên. */
+export interface RestMemory {
+  read: () => unknown;
+  write: (rest: SavedRest | null) => void;
+}
+
+/** Hết giờ đã lâu hơn chừng này lúc mở lại màn thì quên luôn, không hiện "Nghỉ quá". */
+export const RESTORE_OVERTIME_MS = 10 * 60_000;
+/** Lần nghỉ dài nhất chấp nhận khi đọc lại (lịch cho nghỉ tới 600 giây): số lớn hơn là dữ liệu hỏng. */
+const MAX_SAVED_REST_SEC = 3600;
+
+/**
+ * Lần nghỉ đã nhớ còn dùng được cho buổi `sessionId` lúc `now` không: `count` (còn giờ, đếm tiếp tới `endsAt`), `over` (đã hết
+ * dưới 10 phút: vào thẳng "Nghỉ quá") hay null (khác buổi, hỏng, hết quá lâu, hay còn nhiều giờ hơn chính lần nghỉ đó: giờ máy
+ * bị chỉnh lùi). Thuần, không đọc giờ hay bộ nhớ.
+ */
+export function restoreRest(saved: unknown, sessionId: string, now: number): { kind: 'count' | 'over'; rest: SavedRest } | null {
+  if (typeof saved !== 'object' || saved === null) return null;
+  const { sessionId: id, endsAt, total } = saved as Record<string, unknown>;
+  if (id !== sessionId || typeof endsAt !== 'number' || !Number.isFinite(endsAt) || typeof total !== 'number' || !Number.isFinite(total) || total <= 0 || total > MAX_SAVED_REST_SEC) return null;
+  const rest: SavedRest = { sessionId, endsAt, total };
+  if (now < endsAt) return endsAt - now <= total * 1000 ? { kind: 'count', rest } : null;
+  return now - endsAt < RESTORE_OVERTIME_MS ? { kind: 'over', rest } : null;
+}
+
+/** Nhớ ở localStorage (`UI_KEYS.rest`). Trình duyệt chặn lưu trữ thì thôi: đồng hồ vẫn chạy trong lần mở này. */
+export const localRestMemory: RestMemory = {
+  read() {
+    try {
+      const raw = localStorage.getItem(UI_KEYS.rest);
+      return raw === null ? null : (JSON.parse(raw) as unknown);
+    } catch {
+      return null;
+    }
+  },
+  write(rest) {
+    try {
+      if (rest) localStorage.setItem(UI_KEYS.rest, JSON.stringify(rest));
+      else localStorage.removeItem(UI_KEYS.rest);
+    } catch {
+      /* bị chặn hay đầy: không nhớ được qua lần tải lại, vậy thôi */
+    }
+  },
+};
+
+/** Đồng hồ nhớ lần nghỉ của một buổi: `memory` là nơi nhớ, `sessionId` là buổi đang mở. */
+export interface RestPersist {
+  sessionId: string;
+  memory: RestMemory;
+}
+
+export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVisible }, persist?: RestPersist): RestTimer {
   let endAt: number | null = null;
+  /** Số giây của lần nghỉ đang đếm (kể cả +30 giây), chỉ để ghi nhớ. */
+  let total = 0;
   /** Giờ kết thúc của lần nghỉ vừa hết, còn giữ khi đang báo hết giờ (dải hay "Nghỉ quá"); null khi không báo. */
   let endedAt: number | null = null;
   /** Lúc dải "Hết giờ nghỉ" lặng thành "Nghỉ quá" (tính từ lúc app thấy hết giờ, kể cả khi màn vừa mở khóa). */
@@ -158,6 +225,36 @@ export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVis
     if (tick === undefined) tick = setInterval(check, TICK_MS);
     if (!offVisible) offVisible = env.onVisible(check);
   };
+  const remember = () => {
+    if (persist && endAt !== null) persist.memory.write({ sessionId: persist.sessionId, endsAt: endAt, total });
+  };
+  const forget = () => persist?.memory.write(null);
+  /**
+   * Màn vừa mở mà không có gì đang đếm hay đang báo: lấy lại lần nghỉ đã nhớ của buổi này (tải lại trang, mở lại màn). Đã hết
+   * giờ thì vào thẳng "Nghỉ quá": `calmAt` 0 nên không có dải, không bíp, không rung, vùng đọc không nhận chữ.
+   */
+  const restore = () => {
+    if (!persist || endAt !== null || endedAt !== null) return;
+    const saved = persist.memory.read();
+    if (saved === null || saved === undefined) return;
+    const r = restoreRest(saved, persist.sessionId, Date.now());
+    if (!r) {
+      forget();
+      return;
+    }
+    if (r.kind === 'count') {
+      endAt = r.rest.endsAt;
+      total = r.rest.total;
+      // Bíp lúc hết giờ cần âm thanh tạo sau một cú chạm; Chrome cho dùng nếu trang đã được chạm (Tiếp tục buổi), iOS thì
+      // không phát được và còn rung, dải chữ.
+      if (!audio) audio = env.makeAudio();
+    } else {
+      endedAt = r.rest.endsAt;
+      calmAt = 0;
+    }
+    check();
+    startTicking();
+  };
 
   return {
     begin(sec) {
@@ -168,25 +265,31 @@ export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVis
         /* bỏ qua */
       }
       clearEnded();
-      endAt = Date.now() + Math.max(1, sec) * 1000;
+      total = Math.max(1, sec);
+      endAt = Date.now() + total * 1000;
+      remember();
       check();
       startTicking();
     },
     add(sec) {
       if (endAt === null) return;
       endAt += sec * 1000;
+      total += sec;
+      remember();
       check();
     },
     skip() {
       endAt = null;
       clearEnded();
       stopTicking();
+      forget();
       set(IDLE);
     },
     dismiss() {
       if (endAt !== null || endedAt === null) return;
       clearEnded();
       stopTicking();
+      forget();
       set(IDLE);
     },
     subscribe(fn) {
@@ -198,7 +301,8 @@ export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVis
       if (endAt !== null) {
         check();
         startTicking();
-      }
+      } else restore();
+      // Màn đóng không quên lần nghỉ: đóng bằng ✕ rồi mở lại (hay StrictMode gắn hai lần) thì lấy lại từ chỗ nhớ.
       return () => {
         stopTicking();
         clearEnded();
@@ -210,9 +314,12 @@ export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVis
   };
 }
 
-/** Đồng hồ nghỉ của màn Đang tập: một đối tượng cố định suốt đời màn, gọi begin/add/skip không làm màn vẽ lại. */
-export function useRestTimer(): RestTimer {
-  const [timer] = useState(() => createRestTimer());
+/**
+ * Đồng hồ nghỉ của màn Đang tập cho buổi `sessionId`: một đối tượng cố định suốt đời màn, gọi begin/add/skip không làm màn vẽ
+ * lại. Lần nghỉ nhớ ở localStorage; buổi khác mở màn thì lần nghỉ cũ bị quên.
+ */
+export function useRestTimer(sessionId: string): RestTimer {
+  const [timer] = useState(() => createRestTimer(undefined, { sessionId, memory: localRestMemory }));
   useEffect(() => timer.attach(), [timer]);
   return timer;
 }

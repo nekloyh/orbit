@@ -3,11 +3,11 @@
  * B-05: trang ít dùng (cài đặt, sao lưu kèm Zod, kế hoạch, tổng kết, vay nợ, quỹ, ví) tách thành gói riêng.
  * Mọi gói đều nằm trong bộ nhớ offline của service worker.
  */
-import { type ComponentType, Suspense, lazy, useEffect } from 'react';
+import { type ComponentType, type ReactNode, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
-import { useHoldBackground } from '../ui/inert';
-import { type PageRoute, type SheetRoute, useUI } from './ui';
+import { LAYER, holdLayer, returnFocusLater, useHoldBackground } from '../ui/inert';
+import { type PageRoute, type SheetRoute, UNDO_FAILED, useUI } from './ui';
 
 const LOADERS = {
   // Màn Ghi (lớn nhất trong gói chính cũ): tách gói riêng để khởi động nhẹ hơn, tải sẵn đầu tiên khi app rảnh.
@@ -91,6 +91,31 @@ const NewGoalSheet = named(LOADERS.newGoal, 'NewGoalSheet');
 const ProfileSheet = named(LOADERS.profile, 'ProfileSheet');
 const TrackerSheet = named(LOADERS.profile, 'TrackerSheet');
 const MonthSheet = named(LOADERS.month, 'MonthSheet');
+
+/**
+ * Gốc lớp (src/ui/inert.ts) cho màn vẽ tại chỗ, không qua cổng: màn Ghi và Hết vòng. Khung `contents` không thêm hộp nào vào bố
+ * cục. Mở thì trang chồng, bảng và nền bên dưới trơ (Hết vòng z 45 hiện khi đang có bảng thì bảng cũng trơ). Đăng ký trong hiệu
+ * ứng như bảng trượt: lúc gỡ, màn đã ra khỏi trang. Đóng thì tiêu điểm về nút đã mở (lấy lúc vẽ lần đầu), như bảng trượt: nút
+ * trên trang chồng (Chuyển ví ở trang Ví) mất tiêu điểm vì trang trơ suốt lúc màn Ghi mở.
+ */
+function LayerBox({ level, children }: { level: number; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const release = holdLayer(el, level);
+    return () => {
+      release();
+      returnFocusLater(opener);
+    };
+  }, [level, opener]);
+  return (
+    <div className="contents" ref={box}>
+      {children}
+    </div>
+  );
+}
 
 /**
  * Tải sẵn các gói trang nhỏ khi app rảnh (sau lần vẽ đầu) để lần mở đầu không chờ; lỗi thì bỏ qua, mở trang sẽ tải lại.
@@ -197,7 +222,9 @@ function ToastView() {
   // Màn Thêm đang mở thì thông báo che bàn phím số: chỉ hiện thông báo lỗi của chính màn Thêm.
   if (!toast || (adding && !toast.keep)) return null;
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 z-50 px-4" style={{ bottom: 'calc(var(--nav-bottom) + 66px)' }}>
+    // data-inert-keep: thông báo nằm trên mọi lớp (z 50) và chạm được cả khi bảng đang mở, nên không trơ theo lớp: trình đọc màn
+    // hình vẫn đọc "Đã lưu", và "Hoàn tác" vẫn tới được như với người nhìn thấy (src/ui/inert.ts).
+    <div className="pointer-events-none fixed inset-x-0 z-50 px-4" style={{ bottom: 'calc(var(--nav-bottom) + 66px)' }} data-inert-keep="">
       <div
         key={toast.id}
         role="status"
@@ -213,8 +240,7 @@ function ToastView() {
             onClick={async () => {
               const undo = toast.undo;
               hideToast();
-              await undo?.();
-              showToast({ text: 'Đã hoàn tác' });
+              if ((await undo?.()) !== UNDO_FAILED) showToast({ text: 'Đã hoàn tác' });
             }}
           >
             Hoàn tác
@@ -229,19 +255,21 @@ function ToastView() {
 export function Overlays() {
   const { add, closeAdd, pages, pop, sheet, closeSheet, round, setRound } = useUI();
   usePrefetchPages();
-  // Màn Ghi, trang chồng (kể cả màn Đang tập) và Hết vòng che kín tab: nền trơ để VoiceOver và Tab không lọt ra sau.
-  // Bảng trượt (gồm bảng mở bằng route ở dưới) tự giữ nền trong src/ui/Sheet.tsx.
-  useHoldBackground(add !== null || pages.length > 0 || round !== null);
+  // Trang chồng (kể cả màn Đang tập) che kín tab: nền trơ để VoiceOver và Tab không lọt ra sau. Màn Ghi, Hết vòng (khung lớp ở
+  // dưới) và bảng trượt (src/ui/Sheet.tsx) là lớp: mở là nền trơ, cùng với mọi thứ khác bên dưới lớp.
+  useHoldBackground(pages.length > 0);
   return (
     <>
       {/* Màn Thêm (z 35) nằm trên các trang (z 30): trang Ví mở được màn Chuyển ví. */}
       {/* Mở màn Thêm cho việc khác trong lúc màn đang mở (ví dụ nút "Sửa" của thông báo): vẽ lại từ đầu để điền sẵn đúng việc. */}
       {add && (
-        <ChunkBoundary key={JSON.stringify(add)} onClose={closeAdd}>
-          <Suspense fallback={null}>
-            <AddScreen route={add} onClose={closeAdd} />
-          </Suspense>
-        </ChunkBoundary>
+        <LayerBox level={LAYER.add}>
+          <ChunkBoundary key={JSON.stringify(add)} onClose={closeAdd}>
+            <Suspense fallback={null}>
+              <AddScreen route={add} onClose={closeAdd} />
+            </Suspense>
+          </ChunkBoundary>
+        </LayerBox>
       )}
       {pages.map((p, i) => (
         <ChunkBoundary key={`${i}-${p.name}`} onClose={pop}>
@@ -259,11 +287,13 @@ export function Overlays() {
       )}
       {/* Hết vòng (z 45) che cả thanh tab: khoảnh khắc đầu tháng, một nút đi tiếp. */}
       {round && (
-        <ChunkBoundary key={round} onClose={() => setRound(null)}>
-          <Suspense fallback={null}>
-            <RoundScreen month={round} onDone={() => setRound(null)} />
-          </Suspense>
-        </ChunkBoundary>
+        <LayerBox level={LAYER.round}>
+          <ChunkBoundary key={round} onClose={() => setRound(null)}>
+            <Suspense fallback={null}>
+              <RoundScreen month={round} onDone={() => setRound(null)} />
+            </Suspense>
+          </ChunkBoundary>
+        </LayerBox>
       )}
       <ToastView />
     </>

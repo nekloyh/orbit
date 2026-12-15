@@ -29,10 +29,12 @@ const KEYS = {
   setups: 'orbit.health.setups',
 } as const satisfies Record<keyof HealthData, string>;
 /**
- * Cờ của màn Hôm nay, ngoài kho Sức khỏe (không đặt dưới `orbit.health.` để kho không coi là dữ liệu, không vào file xuất):
- * "Tập sớm" (`ngày|số buổi`) và "Để sau" của thẻ đau (`ngày|vùng`). Xóa toàn bộ dữ liệu thì xóa cả hai.
+ * Cờ giao diện, ngoài kho Sức khỏe (không đặt dưới `orbit.health.` để kho không coi là dữ liệu, không vào file xuất):
+ * "Tập sớm" (`ngày|số buổi`) và "Để sau" của thẻ đau (`ngày|vùng`) của màn Hôm nay; lần nghỉ đang chạy của màn Đang tập
+ * (`{ sessionId, endsAt, total }`, session/useRestTimer.ts), để tải lại trang giữa giờ nghỉ không mất đồng hồ.
+ * Xóa toàn bộ dữ liệu thì xóa cả ba.
  */
-export const UI_KEYS = { early: 'orbit.healthEarly', painLater: 'orbit.healthPainLater' } as const;
+export const UI_KEYS = { early: 'orbit.healthEarly', painLater: 'orbit.healthPainLater', rest: 'orbit.healthRest' } as const;
 type Part = keyof typeof KEYS;
 const PARTS = Object.keys(KEYS) as Part[];
 /**
@@ -115,6 +117,11 @@ export interface HealthStore {
   discardSession(id: string): Promise<void>;
   /** Xóa một buổi đã xong (Nhật ký buổi → Xóa buổi này). Buổi đang tập thì dùng discardSession. */
   deleteSession(id: string): Promise<void>;
+  /**
+   * Hoàn tác deleteSession: đưa lại đúng buổi đã xóa (luật ở storeCore.restoreSession). Trả true khi buổi có trong kho sau lệnh
+   * (vừa đưa lại, hay vốn còn đó); false khi không đưa lại được: lịch đã bị xóa, hay chỗ của buổi đã có một buổi khác.
+   */
+  restoreSession(session: Session): Promise<boolean>;
 
   /** Cân nặng, mới nhất trước. */
   metrics(): BodyMetric[];
@@ -327,6 +334,14 @@ export function createLocalHealthStore(
     },
     discardSession: (id) => enqueue(() => commit(core.discardSession(d(), id), ['current'])),
     deleteSession: (id) => enqueue(() => commit(core.deleteSession(d(), id), ['sessions'])),
+    restoreSession(session) {
+      const input = copy(session);
+      return enqueue(() => {
+        const r = core.restoreSession(d(), input);
+        if (r.data !== d()) commit(r.data, ['sessions']);
+        return r.ok;
+      });
+    },
 
     metrics: () => core.sortedMetrics(d()),
     addMetric(input) {

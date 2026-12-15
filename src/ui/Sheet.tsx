@@ -4,10 +4,7 @@ import { Button } from './controls';
 import { useDragDismiss } from './gestures';
 import { useBackClose } from '../app/backStack';
 import { Icon } from './Icon';
-import { holdBackground, isTextEntry } from './inert';
-
-/** Bảng đang mở, bảng mở sau cùng ở cuối: chỉ bảng trên cùng giữ phím Tab. */
-const openPanels: HTMLElement[] = [];
+import { LAYER, holdLayer, isTopLayer, returnFocusLater } from './inert';
 
 const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]';
 
@@ -21,19 +18,21 @@ function tabbables(root: HTMLElement): HTMLElement[] {
 /**
  * Tiêu điểm của bảng (v0.17.2): mở thì tiêu điểm vào khung bảng (trừ khi phần bên trong đã tự focus một ô, như ô tên có
  * autoFocus), Tab và Shift+Tab đi vòng trong bảng trên cùng, đóng thì về lại nút đã mở bảng. Khung bảng nhận tiêu điểm chứ
- * không phải nút đầu tiên: focus() vào ô số là bật bàn phím Android và chọn hết chữ. Nền (tab, thanh tab) trơ suốt lúc mở.
+ * không phải nút đầu tiên: focus() vào ô số là bật bàn phím Android và chọn hết chữ.
+ * Bảng là một lớp (M-34, src/ui/inert.ts): suốt lúc mở, mọi thứ bên dưới trơ, dù là tab, trang chồng, màn Ghi hay bảng khác.
+ * Lớp là gốc cổng (cả nền tối), không phải khung bảng: nền tối trơ thì chạm nền không đóng được bảng.
  * `opener` lấy lúc vẽ lần đầu, trước khi ô autoFocus bên trong giành tiêu điểm.
  */
 function useSheetFocus(panel: RefObject<HTMLDivElement | null>) {
   const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
   useEffect(() => {
     const el = panel.current;
-    if (!el) return;
-    const release = holdBackground();
-    openPanels.push(el);
+    const root = el?.parentElement;
+    if (!el || !root) return;
+    const release = holdLayer(root, LAYER.sheet);
     if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || e.defaultPrevented || openPanels[openPanels.length - 1] !== el) return;
+      if (e.key !== 'Tab' || e.defaultPrevented || !isTopLayer(root)) return;
       const items = tabbables(el);
       const active = document.activeElement;
       const first = items[0] ?? el;
@@ -46,15 +45,8 @@ function useSheetFocus(panel: RefObject<HTMLDivElement | null>) {
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      openPanels.splice(openPanels.indexOf(el), 1);
       release();
-      // Chờ hết lượt dọn của lần vẽ này: bảng hỏi "Bỏ thay đổi?" đóng cùng lúc thì nền mới hết trơ. Tiêu điểm đã được đặt chỗ
-      // khác (màn tự focus một ô, hay StrictMode gắn lại bảng) thì thôi.
-      queueMicrotask(() => {
-        const now = document.activeElement;
-        if (now && now !== document.body) return;
-        if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected && !isTextEntry(opener)) opener.focus({ preventScroll: true });
-      });
+      returnFocusLater(opener);
     };
   }, [panel, opener]);
 }
@@ -110,14 +102,15 @@ export function Sheet({
 }) {
   const [close, ask] = useAskClose(dirty, onClose);
   useBackClose(close);
-  // Gắn một lần; hàm đóng mới nhất đọc qua useEffectEvent (trước đây gỡ rồi gắn lại sau mỗi lần vẽ).
+  const panel = useRef<HTMLDivElement>(null);
+  // Gắn một lần; hàm đóng mới nhất đọc qua useEffectEvent (trước đây gỡ rồi gắn lại sau mỗi lần vẽ). Esc chỉ đóng lớp trên
+  // cùng: hai bảng chồng nhau thì một lần Esc không đóng cả hai.
   const onEscape = useEffectEvent(() => close());
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onEscape();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && isTopLayer(panel.current?.parentElement) && onEscape();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const panel = useRef<HTMLDivElement>(null);
   useSheetFocus(panel);
   const drag = useDragDismiss('y', close, () => panel.current?.offsetHeight ?? 400, false, dirty);
 

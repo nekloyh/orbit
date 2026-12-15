@@ -1,9 +1,10 @@
 /**
  * Hôm nay của tracker Sức khỏe (D-120, v0.17.2): buổi tập tiếp theo theo số buổi đã tập, đã qua năm luật. Ba trạng thái
  * (src/domain/health/view.ts, todayState):
- * - Bắt đầu (thứ tập, hoặc đang tập dở): ngày, "buổi 7/18", tên buổi bằng số chính, số bài và phút ước; câu hỏi sẵn sàng (Khỏe ·
- *   Hơi mệt · Đau…), đổi là tính lại ngay, kèm một dòng chung nói hệ quả. Dưới: mỗi đề bài một dòng, bài bị bỏ ở cuối. Nút Đêm
- *   "Bắt đầu buổi" / "Tiếp tục buổi" nổi trên thanh tab, có dải nền đất phía sau.
+ * - Bắt đầu (thứ tập, hoặc đang tập dở): ngày, "buổi 7/18", tên buổi bằng số chính (tên dài: phần đầu ngắn hay "Buổi B", phần
+ *   còn lại ở dòng dưới, view.ts dayHero), số bài và phút ước; câu hỏi sẵn sàng (Khỏe · Hơi mệt · Đau…), đổi là tính lại ngay,
+ *   kèm một dòng chung nói hệ quả. Dưới: mỗi đề bài một dòng, bài bị bỏ ở cuối. Nút Đêm "Bắt đầu buổi" / "Tiếp tục buổi" nổi
+ *   trên thanh tab, có dải nền đất phía sau.
  * - Đã xong (đã lưu một buổi hôm nay): "Đã xong", tóm tắt buổi, bài lên mức, buổi tới kèm "Tập sớm ›", dải 7 ngày; dưới là "Buổi
  *   vừa tập". Không có nút chính.
  * - Nghỉ (hôm nay không thuộc thứ tập của lịch): "Nghỉ", buổi tới kèm "Tập sớm ›", dải 7 ngày; dưới là đề bài của buổi tới.
@@ -19,9 +20,9 @@ import { sessionLines, sessionStats } from '../../domain/health/progress';
 import { logStatus, targetsForLogs, visibleIndexes } from '../../domain/health/sessionView';
 import type { Exercise, Readiness, Region, Session, Target } from '../../domain/health/types';
 import {
-  bigDayName,
   cycleEndLine,
   dayDate,
+  dayHero,
   dayTitle,
   doneSummary,
   droppedNote,
@@ -261,6 +262,10 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   const pain = asked.kind === 'đau' ? asked.regions : [];
   const shared = readinessLine(next, asked);
   // Đang tập dở: danh sách theo chính buổi đó (bài đã đổi, đã dời xuống cuối, đã bỏ, số hiệp đã tích), khớp màn Đang tập.
+  // Tên buổi dài: chữ lớn là phần đầu ngắn hay "Buổi B", phần còn lại xuống dòng dưới (dayHero); tiêu đề vẫn đọc tên đầy đủ.
+  const dayCount = plan.plan.days.length;
+  const hero = dayHero(next.day.name, dayCount ? ((next.index % dayCount) + dayCount) % dayCount : 0);
+  const heroIsName = hero.line === null && hero.big === next.day.name.trim();
   const rows: TargetRow[] = activeSession
     ? sessionRows(activeSession, targetsForLogs(plan.plan, history, activeSession, health.plans), exercise)
     : next.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }));
@@ -275,10 +280,22 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
           <>
             {header}
             {todayLine}
-            <h1 ref={dayNameRef} tabIndex={-1} className={`${bigDayName(next.day.name) ? 'so-lon' : 'ten-man mt-1'} m-0 outline-none [overflow-wrap:anywhere]`} data-testid="health-day-name">
-              {next.day.name}
+            <h1 ref={dayNameRef} tabIndex={-1} className="so-lon m-0 outline-none [overflow-wrap:anywhere]" data-testid="health-day-name">
+              {heroIsName ? (
+                hero.big
+              ) : (
+                <>
+                  <span aria-hidden="true">{hero.big}</span>
+                  <span className="sr-only">{next.day.name}</span>
+                </>
+              )}
             </h1>
-            <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold" data-testid="health-summary">
+            {hero.line && (
+              <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold [overflow-wrap:anywhere]" aria-hidden="true" data-testid="health-day-line">
+                {hero.line}
+              </p>
+            )}
+            <p className={`m-0 ${hero.line ? 'mt-0.5' : 'mt-1.5'} text-[13px] leading-[18px] font-semibold`} data-testid="health-summary">
               {sessionSummary(next.targets)}
               {next.deload ? ' · tuần nhẹ' : ''}
             </p>

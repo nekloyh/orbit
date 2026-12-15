@@ -83,6 +83,12 @@ export interface InsightCard {
   logId: string;
 }
 
+/**
+ * Giá trị `undo` trả về khi không hoàn tác được (và đã tự báo lý do): thông báo bỏ lời "Đã hoàn tác". Dùng ký hiệu riêng, không
+ * dùng `false`, vì vài hàm hoàn tác của Tài chính trả về false theo nghĩa khác.
+ */
+export const UNDO_FAILED: unique symbol = Symbol('undo-failed');
+
 export interface Toast {
   id: number;
   text: string;

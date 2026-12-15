@@ -248,6 +248,32 @@ export function deleteSession(d: HealthData, id: string): HealthData {
   return d.sessions.some((s) => s.id === id) ? { ...d, sessions: d.sessions.filter((s) => s.id !== id) } : d;
 }
 
+/**
+ * Hoàn tác deleteSession: đưa lại đúng buổi đã xóa. Xóa không đánh số lại buổi nào, nên đưa lại chỉ là thêm buổi đó về, giữ
+ * nguyên `index`; buổi được đặt lại trước buổi đầu tiên bắt đầu sau nó, nên xóa rồi đưa lại thì kho y như trước.
+ * - Id đã có trong các buổi đã xong (chạm Hoàn tác hai lần): không đổi gì, `ok` true.
+ * - Lịch của buổi không còn (đã xóa lịch): không đưa lại, `ok` false: buổi của một lịch đã xóa không có chỗ nào để hiện.
+ * - Cùng lịch đã có một buổi khác ở đúng thứ tự đó (buổi lưu hay bắt đầu sau lúc xóa, vì xóa buổi cuối thì buổi kế tiếp lấy
+ *   lại thứ tự ấy): không đưa lại, `ok` false. Buổi tập sau là việc người dùng làm sau cùng nên giữ nó; hai buổi cùng thứ tự
+ *   thì luật chỉ tính buổi bắt đầu sau (engine.ts), buổi đưa lại thành bản ẩn không thấy ở Lịch, không xóa được.
+ * Buổi khác thứ tự lưu sau lúc xóa không cản: các màn xếp theo thứ tự buổi rồi giờ bắt đầu, nên buổi đưa lại vẫn về đúng chỗ.
+ */
+export function restoreSession(d: HealthData, s: Session): { data: HealthData; ok: boolean } {
+  const session = readSession(s);
+  if (!session || session.status !== 'xong') throw new HealthDataError('Buổi này không đưa lại được');
+  if (d.sessions.some((x) => x.id === session.id)) return { data: d, ok: true };
+  if (!d.plans.some((p) => p.id === session.planId)) return { data: d, ok: false };
+  // Buổi đang tập ở đúng thứ tự đó luôn cản. Buổi đã xong cùng thứ tự chỉ cản khi nó thắng buổi đưa lại (bắt đầu sau, hòa thì id
+  // lớn hơn): buổi trùng thứ tự bắt đầu trước vốn đã là bản ẩn trước lúc xóa (dữ liệu cũ có thể có), không lấy chỗ của buổi đưa lại.
+  const same = (x: Session) => x.planId === session.planId && x.index === session.index;
+  const wins = (x: Session) => x.startedAt > session.startedAt || (x.startedAt === session.startedAt && x.id > session.id);
+  const taken = (d.current !== null && same(d.current)) || d.sessions.some((x) => same(x) && wins(x));
+  if (taken || d.current?.id === session.id) return { data: d, ok: false };
+  const at = d.sessions.findIndex((x) => x.startedAt > session.startedAt);
+  const sessions = at < 0 ? [...d.sessions, session] : [...d.sessions.slice(0, at), session, ...d.sessions.slice(at)];
+  return { data: { ...d, sessions }, ok: true };
+}
+
 // ───────────────────────── Cân nặng, số chỉnh máy ─────────────────────────
 
 /** Cân nặng mới nhất trước. */

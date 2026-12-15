@@ -1,19 +1,91 @@
 /**
- * Nền "trơ" (inert) khi có lớp phủ: trang chồng, màn Ghi, Hết vòng, bảng trượt. Phần nền là tab đang mở và thanh tab
- * (khung `backgroundRef` ở src/app/App.tsx); lớp phủ nằm ngoài khung đó (cổng ra body, hay Overlays đứng cạnh khung), nên
- * VoiceOver và phím Tab chỉ đi trong lớp phủ.
+ * Phần "trơ" (inert) dưới lớp phủ: VoiceOver và phím Tab chỉ đi trong lớp trên cùng. Hai nguồn, chung một lần áp:
  *
- * Đặt thuộc tính thẳng lên phần tử, không qua lần vẽ của React: bảng trượt đóng thì nhả nền rồi trả tiêu điểm về nút đã mở nó
+ * 1. Nền: tab đang mở và thanh tab (khung `backgroundRef` ở src/app/App.tsx) trơ khi có trang chồng (`useHoldBackground` ở
+ *    src/app/Overlays.tsx) hay có lớp nào ở mục 2.
+ * 2. Ngăn lớp (M-34): bảng trượt, màn Ghi và Hết vòng đăng ký phần tử gốc kèm tầng (bằng z-index của chúng). Lớp trên cùng là
+ *    lớp tầng cao nhất, cùng tầng thì lớp mở sau. Mọi thứ ngoài lớp đó trơ: đi từ body xuống, nhánh không chứa lớp trên cùng
+ *    hay vùng giữ nào thì trơ cả nhánh, nhánh có chứa thì đi tiếp vào con. Bảng mở trên trang, trên màn Ghi hay trên bảng khác
+ *    thì trang, màn Ghi, bảng bên dưới đều trơ. Bảng nằm ở cổng ra body nên thường chỉ là các con của body (cả #root) trơ.
+ *
+ * Vùng giữ, không bao giờ trơ vì lớp: phần tử có `data-inert-keep`, gồm thanh thông báo và vùng đọc "Hết giờ nghỉ" của màn
+ * Đang tập: vùng trơ thì trình đọc màn hình không đọc chữ mới trong đó. Không giữ mọi `aria-live`: số tiền trên màn Ghi hay bộ
+ * đếm của một bảng bên dưới là chữ thường, giữ thì VoiceOver vuốt tới được cả chúng và các nhánh cha của chúng. Không giữ theo role="status"/"alert": vài vùng
+ * như thế có nút (thẻ hoàn tác khôi phục, thẻ lỗi nhập lịch), giữ là để lọt nút ra sau bảng. Màn "Orbit gặp lỗi" và màn kho
+ * dữ liệu không cần giữ: chúng thay cả cây app, mọi lớp đã gỡ đăng ký.
+ *
+ * Chỉ đặt `inert` lên phần tử chưa trơ và chỉ gỡ phần tử chính module này đã đặt (`ours`), nên đóng lớp theo thứ tự nào cũng trả
+ * đúng trạng thái cũ: mỗi lần đổi là tính lại từ ngăn lớp. Có lớp thì theo dõi DOM: trang dựng dưới bảng, dải "Hết giờ nghỉ" hiện
+ * cạnh vùng đọc cũng trơ.
+ *
+ * Đặt thuộc tính thẳng lên phần tử, không qua lần vẽ của React: bảng trượt đóng thì nhả lớp rồi trả tiêu điểm về nút đã mở nó
  * ngay sau đó, nút đó phải hết trơ trước khi được focus().
  *
- * Nền trơ thì trình duyệt bỏ tiêu điểm của nút trong nền (nút + vừa mở màn Ghi). Hết lớp phủ thì trả tiêu điểm về nút đó, như
+ * Nền trơ thì trình duyệt bỏ tiêu điểm của nút trong nền (nút + vừa mở màn Ghi). Hết mọi lớp phủ thì trả tiêu điểm về nút đó, như
  * Popover và bảng trượt, trừ ô gõ chữ (bật bàn phím máy) và khi tiêu điểm đã ở chỗ khác.
  */
 import { useEffect } from 'react';
 
+/** Tầng của lớp, trùng z-index: màn Ghi z-35 (sửa khoản z-37), bảng trượt z-40, Hết vòng z-45. */
+export const LAYER = { add: 35, sheet: 40, round: 45 } as const;
+
+/** Vùng giữ (xem đầu file). */
+const KEEP = '[data-inert-keep]';
+/** Thẻ không vẽ gì: không đặt inert. */
+const NO_BOX = new Set(['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE', 'NOSCRIPT']);
+
+/** Nút cây tối thiểu: hàm thuần ở dưới chạy được trên DOM thật và trên đối tượng giả trong unit test (môi trường node). */
+export interface TreeNode<T> {
+  readonly children: ArrayLike<T>;
+  contains(other: T): boolean;
+}
+
+/** Lớp trên cùng: tầng cao nhất; cùng tầng thì lớp đăng ký sau (mảng theo thứ tự đăng ký). */
+export function topOf<T extends { level: number }>(layers: readonly T[]): T | undefined {
+  return layers.reduce<T | undefined>((top, l) => (!top || l.level >= top.level ? l : top), undefined);
+}
+
+/**
+ * Các nhánh phải trơ để chỉ còn `top` và vùng giữ dùng được: đi từ `root` xuống, nhánh không chứa `top` hay vùng giữ nào thì lấy
+ * cả nhánh, nhánh có chứa thì đi tiếp vào con; chính `top` và vùng giữ thì để yên. `skip`: bỏ qua hẳn, không lấy, không đi vào.
+ */
+export function outside<T extends TreeNode<T>>(root: T, top: T, keep: readonly T[], skip: (el: T) => boolean): T[] {
+  const inner = [top, ...keep];
+  const out: T[] = [];
+  const visit = (parent: T) => {
+    for (const child of Array.from(parent.children) as T[]) {
+      if (skip(child) || inner.includes(child)) continue;
+      if (inner.some((k) => child.contains(k))) visit(child);
+      else out.push(child);
+    }
+  };
+  visit(root);
+  return out;
+}
+
+/**
+ * Đặt `inert` cho đúng tập `want`. `ours`: phần tử module đã đặt; ra khỏi `want` thì gỡ. Phần tử đã trơ từ trước mà không phải của
+ * mình thì để yên, nên gỡ hết lớp là về đúng trạng thái cũ.
+ */
+export function syncInert<E extends { inert: boolean }>(want: ReadonlySet<E>, ours: Set<E>): void {
+  for (const el of ours) {
+    if (want.has(el)) continue;
+    el.inert = false;
+    ours.delete(el);
+  }
+  for (const el of want) {
+    if (ours.has(el) || el.inert) continue;
+    el.inert = true;
+    ours.add(el);
+  }
+}
+
 const holders = new Set<symbol>();
 const targets = new Set<HTMLElement>();
+const layers: { el: HTMLElement; level: number }[] = [];
+const ours = new Set<HTMLElement>();
 let saved: HTMLElement | null = null;
+let observer: MutationObserver | null = null;
 
 /** Ô gõ chữ: trả tiêu điểm về đó là bật bàn phím máy (Android), nên không trả. */
 export function isTextEntry(el: Element): boolean {
@@ -25,11 +97,56 @@ export function isTextEntry(el: Element): boolean {
   );
 }
 
+/**
+ * Sau lượt dọn của lần vẽ này, trả tiêu điểm về `opener` (nút đã mở lớp, lấy lúc lớp vẽ lần đầu) nếu tiêu điểm đang lạc về body.
+ * Chờ một microtask: lớp khác đóng cùng lúc (bảng hỏi "Bỏ thay đổi?") phải gỡ xong thì `opener` mới hết trơ. Tiêu điểm đã được
+ * đặt chỗ khác (màn tự focus một ô, hay StrictMode gắn lại lớp) thì thôi; ô gõ chữ thì không trả (bật bàn phím máy).
+ */
+export function returnFocusLater(opener: Element | null): void {
+  queueMicrotask(() => {
+    const now = document.activeElement;
+    if (now && now !== document.body) return;
+    if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected && !isTextEntry(opener)) opener.focus({ preventScroll: true });
+  });
+}
+
+/** Lớp trên cùng còn trong trang. Phần tử đã gỡ khỏi trang mà hiệu ứng dọn chưa chạy (vừa đóng) thì không tính. */
+function topLayer(): HTMLElement | undefined {
+  return topOf(layers.filter((l) => l.el.isConnected))?.el;
+}
+
+function wanted(): Set<HTMLElement> {
+  const top = topLayer();
+  const want = new Set<HTMLElement>(holders.size > 0 || top ? targets : []);
+  if (!top) return want;
+  // Vùng giữ nằm trong nền đã trơ hay trong chính lớp trên cùng thì không cần đi tìm.
+  const keep = Array.from(document.querySelectorAll<HTMLElement>(KEEP)).filter((k) => !top.contains(k) && ![...want].some((t) => t.contains(k)));
+  const skip = (el: Element) => !(el instanceof HTMLElement) || NO_BOX.has(el.tagName) || want.has(el) || (el.inert && !ours.has(el));
+  for (const el of outside<Element>(document.body, top, keep, skip)) want.add(el as HTMLElement);
+  return want;
+}
+
+/** Có lớp thì tính lại khi DOM ngoài lớp trên cùng thêm, bớt phần tử; đổi bên trong lớp trên cùng (đang gõ, đang chọn) thì thôi. */
+function watch(on: boolean) {
+  if (on && !observer) {
+    observer = new MutationObserver((records) => {
+      const top = topLayer();
+      if (records.some((r) => !top?.contains(r.target))) apply();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  } else if (!on && observer) {
+    observer.disconnect();
+    observer = null;
+  }
+}
+
 function apply() {
-  const on = holders.size > 0;
+  const on = holders.size > 0 || layers.length > 0;
+  const want = wanted();
   const active = document.activeElement;
-  if (on && !saved && active instanceof HTMLElement && [...targets].some((t) => t.contains(active))) saved = active;
-  for (const el of targets) el.inert = on;
+  if (on && !saved && active instanceof HTMLElement && [...want].some((t) => t.contains(active))) saved = active;
+  syncInert(want, ours);
+  watch(layers.length > 0);
   if (on) return;
   const back = saved;
   saved = null;
@@ -57,9 +174,29 @@ export function useHoldBackground(on: boolean): void {
 export function backgroundRef(el: HTMLElement | null): (() => void) | void {
   if (!el) return;
   targets.add(el);
-  el.inert = holders.size > 0;
+  apply();
   return () => {
     targets.delete(el);
-    el.inert = false;
+    if (ours.delete(el)) el.inert = false;
   };
+}
+
+/**
+ * Đăng ký một lớp phủ: mọi thứ ngoài lớp trên cùng (và vùng giữ) trơ, kể cả nền, cho tới khi gọi hàm trả về. Gỡ không theo thứ
+ * tự mở vẫn đúng: lớp trên cùng tính lại từ ngăn.
+ */
+export function holdLayer(el: HTMLElement, level: number): () => void {
+  const layer = { el, level };
+  layers.push(layer);
+  apply();
+  return () => {
+    const i = layers.indexOf(layer);
+    if (i >= 0) layers.splice(i, 1);
+    apply();
+  };
+}
+
+/** `el` là lớp trên cùng: chỉ lớp đó giữ phím Tab và Esc. */
+export function isTopLayer(el: Element | null | undefined): boolean {
+  return !!el && topLayer() === el;
 }

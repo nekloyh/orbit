@@ -75,11 +75,44 @@ test('xóa buổi đã tập từ Nhật ký buổi: hỏi lại nói tiến đ�
   }
   await ask.getByTestId('health-log-delete-confirm').click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByTestId('toast')).toContainText('Đã xóa buổi tập');
+  await expect(page.getByTestId('toast')).toContainText('Đã xóa buổi 4');
   await expect(page.getByTestId('health-cycle-count')).toHaveText('3/18');
   await goTab(page, 'Hôm nay');
   await expect(page.getByTestId('health-today-line')).toContainText('buổi 4/18');
   await expect(page.getByTestId('health-day-name')).toHaveText('Buổi A');
+});
+
+test('xóa buổi đã tập rồi Hoàn tác: buổi về đúng chỗ, tiến độ và nhật ký như trước', async ({ app: page }) => {
+  await openHealth(page, { demo: true });
+  await goTab(page, 'Lịch');
+  const stored = () => page.evaluate(() => localStorage.getItem('orbit.health.sessions'));
+  const before = await stored();
+  await page.locator('[data-testid="health-slot-done"]:visible').first().click();
+  const sheet = page.getByRole('dialog', { name: 'Nhật ký buổi' });
+  await sheet.getByTestId('health-log-delete').click();
+  const ask = page.getByRole('dialog', { name: 'Xóa buổi này?' });
+  // Hỏi lại vẫn nói tiến độ đổi thế nào, nhưng không còn hứa "Không hoàn tác được".
+  await expect(ask).toContainText('Buổi kế tiếp lùi về Buổi A (buổi 4)');
+  await expect(ask).not.toContainText('Không hoàn tác được');
+  await ask.getByTestId('health-log-delete-confirm').click();
+  await expect(page.getByTestId('health-cycle-count')).toHaveText('3/18');
+
+  const toast = page.getByTestId('toast');
+  await expect(toast).toContainText('Đã xóa buổi 4');
+  await toast.getByRole('button', { name: 'Hoàn tác' }).click();
+  await expect(toast).toContainText('Đã hoàn tác');
+  await expect(page.getByTestId('health-cycle-count')).toHaveText('4/18');
+  // Kho y như trước khi xóa (cùng buổi, cùng thứ tự trong danh sách).
+  expect(await stored()).toBe(before);
+
+  await page.locator('[data-testid="health-slot-done"]:visible').first().click();
+  await expect(sheet.getByTestId('health-log-head')).toContainText('Buổi A · buổi 4/18');
+  await expect(sheet.getByTestId('health-log-line').first()).toContainText('55 kg × 12, 12, 12');
+  await sheet.getByRole('button', { name: 'Đóng' }).click();
+  // "Tập sớm" của openHealth còn hiệu lực hôm nay: Hôm nay mở thẳng buổi kế tiếp, lại là buổi 5.
+  await goTab(page, 'Hôm nay');
+  await expect(page.getByTestId('health-today-line')).toContainText('buổi 5/18');
+  await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
 });
 
 test('Tiến bộ với dữ liệu mẫu: số buổi, độ đều, cân nặng, mức tạ từng bài, kỷ lục', async ({ app: page }) => {

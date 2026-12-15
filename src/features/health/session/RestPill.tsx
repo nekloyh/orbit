@@ -75,7 +75,7 @@ export function RestPill({ timer }: { timer: RestTimer }) {
 
   return (
     <>
-      <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="rest-live">
+      <div className="sr-only" aria-live="polite" aria-atomic="true" data-inert-keep data-testid="rest-live">
         {over ? 'Hết giờ nghỉ' : ''}
       </div>
       {body}

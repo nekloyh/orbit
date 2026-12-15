@@ -3,6 +3,7 @@ import { parsePlan, parsePlanText } from './plan';
 import { sanitizeSvg } from './svg';
 import { FIND_LOAD_CUE, LOG_SESSIONS_CAP, buildPrompt, exportLog, fixRequest, injuryRequest, knownLoads, logIssues, reviseRequest } from './texts';
 import { LIMITS, REGIONS, type BodyMetric, type Issue, type MachineSetup, type Plan, type Session } from './types';
+import { BIG_DAY_NAME_CHARS, dayHero } from './view';
 
 const catalog = [
   { id: 'dap-dui-may', name: 'Đạp đùi máy', equipment: 'máy' as const },
@@ -38,6 +39,18 @@ describe('buildPrompt', () => {
     expect(ex.version).toBe(1);
     expect(ex.exercises).toHaveLength(2);
     expect(ex.exercises[0].catalog).toBe('dap-dui-may');
+  });
+
+  it('xin tên buổi ngắn (tới 12 ký tự, như chữ lớn của Hôm nay), nhóm cơ sau dấu hai chấm trong chính trường name, không mở đầu bằng thứ', () => {
+    const line = prompt.split('\n').find((l) => l.startsWith('- name của buổi:')) ?? '';
+    expect(line).toContain(`tối đa ${BIG_DAY_NAME_CHARS} ký tự`);
+    expect(line).toContain('"Thân trên", "Đẩy", "Buổi A"');
+    expect(line).toContain('"Thân trên: ngực, lưng"');
+    expect(line).toContain('Không mở đầu bằng thứ trong tuần');
+    // Ví dụ trong lời nhắc tự theo đúng luật đó, và cách viết nhóm cơ được Hôm nay tách đúng.
+    const ex = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(prompt)![1]) as { days: { name: string }[] };
+    for (const d of ex.days) expect([...d.name].length).toBeLessThanOrEqual(BIG_DAY_NAME_CHARS);
+    expect(dayHero('Thân trên: ngực, lưng', 0)).toEqual({ big: 'Thân trên', line: 'ngực, lưng' });
   });
 
   describe('khớp với bộ đọc lịch và bộ lọc SVG', () => {

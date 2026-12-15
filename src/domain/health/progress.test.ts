@@ -457,8 +457,8 @@ describe('hỏi trước khi xóa một buổi đã tập', () => {
     const a = session(0, '2026-12-07', []);
     const b = session(1, '2026-12-10', []);
     const c = session(2, '2026-12-14', []);
-    expect(deleteSessionText(plan, [a, b, c], c)).toBe('Các hiệp đã ghi của buổi này sẽ mất. Buổi kế tiếp lùi về Buổi A (buổi 3). Không hoàn tác được.');
-    expect(deleteSessionText(plan, [a, b, c], b)).toBe('Các hiệp đã ghi của buổi này sẽ mất. Buổi này thành chưa tập; các buổi sau giữ nguyên. Không hoàn tác được.');
+    expect(deleteSessionText(plan, [a, b, c], c)).toBe('Các hiệp đã ghi của buổi này sẽ mất. Buổi kế tiếp lùi về Buổi A (buổi 3).');
+    expect(deleteSessionText(plan, [a, b, c], b)).toBe('Các hiệp đã ghi của buổi này sẽ mất. Buổi này thành chưa tập; các buổi sau giữ nguyên.');
     expect(deleteSessionText(plan, [a], a)).toContain('lùi về Buổi A (buổi 1)');
   });
 });
