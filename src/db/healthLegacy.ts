@@ -8,7 +8,8 @@
  * - Một giao dịch duy nhất cho bảy bảng: kiểm lại dấu (hai cửa sổ cùng chép thì cửa sổ sau thấy dấu và thôi), bảng đã có dữ
  *   liệu thì không chép (dấu `skipped`), chép, đọc lại ngay trong giao dịch và so số dòng cùng JSON từng dòng với bản đọc từ
  *   localStorage; lệch một chỗ là ném lỗi, giao dịch quay lui, không có gì được ghi, kể cả dấu. Dấu ghi sau cùng.
- * - Hỏng (IndexedDB lỗi, đầy bộ nhớ) thì Promise bị từ chối: kho Sức khỏe dùng tiếp localStorage và báo, lần mở sau thử lại.
+ * - Hỏng (IndexedDB lỗi, đầy bộ nhớ) thì Promise bị từ chối. Kho Sức khỏe chỉ dùng tiếp localStorage khi biết chắc chưa có
+ *   dấu, và thôi ngay khi dấu xuất hiện (chép lại được, hay xóa sạch); lần gọi sau thử chép lại.
  * - Phần nào không vào bảng nguyên vẹn (hỏng, trùng mã, bị bộ đọc sửa, bản `.hong`) thì chuỗi gốc vào healthBroken.
  * Phần đọc thuần (không ném, không đụng gì) là `readLegacy` của src/domain/health/storeCore.ts.
  */
@@ -77,14 +78,24 @@ function readEntries(storage: StorageLike | null): { key: string; raw: string | 
   }
 }
 
+/** Khóa của một mục healthBroken lấy từ năm phần dữ liệu (cả phần, hay một mục `#<vị trí>`), không phải bản `.hong` hay khóa lạ. */
+const DATA_PART = /^orbit\.health\.(plans|sessions|current|metrics|setups)(#\d+)?(~\d+)?$/;
+
+/** Số phần dữ liệu cũ bị bỏ hay bị sửa lúc chép (không tính các bản `.hong` có từ trước: chúng đã được báo ở bản cũ). */
+export function lostOnCopy(broken: readonly RawBroken[]): number {
+  return broken.filter((b) => DATA_PART.test(b.key)).length;
+}
+
 /**
  * Chép một lần (không ghi nhớ; app gọi qua ensureHealthMigrated). Trả dấu đã có hay vừa ghi; null khi không đọc được
  * localStorage (không chép, không ghi dấu). Ném khi IndexedDB hỏng: không có gì được ghi.
+ * `onCopied(lost)`: gọi đúng một lần, sau khi giao dịch chép đã xong, chỉ khi chính lần gọi này chép (dấu `done`); `lost` là
+ * số phần dữ liệu cũ bị bỏ hay bị sửa (lostOnCopy), để kho Sức khỏe báo cho người dùng.
  */
 export async function migrateHealth(
   database: OrbitDB,
   storage: StorageLike | null,
-  opts: { now?: () => number; appVersion?: string } = {},
+  opts: { now?: () => number; appVersion?: string; onCopied?: (lost: number) => void } = {},
 ): Promise<MigrationMarker | null> {
   const now = opts.now ?? Date.now;
   const appVersion = opts.appVersion ?? APP_VERSION;
@@ -105,14 +116,19 @@ export async function migrateHealth(
   };
   const tables = TARGETS.map(([name]) => database.table(name));
 
-  return withReopen(database, () =>
+  /** Lần thử (giao dịch) gần nhất đã chép: số phần bị bỏ hay bị sửa; null khi không chép. */
+  let copied: number | null = null;
+  const marker = await withReopen(database, () =>
     database.transaction('rw', [...tables, database.healthMeta], async (): Promise<MigrationMarker> => {
+      copied = null;
       // Cửa sổ khác vừa chép xong (hai cửa sổ cùng mở): thôi.
       const again = await database.healthMeta.get('migration');
       if (again?.key === 'migration') return again;
       const at = now();
+      // Dấu và một `rev` đầu tiên ghi cùng lúc: kho nào mở sau đó đều có `rev` để so (xóa sạch ở cửa sổ khác đổi được nó).
       const mark = async (m: MigrationMarker): Promise<MigrationMarker> => {
         await database.healthMeta.put(m);
+        await database.healthMeta.put({ key: 'rev', by: 'migration', at });
         return m;
       };
       // Bảng đã có dữ liệu (khôi phục sao lưu bản 4 trước khi chép được): không trộn, không đè. Khóa cũ vẫn ở nguyên.
@@ -129,23 +145,69 @@ export async function migrateHealth(
         if (!same) throw new Error(`Bản chép sang IndexedDB không khớp dữ liệu cũ (bảng ${name})`);
       }
       const tally = Object.fromEntries(TARGETS.map(([name]) => [name, rows[name].length]));
+      copied = lostOnCopy(legacy.broken);
       return mark({ key: 'migration', state: 'done', at, appVersion, counts: tally, broken: legacy.broken.length });
     }),
   );
+  if (copied !== null) opts.onCopied?.(copied);
+  return marker;
 }
-
-let running: Promise<MigrationMarker | null> | null = null;
 
 /**
- * Chép dữ liệu cũ nếu chưa chép: chạy nhiều nhất một lần mỗi lần mở app (gọi lại thì trả cùng kết quả, kể cả khi hỏng: kho
- * đã chọn dùng localStorage cho lần mở này thì không được chép giữa chừng, dữ liệu ghi sau lúc chép sẽ không vào IndexedDB).
- * Nơi gọi bắt lỗi: bị từ chối nghĩa là IndexedDB chưa có dữ liệu Sức khỏe, dữ liệu thật vẫn ở localStorage.
+ * Khóa trong một trang giữa việc chép và các lệnh ghi của kho localStorage dự phòng (src/features/health/store.ts): lệnh ghi
+ * vào localStorage không chen được vào giữa lúc chép đọc localStorage và lúc ghi dấu (lệnh đó sẽ không được chép).
  */
-export function ensureHealthMigrated(): Promise<MigrationMarker | null> {
-  if (!running) {
-    running = migrateHealth(db, browserStorage());
-    // Lỗi đã được nơi gọi xử lý; dòng này chỉ để trình duyệt không báo "Promise bị từ chối mà không ai bắt".
-    running.catch(() => undefined);
-  }
-  return running;
+let lock: Promise<unknown> = Promise.resolve();
+export function withHealthLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = lock.then(fn);
+  lock = run.catch(() => undefined);
+  return run;
 }
+
+/**
+ * Trạng thái dấu chép: `absent` (chắc chắn chưa có: chỉ khi đó mới được dùng kho localStorage), `present`, hay `unknown` (đọc
+ * không được: coi như có thể đã có, không dùng localStorage).
+ */
+export async function healthMarkerState(database: OrbitDB): Promise<'absent' | 'present' | 'unknown'> {
+  try {
+    return (await withReopen(database, () => database.healthMeta.get('migration'))) ? 'present' : 'absent';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Lần chép trong lần mở app này đã bỏ hay sửa một phần dữ liệu cũ (lostOnCopy > 0): kho Sức khỏe báo cho người dùng. */
+let lostThisOpen = false;
+export function migrationLostData(): boolean {
+  return lostThisOpen;
+}
+
+/**
+ * Nhớ kết quả của `run` (một lần chép) theo luật của ensureHealthMigrated; tách riêng để test. Đang chạy thì gọi lại trả đúng
+ * Promise đó; xong mà có dấu thì nhớ cho cả lần mở app; bị từ chối (IndexedDB lỗi thoáng qua) hay trả null (chưa đọc được
+ * localStorage) thì lần gọi sau chạy lại, ngay trong lần mở app này (review F1).
+ */
+export function rememberMigration(run: () => Promise<MigrationMarker | null>): () => Promise<MigrationMarker | null> {
+  let running: Promise<MigrationMarker | null> | null = null;
+  return () => {
+    if (running) return running;
+    const p = withHealthLock(run);
+    running = p;
+    const forget = () => {
+      if (running === p) running = null;
+    };
+    // Bắt luôn lỗi ở đây (nơi gọi vẫn nhận Promise bị từ chối): trình duyệt không báo "bị từ chối mà không ai bắt".
+    p.then((m) => {
+      if (m === null) forget();
+    }, forget);
+    return p;
+  };
+}
+
+/**
+ * Chép dữ liệu cũ nếu chưa chép, qua khóa trong trang (rememberMigration). Nơi gọi bắt lỗi: bị từ chối nghĩa là IndexedDB chưa
+ * có dữ liệu Sức khỏe chép từ localStorage.
+ */
+export const ensureHealthMigrated = rememberMigration(() =>
+  migrateHealth(db, browserStorage(), { onCopied: (lost) => (lostThisOpen = lost > 0) }),
+);

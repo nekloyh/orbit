@@ -280,11 +280,20 @@ export interface RawBroken {
  * - `migration`: dấu của lần chuyển dữ liệu từ localStorage sang IndexedDB (M-32). `none`: không có dữ liệu cũ; `done`: đã chép;
  *   `skipped`: bảng đã có dữ liệu nên không chép.
  *   Xóa toàn bộ dữ liệu giữ dấu này (chưa có thì ghi `none`), để dữ liệu cũ ở localStorage không quay lại.
- * - `rev`: ai ghi lần gần nhất (`by`: mã của cửa sổ, hay `backup` khi khôi phục), `at` để hai lần ghi của cùng một bên vẫn
- *   khác nhau. Kho của một cửa sổ thấy `rev` khác lần mình đọc hay ghi thì đọc lại; xóa sạch thì xóa dòng này.
+ * - `rev`: ai ghi lần gần nhất (`by`: mã của cửa sổ, `migration`, `backup` khi khôi phục, `wipe` khi xóa sạch), `at` để hai lần
+ *   ghi của cùng một bên vẫn khác nhau. Kho của một cửa sổ thấy `rev` khác lần mình đọc hay ghi thì đọc lại. Không bao giờ xóa
+ *   dòng này: xóa sạch ghi một `rev` mới.
  */
 export type HealthMeta =
-  | { key: 'migration'; state: 'none' | 'done' | 'skipped'; at: number; appVersion?: string; counts?: Record<string, number>; broken?: number }
+  | {
+      key: 'migration';
+      state: 'none' | 'done' | 'skipped';
+      at: number;
+      appVersion?: string;
+      counts?: Record<string, number>;
+      /** Số chuỗi gốc đã cất vào healthBroken lúc chép (mục hỏng, trùng mã, bị bộ đọc sửa, bản `.hong`). */
+      broken?: number;
+    }
   | { key: 'rev'; by: string; at?: number };
 
 /** `bước lớn`: giữ mức vì bước tăng của máy lớn so với mức (chờ đủ đỉnh thêm buổi, hoặc buổi đầu sau khi tăng được hụt ít). */

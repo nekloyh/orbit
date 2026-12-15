@@ -12,8 +12,7 @@ import { useChanged } from '../../ui/useChanged';
 export const TRACKERS = [
   { id: 'finance', name: 'Tài chính', sub: 'Thu chi, ngân sách, thống kê', ready: true },
   { id: 'habits', name: 'Thói quen', sub: 'Check-in hằng ngày, chuỗi ngày', ready: true },
-  // D-120: bản thử, dữ liệu chưa có trong file sao lưu (src/app/tracker.ts).
-  { id: 'health', name: 'Sức khỏe', sub: 'Lịch tập, cân nặng · bản thử', ready: true },
+  { id: 'health', name: 'Sức khỏe', sub: 'Lịch tập, cân nặng', ready: true },
   { id: 'time', name: 'Thời gian', sub: 'Giờ làm việc, dự án', ready: false },
 ] as const;
 

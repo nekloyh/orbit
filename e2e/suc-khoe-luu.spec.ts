@@ -1,12 +1,14 @@
 /**
- * v0.17.1 tracker Sức khỏe: giữ dữ liệu. Dữ liệu Sức khỏe chưa vào file sao lưu (M-32), nên trang Sao lưu có mục Sức khỏe
- * xuất / nhập file riêng; và tích một hiệp chưa có mức tạ thì hỏi mức trước, không lưu hiệp thiếu mức.
+ * v0.17.1 tracker Sức khỏe: giữ dữ liệu. Trang Sao lưu có mục Sức khỏe xuất / nhập file riêng; và tích một hiệp chưa có mức tạ
+ * thì hỏi mức trước, không lưu hiệp thiếu mức.
+ * v0.17.5 (M-32): dữ liệu Sức khỏe ở IndexedDB và trong file sao lưu chính (e2e/suc-khoe-chuyen.spec.ts); file riêng vẫn xuất
+ * được khi chưa có dữ liệu cũ phải chép, và luôn nhập được.
  * v0.17.2: lịch nhập có ngày bắt đầu đã qua, chọn "Bắt đầu từ hôm nay" thì lưu ngày hôm nay (bản sao, D-120) và giữ sau khi tải lại.
  */
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { expect, openHealth, test } from './fixtures';
+import { type HealthTable, editHealthRows, expect, healthRows, openBackupPage, openHealth, setHealthRows, switchTracker, test } from './fixtures';
 
 /** Ép nhánh "tải file" (máy test không có bảng chia sẻ). */
 async function noShareSheet(page: Page) {
@@ -32,8 +34,8 @@ test('xuất file Sức khỏe rồi nhập lại vào kho trống: đủ lịch
   await page.getByRole('button', { name: 'Quay lại' }).click();
 
   await openBackupFromHealth(page);
-  await expect(page.getByTestId('health-backup-note')).toContainText('chưa có trong file sao lưu');
-  await expect(page.getByTestId('backup-where')).toContainText('chưa có Sức khỏe');
+  await expect(page.getByTestId('health-backup-note')).toContainText('đã có trong file sao lưu ở trên');
+  await expect(page.getByTestId('backup-where')).toContainText('đủ mọi dữ liệu');
   await expect(page.getByTestId('health-backup-counts')).toHaveText('Trên máy: 1 lịch · 4 buổi đã tập · 3 lần cân · 1 buổi đang tập dở');
 
   const download = page.waitForEvent('download');
@@ -49,7 +51,8 @@ test('xuất file Sức khỏe rồi nhập lại vào kho trống: đủ lịch
   expect(exported.current.exercises[0].sets[0].done).toBe(true);
 
   // Kho Sức khỏe trống (như máy mới), tracker vẫn là Sức khỏe.
-  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('orbit.health.')).forEach((k) => localStorage.removeItem(k)));
+  const tables: HealthTable[] = ['healthPlans', 'workouts', 'healthCurrent', 'bodyMetrics', 'exercisePrefs', 'healthBroken'];
+  for (const t of tables) await setHealthRows(page, t, [], { reload: false });
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Chưa có lịch tập' })).toBeVisible();
   await openBackupFromHealth(page);
@@ -82,10 +85,9 @@ test('xuất file Sức khỏe rồi nhập lại vào kho trống: đủ lịch
 
 test('trang Sao lưu của người không dùng Sức khỏe không có mục Sức khỏe', async ({ app: page }) => {
   await openHealth(page);
-  await page.evaluate(() => localStorage.removeItem('orbit.tracker.health'));
+  await switchTracker(page, 'Tài chính');
   await page.reload();
-  await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
-  await page.getByRole('button', { name: /Sao lưu và khôi phục/ }).click();
+  await openBackupPage(page);
   await expect(page.getByTestId('backup-now')).toBeVisible();
   await expect(page.getByTestId('health-backup-note')).toHaveCount(0);
   await expect(page.getByTestId('backup-where')).not.toContainText('Sức khỏe');
@@ -97,13 +99,9 @@ test('tích hiệp chưa có mức tạ: hỏi mức trước, Xong thì ghi m�
   await expect(page.getByTestId('exercise-name')).toHaveText('Đá đùi máy');
   await page.getByRole('button', { name: 'Quay lại' }).click();
   // Bài đầu của buổi đang tập chưa có mức (như bài chưa tập bao giờ mà lịch không ghi mức).
-  await page.evaluate(() => {
-    const key = 'orbit.health.current';
-    const env = JSON.parse(localStorage.getItem(key)!) as { data: { exercises: { sets: { load: number | null }[] }[] } };
-    for (const s of env.data.exercises[0].sets) s.load = null;
-    localStorage.setItem(key, JSON.stringify(env));
+  await editHealthRows<{ exercises: { sets: { load: number | null }[] }[] }>(page, 'healthCurrent', ([current]) => {
+    for (const s of current.exercises[0].sets) s.load = null;
   });
-  await page.reload();
   await page.getByTestId('health-start').click();
   await expect(page.getByTestId('set-load-0')).toHaveText('—');
 
@@ -145,8 +143,8 @@ test('lịch có ngày bắt đầu đã qua: "Bắt đầu từ hôm nay" lưu 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   const sample = readFileSync(new URL('../bench/suc-khoe/mau/1a.txt', import.meta.url), 'utf8');
   const stale = (date: string) => sample.replace('"startDate": "2026-12-14"', `"startDate": "${date}"`);
-  const storedStarts = () =>
-    page.evaluate(() => (JSON.parse(localStorage.getItem('orbit.health.plans') ?? '{"data":[]}') as { data: { plan: { startDate: string } }[] }).data.map((p) => p.plan.startDate));
+  const storedStarts = async () =>
+    (await healthRows<{ importedAt: number; plan: { startDate: string } }>(page, 'healthPlans')).sort((a, b) => a.importedAt - b.importedAt).map((p) => p.plan.startDate);
   const importText = async (text: string) => {
     await page.evaluate((t) => navigator.clipboard.writeText(t), text);
     await page.getByTestId('health-import-paste').click();

@@ -503,7 +503,7 @@ describe('sao lưu v0.16.3: không thể làm mất dữ liệu', () => {
     f.data.transactions[0]!.tags = ['a'];
     const checked = parseBackupText(JSON.stringify({ ...f, ghiChu: 'x' }));
     expect(checked.unknown.sort()).toEqual(['ghiChu', 'settings.tuongLai', 'transactions.tags']);
-    expect(parseBackupText(JSON.stringify(everyField())).unknown).toEqual([]);
+    expect(parseBackupText(JSON.stringify(everyField()))).toMatchObject({ unknown: [], invalid: [] });
   });
 
   it('nhập được file version 3 của bản v0.4 – v0.10: chưa có công tắc Đọc ảnh, Giọng nói thì tắt sẵn', async () => {
@@ -554,7 +554,7 @@ describe('sao lưu v0.16.3: không thể làm mất dữ liệu', () => {
       current: { transactions: n + 1, from: '2026-11-05', to: '2026-12-12' },
       newer: 1,
       older: true,
-      health: { moved: true, file: { plans: 0, workouts: 0, metrics: 0, current: false }, current: { plans: 0, workouts: 0, metrics: 0, current: false }, currentHas: false, lost: 0 },
+      health: { moved: true, file: { plans: 0, workouts: 0, metrics: 0, current: false }, current: { plans: 0, workouts: 0, metrics: 0, current: false }, currentHas: false, lost: { workouts: 0, metrics: 0, plans: 0, setups: 0 } },
     });
     expect(previewRestore(current, old)).toMatchObject({ newer: 0, older: false });
     expect(previewRestore(current, current)).toMatchObject({ newer: 0, older: false });

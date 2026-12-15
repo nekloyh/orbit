@@ -1,21 +1,27 @@
-import { type Locator, type Page, test as base, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { type BrowserContextOptions, type Locator, type Page, test as base, expect } from '@playwright/test';
 
 /** Giờ cố định của mọi test: 9:00 sáng thứ Ba 01/12/2026 (tháng 12 có 31 ngày). */
 export const NOW = new Date('2026-12-01T09:00:00+07:00');
 
+/** Trang ở chế độ "đã cài vào màn hình chính" (gọi trước lần mở đầu): iOS không cài thì app chỉ hiện lời mời cài. */
+export async function asInstalledApp(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
+    // Vùng an toàn của iPhone 12 mini dọc: tai thỏ 50px, thanh Home 34px.
+    const safeArea = () => {
+      document.documentElement.style.setProperty('--sat', '50px');
+      document.documentElement.style.setProperty('--sab', '34px');
+    };
+    if (document.documentElement) safeArea();
+    document.addEventListener('DOMContentLoaded', safeArea);
+  });
+}
+
 export const test = base.extend<{ app: Page }>({
   /** Trang ở chế độ "đã cài vào màn hình chính" và giờ cố định. */
   app: async ({ page }, use) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
-      // Vùng an toàn của iPhone 12 mini dọc: tai thỏ 50px, thanh Home 34px.
-      const safeArea = () => {
-        document.documentElement.style.setProperty('--sat', '50px');
-        document.documentElement.style.setProperty('--sab', '34px');
-      };
-      if (document.documentElement) safeArea();
-      document.addEventListener('DOMContentLoaded', safeArea);
-    });
+    await asInstalledApp(page);
     await page.clock.setFixedTime(NOW);
     await use(page);
   },
@@ -229,6 +235,115 @@ export async function openHealth(page: Page, opts: { demo?: boolean; rest?: bool
   if (opts.rest) return;
   await page.getByTestId('health-early').click();
   await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
+}
+
+/** Bảng Sức khỏe trong IndexedDB (M-32, lược đồ 6; src/db/schema.ts). */
+export type HealthTable = 'healthPlans' | 'workouts' | 'healthCurrent' | 'bodyMetrics' | 'exercisePrefs' | 'healthBroken' | 'healthMeta';
+
+/**
+ * Mọi dòng của một bảng Sức khỏe, đọc bằng IndexedDB thô (không qua Dexie), theo thứ tự khóa chính. Kho `orbit` phải đã có
+ * (app đã mở ít nhất một lần): hàm không bao giờ tạo kho rỗng.
+ */
+export async function healthRows<T = Record<string, unknown>>(page: Page, table: HealthTable): Promise<T[]> {
+  return dbRows<T>(page, table);
+}
+
+/** Mọi dòng của một bảng bất kỳ của kho `orbit` (settings, transactions…), đọc bằng IndexedDB thô như healthRows. */
+export async function dbRows<T = Record<string, unknown>>(page: Page, table: string): Promise<T[]> {
+  return page.evaluate(
+    (name) =>
+      new Promise<T[]>((resolve, reject) => {
+        const open = indexedDB.open('orbit');
+        open.onupgradeneeded = () => open.transaction?.abort();
+        open.onerror = () => reject(open.error ?? new Error('Chưa có kho orbit'));
+        open.onsuccess = () => {
+          const idb = open.result;
+          const req = idb.transaction(name, 'readonly').objectStore(name).getAll();
+          req.onsuccess = () => {
+            idb.close();
+            resolve(req.result as T[]);
+          };
+          req.onerror = () => {
+            idb.close();
+            reject(req.error);
+          };
+        };
+      }),
+    table,
+  );
+}
+
+/**
+ * Thay mọi dòng của một bảng Sức khỏe bằng IndexedDB thô rồi tải lại trang. Dexie không biết lần ghi thô (liveQuery không
+ * báo), nên phải tải lại để kho đọc lại. Ghi kèm dòng `rev` mới (`by: 'e2e'`): nếu trang kịp ghi gì trước lúc tải lại thì kho
+ * thấy dữ liệu đã đổi từ ngoài, đọc lại rồi mới ghi, không đè lần ghi này.
+ */
+export async function setHealthRows(page: Page, table: HealthTable, rows: unknown[], opts: { reload?: boolean } = {}) {
+  await page.evaluate(
+    ({ name, list }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('orbit');
+        open.onupgradeneeded = () => open.transaction?.abort();
+        open.onerror = () => reject(open.error ?? new Error('Chưa có kho orbit'));
+        open.onsuccess = () => {
+          const idb = open.result;
+          const names = name === 'healthMeta' ? [name] : [name, 'healthMeta'];
+          const tx = idb.transaction(names, 'readwrite');
+          const store = tx.objectStore(name);
+          store.clear();
+          for (const row of list) store.put(row);
+          if (name !== 'healthMeta') tx.objectStore('healthMeta').put({ key: 'rev', by: 'e2e', at: Date.now() });
+          tx.oncomplete = () => {
+            idb.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            idb.close();
+            reject(tx.error);
+          };
+        };
+      }),
+    { name: table, list: rows },
+  );
+  if (opts.reload !== false) await page.reload();
+}
+
+/** Đọc một bảng Sức khỏe, sửa bằng `edit` (trong Node), ghi lại rồi tải lại trang. */
+export async function editHealthRows<T = Record<string, unknown>>(page: Page, table: HealthTable, edit: (rows: T[]) => T[] | void) {
+  const rows = await healthRows<T>(page, table);
+  await setHealthRows(page, table, edit(rows) ?? rows);
+}
+
+type StorageState = Exclude<BrowserContextOptions['storageState'], string | undefined>;
+
+/**
+ * Máy đang dùng v0.17.4 (e2e/du-lieu/v0174-may.json): localStorage và IndexedDB lược đồ 5 do chính bản build v0.17.4 ghi khi
+ * tập qua giao diện (cách sinh: e2e/du-lieu/sinh-v0174.spec.ts.txt). Dùng làm `storageState` của trang, rồi mở bản mới: đúng
+ * đường nâng cấp của iPhone (Dexie 5 → 6, chép Sức khỏe từ localStorage). `edit`: sửa localStorage trước khi mở.
+ */
+export function v0174State(edit?: (local: Record<string, string>) => void): StorageState {
+  const state = JSON.parse(readFileSync(new URL('./du-lieu/v0174-may.json', import.meta.url), 'utf8')) as StorageState;
+  const origin = `http://localhost:${process.env.E2E_PORT ?? 4173}`;
+  for (const o of state.origins) {
+    o.origin = origin;
+    if (!edit) continue;
+    const local = Object.fromEntries(o.localStorage.map((e) => [e.name, e.value]));
+    edit(local);
+    o.localStorage = Object.entries(local).map(([name, value]) => ({ name, value }));
+  }
+  return state;
+}
+
+/** localStorage của máy v0.17.4 (chuỗi gốc từng khóa). */
+export const V0174_LOCAL: Readonly<Record<string, string>> = Object.fromEntries(v0174State().origins[0].localStorage.map((e) => [e.name, e.value]));
+
+/** Các khóa localStorage của Sức khỏe bản cũ (v0.17.0 – v0.17.4) cùng chuỗi gốc: `orbit.health.*` và cờ tracker. */
+export async function legacyHealthKeys(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => {
+    const out: Record<string, string> = {};
+    for (const k of Object.keys(localStorage).sort()) if (k.startsWith('orbit.health.') || k === 'orbit.tracker.health') out[k] = localStorage.getItem(k)!;
+    return out;
+  });
 }
 
 export async function openTab(page: Page, name: TabName) {

@@ -14,6 +14,7 @@ import { workLoad } from './engine';
 import { resolveImages } from './plan';
 import { sanitizeSvg } from './svg';
 import {
+  EQUIPMENTS,
   LIMITS,
   LOAD_UNITS,
   REGIONS,
@@ -67,6 +68,16 @@ export const WAIST_CM_MIN = 30;
 export const WAIST_CM_MAX = 250;
 const REST_SEC_MAX = 3600;
 const STEP_MAX = 100;
+
+/**
+ * Khoảng số của lịch, đúng như bộ đọc file lịch (plan.ts) nhận: lịch đã lưu chỉ vào kho qua bộ đọc đó, nên số ngoài khoảng là
+ * dữ liệu hỏng (sửa tay, file sao lưu sửa tay). Không chặn thì `sets: 2**32` làm "Bắt đầu" hỏng (mảng quá dài).
+ */
+const isIntIn = (x: unknown, lo: number, hi: number): x is number => Number.isInteger(x) && (x as number) >= lo && (x as number) <= hi;
+const REPS_MAX = 100;
+const SEC_MIN = 5;
+const SEC_MAX = 600;
+const PLAN_REST_MAX = 600;
 
 /** Lỗi do dữ liệu đưa vào sai (không phải do bộ nhớ): nơi gọi báo lại cho người dùng, không thử lại. */
 export class HealthDataError extends Error {}
@@ -404,22 +415,25 @@ export function readSession(x: unknown): Session | null {
  */
 function readPlan(x: unknown): Read<Plan> | null {
   if (!isObj(x) || x.format !== WORKOUT_FORMAT || x.version !== WORKOUT_VERSION) return null;
-  if (!isStr(x.title) || !isNum(x.weeks) || !isStr(x.startDate) || !isObj(x.schedule) || !Array.isArray(x.exercises) || !Array.isArray(x.days)) return null;
-  if (!isNum(x.schedule.daysPerWeek) || !Array.isArray(x.schedule.weekdays) || !Array.isArray(x.deloadWeeks)) return null;
+  if (!isStr(x.title) || !isIntIn(x.weeks, 1, LIMITS.weeks) || !isStr(x.startDate) || !isObj(x.schedule) || !Array.isArray(x.exercises) || !Array.isArray(x.days)) return null;
+  if (!isIntIn(x.schedule.daysPerWeek, 1, 7) || !Array.isArray(x.schedule.weekdays) || !Array.isArray(x.deloadWeeks)) return null;
+  if (x.exercises.length > LIMITS.exercises || x.days.length > LIMITS.days) return null;
   let dropped = 0;
   const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isStr) : []);
   const exercises: Plan['exercises'] = [];
   for (const e of x.exercises) {
-    if (!isObj(e) || !isStr(e.id) || !isStr(e.name) || !isStr(e.equipment) || !LOAD_UNITS.includes(e.unit as never) || !isNum(e.step)) {
+    // Bước tăng: lớn hơn 0, trừ bài tập bằng thân người (0).
+    const stepOk = isObj(e) && isNum(e.step) && (e.unit === 'thân' ? e.step >= 0 : e.step > 0);
+    if (!isObj(e) || !isStr(e.id) || !isStr(e.name) || !isOneOf(EQUIPMENTS, e.equipment) || !LOAD_UNITS.includes(e.unit as never) || !stepOk) {
       dropped += 1;
       continue;
     }
     const ex: Plan['exercises'][number] = {
       id: e.id,
       name: e.name,
-      equipment: e.equipment as Plan['exercises'][number]['equipment'],
+      equipment: e.equipment,
       unit: e.unit as Plan['exercises'][number]['unit'],
-      step: e.step,
+      step: e.step as number,
       setup: strs(e.setup),
       regions: strs(e.regions).filter((r): r is Region => (REGIONS as readonly string[]).includes(r)),
       cues: strs(e.cues),
@@ -443,7 +457,7 @@ function readPlan(x: unknown): Read<Plan> | null {
   }
   const days: Plan['days'] = [];
   for (const day of x.days) {
-    if (!isObj(day) || !isStr(day.id) || !isStr(day.name) || !Array.isArray(day.items)) {
+    if (!isObj(day) || !isStr(day.id) || !isStr(day.name) || !Array.isArray(day.items) || day.items.length > LIMITS.itemsPerDay) {
       dropped += 1;
       continue;
     }
@@ -474,10 +488,12 @@ function readPlan(x: unknown): Read<Plan> | null {
 }
 
 function readPlanItem(it: unknown): Plan['days'][number]['items'][number] | null {
-  if (!isObj(it) || !isStr(it.exercise) || !isNum(it.sets) || !isNum(it.restSec) || (it.load !== null && !isNum(it.load))) return null;
+  if (!isObj(it) || !isStr(it.exercise) || !isIntIn(it.sets, 1, LIMITS.sets) || !isIntIn(it.restSec, 0, PLAN_REST_MAX)) return null;
+  if (it.load !== null && !(isNum(it.load) && it.load >= 0)) return null;
   const item: Plan['days'][number]['items'][number] = { exercise: it.exercise, sets: it.sets, load: it.load, restSec: it.restSec };
-  if (Array.isArray(it.reps) && it.reps.length === 2 && isNum(it.reps[0]) && isNum(it.reps[1])) item.reps = [it.reps[0], it.reps[1]];
-  else if (isNum(it.sec)) item.sec = it.sec;
+  const reps = it.reps;
+  if (Array.isArray(reps) && reps.length === 2 && isIntIn(reps[0], 1, REPS_MAX) && isIntIn(reps[1], reps[0], REPS_MAX)) item.reps = [reps[0], reps[1]];
+  else if (isIntIn(it.sec, SEC_MIN, SEC_MAX)) item.sec = it.sec;
   else return null;
   return item;
 }

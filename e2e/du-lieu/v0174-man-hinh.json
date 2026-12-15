@@ -1,0 +1,191 @@
+{
+  "homNay": {
+    "health-start": [
+      "Tiếp tục buổi"
+    ],
+    "health-day-name": [
+      "Buổi A"
+    ],
+    "health-today-line": [
+      "Hôm nay · thứ Ba 1/12 · buổi 7/18"
+    ],
+    "health-status": []
+  },
+  "lich": {
+    "health-cycle-title": [
+      "Chu kỳ: Toàn thân 3 buổi, chủ yếu trên máy"
+    ],
+    "health-cycle-count": [
+      "6/18"
+    ],
+    "health-week-line": [
+      "Tuần 3/6"
+    ],
+    "health-slot-done": [],
+    "health-slot-next": [
+      "Buổi kế tiếp\nBuổi A\ngợi ý T2"
+    ]
+  },
+  "tienBo": {
+    "health-done-total": [
+      "6"
+    ],
+    "health-steady": [],
+    "health-streak": [
+      "2 tuần liền đủ buổi"
+    ],
+    "health-weight-latest": [
+      "71,6 kg"
+    ],
+    "health-weight-change": [
+      "−0,8 kg từ 16/11"
+    ],
+    "health-ex-row": [
+      "Đạp đùi máy\n50 kg\n4 buổi",
+      "Đá đùi máy\n30 kg\n2 buổi",
+      "Móc đùi máy ngồi\n30 kg\n2 buổi",
+      "Đẩy ngực máy\n25 kg\n2 buổi",
+      "Ép ngực máy\n25 kg\n2 buổi",
+      "Kéo xô máy\n35 kg\n2 buổi",
+      "Chèo máy ngồi\n35 kg\n2 buổi",
+      "Đẩy vai máy\n20 kg\n2 buổi",
+      "Chèo cáp ngồi\n25 kg\n2 buổi",
+      "Đẩy tay sau cáp\n15 kg\n2 buổi",
+      "Cuốn tay trước cáp\n15 kg\n2 buổi",
+      "Đẩy vai tạ đơn ngồi\n8 kg\n2 buổi",
+      "Nâng tạ ngang vai\n4 kg\n2 buổi",
+      "Cuốn tay tạ đơn\n8 kg\n2 buổi",
+      "Plank\n30 giây\n4 buổi",
+      "Hít đất\n8 lần\n2 buổi"
+    ],
+    "health-record": [
+      "Đạp đùi máy: 50 kg × 12 (27/11)",
+      "Ép ngực máy: 25 kg × 12 (27/11)",
+      "Chèo cáp ngồi: 25 kg × 10 (27/11)"
+    ]
+  },
+  "keHoach": {
+    "health-plan-title": [
+      "Toàn thân 3 buổi, chủ yếu trên máy"
+    ],
+    "health-plan-span": [
+      "6 tuần · 18 buổi · bắt đầu 16/11"
+    ],
+    "health-plan-progress": [
+      "Buổi 7/18"
+    ],
+    "health-plan-day": [
+      "Buổi A\n6 bài\n+1",
+      "Buổi B\n6 bài\n+1",
+      "Buổi C\n6 bài\n+1"
+    ]
+  },
+  "dangTap": [
+    {
+      "exercise-name": [
+        "Đạp đùi máy"
+      ],
+      "exercise-setup": [
+        "Máy: ghế 5 · tựa lưng 3\n\nsửa"
+      ],
+      "set-row": [
+        "1\n50 × 10\n50 kg\n10",
+        "2\n50 × 10\n50 kg\n11",
+        "3\n50 × 10\n50 kg\n10"
+      ],
+      "ticks": [
+        "true",
+        "true",
+        "false"
+      ],
+      "art": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20140%22%3E%3Cpath%20d%3D%22M4%20131H236%22%20stroke%3D%22%23DFDCD4%22%20stroke-width%3D%223%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23A5A7B8%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%2066L28%20116L56%20116M56%20122L114%20122M132%2066L148%20116L176%20116M176%20122L234%20122%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%2317172B%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M22%2074L38%20110L62%2082L88%20100M24%2078L44%20112M142%2074L158%20110L194%20102L224%20100M144%2078L164%20112%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2218%22%20cy%3D%2260%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Ccircle%20cx%3D%22138%22%20cy%3D%2260%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%230F7553%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M94%2084L94%20116M230%2084L230%20116%22%20stroke-width%3D%227%22%2F%3E%3Cpath%20d%3D%22M104%2044H126M118%2036L126%2044L118%2052%22%20stroke-width%3D%224%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"
+    },
+    {
+      "exercise-name": [
+        "Đẩy ngực máy"
+      ],
+      "exercise-setup": [
+        "Máy: chưa ghi số chỉnh\n\nghi"
+      ],
+      "set-row": [
+        "1\n25 × 11\n25 kg\n11",
+        "2\n25 × 10\n25 kg\n10",
+        "3\n25 × 10\n25 kg\n10"
+      ],
+      "ticks": [
+        "true",
+        "false",
+        "false"
+      ],
+      "art": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20140%22%3E%3Cpath%20d%3D%22M4%20131H236%22%20stroke%3D%22%23DFDCD4%22%20stroke-width%3D%223%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23A5A7B8%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M25%2066L25%20114L54%20114M40%20114L40%20128M58%2080L50%2030M145%2066L145%20114L174%20114M160%20114L160%20128M190%2080L172%2030%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%2317172B%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M74%20128L64%20128L62%20110L32%20110L32%2076M34%2080L44%2094L58%2080M194%20128L184%20128L182%20110L152%20110L152%2076M154%2080L172%2084L190%2080%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%2260%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Ccircle%20cx%3D%22153%22%20cy%3D%2260%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%230F7553%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M58%2072L58%2088M190%2072L190%2088%22%20stroke-width%3D%227%22%2F%3E%3Cpath%20d%3D%22M87%2046H109M101%2038L109%2046L101%2054%22%20stroke-width%3D%224%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"
+    },
+    {
+      "exercise-name": [
+        "Kéo xô máy"
+      ],
+      "exercise-setup": [
+        "Máy: chưa ghi số chỉnh\n\nghi"
+      ],
+      "set-row": [
+        "1\n35 × 10\n35 kg\n10",
+        "2\n35 × 10\n35 kg\n10",
+        "3\n35 × 10\n35 kg\n10"
+      ],
+      "ticks": [
+        "false",
+        "false",
+        "false"
+      ],
+      "art": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20140%22%3E%3Cpath%20d%3D%22M4%20131H236%22%20stroke%3D%22%23DFDCD4%22%20stroke-width%3D%223%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23A5A7B8%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M22%20112L56%20112M38%20112L38%20128M58%2097L91%2097M91%20128L91%2010M91%2010L60%2010M142%20112L176%20112M158%20112L158%20128M178%2097L211%2097M211%20128L211%2010M211%2010L168%2010%22%2F%3E%3Cpath%20d%3D%22M60%2010L60%2032M168%2010L168%2084%22%20stroke-width%3D%222.5%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%2317172B%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M76%20128L66%20128L64%20106L36%20108L40%2076M40%2078L51%2055L60%2032M196%20128L186%20128L184%20106L156%20108L154%2076M156%2080L148%20100L168%2084%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%2261%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%2261%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%230F7553%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M40%2032L80%2032M148%2084L190%2084%22%20stroke-width%3D%227%22%2F%3E%3Cpath%20d%3D%22M101%2054H123M115%2046L123%2054L115%2062%22%20stroke-width%3D%224%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"
+    },
+    {
+      "exercise-name": [
+        "Nâng tạ ngang vai"
+      ],
+      "exercise-setup": [],
+      "set-row": [
+        "1\n4 × 12\n4 kg\n12",
+        "2\n4 × 12\n4 kg\n12"
+      ],
+      "ticks": [
+        "false",
+        "false"
+      ],
+      "art": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20140%22%3E%3Cpath%20d%3D%22M4%20131H236%22%20stroke%3D%22%23DFDCD4%22%20stroke-width%3D%223%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%2317172B%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M43%2036L67%2036M55%2036L55%2072M55%2072L51%20100L48%20128M55%2072L59%20100L62%20128M43%2036L40%2052L39%2068M67%2036L70%2052L71%2068M163%2036L187%2036M175%2036L175%2072M175%2072L171%20100L168%20128M175%2072L179%20100L182%20128M163%2036L147%2038L132%2040M187%2036L203%2038L218%2040%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2255%22%20cy%3D%2220%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Ccircle%20cx%3D%22175%22%20cy%3D%2220%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%230F7553%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M104%20100H126M118%2092L126%20100L118%20108%22%20stroke-width%3D%224%22%2F%3E%3C%2Fg%3E%3Crect%20x%3D%2234%22%20y%3D%2263%22%20width%3D%2210%22%20height%3D%2214%22%20rx%3D%223%22%20fill%3D%22%230F7553%22%2F%3E%3Crect%20x%3D%2266%22%20y%3D%2263%22%20width%3D%2210%22%20height%3D%2214%22%20rx%3D%223%22%20fill%3D%22%230F7553%22%2F%3E%3Crect%20x%3D%22126%22%20y%3D%2233%22%20width%3D%2210%22%20height%3D%2214%22%20rx%3D%223%22%20fill%3D%22%230F7553%22%2F%3E%3Crect%20x%3D%22214%22%20y%3D%2233%22%20width%3D%2210%22%20height%3D%2214%22%20rx%3D%223%22%20fill%3D%22%230F7553%22%2F%3E%3C%2Fsvg%3E"
+    },
+    {
+      "exercise-name": [
+        "Đẩy tay sau cáp"
+      ],
+      "exercise-setup": [
+        "Máy: chưa ghi số chỉnh\n\nghi"
+      ],
+      "set-row": [
+        "1\n15 × 12\n15 kg\n12",
+        "2\n15 × 12\n15 kg\n12"
+      ],
+      "ticks": [
+        "false",
+        "false"
+      ],
+      "art": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20140%22%3E%3Cpath%20d%3D%22M4%20131H236%22%20stroke%3D%22%23DFDCD4%22%20stroke-width%3D%223%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23A5A7B8%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M98%20128L98%206L56%206M218%20128L218%206L176%206%22%2F%3E%3Cpath%20d%3D%22M56%206L64%2040M176%206L172%2066%22%20stroke-width%3D%222.5%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%2317172B%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M50%20128L40%20128L42%2098L40%2068L40%2036M40%2036L46%2054L62%2046M170%20128L160%20128L162%2098L160%2068L160%2036M160%2036L166%2054L170%2072%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2241%22%20cy%3D%2220%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Ccircle%20cx%3D%22161%22%20cy%3D%2220%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%230F7553%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M64%2040L64%2052M172%2066L172%2078%22%20stroke-width%3D%227%22%2F%3E%3Cpath%20d%3D%22M104%2044H126M118%2036L126%2044L118%2052%22%20stroke-width%3D%224%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"
+    },
+    {
+      "exercise-name": [
+        "Plank"
+      ],
+      "exercise-setup": [],
+      "set-row": [
+        "1\n30 giây\n30",
+        "2\n30 giây\n30",
+        "3\n30 giây\n30"
+      ],
+      "ticks": [
+        "false",
+        "false",
+        "false"
+      ],
+      "art": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20140%22%3E%3Cpath%20d%3D%22M10%20122H230%22%20fill%3D%22none%22%20stroke%3D%22%23DFDCD4%22%20stroke-width%3D%224%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%2317172B%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M36%20112L80%20112L95%2082L108%20112%22%2F%3E%3Cpath%20d%3D%22M156%20112L196%2090%22%2F%3E%3Cpath%20d%3D%22M212%2084L224%20112%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2222%22%20cy%3D%22108%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Ccircle%20cx%3D%22142%22%20cy%3D%22108%22%20r%3D%229%22%20fill%3D%22%2317172B%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%230F7553%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M196%2090L212%2084%22%2F%3E%3Cpath%20d%3D%22M114%2070H132M126%2063L133%2070L126%2077%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"
+    }
+  ]
+}

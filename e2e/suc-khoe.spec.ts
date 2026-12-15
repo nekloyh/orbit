@@ -5,46 +5,45 @@
  * v0.17.4: dòng tên buổi của Nhật ký buổi không lặp chữ "buổi".
  */
 import type { Page } from '@playwright/test';
-import { expect, fab, finishOnboarding, openHealth, openTrackerSheet, switchTracker, test } from './fixtures';
+import { editHealthRows, expect, fab, finishOnboarding, healthRows, openHealth, openTrackerSheet, setHealthRows, switchTracker, test } from './fixtures';
 
 const targets = (page: Page) => page.getByTestId('health-target');
 const chips = (page: Page) => page.getByRole('group', { name: 'Hôm nay thấy thế nào?' });
 const goTab = (page: Page, name: 'Lịch' | 'Hôm nay') => page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 const strip = (page: Page) => page.getByRole('list', { name: 'Tuần này' });
 
-/** Lưu xong một buổi hôm nay (Buổi B, buổi 5): mọi bài đủ đỉnh khoảng lần ở mức của lịch, 48 phút. */
+/** Lưu xong một buổi hôm nay (Buổi B, buổi 5): mọi bài đủ đỉnh khoảng lần ở mức của lịch, 48 phút. Ghi thẳng vào bảng workouts. */
 async function saveTodaySession(page: Page) {
-  await page.evaluate(() => {
-    type Item = { exercise: string; sets: number; reps?: [number, number]; sec?: number; load: number | null };
-    const plans = (JSON.parse(localStorage.getItem('orbit.health.plans')!) as { data: { id: string; plan: { days: { items: Item[] }[] } }[] }).data;
-    const env = JSON.parse(localStorage.getItem('orbit.health.sessions')!) as { v: number; data: unknown[] };
-    const start = new Date('2026-12-01T07:10:00+07:00').getTime();
-    env.data.push({
+  type Item = { exercise: string; sets: number; reps?: [number, number]; sec?: number; load: number | null };
+  const [plan] = await healthRows<{ id: string; plan: { days: { items: Item[] }[] } }>(page, 'healthPlans');
+  const start = new Date('2026-12-01T07:10:00+07:00').getTime();
+  await editHealthRows(page, 'workouts', (rows) => [
+    ...rows,
+    {
       id: 'hom-nay',
-      planId: plans[0].id,
+      planId: plan.id,
       index: 4,
       date: '2026-12-01',
       readiness: { kind: 'khỏe' },
       status: 'xong',
       startedAt: start,
       finishedAt: start + 48 * 60_000,
-      exercises: plans[0].plan.days[1].items.map((it, row) => ({
+      exercises: plan.plan.days[1].items.map((it, row) => ({
         exercise: it.exercise,
         planned: it.exercise,
         row,
         effort: 1,
         sets: Array.from({ length: it.sets }, () => ({ reps: it.reps ? it.reps[1] : it.sec, load: it.load, done: true })),
       })),
-    });
-    localStorage.setItem('orbit.health.sessions', JSON.stringify(env));
-  });
-  await page.reload();
+    },
+  ]);
 }
 
 test('chọn Sức khỏe từ Cài đặt: màu riêng, trống thì mời tạo lịch, nhớ khi mở lại, quay về Tài chính', async ({ app: page }) => {
   await finishOnboarding(page);
   const sheet = await openTrackerSheet(page);
-  await expect(sheet.getByRole('button', { name: /^Sức khỏe/ })).toContainText('Lịch tập, cân nặng · bản thử');
+  await expect(sheet.getByRole('button', { name: /^Sức khỏe/ })).toContainText('Lịch tập, cân nặng');
+  await expect(sheet.getByRole('button', { name: /^Sức khỏe/ })).not.toContainText('bản thử');
   await sheet.getByRole('button', { name: /^Sức khỏe/ }).click();
   await expect(sheet).toHaveCount(0);
 
@@ -189,7 +188,7 @@ test('ngày nghỉ: Nghỉ, buổi tới thứ Tư, dải 7 ngày, đề bài bu
 
   // Tập sớm chỉ cho hôm nay: thứ Năm (ngày nghỉ) lại là Nghỉ, buổi tới là thứ Sáu.
   await page.clock.setFixedTime(new Date('2026-12-03T09:00:00+07:00'));
-  await page.evaluate(() => localStorage.removeItem('orbit.health.current'));
+  await setHealthRows(page, 'healthCurrent', [], { reload: false });
   await page.goto('./');
   await expect(page.getByTestId('health-status')).toHaveText('Nghỉ');
   await expect(page.getByTestId('health-next-date')).toHaveText('Buổi tới: thứ Sáu 4/12');
@@ -222,12 +221,10 @@ test('đã lưu buổi hôm nay: Đã xong, bài lên mức, buổi tới, Buổ
 
 test('đau gối hai buổi liền: thẻ khuyên đi khám, mở Nhờ Claude sửa lịch chọn sẵn Chấn thương; Để sau ẩn tới hết hôm nay', async ({ app: page }) => {
   await openHealth(page, { demo: true });
-  await page.evaluate(() => {
-    const env = JSON.parse(localStorage.getItem('orbit.health.sessions')!) as { v: number; data: { readiness: unknown }[] };
-    for (const s of env.data.slice(-2)) s.readiness = { kind: 'đau', regions: ['gối'] };
-    localStorage.setItem('orbit.health.sessions', JSON.stringify(env));
+  // Hai buổi gần nhất (theo giờ bắt đầu) đau gối.
+  await editHealthRows<{ startedAt: number; readiness: unknown }>(page, 'workouts', (rows) => {
+    for (const s of [...rows].sort((a, b) => a.startedAt - b.startedAt).slice(-2)) s.readiness = { kind: 'đau', regions: ['gối'] };
   });
-  await page.reload();
   const card = page.getByTestId('health-pain-alert');
   await expect(card).toHaveText(/^Gối đau 2 buổi liền\. Nên đi khám trước khi tập nặng\./);
   // Lời khuyên, không báo động: thẻ trắng như mọi thẻ, không đỏ, không vàng.
@@ -291,13 +288,9 @@ test('Nhật ký buổi không lặp chữ "buổi": "Buổi A · 4/18"; tên kh
   await expect(sheet).toHaveCount(0);
 
   // Tên buổi dài có phần đầu ngắn: dòng in phần đầu (như chữ lớn của Hôm nay) kèm "buổi".
-  await page.evaluate(() => {
-    const key = 'orbit.health.plans';
-    const env = JSON.parse(localStorage.getItem(key)!) as { v: number; data: { plan: { days: { name: string }[] } }[] };
-    env.data[0].plan.days[0].name = 'Thân trên: ngực, lưng';
-    localStorage.setItem(key, JSON.stringify(env));
+  await editHealthRows<{ plan: { days: { name: string }[] } }>(page, 'healthPlans', (rows) => {
+    rows[0].plan.days[0].name = 'Thân trên: ngực, lưng';
   });
-  await page.reload();
   await goTab(page, 'Lịch');
   await page.locator('[data-testid="health-slot-done"]:visible').first().click();
   await expect(head).toContainText('Thân trên · buổi 4/18');

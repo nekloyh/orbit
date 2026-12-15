@@ -19,16 +19,16 @@ import type { HistoryScope } from '../../domain/health/engine';
 import type { HealthData, StoredPlan } from '../../domain/health/storeCore';
 import type { BodyMetric, MachineSetup, Session } from '../../domain/health/types';
 import { HEALTH_KEY_PREFIX, UI_KEYS, browserStorage, type StorageLike } from '../../db/healthKeys';
-import { ensureHealthMigrated } from '../../db/healthLegacy';
+import { ensureHealthMigrated, healthMarkerState, migrationLostData, withHealthLock } from '../../db/healthLegacy';
 import { type OrbitDB, db } from '../../db/schema';
-import { createDexieHealthStore } from './dexieStore';
-import { HealthWriteError, copy, isQuota, type HealthSnapshot, type HealthStorageError, type HealthStore } from './storeApi';
+import { type DexieHealthStore, createDexieHealthStore } from './dexieStore';
+import { HealthMovedError, HealthWriteError, copy, isQuota, type HealthSnapshot, type HealthStorageError, type HealthStore } from './storeApi';
 
 export type { HealthData, HealthExport, StoredPlan } from '../../domain/health/storeCore';
 export type { HealthSnapshot, HealthStorageError, HealthStore } from './storeApi';
 export type { StorageLike } from '../../db/healthKeys';
 export { HEALTH_KEY_PREFIX, UI_KEYS } from '../../db/healthKeys';
-export { HealthWriteError } from './storeApi';
+export { HealthMovedError, HealthWriteError } from './storeApi';
 export { HealthDataError } from '../../domain/health/storeCore';
 
 const KEYS = {
@@ -58,11 +58,13 @@ const READERS: { [P in Part]: (x: unknown) => core.Read<HealthData[P]> } = {
 
 /**
  * Kho trên một Storage (localStorage thật, hoặc Storage giả trong test). `storage` null: trình duyệt chặn lưu trữ, kho rỗng,
- * mọi lệnh ghi bị từ chối. `listen`: nghe sự kiện `storage` để cửa sổ khác ghi thì cửa sổ này đọc lại.
+ * mọi lệnh ghi bị từ chối. `listen`: nghe sự kiện `storage` để cửa sổ khác ghi thì cửa sổ này đọc lại. `guard`: chạy trước mỗi
+ * lệnh ghi, trong khóa chép của trang (withHealthLock, src/db/healthLegacy.ts): việc chép không đọc localStorage giữa chừng một
+ * lệnh ghi; `guard` ném thì lệnh không ghi gì (kho dự phòng: dấu chép đã có thì ném HealthMovedError).
  */
 export function createLocalHealthStore(
   storage: StorageLike | null,
-  opts: { now?: () => number; newId?: () => string; listen?: boolean } = {},
+  opts: { now?: () => number; newId?: () => string; listen?: boolean; guard?: () => Promise<void> } = {},
 ): HealthStore {
   const now = opts.now ?? Date.now;
   const makeId = opts.newId ?? newId;
@@ -141,8 +143,17 @@ export function createLocalHealthStore(
    * ghi đồng bộ nên hàng đợi chỉ thêm một nhịp microtask; bản Dexie cần nó để hai lệnh ghi liền nhau không đè nhau.
    */
   let queue: Promise<unknown> = Promise.resolve();
+  const guard = opts.guard;
   function enqueue<T>(task: () => T): Promise<T> {
-    const run = queue.then(task);
+    const run = queue.then(
+      guard
+        ? () =>
+            withHealthLock(async () => {
+              await guard();
+              return task();
+            })
+        : task,
+    );
     queue = run.catch(() => undefined);
     return run;
   }
@@ -320,6 +331,9 @@ export function createLocalHealthStore(
 /**
  * Mặt tiền `healthStore`: chuyển mọi lệnh tới kho thật khi đã mở xong. Trước đó bản chụp `ready: false`, đọc đồng bộ ra rỗng,
  * lệnh ghi chờ kho mở. `notice`: lời báo thêm vào bản chụp khi kho không lỗi gì (chép dữ liệu hỏng, đang dùng kho cũ).
+ * Kho báo HealthMovedError (kho localStorage dự phòng mà dấu chép đã có: chép lại được hay vừa xóa sạch; kho IndexedDB mà dấu
+ * chưa có) thì mở lại kho (`open` chép lại nếu cần) một lần cho mọi lệnh đang chờ, dùng kho mới, chạy lại lệnh trên đó theo
+ * đúng thứ tự. Lệnh ghi không bao giờ rơi vào kho sai chỗ, cũng không bị bỏ mà không báo.
  */
 export function createHealthFacade(open: () => Promise<{ store: HealthStore; notice?: HealthStorageError }>): HealthStore {
   const NOT_READY: HealthSnapshot = { ready: false, data: core.EMPTY_HEALTH, storageError: null };
@@ -333,26 +347,53 @@ export function createHealthFacade(open: () => Promise<{ store: HealthStore; not
     readyResolve = r;
   });
 
-  function start(): Promise<HealthStore> {
-    opened ??= open()
+  let unsubscribe: () => void = () => undefined;
+
+  /** Mở kho và chờ nó đọc xong (bản IndexedDB): màn hình chỉ thôi treo khi đã có dữ liệu thật. Không bị từ chối. */
+  function openStore(): Promise<{ store: HealthStore; notice?: HealthStorageError }> {
+    return open()
       .catch((e: unknown) => {
         // Không tới đây (mở kho không ném); nếu tới thì kho rỗng báo `unavailable`, lệnh ghi bị từ chối: không ghi vào đâu cả.
         console.error('Orbit: không mở được kho Sức khỏe', e);
         return { store: createLocalHealthStore(null), notice: null };
       })
       .then(async (r) => {
-      // Kho chưa đọc xong thì chờ (bản IndexedDB): màn hình chỉ thôi treo khi đã có dữ liệu thật.
-      await r.store.whenReady?.();
-      impl = r.store;
-      notice = r.notice ?? null;
-      r.store.subscribe(notify);
-      notify();
+        await r.store.whenReady?.();
+        return r;
+      });
+  }
+
+  /** Dùng kho vừa mở; kho cũ (nếu có) thôi nghe và thôi báo. */
+  function adopt(r: { store: HealthStore; notice?: HealthStorageError }): void {
+    const old = impl;
+    impl = r.store;
+    notice = r.notice ?? null;
+    unsubscribe();
+    unsubscribe = r.store.subscribe(notify);
+    (old as Partial<DexieHealthStore> | null)?.close?.();
+    notify();
+  }
+
+  function start(): Promise<HealthStore> {
+    opened ??= openStore().then((r) => {
+      adopt(r);
       // React đọc được ngay trạng thái đã xong của Promise này (`use`), không treo thêm một nhịp.
       Object.assign(ready, { status: 'fulfilled', value: undefined });
       readyResolve();
       return r.store;
     });
     return opened;
+  }
+
+  let moving: Promise<void> | null = null;
+  /** Kho `from` báo không còn được ghi: mở lại một lần cho mọi lệnh đang chờ. Đã đổi kho rồi thì thôi. */
+  function reopen(from: HealthStore): Promise<void> {
+    if (impl !== from) return Promise.resolve();
+    moving ??= openStore().then((r) => {
+      moving = null;
+      adopt(r);
+    });
+    return moving;
   }
 
   let inner: HealthSnapshot | null = null;
@@ -371,7 +412,24 @@ export function createHealthFacade(open: () => Promise<{ store: HealthStore; not
     return outer;
   }
 
-  const call = <T>(f: (s: HealthStore) => Promise<T>): Promise<T> => (impl ? f(impl) : start().then(f));
+  /** Chạy lệnh trên kho `s` (gọi `f` ngay, không chờ nhịp nào: thứ tự các lệnh giữ nguyên); kho đổi chỗ thì chạy lại trên kho mới. */
+  async function run<T>(s: HealthStore, f: (s: HealthStore) => Promise<T>): Promise<T> {
+    try {
+      return await f(s);
+    } catch (e) {
+      if (!(e instanceof HealthMovedError)) throw e;
+      await reopen(s);
+      const next = impl;
+      if (!next || next === s) throw new HealthWriteError('unavailable', e);
+      try {
+        return await f(next);
+      } catch (e2) {
+        // Kho mới cũng không nhận (chép vẫn hỏng, IndexedDB chập chờn): báo "chưa lưu được", lệnh sau sẽ thử lại.
+        throw e2 instanceof HealthMovedError ? new HealthWriteError('unavailable', e2) : e2;
+      }
+    }
+  }
+  const call = <T>(f: (s: HealthStore) => Promise<T>): Promise<T> => (impl ? run(impl, f) : start().then((s) => run(s, f)));
 
   return {
     subscribe(listener) {
@@ -431,27 +489,38 @@ export function createHealthFacade(open: () => Promise<{ store: HealthStore; not
 /**
  * Mở kho: chép dữ liệu cũ (`migrate`, một lần, src/db/healthLegacy.ts) rồi dùng kho IndexedDB. Chép hỏng (IndexedDB lỗi, đầy bộ
  * nhớ) thì không có gì bị ghi (giao dịch quay lui), dữ liệu vẫn nằm nguyên ở localStorage: dùng tiếp kho cũ trên đó, báo cho
- * người dùng, lần mở sau thử lại. Đã chép xong thì không bao giờ quay về kho cũ (dữ liệu ghi vào đó sẽ không được chép nữa).
+ * người dùng, lần mở sau thử lại. Chỉ dùng kho cũ khi đọc được dấu chép và biết chắc chưa có (review F1): có dấu, hay đọc dấu
+ * không được, thì dùng kho IndexedDB (báo `unavailable` tới khi đọc được, đọc lại trước mỗi lệnh ghi), vì dữ liệu ghi vào
+ * localStorage sau khi đã có dấu không bao giờ được chép nữa. Kho cũ cũng kiểm dấu trước mỗi lệnh ghi (dấu có thể xuất hiện
+ * giữa chừng: chép lại được lúc rảnh, Xóa toàn bộ dữ liệu ghi dấu `none`): có dấu thì ném HealthMovedError, mặt tiền chuyển
+ * sang kho IndexedDB. Không đọc được localStorage và chưa có dấu: kho IndexedDB chưa có dấu báo `unavailable`, không ghi.
+ * `lost()`: lần chép vừa rồi phải bỏ hay sửa một phần dữ liệu cũ (chuỗi gốc ở healthBroken): báo `corrupt` tới khi đóng app.
  */
 export async function openHealthStore(
   database: OrbitDB,
   storage: StorageLike | null,
   migrate: () => Promise<unknown>,
-  opts: { watch?: boolean } = {},
+  opts: { watch?: boolean; lost?: () => boolean } = {},
 ): Promise<{ store: HealthStore; notice?: HealthStorageError }> {
   try {
     await migrate();
   } catch (e) {
-    console.error('Orbit: chưa chuyển được dữ liệu Sức khỏe sang IndexedDB, dùng tiếp localStorage', e);
-    return { store: createLocalHealthStore(storage, { listen: opts.watch !== false }), notice: 'migration' };
+    if ((await healthMarkerState(database)) === 'absent') {
+      console.error('Orbit: chưa chuyển được dữ liệu Sức khỏe sang IndexedDB, dùng tiếp localStorage', e);
+      const guard = async () => {
+        if ((await healthMarkerState(database)) !== 'absent') throw new HealthMovedError();
+      };
+      return { store: createLocalHealthStore(storage, { listen: opts.watch !== false, guard }), notice: 'migration' };
+    }
+    console.error('Orbit: chưa đọc được dấu chép dữ liệu Sức khỏe, không dùng localStorage', e);
   }
   const store = createDexieHealthStore(database, { storage, watch: opts.watch });
   await store.load();
-  return { store };
+  return opts.lost?.() ? { store, notice: 'corrupt' } : { store };
 }
 
 /** Kho mà giao diện dùng: gọi lệnh ghi qua đây (`healthStore.addMetric(…)`). */
-export const healthStore: HealthStore = createHealthFacade(() => openHealthStore(db, browserStorage(), ensureHealthMigrated));
+export const healthStore: HealthStore = createHealthFacade(() => openHealthStore(db, browserStorage(), ensureHealthMigrated, { lost: migrationLostData }));
 // Mở kho ngay khi gói Sức khỏe tải xong (không chờ màn đầu tiên vẽ). Không có cửa sổ (test) thì chỉ mở khi được dùng.
 if (typeof window !== 'undefined') void healthStore.whenReady?.();
 

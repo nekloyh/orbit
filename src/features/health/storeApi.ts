@@ -29,6 +29,17 @@ export class HealthWriteError extends Error {
   }
 }
 
+/**
+ * Kho này không còn là chỗ được ghi: kho localStorage dự phòng khi dấu chép (healthMeta 'migration') đã có hay không đọc được,
+ * kho IndexedDB khi dấu chưa có (dữ liệu thật còn ở localStorage). Lệnh ghi chưa ghi gì; mặt tiền `healthStore` mở lại kho
+ * rồi chạy lại lệnh trên kho mới. Luật (review F1, F2): đã có dấu thì không bao giờ ghi dữ liệu Sức khỏe vào localStorage.
+ */
+export class HealthMovedError extends Error {
+  constructor() {
+    super('Kho Sức khỏe đã đổi chỗ');
+  }
+}
+
 export interface HealthStore {
   /** Cho useSyncExternalStore: báo mỗi khi dữ liệu hay cờ lỗi đổi. */
   subscribe(listener: () => void): () => void;

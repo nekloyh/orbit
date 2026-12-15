@@ -69,11 +69,6 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
   // Chép trong cú chạm (iOS): tính lời nhắc ngay trong hàm này, không chờ gì trước writeText.
   const copyPrompt = () => copy('prompt', buildPrompt(CATALOG, { today: ui.today, knownLoads: knownLoads(health.plans, health.history) }), PROMPT_TITLE);
   const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
-  const note = (
-    <p className="m-0 mt-6 mb-2 text-[13px] leading-[18px] text-chu-phu" data-testid="health-beta-note">
-      Bản thử: dữ liệu Sức khỏe chưa nằm trong file sao lưu.
-    </p>
-  );
 
   if (!health.ready) return <TabScroll testId="health-kehoach-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 
@@ -112,7 +107,6 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
             </Step>
           </ol>
         </section>
-        {note}
         {sheet}
       </TabScroll>
     );
@@ -188,7 +182,6 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
           {oldCount > 0 && <ActionRow label="Lịch cũ" icon="forward" value={String(oldCount)} onClick={() => setOldOpen(true)} testId="health-old-plans" />}
           <ActionRow label="Xóa lịch này" icon="trash" danger onClick={() => setDeleting(true)} testId="health-delete-plan" />
         </div>
-        {note}
       </TabScroll>
       {sheet}
       <ExportLogSheet open={logOpen} onClose={() => setLogOpen(false)} onImport={startImport} />

@@ -128,7 +128,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
               onClick={() =>
                 void wiping.run(async () => {
                   await wipeAllData();
-                  // Sức khỏe (D-120) chưa nằm trong Dexie: xóa kho localStorage của nó và về Tài chính.
+                  // Kho Sức khỏe đang mở giữ bản chụp trong bộ nhớ: xóa qua kho để màn hình về rỗng; bỏ cờ tracker cũ.
                   await import('../health/store').then((m) => m.healthStore.clearAll());
                   leaveHealth();
                   await ensureSeed();

@@ -8,7 +8,7 @@
  */
 import { z } from 'zod';
 import { formatDMY, isISODate, isISOMonth } from '../domain/dates';
-import { oneActive, readMetric, readSession, readSetup, readStoredPlan } from '../domain/health/storeCore';
+import { oneActive, readMetric, readSession, readSetup, readStoredPlan, stableJson } from '../domain/health/storeCore';
 import type { Session } from '../domain/health/types';
 import { TX_KINDS, type BackupData, type BackupFile } from '../domain/types';
 import { walletListOf } from '../domain/wallets';
@@ -488,19 +488,70 @@ function unknownFields(raw: unknown, parsed: unknown, path: string, out: Set<str
   }
 }
 
+/** Đường dẫn (bỏ số thứ tự dòng) của mọi trường bộ đọc Sức khỏe biết (storeCore). */
+const HEALTH_FIELDS: ReadonlySet<string> = (() => {
+  const under = (base: string, keys: string[]) => keys.map((k) => `${base}.${k}`);
+  const session = (t: string) => [
+    ...under(t, ['id', 'planId', 'index', 'date', 'readiness', 'exercises', 'status', 'startedAt', 'finishedAt', 'note', 'kind', 'editedAt']),
+    ...under(`${t}.readiness`, ['kind', 'regions']),
+    ...under(`${t}.exercises`, ['exercise', 'planned', 'row', 'sets', 'effort', 'skipped', 'extra', 'group', 'note']),
+    ...under(`${t}.exercises.sets`, ['reps', 'load', 'done', 'entered', 'kind', 'extra']),
+  ];
+  return new Set([
+    ...under('healthPlans', ['id', 'plan', 'importedAt', 'active']),
+    ...under('healthPlans.plan', ['format', 'version', 'title', 'weeks', 'startDate', 'schedule', 'exercises', 'days', 'deloadWeeks', 'notes']),
+    ...under('healthPlans.plan.schedule', ['daysPerWeek', 'weekdays']),
+    ...under('healthPlans.plan.exercises', ['id', 'name', 'equipment', 'unit', 'step', 'setup', 'regions', 'cues', 'alternatives', 'next', 'image']),
+    ...under('healthPlans.plan.exercises.image', ['kind', 'id', 'svg']),
+    ...under('healthPlans.plan.days', ['id', 'name', 'items']),
+    ...under('healthPlans.plan.days.items', ['exercise', 'sets', 'reps', 'sec', 'load', 'restSec']),
+    ...session('workouts'),
+    ...session('healthCurrent'),
+    ...under('bodyMetrics', ['id', 'date', 'kg', 'waistCm']),
+    ...under('exercisePrefs', ['exercise', 'values', 'unit', 'step', 'restSec', 'note']),
+    ...under('healthBroken', ['key', 'raw']),
+  ]);
+})();
+
+/** Trường Sức khỏe bản này biết (giá trị sai nên bộ đọc bỏ), khác với trường của bản mới hơn. Tên ô chỉnh máy do người dùng đặt. */
+const knownHealthField = (path: string): boolean => HEALTH_FIELDS.has(path) || path.startsWith('exercisePrefs.values.');
+
+/**
+ * Giá trị của trường đã biết mà bộ đọc Sức khỏe cắt hay lọc bớt (ghi chú quá dài, vùng đau lạ, số chỉnh máy dài): báo, không
+ * bỏ im lặng. Danh sách chữ hay số chỉ báo khi mất phần tử (xếp lại thứ tự hay bỏ phần trùng thì không mất gì). Hình SVG qua bộ
+ * lọc lần nữa nên không so chữ; hình hỏng thì cả `image` bị bỏ và đã báo theo tên trường.
+ */
+function changedValues(raw: unknown, parsed: unknown, path: string, out: Set<string>): void {
+  if (path.endsWith('.image.svg')) return;
+  if (Array.isArray(raw) && Array.isArray(parsed)) {
+    if (raw.every((r) => typeof r !== 'object' || r === null)) {
+      if (raw.some((r) => !parsed.includes(r))) out.add(path);
+    } else raw.forEach((r, i) => changedValues(r, parsed[i], path, out));
+    return;
+  }
+  const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+  if (isRecord(raw) && isRecord(parsed)) {
+    for (const [key, value] of Object.entries(raw)) if (key in parsed) changedValues(value, parsed[key], `${path}.${key}`, out);
+    return;
+  }
+  if (raw !== parsed) out.add(path);
+}
+
 // ---------- Đọc và kiểm file ----------
 
 export interface CheckedBackup {
   file: BackupFile;
   /** Số tiền lẻ đã làm tròn về đồng. */
   rounded: number;
-  /** Trường bản này chưa biết, sẽ bị bỏ ("transactions.tags"). */
+  /** Trường bản này chưa biết (file của bản mới hơn), sẽ bị bỏ ("transactions.tags"). */
   unknown: string[];
+  /** Trường Sức khỏe bản này biết mà giá trị sai, sẽ bị bỏ hay cắt bớt ("bodyMetrics.waistCm", "workouts.note"). */
+  invalid: string[];
   /**
-   * File của bản trước v0.17.5 (version 1–3), chưa có Sức khỏe: khôi phục giữ nguyên dữ liệu Sức khỏe trên máy và lựa chọn
-   * tracker Sức khỏe, Hoàn tác cũng không đụng tới Sức khỏe.
+   * File không có dòng Sức khỏe nào: bản trước v0.17.5 (version 1–3), hay file version 4 của máy chưa dùng Sức khỏe. Khôi phục
+   * giữ nguyên dữ liệu Sức khỏe trên máy và lựa chọn tracker Sức khỏe; Hoàn tác cũng không đụng tới Sức khỏe.
    */
-  legacyHealth: boolean;
+  noHealth: boolean;
 }
 
 /** Bước nâng cấp file sao lưu: MIGRATIONS[n] đưa file version n lên n + 1. */
@@ -510,7 +561,7 @@ const MIGRATIONS: Record<number, (file: Record<string, unknown>) => Record<strin
   // v0.3 → v0.4: chưa có Chia tiền.
   2: (file) => ({ ...file, version: 3, data: { ...(file.data as object), splits: [], splitGroups: [] } }),
   // v0.4 – v0.17.4 → v0.17.5: chưa có Sức khỏe (lúc đó ở localStorage). Bảng rỗng chỉ để qua lược đồ: importBackup không thay
-  // Sức khỏe trên máy bằng các bảng này (legacyHealth).
+  // Sức khỏe trên máy bằng các bảng này (noHealth).
   3: (file) => ({
     ...file,
     version: 4,
@@ -541,15 +592,20 @@ export function checkBackup(raw: unknown): CheckedBackup {
   roundedCount = 0;
   const parsed = backupFile.safeParse(file, { error: vietnamese });
   if (!parsed.success) throw issuesError(parsed.error.issues, file);
-  const unknown = new Set<string>();
-  unknownFields(file, parsed.data, '', unknown);
+  const found = new Set<string>();
+  unknownFields(file, parsed.data, '', found);
+  const unknown = [...found].map((p) => p.replace(/^data\./, ''));
+  const invalid = new Set(unknown.filter(knownHealthField));
+  const data = file.data as Record<string, unknown>;
+  for (const name of HEALTH_TABLES) changedValues(data[name], parsed.data.data[name], name, invalid);
   // Có lịch thì đúng một lịch đang dùng (luật của kho): thiếu thì lấy lịch nhập gần nhất, thừa thì giữ cái đầu.
   parsed.data.data.healthPlans = oneActive(parsed.data.data.healthPlans);
   return {
     file: parsed.data,
     rounded: roundedCount,
-    unknown: [...unknown].map((p) => p.replace(/^data\./, '')),
-    legacyHealth: declared < 4,
+    unknown: unknown.filter((p) => !knownHealthField(p)),
+    invalid: [...invalid],
+    noHealth: !hasHealthData(parsed.data.data),
   };
 }
 
@@ -691,19 +747,19 @@ async function replaceData(next: (current: BackupData) => BackupData, opts: { he
 }
 
 /**
- * Thay dữ liệu bằng file đã kiểm (checkBackup), trong một giao dịch. Key AI giữ nguyên. File version 1–3 (chưa có Sức khỏe)
- * thì Sức khỏe trên máy và lựa chọn tracker Sức khỏe giữ nguyên; file version 4 thay cả Sức khỏe, nhưng chỉ khi dữ liệu Sức
- * khỏe đã ở IndexedDB (healthMoved), không thì từ chối trước khi ghi gì. Trả bản chụp dữ liệu ngay trước khi thay, để Hoàn
- * tác (undoImport) hoặc tải về.
+ * Thay dữ liệu bằng file đã kiểm (checkBackup), trong một giao dịch. Key AI giữ nguyên. File không có dòng Sức khỏe nào
+ * (version 1–3, hay version 4 của máy chưa dùng Sức khỏe) thì Sức khỏe trên máy và lựa chọn tracker Sức khỏe giữ nguyên; file
+ * có Sức khỏe thì thay cả Sức khỏe, nhưng chỉ khi dữ liệu Sức khỏe đã ở IndexedDB (healthMoved), không thì từ chối trước khi
+ * ghi gì. Trả bản chụp dữ liệu ngay trước khi thay, để Hoàn tác (undoImport) hoặc tải về.
  */
-export async function importBackup({ file, legacyHealth }: CheckedBackup): Promise<BackupFile> {
+export async function importBackup({ file, noHealth }: CheckedBackup): Promise<BackupFile> {
   await migrateHealth();
   return replaceData(
     (current) => {
       const app = current.settings.find((s) => s.id === 'app');
       // File không có cài đặt AI (file v0.1, hoặc sao lưu trước khi đụng tới AI): giữ cài đặt AI đang có trên máy.
       const keepAi = app?.ai;
-      const keepHealthTracker = legacyHealth && app?.activeTracker === 'health';
+      const keepHealthTracker = noHealth && app?.activeTracker === 'health';
       return {
         ...file.data,
         // Dữ liệu này nằm trong một file từ lúc xuất: lần sao lưu gần nhất không cũ hơn lúc đó (W-08 không nhắc ngay sau khi
@@ -716,17 +772,27 @@ export async function importBackup({ file, legacyHealth }: CheckedBackup): Promi
         })),
       };
     },
-    { health: !legacyHealth, needMoved: !legacyHealth },
+    { health: !noHealth, needMoved: !noHealth },
   );
 }
 
 /**
  * Hoàn tác khôi phục: đặt lại đúng bản chụp, nguyên tử như khôi phục. Trả dữ liệu vừa bị thay (để làm lại).
- * `keepHealth`: lần khôi phục cần hoàn tác là file chưa có Sức khỏe (legacyHealth), vốn không đổi Sức khỏe, nên hoàn tác cũng
- * không đụng tới: buổi tập ghi sau lúc khôi phục không mất.
+ * `keepHealth`: lần khôi phục cần hoàn tác là file không có Sức khỏe (noHealth), vốn không đổi Sức khỏe, nên hoàn tác cũng
+ * không đụng tới: buổi tập ghi sau lúc khôi phục không mất. Không giữ thì buổi tập lưu sau lúc khôi phục sẽ mất: hỏi lại
+ * trước, với số của sessionsChangedSince.
  */
 export async function undoImport(snapshotFile: BackupFile, { keepHealth = false }: { keepHealth?: boolean } = {}): Promise<BackupFile> {
   return replaceData(() => snapshotFile.data, { health: !keepHealth });
+}
+
+/**
+ * Buổi tập (đã xong hay đang tập dở) lưu hay đổi sau lúc khôi phục: không có trong dữ liệu vừa khôi phục (`restored`), hay khác
+ * bản trong đó (tích thêm hiệp, xong buổi). Hoàn tác đặt lại Sức khỏe trước khi khôi phục nên sẽ bỏ chúng.
+ */
+export function sessionsChangedSince(restored: BackupData, current: BackupData): number {
+  const was = new Map([...restored.workouts, ...restored.healthCurrent].map((s) => [s.id, stableJson(s)]));
+  return [...current.workouts, ...current.healthCurrent].filter((s) => was.get(s.id) !== stableJson(s)).length;
 }
 
 /** Lỗi lúc ghi khôi phục (dữ liệu hiện tại giữ nguyên) thành lời tiếng Việt; chi tiết ghi console ở nơi gọi. */
@@ -791,42 +857,71 @@ export interface RestorePreview {
   health: {
     /** Dữ liệu Sức khỏe đang ở IndexedDB (healthMoved). false: số đếm trên máy không biết được (dữ liệu ở localStorage). */
     moved: boolean;
-    /** null: file version 1–3, chưa có Sức khỏe; khôi phục giữ nguyên Sức khỏe trên máy. */
+    /** null: file không có Sức khỏe (noHealth); khôi phục giữ nguyên Sức khỏe trên máy. */
     file: HealthStats | null;
     /** null khi chưa `moved`: không hiện số 0 cho dữ liệu đang ở chỗ khác. */
     current: HealthStats | null;
     /** Có dòng Sức khỏe nào trên máy (trong IndexedDB). */
     currentHas: boolean;
-    /**
-     * Buổi tập trên máy chưa có trong file, khôi phục sẽ mất: không có trong file (theo mã), hay lưu, xong, sửa sau lúc xuất
-     * file; tính cả buổi đang tập dở. 0 với file version 1–3.
-     */
-    lost: number;
+    /** Dòng Sức khỏe trên máy không có trong file (theo mã), khôi phục sẽ mất. Toàn 0 khi khôi phục giữ nguyên Sức khỏe. */
+    lost: HealthLost;
   };
 }
 
-/** Buổi tập trên máy mà file không có, hoặc file chỉ có bản trước lúc xuất. */
-function lostWorkouts(file: BackupFile, current: BackupFile): number {
-  const inFile = new Set([...file.data.workouts, ...file.data.healthCurrent].map((s) => s.id));
-  const after = (s: Session) => Math.max(s.startedAt, s.finishedAt ?? 0, s.editedAt ?? 0) > file.exportedAt;
-  return [...current.data.workouts, ...current.data.healthCurrent].filter((s) => !inFile.has(s.id) || after(s)).length;
+export interface HealthLost {
+  /** Buổi đã xong và buổi đang tập dở mà file không có (file có buổi đó, kể cả chưa xong, thì không tính). */
+  workouts: number;
+  metrics: number;
+  plans: number;
+  setups: number;
+}
+
+const NOTHING_LOST: HealthLost = { workouts: 0, metrics: 0, plans: 0, setups: 0 };
+
+/** "2 buổi tập, 1 lần cân trên máy không có trong file sẽ mất." (chỉ phần khác 0); không mất gì thì chuỗi rỗng. */
+export function healthLostText(lost: HealthLost): string {
+  const parts = [
+    [lost.workouts, 'buổi tập'],
+    [lost.metrics, 'lần cân'],
+    [lost.plans, 'lịch'],
+    [lost.setups, 'số chỉnh máy'],
+  ] as const;
+  const text = parts
+    .filter(([n]) => n > 0)
+    .map(([n, what]) => `${n} ${what}`)
+    .join(', ');
+  return text ? `${text} trên máy không có trong file sẽ mất.` : '';
+}
+
+function lostHealth(file: BackupData, current: BackupData): HealthLost {
+  const missing = <T>(mine: T[], theirs: T[], key: (x: T) => string) => {
+    const keys = new Set(theirs.map(key));
+    return mine.filter((x) => !keys.has(key(x))).length;
+  };
+  const byId = (x: { id: string }) => x.id;
+  return {
+    workouts: missing([...current.workouts, ...current.healthCurrent], [...file.workouts, ...file.healthCurrent], byId),
+    metrics: missing(current.bodyMetrics, file.bodyMetrics, byId),
+    plans: missing(current.healthPlans, file.healthPlans, byId),
+    setups: missing(current.exercisePrefs, file.exercisePrefs, (x) => x.exercise),
+  };
 }
 
 /**
- * So file với dữ liệu đang có trên máy, cho bảng "Khôi phục từ file?". `legacyHealth`: file chưa có Sức khỏe (CheckedBackup);
+ * So file với dữ liệu đang có trên máy, cho bảng "Khôi phục từ file?". `noHealth`: file không có Sức khỏe (CheckedBackup);
  * `moved`: dữ liệu Sức khỏe đang ở IndexedDB (healthMoved).
  */
-export function previewRestore(file: BackupFile, current: BackupFile, legacyHealth = false, moved = true): RestorePreview {
+export function previewRestore(file: BackupFile, current: BackupFile, noHealth = false, moved = true): RestorePreview {
   const f = backupStats(file);
   const c = backupStats(current);
   const newer = current.data.transactions.filter((t) => Math.max(t.createdAt, t.updatedAt) > file.exportedAt).length;
   const older = newer > 0 || (c.to !== null && (f.to === null || c.to > f.to));
   const health = {
     moved,
-    file: legacyHealth ? null : healthStats(file.data),
+    file: noHealth ? null : healthStats(file.data),
     current: moved ? healthStats(current.data) : null,
     currentHas: moved && hasHealthData(current.data),
-    lost: legacyHealth || !moved ? 0 : lostWorkouts(file, current),
+    lost: noHealth || !moved ? NOTHING_LOST : lostHealth(file.data, current.data),
   };
   return { file: f, current: c, newer, older, health };
 }

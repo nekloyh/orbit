@@ -17,10 +17,12 @@ import {
   checkBackup,
   exportBackup,
   hasOwnData,
+  healthLostText,
   healthMoved,
   importBackup,
   parseBackupText,
   previewRestore,
+  sessionsChangedSince,
   undoImport,
 } from './backup';
 import fixtureV1 from './fixtures/backup-v1.json';
@@ -41,6 +43,7 @@ vi.mock('./healthLegacy', () => ({
 const NOW = new Date('2026-12-16T09:00:00').getTime();
 const HOUR = 3_600_000;
 const HEALTH = ['healthPlans', 'workouts', 'healthCurrent', 'bodyMetrics', 'exercisePrefs', 'healthBroken'] as const;
+const NOTHING_LOST = { workouts: 0, metrics: 0, plans: 0, setups: 0 };
 
 /** Như lần chép thật trên máy không có dữ liệu cũ: chưa có dấu thì ghi dấu `none`. */
 const markNone = async (): Promise<void> => {
@@ -156,7 +159,7 @@ describe('sao lưu version 4: Sức khỏe trong file sao lưu (M-32)', () => {
   it('file mẫu version 4 đọc được trọn: không trường lạ, không làm tròn; khôi phục rồi xuất lại đúng từng dòng, kể cả trường dành sẵn', async () => {
     expect(BACKUP_VERSION).toBe(4);
     const checked = parseBackupText(JSON.stringify(fixtureV4));
-    expect([checked.unknown, checked.rounded, checked.legacyHealth]).toEqual([[], 0, false]);
+    expect([checked.unknown, checked.invalid, checked.rounded, checked.noHealth]).toEqual([[], [], 0, false]);
     await importBackup(checked);
     const after = await exportBackup(fixtureV4.exportedAt);
     for (const name of HEALTH) expect(after.data[name], name).toStrictEqual(fixtureV4.data[name]);
@@ -217,7 +220,7 @@ describe('sao lưu version 4: Sức khỏe trong file sao lưu (M-32)', () => {
       await db.healthMeta.put({ key: 'rev', by: 'cua-so-1', at: 1 });
       const health = await healthTables();
       const checked = parseBackupText(JSON.stringify(fixture));
-      expect(checked.legacyHealth, name).toBe(true);
+      expect(checked.noHealth, name).toBe(true);
       expect(checked.file.version, name).toBe(4);
       expect(HEALTH.map((t) => checked.file.data[t]), name).toEqual(HEALTH.map(() => []));
       const snapshot = await importBackup(checked);
@@ -285,6 +288,28 @@ describe('sao lưu version 4: Sức khỏe trong file sao lưu (M-32)', () => {
     expect(await db.transactions.count()).toBe(2);
   });
 
+  it('trước khi Hoàn tác file có Sức khỏe: đếm buổi tập lưu hay đổi sau lúc khôi phục (Hoàn tác sẽ bỏ) để hỏi lại; không có thì 0', async () => {
+    await seedDevice();
+    const checked = parseBackupText(JSON.stringify(fixtureV4));
+    await importBackup(checked);
+    const now = async () => (await exportBackup(NOW)).data;
+    expect(sessionsChangedSince(checked.file.data, await now())).toBe(0);
+    // Cân thêm, sửa số chỉnh máy: không phải buổi tập, không tính.
+    await db.bodyMetrics.add({ id: 'm9', date: '2026-12-16', kg: 70 });
+    expect(sessionsChangedSince(checked.file.data, await now())).toBe(0);
+    // Tập xong buổi đang dở của file, rồi bắt đầu buổi mới.
+    await db.transaction('rw', db.workouts, db.healthCurrent, async () => {
+      const cur = (await db.healthCurrent.get('s-2'))!;
+      await db.workouts.add({ ...cur, status: 'xong', finishedAt: NOW });
+      await db.healthCurrent.delete('s-2');
+      await db.healthCurrent.add(session('s-3', 3, '2026-12-16', NOW + HOUR, 'đang tập'));
+    });
+    expect(sessionsChangedSince(checked.file.data, await now())).toBe(2);
+    // Sửa một buổi cũ cũng mất khi hoàn tác.
+    await db.workouts.update('s-0', { note: 'Sửa sau khi khôi phục' });
+    expect(sessionsChangedSince(checked.file.data, await now())).toBe(3);
+  });
+
   it('Hoàn tác file chưa có Sức khỏe không đụng tới Sức khỏe: buổi tập ghi sau lúc khôi phục không mất, cả khi làm lại', async () => {
     await seedDevice();
     const financeBefore = (await exportBackup(NOW)).data.transactions;
@@ -326,6 +351,9 @@ describe('sao lưu version 4: Sức khỏe trong file sao lưu (M-32)', () => {
     expect(problemOf((d) => ((d.healthPlans[1]!.plan.exercises[2] as { name: unknown }).name = 3))).toBe(
       'File sao lưu bị lỗi ở lịch tập thứ 2 (Toàn thân 3 buổi): có 3 phần hỏng.',
     );
+    // Số ngoài khoảng của bộ đọc file lịch: dòng bài hỏng, hay cả lịch hỏng; không để "Bắt đầu" dựng mảng 2^32 hiệp.
+    expect(problemOf((d) => (d.healthPlans[1]!.plan.days[0]!.items[0]!.sets = 2 ** 32))).toBe('File sao lưu bị lỗi ở lịch tập thứ 2 (Toàn thân 3 buổi): có 1 phần hỏng.');
+    expect(problemOf((d) => (d.healthPlans[1]!.plan.weeks = 2 ** 32))).toBe('File sao lưu bị lỗi ở lịch tập thứ 2 (Toàn thân 3 buổi): không đọc được.');
     expect(problemOf((d) => (d.healthBroken[0]!.key = ''))).toBe('File sao lưu bị lỗi ở bản gốc dữ liệu Sức khỏe hỏng thứ 1: key trống.');
     expect(problemOf((d) => d.workouts.push(structuredClone(d.workouts[0]!)))).toBe('File sao lưu bị lỗi ở buổi tập thứ 4 (07/12/2026): trùng mã với buổi tập thứ 1.');
     expect(problemOf((d) => ((d as unknown as Record<string, unknown>).workouts = 'không phải danh sách'))).toBe('File sao lưu bị lỗi ở bảng buổi tập: sai kiểu.');
@@ -348,6 +376,37 @@ describe('sao lưu version 4: Sức khỏe trong file sao lưu (M-32)', () => {
     const checked = parseBackupText(JSON.stringify(f));
     expect(checked.unknown.sort()).toEqual(['bodyMetrics.mo', 'workouts.exercises.tocDo', 'workouts.tamTrang']);
     expect(checked.file.data.workouts[1]!.planId).toBe('lich-da-xoa');
+    expect(checked.invalid).toEqual([]);
+  });
+
+  it('giá trị sai của trường Sức khỏe đã biết được báo riêng (bị bỏ hay cắt bớt), không lẫn với trường của bản mới hơn; ghi chú quá dài, vùng đau lạ cũng báo', () => {
+    const f = v4() as unknown as { data: Record<string, Record<string, unknown>[]> };
+    f.data.bodyMetrics[1]!.waistCm = 900;
+    f.data.workouts[1]!.note = 'n'.repeat(600);
+    f.data.workouts[0]!.kind = 'lạ';
+    (f.data.workouts[0]!.exercises as Record<string, unknown>[])[0]!.effort = 7;
+    f.data.healthCurrent[0]!.readiness = { kind: 'đau', regions: ['đuôi', 'vai'] };
+    f.data.exercisePrefs[0]!.restSec = -5;
+    f.data.workouts[0]!.tamTrang = 'vui';
+    const checked = parseBackupText(JSON.stringify(f));
+    expect(checked.unknown).toEqual(['workouts.tamTrang']);
+    expect(checked.invalid.sort()).toEqual([
+      'bodyMetrics.waistCm',
+      'exercisePrefs.restSec',
+      'healthCurrent.readiness.regions',
+      'workouts.exercises.effort',
+      'workouts.kind',
+      'workouts.note',
+    ]);
+    expect(checked.file.data.workouts[1]!.note).toHaveLength(500);
+    expect(checked.file.data.healthCurrent[0]!.readiness).toEqual({ kind: 'đau', regions: ['vai'] });
+    // Vùng đau xếp khác thứ tự, ô chỉnh máy do người dùng đặt tên: không mất gì, không báo.
+    const g = v4() as unknown as { data: Record<string, Record<string, unknown>[]> };
+    g.data.healthCurrent[0]!.readiness = { kind: 'đau', regions: ['vai', 'gối'] };
+    expect(parseBackupText(JSON.stringify(g))).toMatchObject({ unknown: [], invalid: [] });
+    // Tên ô chỉnh máy có khoảng trắng thừa bị đổi: trường đã biết, báo là giá trị sai.
+    (g.data.exercisePrefs[0]!.values as Record<string, string>)[' ghế phụ '] = '1';
+    expect(parseBackupText(JSON.stringify(g))).toMatchObject({ unknown: [], invalid: ['exercisePrefs.values. ghế phụ '] });
   });
 
   it('có lịch thì đúng một lịch đang dùng: không lịch nào đang dùng thì lấy lịch nhập gần nhất, hai lịch thì giữ lịch đầu', () => {
@@ -365,32 +424,72 @@ describe('sao lưu version 4: Sức khỏe trong file sao lưu (M-32)', () => {
     ]);
   });
 
-  it('bảng xác nhận: số Sức khỏe hai bên; file version 4 đếm buổi tập trên máy chưa có trong file; file cũ thì không mất buổi nào', async () => {
+  it('bảng xác nhận: số Sức khỏe hai bên; đếm dòng trên máy không có trong file (buổi tập, lần cân, lịch, số chỉnh máy); buổi file có, kể cả còn dở, không tính', async () => {
     await seedDevice();
-    const exported = await exportBackup(NOW - 3 * 24 * HOUR);
-    // Sau lúc xuất: một buổi tập thêm, một buổi được sửa, buổi đang tập dở bắt đầu sau lúc xuất.
-    const file: BackupFile = structuredClone(exported);
+    const file: BackupFile = structuredClone(await exportBackup(NOW - 3 * 24 * HOUR));
+    // Buổi s2 lưu sau lúc xuất (file không có).
     file.data.workouts = file.data.workouts.filter((s) => s.id !== 's2');
-    file.data.healthCurrent = [];
+    // Sau lúc xuất: tập xong buổi đang dở (file có nó, còn dở), sửa một buổi cũ, cân thêm, nhập lịch mới, ghi số chỉnh máy bài khác.
+    await db.transaction('rw', db.workouts, db.healthCurrent, async () => {
+      const cur = (await db.healthCurrent.get('s3'))!;
+      await db.workouts.add({ ...cur, status: 'xong', finishedAt: NOW });
+      await db.healthCurrent.delete('s3');
+    });
     await db.workouts.update('s1', { editedAt: NOW - HOUR });
+    await db.bodyMetrics.add({ id: 'm2', date: '2026-12-16', kg: 70 });
+    await db.healthPlans.add(plan('p2', 'Lịch mới', false, NOW - HOUR));
+    await db.exercisePrefs.add({ exercise: 'plank', values: {}, restSec: 60 });
     const current = await exportBackup(NOW);
     const p = previewRestore(file, current);
     expect(p.health).toEqual({
       moved: true,
-      file: { plans: 1, workouts: 2, metrics: 1, current: false },
-      current: { plans: 1, workouts: 3, metrics: 1, current: true },
+      file: { plans: 1, workouts: 2, metrics: 1, current: true },
+      current: { plans: 2, workouts: 4, metrics: 2, current: false },
       currentHas: true,
-      lost: 3,
+      lost: { workouts: 1, metrics: 1, plans: 1, setups: 1 },
     });
-    expect(previewRestore(current, current).health.lost).toBe(0);
+    expect(healthLostText(p.health.lost)).toBe('1 buổi tập, 1 lần cân, 1 lịch, 1 số chỉnh máy trên máy không có trong file sẽ mất.');
+    expect(healthLostText({ ...NOTHING_LOST, workouts: 2 })).toBe('2 buổi tập trên máy không có trong file sẽ mất.');
+    expect(previewRestore(current, current).health.lost).toEqual(NOTHING_LOST);
+    expect(healthLostText(NOTHING_LOST)).toBe('');
+    // Buổi đang tập dở trên máy mà file không có: tính là buổi tập mất.
+    const noCurrent = structuredClone(current);
+    noCurrent.data.workouts = noCurrent.data.workouts.filter((s) => s.id !== 's3');
+    expect(previewRestore(noCurrent, current).health.lost).toEqual({ ...NOTHING_LOST, workouts: 1 });
     const legacy = parseBackupText(JSON.stringify(fixtureV3));
-    expect(previewRestore(legacy.file, current, legacy.legacyHealth).health).toEqual({
+    expect(previewRestore(legacy.file, current, legacy.noHealth).health).toEqual({
       moved: true,
       file: null,
-      current: { plans: 1, workouts: 3, metrics: 1, current: true },
+      current: { plans: 2, workouts: 4, metrics: 2, current: false },
       currentHas: true,
-      lost: 0,
+      lost: NOTHING_LOST,
     });
+  });
+
+  it('file version 4 không có dòng Sức khỏe nào (máy chưa dùng Sức khỏe): khôi phục như file cũ, Sức khỏe trên máy giữ nguyên, kể cả khi chép dữ liệu cũ chưa xong', async () => {
+    // Chép dữ liệu cũ chưa xong: không có dấu.
+    migrate.run = async () => {};
+    await seedDevice();
+    await db.healthMeta.put({ key: 'rev', by: 'cua-so-1', at: 1 });
+    expect(await healthMoved()).toBe(false);
+    const f = v4();
+    for (const name of HEALTH) f.data[name] = [];
+    const checked = parseBackupText(JSON.stringify(f));
+    expect(checked.noHealth).toBe(true);
+    const health = await healthTables();
+    const preview = previewRestore(checked.file, await exportBackup(NOW), checked.noHealth, false);
+    expect(preview.health).toMatchObject({ file: null, lost: NOTHING_LOST });
+    const snapshot = await importBackup(checked);
+    expect(await db.transactions.count()).toBe(f.data.transactions.length);
+    expect(await healthTables()).toStrictEqual(health);
+    expect(await db.healthMeta.get('rev')).toEqual({ key: 'rev', by: 'cua-so-1', at: 1 });
+    expect((await repo.getSettings()).activeTracker).toBe('health');
+    expect(snapshot.data.workouts).toHaveLength(3);
+    // Có một dòng Sức khỏe (một lần cân) là file có Sức khỏe: chép chưa xong thì từ chối.
+    f.data.bodyMetrics = [v4().data.bodyMetrics[0]!];
+    const withHealth = parseBackupText(JSON.stringify(f));
+    expect(withHealth.noHealth).toBe(false);
+    await expect(importBackup(withHealth)).rejects.toThrow(HEALTH_NOT_MOVED);
   });
 
   it('máy chỉ có dữ liệu Sức khỏe vẫn là máy có dữ liệu: khôi phục đè lên thì có Hoàn tác', async () => {
@@ -473,7 +572,7 @@ describe('sao lưu version 4: Sức khỏe trong file sao lưu (M-32)', () => {
     await repo.ensureSeed(NOW);
     const current = await exportBackup(NOW);
     const legacy = parseBackupText(JSON.stringify(fixtureV3));
-    expect(previewRestore(legacy.file, current, true, false).health).toEqual({ moved: false, file: null, current: null, currentHas: false, lost: 0 });
-    expect(previewRestore(v4(), current, false, false).health).toMatchObject({ moved: false, current: null, currentHas: false, lost: 0 });
+    expect(previewRestore(legacy.file, current, true, false).health).toEqual({ moved: false, file: null, current: null, currentHas: false, lost: NOTHING_LOST });
+    expect(previewRestore(v4(), current, false, false).health).toMatchObject({ moved: false, current: null, currentHas: false, lost: NOTHING_LOST });
   });
 });

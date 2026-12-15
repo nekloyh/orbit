@@ -1,10 +1,11 @@
 /**
  * v0.17.1 tracker Sức khỏe: ba chỗ chưa có test giao diện. Đồng hồ nghỉ chạy tới 0 (v0.17.2: dải nhấp nháy rồi "Nghỉ quá"),
  * báo lỗi kho lưu trữ (bộ nhớ đầy, dữ liệu hỏng), "Xóa toàn bộ dữ liệu" dọn cả kho Sức khỏe lẫn cờ tracker. M-34: đồng hồ nghỉ
- * còn sau khi tải lại trang.
+ * còn sau khi tải lại trang. M-32: kho ở IndexedDB (bộ nhớ đầy giả bằng cách cho IDBObjectStore.put/add ném lỗi; dòng hỏng
+ * ghi thẳng vào bảng); chép từ localStorage cũ ở e2e/suc-khoe-chuyen.spec.ts.
  */
 import { type Page, test as pwTest } from '@playwright/test';
-import { NOW, expect, openHealth, test } from './fixtures';
+import { type HealthTable, NOW, expect, healthRows, openHealth, setHealthRows, test } from './fixtures';
 
 // Đồng hồ nghỉ so Date.now với giờ kết thúc: fixture `app` (setFixedTime) giữ giờ đứng yên nên không bao giờ hết giờ.
 // Ở đây dùng đồng hồ giả của Playwright (install) rồi tự chạy tới (runFor). runFor chạy mọi hẹn giờ trong khoảng nó đi qua,
@@ -169,17 +170,30 @@ pwTest('tải lại trang giữa giờ nghỉ: đồng hồ đếm tiếp; tải
   await expect(page.getByTestId('rest-pill')).toHaveCount(0);
 });
 
+/** Từ đây mọi lần ghi vào IndexedDB (put, add) báo hết chỗ (QuotaExceededError), như iPhone hết dung lượng. */
+async function fillDisk(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { realIdb?: [typeof IDBObjectStore.prototype.put, typeof IDBObjectStore.prototype.add] };
+    w.realIdb ??= [IDBObjectStore.prototype.put, IDBObjectStore.prototype.add];
+    const full = () => {
+      throw new DOMException('đầy', 'QuotaExceededError');
+    };
+    IDBObjectStore.prototype.put = full;
+    IDBObjectStore.prototype.add = full;
+  });
+}
+
+async function freeDisk(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { realIdb: [typeof IDBObjectStore.prototype.put, typeof IDBObjectStore.prototype.add] };
+    [IDBObjectStore.prototype.put, IDBObjectStore.prototype.add] = w.realIdb;
+  });
+}
+
 test('bộ nhớ trình duyệt đầy: lần ghi hỏng và hiện lời báo "Bộ nhớ của trình duyệt đã đầy"', async ({ app: page }) => {
   await openHealth(page);
   await expect(page.getByTestId('health-storage-error')).toHaveCount(0);
-  // Từ đây mọi lần ghi khóa orbit.health.* đều báo hết chỗ (QuotaExceededError), các khóa khác vẫn ghi được.
-  await page.evaluate(() => {
-    const real = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (key.startsWith('orbit.health.')) throw new DOMException('đầy', 'QuotaExceededError');
-      return real.call(this, key, value);
-    };
-  });
+  await fillDisk(page);
   await page.getByTestId('fab-health').click();
   const sheet = page.getByRole('dialog', { name: 'Ghi nhanh' });
   await sheet.getByLabel('Cân nặng (kg)').fill('72,5');
@@ -187,27 +201,63 @@ test('bộ nhớ trình duyệt đầy: lần ghi hỏng và hiện lời báo "
   // Không có toast "Đã ghi": dữ liệu không được báo là đã lưu khi chưa lưu.
   await expect(page.getByTestId('toast')).not.toContainText('Đã ghi 72,5 kg');
   await expect(page.getByTestId('health-storage-error')).toContainText('Bộ nhớ của trình duyệt đã đầy');
-  expect(await page.evaluate(() => localStorage.getItem('orbit.health.metrics') ?? '')).not.toContain('72.5');
+  expect(await healthRows(page, 'bodyMetrics')).toEqual([]);
+  // Hết đầy: ghi lại được, lời báo hết.
+  await freeDisk(page);
+  // Bảng Ghi nhanh còn mở (chưa lưu được thì giữ màn); đã đóng thì mở lại.
+  if (!(await sheet.isVisible())) await page.getByTestId('fab-health').click();
+  await sheet.getByLabel('Cân nặng (kg)').fill('72,5');
+  await sheet.getByTestId('health-kg-save').click();
+  await expect(page.getByTestId('toast')).toContainText('Đã ghi 72,5 kg');
+  await expect(page.getByTestId('health-storage-error')).toHaveCount(0);
+  expect((await healthRows(page, 'bodyMetrics')).map((m) => m.kg)).toEqual([72.5]);
 });
 
-test('dữ liệu hỏng trong localStorage: bỏ phần hỏng, báo lời, giữ bản gốc ở khóa .hong', async ({ app: page }) => {
+test('bộ nhớ đầy lúc tích một hiệp: báo chưa lưu, hiệp không hiện là đã tích; hết đầy thì tích lại được và còn sau khi tải lại', async ({ app: page }) => {
+  await openHealth(page, { demo: true });
+  await page.getByTestId('health-start').click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toBeVisible();
+  const before = await healthRows(page, 'healthCurrent');
+  await fillDisk(page);
+  await page.getByTestId('set-tick-0').click();
+  await expect(page.getByTestId('toast')).toContainText('Chưa lưu được. Thử lại.');
+  await expect(page.getByTestId('set-tick-0')).toHaveAttribute('aria-checked', 'false');
+  expect(await healthRows(page, 'healthCurrent')).toEqual(before);
+
+  await freeDisk(page);
+  await page.getByTestId('set-tick-0').click();
+  await expect(page.getByTestId('set-tick-0')).toHaveAttribute('aria-checked', 'true');
+  await page.reload();
+  await page.getByTestId('health-start').click();
+  await expect(page.getByTestId('set-tick-0')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('dòng hỏng trong bảng buổi tập: bỏ dòng đó, báo lời, giữ chuỗi gốc ở healthBroken; các buổi khác còn', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   await expect(page.getByTestId('health-storage-error')).toHaveCount(0);
-  await page.evaluate(() => localStorage.setItem('orbit.health.sessions', '{không phải json'));
-  await page.reload();
+  const rows = await healthRows<Record<string, unknown>>(page, 'workouts');
+  const bad = { ...rows[0], id: 'hong', date: 'hôm qua' };
+  await setHealthRows(page, 'workouts', [...rows, bad]);
   await expect(page.getByTestId('health-day-name')).toBeVisible();
   const notice = page.getByTestId('health-storage-error');
-  await expect(notice).toBeVisible();
   await expect(notice).toHaveText('Một phần dữ liệu Sức khỏe đọc không được nên đã bỏ qua.');
-  // Bản gốc nằm ở khóa orbit.health.sessions.hong (có thể kèm hậu tố thời gian).
-  const kept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('orbit.health.sessions.hong')).map((k) => localStorage.getItem(k)));
-  expect(kept).toContain('{không phải json');
+  expect(await healthRows(page, 'workouts')).toEqual(rows);
+  const kept = await healthRows<{ key: string; raw: string }>(page, 'healthBroken');
+  expect(kept.map((b) => b.key)).toEqual(['workouts/hong']);
+  expect(JSON.parse(kept[0].raw)).toEqual(bad);
+  // Đã dọn: mở lần sau không còn báo, bản gốc vẫn giữ.
+  await page.reload();
+  await expect(page.getByTestId('health-day-name')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  expect(await healthRows(page, 'healthBroken')).toHaveLength(1);
 });
 
-test('"Xóa toàn bộ dữ liệu" xóa cả kho Sức khỏe và cờ tracker, app về màn chào', async ({ app: page }) => {
+test('"Xóa toàn bộ dữ liệu" xóa cả kho Sức khỏe và lựa chọn tracker, app về màn chào', async ({ app: page }) => {
   await openHealth(page, { demo: true });
-  const keys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('orbit.health.') || k === 'orbit.tracker.health'));
-  expect(await keys()).toEqual(expect.arrayContaining(['orbit.health.plans', 'orbit.tracker.health']));
+  const tables: HealthTable[] = ['healthPlans', 'workouts', 'healthCurrent', 'bodyMetrics', 'exercisePrefs', 'healthBroken'];
+  const counts = async () => Promise.all(tables.map(async (t) => (await healthRows(page, t)).length));
+  expect((await counts()).slice(0, 2)).toEqual([1, 4]);
+  const keys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('orbit.health')));
 
   await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
   await page.getByRole('button', { name: /Xóa toàn bộ dữ liệu/ }).click();
@@ -216,9 +266,11 @@ test('"Xóa toàn bộ dữ liệu" xóa cả kho Sức khỏe và cờ tracker,
   await expect(page.getByTestId('onboarding-step')).toBeVisible();
 
   expect(await keys()).toEqual([]);
+  expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
   // Mở lại app: không còn Sức khỏe, vào Tài chính như người mới.
   await page.reload();
   await expect(page.getByTestId('onboarding-step')).toBeVisible();
   await expect(page.getByTestId('health-day-name')).toHaveCount(0);
+  expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
 });
 

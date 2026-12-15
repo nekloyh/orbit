@@ -20,7 +20,7 @@
  * CÁC MÀN. HomNayScreen (đề bài hôm nay, sẵn sàng, Bắt đầu / Tiếp tục buổi) · LichScreen (buổi theo tuần, nhật ký một buổi:
  *   history/) · TienBoScreen (mức tạ từng bài, kỷ lục, cân nặng) · KeHoachScreen (lịch đang dùng, lời nhắc cho Claude, chép
  *   nhật ký, lịch cũ: plan/) · SessionPage (Đang tập, mỗi bài một màn: session/) · ImportPage (Nhập lịch: dán chữ hoặc chọn
- *   file) · QuickLogSheet (cân nặng, nút +) · HealthBackup (mục Sức khỏe của trang Sao lưu: xuất / nhập file riêng).
+ *   file) · QuickLogSheet (cân nặng, nút +) · HealthBackup (mục Sức khỏe của trang Sao lưu: số đếm, nhập file Sức khỏe cũ).
  * MỞ TRANG, BẢNG (./nav.ts): openSession(ui, sessionId) · openImport(ui) · openQuickLog(ui); trang đăng ký ở src/app/ui.tsx và
  *   src/app/Overlays.tsx. Bảng chỉ dùng trong một màn thì vẽ tại chỗ bằng <Sheet>, không cần route.
  * Dữ liệu mẫu: mở app với `?suckhoe-demo=1` khi đang ở tracker Sức khỏe và kho còn trống (./devSeed.ts). e2e: e2e/suc-khoe*.spec.ts.

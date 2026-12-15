@@ -11,6 +11,9 @@
  *   healthCurrent; xong buổi là thêm vào workouts và xóa khỏi healthCurrent trong cùng giao dịch.
  * - Thay đổi từ ngoài (khôi phục sao lưu, Hoàn tác, xóa sạch, cửa sổ khác): `rev` khác lần đọc hay ghi gần nhất thì đọc lại.
  *   Lệnh ghi cũng kiểm `rev` ngay trong giao dịch của nó: khác thì không ghi, đọc lại rồi chạy lại lệnh trên dữ liệu mới.
+ * - Chỉ đọc và ghi khi đã có dấu chép (healthMeta 'migration'), kiểm ngay trong giao dịch: chưa có dấu thì dữ liệu thật còn ở
+ *   localStorage, bảng trống không được hiện như "chưa có gì" và lệnh ghi không được làm bảng có dữ liệu (lần chép sau sẽ
+ *   thành `skipped`, dữ liệu cũ không bao giờ hiện, review F4). Khi đó kho báo `unavailable`, lệnh ghi ném HealthMovedError.
  * - iOS hay cắt kết nối IndexedDB khi app nằm nền: lỗi UnknownError, DatabaseClosedError, InvalidStateError thì mở lại kho và
  *   thử lại một lần rồi mới báo lỗi. Kho đóng vì cửa sổ khác mở bản mới hơn (`access === 'stale'`) thì không mở lại.
  */
@@ -21,7 +24,7 @@ import type { HealthMeta, RawBroken, Session } from '../../domain/health/types';
 import { newId } from '../../domain/text';
 import { keepMigrationMarker, removeHealthKeys, type StorageLike } from '../../db/healthKeys';
 import type { OrbitDB } from '../../db/schema';
-import { HealthWriteError, copy, errorNames, isQuota, type HealthSnapshot, type HealthStore } from './storeApi';
+import { HealthMovedError, HealthWriteError, copy, errorNames, isQuota, type HealthSnapshot, type HealthStore } from './storeApi';
 
 type Rev = Extract<HealthMeta, { key: 'rev' }>;
 type Part = keyof HealthData;
@@ -72,7 +75,10 @@ interface Read {
 }
 
 export interface DexieHealthStore extends HealthStore {
-  /** Đọc kho lần đầu. Không ném: đọc không được thì sẵn sàng với cờ `unavailable`, lệnh ghi sau sẽ thử đọc lại. */
+  /**
+   * Đọc kho lần đầu. Không ném: đọc không được (hay chưa có dấu chép) thì sẵn sàng với cờ `unavailable`, lệnh ghi sau sẽ thử
+   * đọc lại.
+   */
   load(): Promise<void>;
   /** Thôi nghe thay đổi từ ngoài (test). */
   close(): void;
@@ -208,6 +214,7 @@ export function createDexieHealthStore(
     const raw = await withReopen(() =>
       database.transaction('r', [...tables(PARTS), database.healthBroken, database.healthMeta], async () => {
         const rows = {} as Record<Part, Row[]>;
+        if (!(await database.healthMeta.get('migration'))) throw new HealthMovedError();
         for (const p of PARTS) rows[p] = (await database.table(TABLE[p]).toArray()) as Row[];
         return { rows, broken: await database.healthBroken.toArray(), rev: (await database.healthMeta.get('rev')) as Rev | undefined };
       }),
@@ -229,6 +236,7 @@ export function createDexieHealthStore(
     const parts = [...new Set(ops.map((o) => o.part))];
     await withReopen(() =>
       database.transaction('rw', [...tables(parts), database.healthBroken, database.healthMeta], async () => {
+        if (!(await database.healthMeta.get('migration'))) throw new HealthMovedError();
         const cur = (await database.healthMeta.get('rev')) as Rev | undefined;
         // `rev` là chính lần ghi này: lần thử trước đã ghi xong mà mất kết nối trước khi báo về. Ghi lại y hệt là vô hại.
         if (!sameRev(cur, seenRev) && !sameRev(cur, rev)) throw new StaleError();
@@ -255,6 +263,7 @@ export function createDexieHealthStore(
           all = [...r.broken, ...r.fix.broken];
         } catch (e) {
           if (e instanceof StaleError && attempt < 2) continue;
+          if (e instanceof HealthMovedError) throw e;
           // Chưa sửa được: bảng chưa đổi gì; lệnh ghi sau mang lần sửa này theo (pendingFix), lần đọc sau cũng thử lại.
           console.error('Orbit: chưa giữ được bản gốc của dòng Sức khỏe hỏng', e);
           pendingFix = r.fix;
@@ -283,7 +292,7 @@ export function createDexieHealthStore(
         try {
           await reload();
         } catch (e) {
-          throw new HealthWriteError('unavailable', e);
+          throw e instanceof HealthMovedError ? e : new HealthWriteError('unavailable', e);
         }
       }
       for (let attempt = 0; ; attempt += 1) {
@@ -295,7 +304,7 @@ export function createDexieHealthStore(
           try {
             await reload();
           } catch (e2) {
-            throw new HealthWriteError('unavailable', e2);
+            throw e2 instanceof HealthMovedError ? e2 : new HealthWriteError('unavailable', e2);
           }
         }
       }
@@ -305,7 +314,7 @@ export function createDexieHealthStore(
   }
 
   function failed(e: unknown): never {
-    if (e instanceof StaleError) throw e;
+    if (e instanceof StaleError || e instanceof HealthMovedError) throw e;
     const reason = isQuota(e) ? 'full' : 'unavailable';
     snap = { ...snap, storageError: reason };
     notify();
@@ -488,11 +497,12 @@ export function createDexieHealthStore(
     },
     clearAll() {
       return enqueue(async () => {
+        let rev: Rev;
         try {
-          await withReopen(() =>
+          rev = await withReopen(() =>
             database.transaction('rw', [...tables(PARTS), database.healthBroken, database.healthMeta], async () => {
               for (const t of [...tables(PARTS), database.healthBroken]) await t.clear();
-              await keepMigrationMarker(database, now());
+              return keepMigrationMarker(database, now());
             }),
           );
         } catch (e) {
@@ -500,7 +510,8 @@ export function createDexieHealthStore(
         }
         // Khóa localStorage cũ: dấu chuyển dữ liệu đã chặn việc chép lại, nên xóa không được cũng không sao.
         removeHealthKeys(opts.storage ?? null);
-        seenRev = undefined;
+        // `rev` mới của lần xóa (`by: 'wipe'`): cửa sổ khác thấy nó đổi mà đọc lại; kho này thì đã biết.
+        seenRev = rev;
         broken = [];
         stuck = false;
         pendingFix = null;

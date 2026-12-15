@@ -6,7 +6,10 @@
  * v0.17.5 dữ liệu ở IndexedDB, chép sang một lần (src/db/healthLegacy.ts). Bản này không xóa khóa cũ (để còn đường lui); chỉ
  * "Xóa toàn bộ dữ liệu" mới xóa, như trước.
  */
+import type { HealthMeta } from '../domain/health/types';
 import type { OrbitDB } from './schema';
+
+export type HealthRev = Extract<HealthMeta, { key: 'rev' }>;
 
 export const HEALTH_KEY_PREFIX = 'orbit.health.';
 /**
@@ -56,11 +59,18 @@ export function removeHealthKeys(storage: StorageLike | null): void {
 }
 
 /**
- * Phần healthMeta của "xóa sạch": giữ dấu `migration`, xóa mọi dòng khác (`rev`: cửa sổ khác thấy mất dấu thì đọc lại).
- * Chưa có dấu (chưa chép xong, hay đang dùng bản localStorage dự phòng) thì ghi dấu `none`: sau khi xóa, dữ liệu cũ ở
- * localStorage không bao giờ được chép lại, kể cả khi xóa khóa cũ hỏng. Gọi bên trong giao dịch rw có healthMeta.
+ * Phần healthMeta của "xóa sạch": giữ dấu `migration`, thay mọi dòng khác bằng một `rev` MỚI (`by: 'wipe'`, `at` không trùng):
+ * kho Sức khỏe đang mở ở cửa sổ khác thấy `rev` đổi mà đọc lại, và lệnh ghi đang chờ của nó thấy dữ liệu đã đổi nên không ghi
+ * đè (xóa hẳn `rev` thì kho chưa từng thấy `rev` nào không phân biệt được). Chưa có dấu (chưa chép xong, hay đang dùng bản
+ * localStorage dự phòng) thì ghi dấu `none`: sau khi xóa, dữ liệu cũ ở localStorage không bao giờ được chép lại, kể cả khi xóa
+ * khóa cũ hỏng, và kho dự phòng thôi ghi vào localStorage. Gọi bên trong giao dịch rw có healthMeta; trả `rev` vừa ghi.
  */
-export async function keepMigrationMarker(database: OrbitDB, now: number): Promise<void> {
+let lastWipeAt = 0;
+export async function keepMigrationMarker(database: OrbitDB, now: number): Promise<HealthRev> {
   await database.healthMeta.filter((m) => m.key !== 'migration').delete();
   if (!(await database.healthMeta.get('migration'))) await database.healthMeta.put({ key: 'migration', state: 'none', at: now });
+  lastWipeAt = Math.max(now, lastWipeAt + 1);
+  const rev: HealthRev = { key: 'rev', by: 'wipe', at: lastWipeAt };
+  await database.healthMeta.put(rev);
+  return rev;
 }

@@ -625,6 +625,34 @@ describe('readStoredPlan: một dòng của bảng healthPlans', () => {
       expect(readStoredPlan(x)).toBeNull();
     }
   });
+
+  it('số ngoài khoảng của bộ đọc file lịch (LIMITS): dòng bài, bài hay buổi đó là phần hỏng; số tuần, số buổi mỗi tuần sai thì cả lịch hỏng', () => {
+    type Raw = { weeks: unknown; schedule: Record<string, unknown>; exercises: Record<string, unknown>[]; days: { items: Record<string, unknown>[] }[] };
+    const row = JSON.parse(JSON.stringify(fullData().plans[0]));
+    const dropped = (edit: (p: Raw) => void) => {
+      const x = JSON.parse(JSON.stringify(row));
+      edit(x.plan);
+      return readStoredPlan(x)?.dropped ?? null;
+    };
+    // Dòng bài của Buổi A: số hiệp, số lần, số giây, mức tạ, nghỉ.
+    for (const item of [{ sets: 2 ** 32 }, { sets: 0 }, { sets: 2.5 }, { reps: [12, 10] }, { reps: [0, 10] }, { reps: [10, 101] }, { load: -5 }, { restSec: 601 }, { restSec: 1.5 }]) {
+      expect(dropped((p) => Object.assign(p.days[0]!.items[0]!, item)), JSON.stringify(item)).toBe(1);
+    }
+    expect(dropped((p) => Object.assign(p.days[0]!.items[2]!, { sec: 4 }))).toBe(1);
+    expect(dropped((p) => Object.assign(p.days[0]!.items[2]!, { sec: 601 }))).toBe(1);
+    // Bài: dụng cụ lạ, bước tăng 0 khi không phải thân người (bài hỏng kéo theo dòng của nó ở Buổi A).
+    expect(dropped((p) => (p.exercises[0]!.equipment = 'xà'))).toBe(2);
+    expect(dropped((p) => (p.exercises[0]!.step = 0))).toBe(2);
+    // Buổi quá nhiều dòng bài.
+    expect(dropped((p) => (p.days[1]!.items = Array.from({ length: 13 }, () => p.days[1]!.items[0]!)))).toBe(1);
+    // Cả lịch.
+    for (const edit of [(p: Raw) => (p.weeks = 2 ** 32), (p: Raw) => (p.weeks = 13), (p: Raw) => (p.schedule.daysPerWeek = 8)]) {
+      expect(dropped(edit)).toBeNull();
+    }
+    // Biên còn nhận.
+    expect(dropped((p) => Object.assign(p.days[0]!.items[0]!, { sets: 10, reps: [100, 100], restSec: 600, load: 0 }))).toBe(0);
+    expect(dropped((p) => (p.weeks = 12))).toBe(0);
+  });
 });
 
 describe('readLegacy: đọc kho localStorage cũ để chép sang IndexedDB', () => {
@@ -738,6 +766,22 @@ describe('readLegacy: đọc kho localStorage cũ để chép sang IndexedDB', (
     const q = readLegacy(set(entriesOf(d), keyOf('plans'), inactive));
     expect(q.data.plans.map((x) => x.active)).toEqual([true]);
     expect(q.broken).toEqual([{ key: keyOf('plans'), raw: inactive }]);
+    // Số ngoài khoảng (sửa tay): bỏ dòng bài đó, chuỗi của phần giữ trong broken, không ném; cả lịch hỏng thì mục vào broken.
+    const huge = JSON.parse(JSON.stringify(d.plans[0]));
+    huge.plan.days[0].items[0].sets = 2 ** 32;
+    const hugeRaw = sealEnvelope([huge]);
+    const h = readLegacy(set(entriesOf(d), keyOf('plans'), hugeRaw));
+    expect(h.data.plans[0].plan.days[0].items.map((it) => it.exercise)).toEqual(['keo-xo', 'plank']);
+    expect(h.broken).toEqual([{ key: keyOf('plans'), raw: hugeRaw }]);
+    const weeks = { ...d.plans[0], plan: { ...d.plans[0].plan, weeks: 2 ** 32 } };
+    const weeksRaw = sealEnvelope([weeks]);
+    let w: ReturnType<typeof readLegacy> | undefined;
+    expect(() => (w = readLegacy(set(entriesOf(d), keyOf('plans'), weeksRaw)))).not.toThrow();
+    expect(w!.data.plans).toEqual([]);
+    expect(w!.broken).toEqual([
+      { key: `${keyOf('plans')}#0`, raw: rawOf(weeks) },
+      { key: keyOf('plans'), raw: weeksRaw },
+    ]);
   });
 
   it('bản gốc .hong (có giờ hay không) và khóa lạ dưới tiền tố giữ nguyên văn; chỉ có bản .hong thì vẫn là found', () => {

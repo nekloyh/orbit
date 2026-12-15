@@ -1,6 +1,6 @@
 /** v0.17 tracker Sức khỏe (D-120): màn Đang tập, mỗi bài một màn. Dữ liệu mẫu `?suckhoe-demo=1` (buổi 5/18 = Buổi B, 6 bài, 17 hiệp). */
 import type { Locator, Page } from '@playwright/test';
-import { expect, openHealth, test } from './fixtures';
+import { NOW, asInstalledApp, editHealthRows, expect, healthRows, openHealth, test } from './fixtures';
 
 /** Bắt đầu buổi từ Hôm nay, trả về trang Đang tập. */
 async function startSession(page: Page) {
@@ -19,15 +19,11 @@ const menu = (page: Page) => page.getByRole('dialog', { name: 'Bài này' });
 
 /** Sửa lịch đã gieo thành 5 bài × 3 hiệp (bỏ Hít đất, Cuốn tay trước cáp 2 → 3 hiệp) rồi tải lại: đúng ca "5 × 3" của mục tiêu 22 chạm. */
 async function makeFiveByThree(page: Page) {
-  await page.evaluate(() => {
-    const key = 'orbit.health.plans';
-    const env = JSON.parse(localStorage.getItem(key) ?? 'null') as { v: number; data: { plan: { days: { id: string; items: { exercise: string; sets: number }[] }[] } }[] };
-    const b = env.data[0].plan.days.find((d) => d.id === 'B')!;
+  await editHealthRows<{ plan: { days: { id: string; items: { exercise: string; sets: number }[] }[] } }>(page, 'healthPlans', (rows) => {
+    const b = rows[0].plan.days.find((d) => d.id === 'B')!;
     b.items = b.items.filter((it) => it.exercise !== 'hit-dat');
     for (const it of b.items) it.sets = 3;
-    localStorage.setItem(key, JSON.stringify(env));
   });
-  await page.reload();
   await expect(page.getByTestId('health-summary')).toHaveText(/^5 bài/);
 }
 
@@ -305,13 +301,9 @@ test('không đổi được bài thay thế: mục vẫn hiện, mờ đi, nói
 
   // Lịch không ghi bài thay thế nào cho Đẩy vai máy.
   await page.getByRole('button', { name: 'Quay lại' }).click();
-  await page.evaluate(() => {
-    const key = 'orbit.health.plans';
-    const env = JSON.parse(localStorage.getItem(key) ?? 'null') as { v: number; data: { plan: { exercises: { id: string; alternatives: string[] }[] } }[] };
-    env.data[0].plan.exercises.find((e) => e.id === 'day-vai-may')!.alternatives = [];
-    localStorage.setItem(key, JSON.stringify(env));
+  await editHealthRows<{ plan: { exercises: { id: string; alternatives: string[] }[] } }>(page, 'healthPlans', (rows) => {
+    rows[0].plan.exercises.find((e) => e.id === 'day-vai-may')!.alternatives = [];
   });
-  await page.reload();
   await page.getByTestId('health-start').click();
   await segs(page).nth(2).click();
   await expect(name(page)).toHaveText('Đẩy vai máy');
@@ -349,10 +341,8 @@ test('số điền sẵn từ lần trước, xám tới khi ghi: giống lần 
   await expect(page.getByTestId('set-reps-2')).toHaveText('11');
   await tick(page, 2).click();
 
-  const saved = await page.evaluate(() => {
-    const env = JSON.parse(localStorage.getItem('orbit.health.current') ?? 'null') as { data: { exercises: { exercise: string; sets: { reps: number; load: number; done: boolean; entered?: boolean }[] }[] } };
-    return env.data.exercises.find((l) => l.exercise === 'moc-dui-may')!.sets;
-  });
+  const [current] = await healthRows<{ exercises: { exercise: string; sets: { reps: number; load: number; done: boolean; entered?: boolean }[] }[] }>(page, 'healthCurrent');
+  const saved = current.exercises.find((l) => l.exercise === 'moc-dui-may')!.sets;
   expect(saved).toEqual([
     { reps: 15, load: 30, done: true, entered: true },
     { reps: 13, load: 30, done: true },
@@ -457,9 +447,9 @@ test('xong buổi có ghi chú: dòng tóm tắt, lưu, Hôm nay chuyển sang b
   await expect(page.getByTestId('health-today-line')).toContainText('buổi 6/18');
   await expect(page.getByTestId('health-day-name')).toHaveText('Buổi C');
   await expect(page.getByTestId('health-start')).toHaveText('Bắt đầu buổi');
-  const saved = await page.evaluate(() => localStorage.getItem('orbit.health.sessions') ?? '');
-  expect(saved).toContain('Vai hơi mỏi, máy đạp đùi bận');
-  expect(await page.evaluate(() => localStorage.getItem('orbit.health.current'))).toMatch(/null/);
+  const saved = await healthRows<{ note?: string }>(page, 'workouts');
+  expect(saved.filter((x) => x.note === 'Vai hơi mỏi, máy đạp đùi bận')).toHaveLength(1);
+  expect(await healthRows(page, 'healthCurrent')).toEqual([]);
 });
 
 test('Xong buổi khi chưa tích hiệp nào hỏi bỏ buổi; Bỏ cả buổi trong menu có xác nhận', async ({ app: page }) => {
@@ -495,14 +485,20 @@ test('Xong buổi khi chưa tích hiệp nào hỏi bỏ buổi; Bỏ cả buổ
   await expect(page.getByTestId('health-today-line')).toContainText('buổi 5/18');
 });
 
-test('buổi không còn đang tập (đã xóa lịch) thì báo và cho đóng, không sập', async ({ app: page }) => {
+test('buổi không còn đang tập (cửa sổ khác đã bỏ buổi) thì báo và cho đóng, không sập', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   await startSession(page);
-  // Mô phỏng cửa sổ khác bỏ buổi: xóa khóa buổi đang tập và báo cho kho đọc lại.
-  await page.evaluate(() => {
-    localStorage.removeItem('orbit.health.current');
-    window.dispatchEvent(new StorageEvent('storage', { key: 'orbit.health.current' }));
-  });
+  // Cửa sổ khác của app (thẻ trình duyệt bên cạnh app đã cài) bỏ buổi: kho của cửa sổ này thấy `rev` đổi mà đọc lại.
+  const other = await page.context().newPage();
+  await asInstalledApp(other);
+  await other.clock.setFixedTime(NOW);
+  await other.goto('./');
+  await other.getByTestId('health-start').click();
+  await other.getByTestId('session-menu').click();
+  await other.getByRole('dialog', { name: 'Bài này' }).getByTestId('menu-discard').click();
+  await other.getByRole('dialog', { name: 'Bỏ cả buổi?' }).getByTestId('discard-confirm').click();
+  await expect(other.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
+  await other.close();
   await expect(page.getByRole('heading', { name: 'Buổi này không còn đang tập' })).toBeVisible();
   await page.getByRole('button', { name: 'Đóng' }).click();
   await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);

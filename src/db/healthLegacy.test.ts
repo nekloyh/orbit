@@ -5,10 +5,17 @@ import { sealEnvelope, type HealthExport } from '../domain/health/storeCore';
 import type { Session } from '../domain/health/types';
 import { seedDemo } from '../features/health/devSeed';
 import { createDexieHealthStore } from '../features/health/dexieStore';
-import { createLocalHealthStore, openHealthStore, type HealthStore } from '../features/health/store';
+import {
+  HealthMovedError,
+  HealthWriteError,
+  createHealthFacade,
+  createLocalHealthStore,
+  openHealthStore,
+  type HealthStore,
+} from '../features/health/store';
 import { dropTestDbs, testDb } from './fixtures/healthTestDb';
-import { HEALTH_KEY_PREFIX, type StorageLike } from './healthKeys';
-import { ensureHealthMigrated, migrateHealth } from './healthLegacy';
+import { HEALTH_KEY_PREFIX, keepMigrationMarker, removeHealthKeys, type StorageLike } from './healthKeys';
+import { ensureHealthMigrated, migrateHealth, rememberMigration } from './healthLegacy';
 import { wipeAllData } from './repo';
 import { OrbitDB, db } from './schema';
 
@@ -93,7 +100,9 @@ describe('M-32: chép dữ liệu Sức khỏe từ localStorage sang IndexedDB'
     const before = snapshotOf(storage);
     storage.readOnly = true;
     const { database } = testDb();
-    const marker = await migrateHealth(database, storage, { now: () => 42, appVersion: '0.17.5' });
+    const lost: number[] = [];
+    const marker = await migrateHealth(database, storage, { now: () => 42, appVersion: '0.17.5', onCopied: (n) => lost.push(n) });
+    expect(lost).toEqual([0]);
     expect(marker).toEqual({
       key: 'migration',
       state: 'done',
@@ -134,9 +143,14 @@ describe('M-32: chép dữ liệu Sức khỏe từ localStorage sang IndexedDB'
     const before = snapshotOf(storage);
     storage.readOnly = true;
     const { database } = testDb();
-    const marker = await migrateHealth(database, storage);
+    const lost: number[] = [];
+    const marker = await migrateHealth(database, storage, { onCopied: (n) => lost.push(n) });
     expect(snapshotOf(storage)).toEqual(before);
     expect(marker).toMatchObject({ state: 'done', broken: 5 });
+    // Bị bỏ hay bị sửa: phần metrics, phần sessions và buổi hỏng; hai bản .hong có từ trước không tính. Đã có dấu thì không báo lại.
+    expect(lost).toEqual([3]);
+    await migrateHealth(database, storage, { onCopied: (n) => lost.push(n) });
+    expect(lost).toEqual([3]);
     const kept = new Map((await database.healthBroken.toArray()).map((b) => [b.key, b.raw]));
     expect(kept.get(`${P}metrics`)).toBe('{hỏng');
     expect(kept.get(`${P}metrics.hong.5000`)).toBe('bản gốc cũ');
@@ -148,6 +162,30 @@ describe('M-32: chép dữ liệu Sức khỏe từ localStorage sang IndexedDB'
     const store = await dexieOf(database);
     expect(store.exportAll().rawBroken).toHaveLength(5);
     expect(store.plans()).toHaveLength(1);
+  });
+
+  it('lần chép bỏ mất một phần dữ liệu cũ: kho mở ra báo corrupt (một lần, lần mở sau không báo); chép lành thì không báo', async () => {
+    const { storage, old } = await legacyStorage();
+    const good = old.exportAll();
+    storage.map.set(`${P}sessions`, sealEnvelope([...good.sessions, { ...good.sessions[0], id: 'hong', date: 'hôm qua' }]));
+    const { database } = testDb();
+    let lost = false;
+    const migrate = () => migrateHealth(database, storage, { onCopied: (n) => (lost = n > 0) });
+    const first = await openHealthStore(database, storage, migrate, { watch: false, lost: () => lost });
+    expect(first.notice).toBe('corrupt');
+    expect(first.store.sessions(good.plans[0].id).filter((s) => s.status === 'xong')).toHaveLength(4);
+    lost = false;
+    const next = await openHealthStore(database, storage, migrate, { watch: false, lost: () => lost });
+    expect(next.notice).toBeUndefined();
+
+    const clean = await legacyStorage();
+    const other = testDb();
+    let cleanLost = false;
+    const opened = await openHealthStore(other.database, clean.storage, () => migrateHealth(other.database, clean.storage, { onCopied: (n) => (cleanLost = n > 0) }), {
+      watch: false,
+      lost: () => cleanLost,
+    });
+    expect(opened.notice).toBeUndefined();
   });
 
   it('mã trùng (bản đứng sau thắng) và buổi đang tập đã có trong các buổi đã xong: không có dòng trùng, bản bị bỏ vào healthBroken', async () => {
@@ -231,14 +269,14 @@ describe('M-32: chép dữ liệu Sức khỏe từ localStorage sang IndexedDB'
     expect(await blocked.healthMeta.count()).toBe(0);
   });
 
-  it('ensureHealthMigrated chạy một lần mỗi lần mở app: gọi lại trả đúng Promise cũ', () => {
+  it('ensureHealthMigrated: gọi lại khi đang chạy trả đúng Promise cũ', () => {
     const a = ensureHealthMigrated();
     expect(ensureHealthMigrated()).toBe(a);
   });
 });
 
 describe('M-32: Xóa toàn bộ dữ liệu không để dữ liệu cũ quay lại', () => {
-  it('sau khi đã chép: xóa bảng và rev, giữ dấu, xóa khóa cũ và cờ giao diện; khóa cũ còn sót cũng không được chép lại', async () => {
+  it('sau khi đã chép: xóa bảng, giữ dấu, rev mới (wipe), xóa khóa cũ và cờ giao diện; khóa cũ còn sót cũng không được chép lại', async () => {
     const { storage } = await legacyStorage();
     storage.map.set('orbit.healthEarly', `${TODAY}|5`);
     storage.map.set('orbit.khac', 'giữ');
@@ -251,7 +289,7 @@ describe('M-32: Xóa toàn bộ dữ liệu không để dữ liệu cũ quay l�
 
     await wipeAllData(storage);
     expect(await counts(db)).toEqual([0, 0, 0, 0, 0, 0]);
-    expect(await db.healthMeta.toArray()).toEqual([marker]);
+    expect(await db.healthMeta.toArray()).toEqual([marker, { key: 'rev', by: 'wipe', at: expect.any(Number) }]);
     expect([...storage.map.keys()]).toEqual(['orbit.khac']);
 
     // Khóa cũ sót lại (xóa không được): mở lại app không chép gì.
@@ -270,5 +308,188 @@ describe('M-32: Xóa toàn bộ dữ liệu không để dữ liệu cũ quay l�
     expect(storage.map.size).toBeGreaterThan(0);
     expect((await migrateHealth(db, storage))?.state).toBe('none');
     expect(await counts(db)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe('M-32: localStorage chỉ dùng khi chắc chắn chưa có dấu chép (review rv1)', () => {
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 10));
+    expect(ok()).toBe(true);
+  };
+  const facadeOf = (database: OrbitDB, storage: () => StorageLike | null, migrate = () => migrateHealth(database, storage())) =>
+    createHealthFacade(() => openHealthStore(database, storage(), migrate, { watch: false }));
+  /** Phần Sức khỏe của wipeAllData (src/db/repo.ts), trên một cơ sở dữ liệu thử. */
+  const wipe = (d: OrbitDB) =>
+    d.transaction('rw', d.tables, async () => {
+      for (const t of d.tables) if (t.name !== 'ledgerSums' && t.name !== 'healthMeta') await t.clear();
+      await keepMigrationMarker(d, Date.now());
+    });
+
+  it('F1: đã có dấu mà đọc dấu hỏng lúc mở: không quay về localStorage cũ; kho IndexedDB báo unavailable, lành lại thì ghi vào IndexedDB, lần mở sau còn', async () => {
+    const { storage } = await legacyStorage();
+    const { database, ctl } = testDb();
+    await migrateHealth(database, storage);
+    const dx = await dexieOf(database);
+    const cur = dx.currentSession()!;
+    await dx.finishSession(cur.id, 'buổi trong IndexedDB');
+    const before = snapshotOf(storage);
+
+    ctl.down = true;
+    const opened = await openHealthStore(database, storage, () => migrateHealth(database, storage), { watch: false });
+    expect(opened.notice).toBeUndefined();
+    expect(opened.store.snapshot()).toMatchObject({ ready: true, storageError: 'unavailable' });
+    // Không hiện lại buổi đã xong như đang tập (bản localStorage cũ).
+    expect(opened.store.currentSession()).toBeNull();
+    await expect(opened.store.addMetric({ date: '2026-10-01', kg: 77 })).rejects.toBeInstanceOf(HealthWriteError);
+    ctl.down = false;
+    await opened.store.addMetric({ date: '2026-10-02', kg: 77 });
+    expect(opened.store.currentSession()).toBeNull();
+    expect(snapshotOf(storage)).toEqual(before);
+
+    const next = await openHealthStore(database, storage, () => migrateHealth(database, storage), { watch: false });
+    expect(next.store.metrics().map((m) => m.date)).toContain('2026-10-02');
+    expect(next.store.metrics().map((m) => m.date)).not.toContain('2026-10-01');
+    expect(next.store.sessions(cur.planId).find((s) => s.id === cur.id)?.status).toBe('xong');
+  });
+
+  it('F1: lần chép bị từ chối hay chưa đọc được localStorage thì lần gọi sau chép lại, ngay trong lần mở app; có dấu rồi thì nhớ', async () => {
+    let calls = 0;
+    let result: 'loi' | 'null' | 'dau' = 'loi';
+    const ensure = rememberMigration(async () => {
+      calls += 1;
+      if (result === 'loi') throw new Error('IndexedDB chập chờn');
+      return result === 'null' ? null : ({ key: 'migration', state: 'none', at: 1 } as const);
+    });
+    const a = ensure();
+    expect(ensure()).toBe(a);
+    await expect(a).rejects.toThrow('chập chờn');
+    result = 'null';
+    expect(await ensure()).toBeNull();
+    result = 'dau';
+    const b = ensure();
+    expect(await b).toMatchObject({ state: 'none' });
+    expect(ensure()).toBe(b);
+    expect(calls).toBe(3);
+  });
+
+  it('F1: chép hỏng rồi chép lại được trong cùng lần mở (lúc rảnh): lệnh ghi trên kho cũ trước đó đã vào bản chép; hai lần tích không chờ nhau sau đó đều vào IndexedDB, không vào localStorage', async () => {
+    const { storage } = await legacyStorage();
+    const { database, ctl } = testDb();
+    ctl.failTable = 'workouts';
+    const ensure = rememberMigration(() => migrateHealth(database, storage));
+    const facade = facadeOf(database, () => storage, ensure);
+    await facade.whenReady!();
+    expect(facade.snapshot().storageError).toBe('migration');
+    await facade.addMetric({ date: '2026-12-03', kg: 72 });
+    ctl.failTable = null;
+    // App gọi lại lúc rảnh (migrateHealthWhenIdle): lần này chép được.
+    expect(await ensure()).toMatchObject({ state: 'done' });
+    const legacy = snapshotOf(storage);
+
+    const cur = facade.currentSession()!;
+    expect(cur.exercises[0].sets.length).toBeGreaterThanOrEqual(3);
+    const tick = (i: number) => (s: Session): Session => ({
+      ...s,
+      exercises: s.exercises.map((l, k) => (k === 0 ? { ...l, sets: l.sets.map((y, j) => (j === i ? { ...y, done: true } : y)) } : l)),
+    });
+    const t1 = facade.updateCurrent(cur.id, tick(1));
+    const t2 = facade.updateCurrent(cur.id, tick(2));
+    await Promise.all([t1, t2]);
+    expect(snapshotOf(storage)).toEqual(legacy);
+    expect(facade.snapshot().storageError).toBeNull();
+    expect(facade.currentSession()!.exercises[0].sets.slice(0, 3).map((x) => x.done)).toEqual([true, true, true]);
+    const next = await dexieOf(database);
+    expect(next.currentSession()!.exercises[0].sets.slice(0, 3).map((x) => x.done)).toEqual([true, true, true]);
+    expect(next.metrics().map((m) => m.date)).toContain('2026-12-03');
+  });
+
+  it('F2: chép hỏng (đang dùng kho cũ) rồi Xóa toàn bộ dữ liệu: mặt tiền sang kho IndexedDB, lệnh ghi sau đó còn ở lần mở sau, không ghi gì vào localStorage', async () => {
+    const storage = new FakeStorage();
+    await seedDemo(TODAY, createLocalHealthStore(storage));
+    const { database, ctl } = testDb();
+    ctl.failTable = 'workouts';
+    const facade = facadeOf(database, () => storage);
+    await facade.whenReady!();
+    expect(facade.snapshot().storageError).toBe('migration');
+    expect(facade.plans()).toHaveLength(1);
+    ctl.failTable = null;
+
+    // Như SettingsPage: wipeAllData() rồi healthStore.clearAll().
+    await wipe(database);
+    removeHealthKeys(storage);
+    await facade.clearAll();
+    expect(facade.snapshot()).toMatchObject({ ready: true, storageError: null });
+    expect(facade.plans()).toEqual([]);
+    await facade.addMetric({ date: TODAY, kg: 66 });
+    expect([...storage.map.keys()].filter((k) => k.startsWith(P))).toEqual([]);
+
+    const next = await openHealthStore(database, storage, () => migrateHealth(database, storage), { watch: false });
+    expect(next.store.metrics().map((m) => m.kg)).toEqual([66]);
+  });
+
+  it('F2: kho cũ dự phòng dùng thẳng (không qua mặt tiền) sau khi đã có dấu: lệnh ghi bị từ chối, localStorage không đổi', async () => {
+    const storage = new FakeStorage();
+    await seedDemo(TODAY, createLocalHealthStore(storage));
+    const { database, ctl } = testDb();
+    ctl.failTable = 'workouts';
+    const fb = await openHealthStore(database, storage, () => migrateHealth(database, storage), { watch: false });
+    expect(fb.notice).toBe('migration');
+    ctl.failTable = null;
+    await wipe(database);
+    const before = snapshotOf(storage);
+    await expect(fb.store.addMetric({ date: TODAY, kg: 66 })).rejects.toBeInstanceOf(HealthMovedError);
+    await expect(fb.store.clearAll()).rejects.toBeInstanceOf(HealthMovedError);
+    expect(snapshotOf(storage)).toEqual(before);
+  });
+
+  it('F3: cửa sổ khác xóa sạch khi kho này chưa ghi lần nào từ lúc chép: kho đọc lại về rỗng; lệnh ghi chưa kịp đọc lại không làm sống lại dữ liệu cũ', async () => {
+    const { storage } = await legacyStorage();
+    const { database, name } = testDb();
+    await migrateHealth(database, storage);
+    expect(await database.healthMeta.get('rev')).toMatchObject({ by: 'migration' });
+    const watching = createDexieHealthStore(database, { watch: true, storeId: 'A' });
+    await watching.load();
+    // Kho không nghe thay đổi: chỉ lệnh ghi (kiểm `rev` trong giao dịch) phát hiện.
+    const stale = await dexieOf(database);
+    expect(watching.snapshot().data.sessions.length).toBeGreaterThan(0);
+    const other = new OrbitDB(name);
+    try {
+      await wipe(other);
+      await until(() => watching.snapshot().data.sessions.length === 0 && watching.currentSession() === null);
+      await stale.addMetric({ date: TODAY, kg: 70 });
+      expect(stale.plans()).toEqual([]);
+      expect(stale.currentSession()).toBeNull();
+      const left = await Promise.all([other.healthPlans.count(), other.workouts.count(), other.healthCurrent.count(), other.bodyMetrics.count()]);
+      expect(left).toEqual([0, 0, 0, 1]);
+    } finally {
+      watching.close();
+      other.close();
+    }
+  });
+
+  it('F4: không đọc được localStorage và chưa có dấu: kho không ghi, báo unavailable; đọc được lại thì lần ghi sau chép đủ trước (không phải skipped)', async () => {
+    const { storage, old } = await legacyStorage();
+    const { database } = testDb();
+    const first = await openHealthStore(database, null, () => migrateHealth(database, null), { watch: false });
+    expect(first.store.snapshot()).toMatchObject({ ready: true, storageError: 'unavailable' });
+    expect(first.store.plans()).toEqual([]);
+    await expect(first.store.addMetric({ date: TODAY, kg: 66 })).rejects.toBeInstanceOf(HealthMovedError);
+
+    let readable: StorageLike | null = null;
+    const facade = facadeOf(database, () => readable);
+    await facade.whenReady!();
+    expect(facade.snapshot().storageError).toBe('unavailable');
+    await expect(facade.addMetric({ date: TODAY, kg: 66 })).rejects.toBeInstanceOf(HealthWriteError);
+    expect(await counts(database)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(await database.healthMeta.count()).toBe(0);
+
+    // Cùng lần mở, localStorage đọc được lại: lệnh ghi kế tiếp chép trước rồi mới ghi.
+    readable = storage;
+    await facade.addMetric({ date: '2026-12-05', kg: 66 });
+    expect(await database.healthMeta.get('migration')).toMatchObject({ state: 'done' });
+    expect(facade.snapshot().storageError).toBeNull();
+    expect(facade.plans()).toHaveLength(old.plans().length);
+    expect(facade.currentSession()?.id).toBe(old.currentSession()!.id);
+    expect(facade.metrics()).toHaveLength(old.metrics().length + 1);
   });
 });

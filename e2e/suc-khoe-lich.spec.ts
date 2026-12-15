@@ -1,6 +1,6 @@
 /** v0.17 tracker Sức khỏe (D-120): tab Lịch (theo tuần, Nhật ký buổi) và tab Tiến bộ (cân nặng, mức tạ từng bài, kỷ lục). */
 import type { Page } from '@playwright/test';
-import { expect, openHealth, test } from './fixtures';
+import { editHealthRows, expect, healthRows, openHealth, setHealthRows, test } from './fixtures';
 
 const goTab = (page: Page, name: 'Lịch' | 'Tiến bộ' | 'Hôm nay') => page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 const week = (page: Page, n: number) => page.locator(`[data-testid="health-week"][data-week="${n}"]`);
@@ -85,7 +85,7 @@ test('xóa buổi đã tập từ Nhật ký buổi: hỏi lại nói tiến đ�
 test('xóa buổi đã tập rồi Hoàn tác: buổi về đúng chỗ, tiến độ và nhật ký như trước', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   await goTab(page, 'Lịch');
-  const stored = () => page.evaluate(() => localStorage.getItem('orbit.health.sessions'));
+  const stored = () => healthRows(page, 'workouts');
   const before = await stored();
   await page.locator('[data-testid="health-slot-done"]:visible').first().click();
   const sheet = page.getByRole('dialog', { name: 'Nhật ký buổi' });
@@ -103,7 +103,7 @@ test('xóa buổi đã tập rồi Hoàn tác: buổi về đúng chỗ, tiến 
   await expect(toast).toContainText('Đã hoàn tác');
   await expect(page.getByTestId('health-cycle-count')).toHaveText('4/18');
   // Kho y như trước khi xóa (cùng buổi, cùng thứ tự trong danh sách).
-  expect(await stored()).toBe(before);
+  expect(await stored()).toEqual(before);
 
   await page.locator('[data-testid="health-slot-done"]:visible').first().click();
   await expect(sheet.getByTestId('health-log-head')).toContainText('Buổi A · 4/18');
@@ -141,27 +141,21 @@ test('Tiến bộ với dữ liệu mẫu: số buổi, độ đều, cân nặn
 test('Tiến bộ: ba tuần liền đủ buổi thì có thẻ chuỗi tuần, thay cho dòng đều đặn', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   // 7 buổi: 16, 18, 20/11 · 23, 25, 27/11 · 30/11. Tuần này mới 1 buổi: chưa tính, cũng không làm đứt chuỗi (tuần chưa hết).
-  await page.evaluate(() => {
-    const key = 'orbit.health.sessions';
-    const env = JSON.parse(localStorage.getItem(key)!) as { v: number; data: Record<string, unknown>[] };
+  await editHealthRows<Record<string, unknown> & { startedAt: number }>(page, 'workouts', (rows) => {
+    const by = [...rows].sort((a, b) => a.startedAt - b.startedAt);
     const dates = ['2026-11-16', '2026-11-18', '2026-11-20', '2026-11-23', '2026-11-25', '2026-11-27', '2026-11-30'];
-    env.data = dates.map((date, i) => ({ ...env.data[i % env.data.length], id: `chuoi-${i}`, index: i, date, startedAt: new Date(`${date}T18:00:00`).getTime(), finishedAt: new Date(`${date}T18:50:00`).getTime() }));
-    localStorage.setItem(key, JSON.stringify(env));
+    return dates.map((date, i) => ({ ...by[i % by.length], id: `chuoi-${i}`, index: i, date, startedAt: new Date(`${date}T18:00:00`).getTime(), finishedAt: new Date(`${date}T18:50:00`).getTime() }));
   });
-  await page.reload();
   await goTab(page, 'Tiến bộ');
   await expect(page.getByTestId('health-streak')).toHaveText('2 tuần liền đủ buổi');
   await expect(page.getByTestId('health-steady')).toHaveCount(0);
 
   // Thêm hai buổi hôm nay: tuần này đủ 3 buổi nên được tính, chuỗi thành 3.
-  await page.evaluate(() => {
-    const key = 'orbit.health.sessions';
-    const env = JSON.parse(localStorage.getItem(key)!) as { v: number; data: Record<string, unknown>[] };
-    env.data.push({ ...env.data[0], id: 'chuoi-7', index: 7, date: '2026-12-01', startedAt: new Date('2026-12-01T07:00:00').getTime(), finishedAt: new Date('2026-12-01T07:50:00').getTime() });
-    env.data.push({ ...env.data[0], id: 'chuoi-8', index: 8, date: '2026-12-01', startedAt: new Date('2026-12-01T08:00:00').getTime(), finishedAt: new Date('2026-12-01T08:50:00').getTime() });
-    localStorage.setItem(key, JSON.stringify(env));
+  await editHealthRows<Record<string, unknown> & { id: string }>(page, 'workouts', (rows) => {
+    const first = rows.find((r) => r.id === 'chuoi-0')!;
+    rows.push({ ...first, id: 'chuoi-7', index: 7, date: '2026-12-01', startedAt: new Date('2026-12-01T07:00:00').getTime(), finishedAt: new Date('2026-12-01T07:50:00').getTime() });
+    rows.push({ ...first, id: 'chuoi-8', index: 8, date: '2026-12-01', startedAt: new Date('2026-12-01T08:00:00').getTime(), finishedAt: new Date('2026-12-01T08:50:00').getTime() });
   });
-  await page.reload();
   await goTab(page, 'Tiến bộ');
   await expect(page.getByTestId('health-streak')).toHaveText('3 tuần liền đủ buổi');
 });
@@ -198,8 +192,7 @@ test('Ghi cân nặng từ Tiến bộ thêm một lần cân: số mới nhất
 
 test('có lịch mà chưa tập xong buổi nào: Lịch 0/18, Tiến bộ mời tập buổi đầu', async ({ app: page }) => {
   await openHealth(page, { demo: true });
-  await page.evaluate(() => localStorage.setItem('orbit.health.sessions', JSON.stringify({ v: 1, data: [] })));
-  await page.reload();
+  await setHealthRows(page, 'workouts', []);
   await expect(page.getByTestId('health-day-name')).toHaveText('Buổi A');
   await goTab(page, 'Lịch');
   await expect(page.getByTestId('health-cycle-count')).toHaveText('0/18');

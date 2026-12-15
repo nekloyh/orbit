@@ -1,0 +1,173 @@
+/**
+ * Sinh dữ liệu thật của bản v0.17.4 (chạy trên chính bản build v0.17.4): lịch có hình SVG, 6 buổi đã tập qua giao diện ở các
+ * ngày khác nhau, cân nặng, số chỉnh máy, một buổi đang tập dở có hiệp đã tích, đồng hồ nghỉ, cờ tracker. Lưu storageState
+ * (localStorage + IndexedDB lược đồ 5), file xuất Sức khỏe và chữ trên các màn của v0.17.4 (để bản mới so lại).
+ *
+ * Sinh lại (M-32, 16/12/2026): `git archive v0.17.4 | tar -x -C <thư mục>`, nối node_modules của repo vào đó, chép file này
+ * vào `<thư mục>/e2e/suc-khoe-sinh.spec.ts`, `vite build`, `vite preview --port 4175`, rồi trong container Playwright (gắn
+ * thêm node_modules đúng đường dẫn cũ) chạy `E2E_PORT=4175 npx playwright test e2e/suc-khoe-sinh.spec.ts --project galaxy-s9plus`.
+ * Chép out/state.json → v0174-may.json, out/suc-khoe-xuat.json → v0174-suc-khoe-xuat.json, out/man-hinh.json → v0174-man-hinh.json.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { expect, openHealth, test } from './fixtures';
+
+const OUT = process.env.GEN_OUT ?? '/work/out';
+
+const svg = /"image": "(<svg[^"]+<\/svg>)"/.exec(readFileSync('bench/suc-khoe/mau/2a.txt', 'utf8'))![1];
+const plan = readFileSync('bench/suc-khoe/mau/1a.txt', 'utf8')
+  .replace('"startDate": "2026-12-14"', '"startDate": "2026-11-16"')
+  .replace('"alternatives": [], "catalog": "plank" }', `"alternatives": [], "image": "${svg}" }`);
+
+async function at(page: Page, iso: string) {
+  await page.clock.setFixedTime(new Date(iso));
+  await page.reload();
+  await expect(page.getByTestId('health-shell')).toBeVisible();
+}
+
+async function tickAll(page: Page, skipLast = false) {
+  const rows = await page.getByTestId('set-row').count();
+  for (let j = 0; j < rows; j++) {
+    if (skipLast && j === rows - 1) continue;
+    const t = page.getByTestId(`set-tick-${j}`);
+    if ((await t.getAttribute('aria-checked')) === 'true') continue;
+    await t.click();
+    const ask = page.getByRole('dialog', { name: /^Mức tạ hiệp/ });
+    await expect.poll(async () => (await t.getAttribute('aria-checked')) === 'true' || (await ask.isVisible())).toBe(true);
+    if (await ask.isVisible()) {
+      await ask.getByTestId('value-input').fill('20');
+      await ask.getByTestId('value-done').click();
+    }
+    await expect(t).toHaveAttribute('aria-checked', 'true');
+  }
+}
+
+async function session(page: Page, opts: { note?: string; setup?: boolean; plus?: boolean } = {}) {
+  await page.getByTestId('health-start').click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toBeVisible();
+  const finish = page.getByRole('dialog', { name: 'Xong buổi tập' });
+  for (let i = 0; i < 12 && !(await finish.isVisible()); i++) {
+    if (opts.setup && i === 0) {
+      await page.getByTestId('setup-edit').click();
+      const sheet = page.getByRole('dialog', { name: 'Chỉnh máy' });
+      const boxes = sheet.getByRole('textbox');
+      await boxes.first().fill('5');
+      if ((await boxes.count()) > 1) await boxes.nth(1).fill('3');
+      await sheet.getByTestId('setup-save').click();
+      await expect(sheet).toHaveCount(0);
+    }
+    if (opts.plus && i === 1) await page.getByTestId('set-plus-0').click();
+    await tickAll(page);
+    await page.getByTestId('session-next').click();
+  }
+  await expect(finish).toBeVisible();
+  if (opts.note) await finish.getByTestId('finish-note').fill(opts.note);
+  await finish.getByTestId('finish-save').click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toHaveCount(0);
+  await expect(page.getByTestId('toast')).toContainText('Đã lưu buổi tập');
+}
+
+async function weigh(page: Page, kg: string) {
+  await page.getByTestId('fab-health').click();
+  const sheet = page.getByRole('dialog', { name: 'Ghi nhanh' });
+  await sheet.getByLabel('Cân nặng (kg)').fill(kg);
+  await sheet.getByTestId('health-kg-save').click();
+  await expect(sheet).toHaveCount(0);
+}
+
+test('sinh dữ liệu v0.17.4', async ({ app: page }) => {
+  test.setTimeout(600_000);
+  mkdirSync(OUT, { recursive: true });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
+  });
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.clock.setFixedTime(new Date('2026-11-16T17:30:00+07:00'));
+  await openHealth(page);
+  await page.getByRole('button', { name: 'Tạo lịch với Claude' }).click();
+  await page.getByTestId('health-open-import').click();
+  await page.evaluate((t) => navigator.clipboard.writeText(t), plan);
+  await page.getByTestId('health-import-paste').click();
+  await expect(page.getByTestId('health-import-title')).toBeVisible();
+  await page.getByTestId('health-import-use').click();
+  await expect(page.getByTestId('health-import-text')).toHaveCount(0);
+  const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+  await nav.getByRole('button', { name: /^Hôm nay/ }).click();
+
+  await at(page, '2026-11-16T18:00:00+07:00');
+  await weigh(page, '72,4');
+  await session(page, { setup: true });
+  await at(page, '2026-11-18T18:05:00+07:00');
+  await session(page, { plus: true });
+  await at(page, '2026-11-20T18:10:00+07:00');
+  await session(page, { note: 'Máy đạp đùi bận, đổi sang goblet' });
+  await at(page, '2026-11-23T06:30:00+07:00');
+  await weigh(page, '72');
+  await session(page, { setup: true, plus: true });
+  await at(page, '2026-11-25T18:00:00+07:00');
+  await session(page);
+  await at(page, '2026-11-27T19:00:00+07:00');
+  await session(page, { note: 'Vai hơi mỏi' });
+  await at(page, '2026-11-30T07:00:00+07:00');
+  await weigh(page, '71,6');
+
+  // Buổi đang tập dở: thứ Ba (không phải ngày tập), "Tập sớm".
+  await at(page, '2026-12-01T08:30:00+07:00');
+  await page.getByTestId('health-early').click();
+  await page.getByTestId('health-start').click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toBeVisible();
+  await page.getByTestId('set-tick-0').click();
+  await expect(page.getByTestId('set-tick-0')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('set-plus-1').click();
+  await page.getByTestId('set-tick-1').click();
+  await expect(page.getByTestId('set-tick-1')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('session-next').click();
+  await page.getByTestId('set-tick-0').click();
+  await expect(page.getByTestId('set-tick-0')).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Quay lại' }).click();
+  await expect(page.getByTestId('health-start')).toHaveText('Tiếp tục buổi');
+  await expect(page.getByTestId('health-storage-error')).toHaveCount(0);
+
+  // File xuất Sức khỏe của bản này (cùng định dạng orbit.health v1 từ v0.17.1).
+  await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
+  await page.getByRole('button', { name: /Sao lưu và khôi phục/ }).click();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('health-export').click();
+  await (await download).saveAs(`${OUT}/suc-khoe-xuat.json`);
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
+
+  const keys = await page.evaluate(() => Object.keys(localStorage).sort());
+  console.log('KEYS', JSON.stringify(keys));
+  await page.context().storageState({ path: `${OUT}/state.json`, indexedDB: true });
+
+  // Những gì bản v0.17.4 hiện với dữ liệu này, lúc 9:00 01/12 (giờ của bộ e2e): bản mới phải hiện y như vậy.
+  await at(page, '2026-12-01T09:00:00+07:00');
+  const texts = async (ids: string[]) => {
+    const out: Record<string, string[]> = {};
+    for (const id of ids) out[id] = await page.locator(`[data-testid="${id}"]:visible`).allInnerTexts();
+    return out;
+  };
+  const screens: Record<string, unknown> = {};
+  screens.homNay = await texts(['health-start', 'health-day-name', 'health-today-line', 'health-status']);
+  await nav.getByRole('button', { name: /^Lịch/ }).click();
+  screens.lich = await texts(['health-cycle-title', 'health-cycle-count', 'health-week-line', 'health-slot-done', 'health-slot-next']);
+  await nav.getByRole('button', { name: /^Tiến bộ/ }).click();
+  screens.tienBo = await texts(['health-done-total', 'health-steady', 'health-streak', 'health-weight-latest', 'health-weight-change', 'health-ex-row', 'health-record']);
+  await nav.getByRole('button', { name: /^Kế hoạch/ }).click();
+  screens.keHoach = await texts(['health-plan-title', 'health-plan-span', 'health-plan-progress', 'health-plan-day']);
+  await nav.getByRole('button', { name: /^Hôm nay/ }).click();
+  await page.getByTestId('health-start').click();
+  await expect(page.getByRole('region', { name: 'Đang tập' })).toBeVisible();
+  const seen: unknown[] = [];
+  const n = await page.getByTestId('session-seg').count();
+  for (let i = 0; i < n; i++) {
+    await page.getByTestId('session-seg').nth(i).click();
+    const rows = await page.getByTestId('set-row').count();
+    const ticks: (string | null)[] = [];
+    for (let j = 0; j < rows; j++) ticks.push(await page.getByTestId(`set-tick-${j}`).getAttribute('aria-checked'));
+    seen.push({ ...(await texts(['exercise-name', 'exercise-setup', 'set-row'])), ticks, art: await page.getByTestId('exercise-art').locator('img').getAttribute('src') });
+  }
+  screens.dangTap = seen;
+  writeFileSync(`${OUT}/man-hinh.json`, JSON.stringify(screens, null, 2));
+});

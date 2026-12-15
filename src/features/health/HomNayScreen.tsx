@@ -94,6 +94,8 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   const [regionsOpen, setRegionsOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [starting, setStarting] = useState(false);
+  /** Chặn chạm hai lần trước khi `starting` kịp vẽ lại (hai buổi đang tập sẽ đè nhau). */
+  const startingRef = useRef(false);
   const failed = useSaveFailed();
   const { detail } = dayHeadingParts(today, today);
   const dayNameRef = useRef<HTMLHeadingElement>(null);
@@ -120,7 +122,8 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
   };
 
   const start = async () => {
-    if (!plan || !next || starting) return;
+    if (!plan || !next || startingRef.current) return;
+    startingRef.current = true;
     setStarting(true);
     try {
       const s = activeSession ?? (await healthStore.startSession(plan.id, next, readiness, today));
@@ -128,6 +131,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
     } catch (e) {
       failed(e);
     } finally {
+      startingRef.current = false;
       setStarting(false);
     }
   };
@@ -351,7 +355,9 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
       </TabScroll>
       {next.targets.length > 0 && (
         <CtaBand>
-          <Button block disabled={starting} onClick={() => void start()} data-testid="health-start">
+          {/* aria-disabled, không disabled: nút bị tắt trong lúc ghi (IndexedDB) thì Chromium bỏ tiêu điểm khỏi nút, đóng màn Đang
+              tập xong tiêu điểm không về được nút này (sheet-a11y). */}
+          <Button block aria-disabled={starting || undefined} onClick={() => void start()} data-testid="health-start">
             {busy ? 'Tiếp tục buổi' : 'Bắt đầu buổi'}
           </Button>
         </CtaBand>

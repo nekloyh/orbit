@@ -4,6 +4,7 @@ import { nextSession } from '../../domain/health/engine';
 import { HealthDataError, readLegacy, sealEnvelope, type HealthExport } from '../../domain/health/storeCore';
 import type { Session } from '../../domain/health/types';
 import { dropTestDbs, testDb, type DbControl } from '../../db/fixtures/healthTestDb';
+import { keepMigrationMarker } from '../../db/healthKeys';
 import type { OrbitDB } from '../../db/schema';
 import { demoData, seedDemo } from './devSeed';
 import { createDexieHealthStore, type DexieHealthStore } from './dexieStore';
@@ -75,7 +76,9 @@ function norm(x: HealthExport): HealthExport {
   };
 }
 
+/** Kho IndexedDB trên một cơ sở dữ liệu đã qua bước chép (có dấu, như trong app: kho chỉ đọc ghi khi đã có dấu). */
 async function openDexie(database: OrbitDB, opts: Parameters<typeof createDexieHealthStore>[1] = {}): Promise<DexieHealthStore> {
+  if (!(await database.healthMeta.get('migration'))) await database.healthMeta.put({ key: 'migration', state: 'none', at: 0 });
   const store = createDexieHealthStore(database, { watch: false, ...opts });
   await store.load();
   return store;
@@ -111,6 +114,7 @@ async function dexieKit(): Promise<Kit & { database: OrbitDB; ctl: DbControl }> 
   let t = 1_000;
   let n = 0;
   const store = await openDexie(database, { now: () => ++t, newId: () => `id-${++n}` });
+  ctl.mutations.length = 0;
   return {
     database,
     ctl,
@@ -592,7 +596,7 @@ describe('kho IndexedDB (M-32)', () => {
     expect((await kit.reopen()).currentSession()!.exercises[0].sets.map((x) => x.done)).toEqual([true, true, false]);
   });
 
-  it('thay đổi từ ngoài (khôi phục sao lưu ghi rev "backup"): kho đọc lại; xóa sạch (mất rev): kho về rỗng', async () => {
+  it('thay đổi từ ngoài (khôi phục sao lưu ghi rev "backup"): kho đọc lại; xóa sạch (rev mới "wipe"): kho về rỗng', async () => {
     const { database } = testDb();
     const store = await openDexie(database, { watch: true });
     await store.addMetric({ date: TODAY, kg: 70 });
@@ -603,7 +607,7 @@ describe('kho IndexedDB (M-32)', () => {
     await until(() => store.metrics().length === 2);
     await database.transaction('rw', database.bodyMetrics, database.healthMeta, async () => {
       await database.bodyMetrics.clear();
-      await database.healthMeta.delete('rev');
+      await keepMigrationMarker(database, 5);
     });
     await until(() => store.metrics().length === 0);
     // Khôi phục rồi Hoàn tác: hai lần ghi rev y hệt ({ by: 'backup' }) vẫn là hai thay đổi, kho đọc lại cả hai lần.
@@ -710,7 +714,7 @@ describe('kho IndexedDB (M-32)', () => {
     expect(store.metrics()).toHaveLength(4);
   });
 
-  it('xóa sạch: xóa bảng và rev, giữ dấu chuyển dữ liệu (chưa có thì ghi none), xóa khóa localStorage cũ', async () => {
+  it('xóa sạch: xóa bảng, giữ dấu chuyển dữ liệu, ghi rev mới (wipe), xóa khóa localStorage cũ', async () => {
     const { database } = testDb();
     const storage = new FakeStorage();
     storage.map.set(`${HEALTH_KEY_PREFIX}sessions`, '{hỏng');
@@ -721,7 +725,10 @@ describe('kho IndexedDB (M-32)', () => {
     await database.healthBroken.put({ key: 'x', raw: 'y' });
     await store.clearAll();
     expect(await Promise.all([database.healthPlans.count(), database.workouts.count(), database.bodyMetrics.count(), database.healthBroken.count()])).toEqual([0, 0, 0, 0]);
-    expect(await database.healthMeta.toArray()).toEqual([{ key: 'migration', state: 'none', at: expect.any(Number) }]);
+    expect(await database.healthMeta.toArray()).toEqual([
+      { key: 'migration', state: 'none', at: 0 },
+      { key: 'rev', by: 'wipe', at: expect.any(Number) },
+    ]);
     expect([...storage.map.keys()]).toEqual(['orbit.khac']);
     expect(store.exportAll()).not.toHaveProperty('rawBroken');
   });

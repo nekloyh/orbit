@@ -51,8 +51,20 @@ function useMigration(): Migration | null | undefined {
 
 /**
  * `onOutside(true)`: mục đang hiện mà dữ liệu Sức khỏe chưa vào file sao lưu của app (trang Sao lưu nói "chưa có Sức khỏe").
+ * `onImported`: vừa nhập xong file Sức khỏe: trang Sao lưu dựng lại file sao lưu đã chuẩn bị sẵn (không thì "Sao lưu ngay"
+ * gửi bản dựng trước lúc nhập, thiếu dữ liệu vừa nhập).
  */
-export function HealthBackup({ send, sending, onOutside }: { send: SendFiles; sending: boolean; onOutside: (outside: boolean) => void }) {
+export function HealthBackup({
+  send,
+  sending,
+  onOutside,
+  onImported,
+}: {
+  send: SendFiles;
+  sending: boolean;
+  onOutside: (outside: boolean) => void;
+  onImported?: () => void;
+}) {
   const { showToast } = useUI();
   const chosen = useHealthChosen();
   const snap = useHealthSnapshot();
@@ -111,6 +123,7 @@ export function HealthBackup({ send, sending, onOutside }: { send: SendFiles; se
       await healthStore.importAll(pending.text);
       setPending(null);
       showToast({ text: 'Đã nhập dữ liệu Sức khỏe' });
+      onImported?.();
     } catch (e) {
       console.error('Nhập dữ liệu Sức khỏe lỗi', e);
       setPending(null);

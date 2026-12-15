@@ -13,7 +13,7 @@ import { useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
 import { formatDMY, toISODate } from '../../domain/dates';
 import { transactionsToCSV } from '../../domain/exportFormats';
-import type { BackupFile } from '../../domain/types';
+import type { BackupData, BackupFile } from '../../domain/types';
 import {
   BackupError,
   HEALTH_NOT_MOVED,
@@ -24,11 +24,13 @@ import {
   backupProblem,
   exportBackup,
   hasOwnData,
+  healthLostText,
   healthMoved,
   importBackup,
   previewRestore,
   readBackupFile,
   restoreErrorText,
+  sessionsChangedSince,
   undoImport,
 } from '../../db/backup';
 import { ensureSeed, updateSettings } from '../../db/repo';
@@ -78,8 +80,10 @@ async function prepareFiles(): Promise<Prepared> {
 interface LastRestore {
   before: BackupFile;
   at: number;
-  /** File đã khôi phục chưa có Sức khỏe: Hoàn tác (và làm lại) không đụng tới Sức khỏe. */
+  /** File đã khôi phục không có Sức khỏe: Hoàn tác (và làm lại) không đụng tới Sức khỏe. */
   keepHealth: boolean;
+  /** Dữ liệu vừa khôi phục: để biết buổi tập nào lưu hay đổi sau đó, Hoàn tác sẽ bỏ (hỏi lại trước). */
+  restored: BackupData;
 }
 let lastRestore: LastRestore | null = null;
 const restoreListeners = new Set<() => void>();
@@ -139,6 +143,8 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
   const [reading, setReading] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [undoing, setUndoing] = useState(false);
+  /** Số buổi tập lưu sau lúc khôi phục mà Hoàn tác sẽ bỏ: đang hỏi lại. */
+  const [undoAsk, setUndoAsk] = useState<number | null>(null);
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   /** Mục Sức khỏe đang hiện và dữ liệu Sức khỏe chưa vào file sao lưu (chưa chuyển được sang IndexedDB). */
@@ -146,6 +152,8 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
 
   const refresh = useCallback(() => {
     setPrepError(false);
+    // Bỏ bản đã dựng trước (dữ liệu vừa đổi): nút Sao lưu chờ bản mới, không gửi bản cũ.
+    setFiles(null);
     prepareFiles().then(setFiles, (e: unknown) => {
       console.error('Không chuẩn bị được file sao lưu', e);
       setFiles(null);
@@ -186,8 +194,8 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
       const moved = await healthMoved();
       // Dữ liệu Sức khỏe còn ở localStorage: file version 4 sẽ đè bảng Sức khỏe, nên từ chối ngay, không hỏi lại (importBackup
       // cũng kiểm lần nữa trước khi ghi).
-      if (!checked.legacyHealth && !moved) throw new BackupError(HEALTH_NOT_MOVED);
-      setPending({ checked, preview: previewRestore(checked.file, current, checked.legacyHealth, moved), undoable: hasOwnData(current.data) });
+      if (!checked.noHealth && !moved) throw new BackupError(HEALTH_NOT_MOVED);
+      setPending({ checked, preview: previewRestore(checked.file, current, checked.noHealth, moved), undoable: hasOwnData(current.data) });
     } catch (e) {
       if (e instanceof BackupError) {
         if (e.detail) console.warn('File sao lưu bị từ chối', e.detail);
@@ -209,7 +217,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
       const before = await importBackup(pending.checked);
       await ensureSeed();
       // Màn chào (chưa có dữ liệu) không cần Hoàn tác; bản chụp của lần khôi phục trước đó (nếu có) vẫn giữ.
-      if (pending.undoable) setLastRestore({ before, at: Date.now(), keepHealth: pending.checked.legacyHealth });
+      if (pending.undoable) setLastRestore({ before, at: Date.now(), keepHealth: pending.checked.noHealth, restored: pending.checked.file.data });
       setPending(null);
       showToast({ text: 'Đã khôi phục dữ liệu' });
       refresh();
@@ -220,6 +228,29 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
     } finally {
       setRestoring(false);
     }
+  };
+
+  /**
+   * Chạm Hoàn tác: có buổi tập lưu hay đổi sau lúc khôi phục (Hoàn tác đặt lại Sức khỏe nên sẽ bỏ chúng) thì hỏi lại kèm số;
+   * không có thì hoàn tác luôn như trước.
+   */
+  const askUndo = async () => {
+    if (!last || undoing) return;
+    setError('');
+    if (!last.keepHealth) {
+      try {
+        const n = sessionsChangedSince(last.restored, (await exportBackup()).data);
+        if (n > 0) {
+          setUndoAsk(n);
+          return;
+        }
+      } catch (e) {
+        console.error('Đọc dữ liệu trước khi hoàn tác lỗi', e);
+        setError(restoreErrorText(e));
+        return;
+      }
+    }
+    await undoRestore();
   };
 
   /** Hoàn tác khôi phục: nhập lại bản chụp, nguyên tử như khôi phục; thông báo có Hoàn tác để về lại dữ liệu của file. */
@@ -237,7 +268,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
         undo: async () => {
           const before = await undoImport(replaced, { keepHealth });
           await ensureSeed();
-          setLastRestore({ before, at: last.at, keepHealth });
+          setLastRestore({ before, at: last.at, keepHealth, restored: replaced.data });
           refresh();
         },
       });
@@ -247,6 +278,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
       setError(restoreErrorText(e));
     } finally {
       setUndoing(false);
+      setUndoAsk(null);
     }
   };
 
@@ -268,7 +300,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
             <p className="m-0 text-[15px] leading-5 font-semibold">Đã khôi phục lúc {clock(last.at)}</p>
             <p className="m-0 mt-1 text-[13px] leading-[18px] text-chu-phu">Dữ liệu trước đó còn giữ tới khi đóng app.</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-4">
-              <Button size="md" disabled={undoing} onClick={() => void undoRestore()} data-testid="restore-undo">
+              <Button size="md" disabled={undoing} onClick={() => void askUndo()} data-testid="restore-undo">
                 {undoing ? 'Đang hoàn tác…' : 'Hoàn tác'}
               </Button>
               <Button variant="ghost" disabled={sending} onClick={saveBefore} data-testid="restore-save-before">
@@ -314,7 +346,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
 
         <QuietBoundary>
           <Suspense fallback={null}>
-            <HealthBackup send={send} sending={sending} onOutside={setHealthOutside} />
+            <HealthBackup send={send} sending={sending} onOutside={setHealthOutside} onImported={refresh} />
           </Suspense>
         </QuietBoundary>
 
@@ -353,12 +385,31 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
           <RestoreSummary pending={pending} />
         </Sheet>
       )}
+
+      {undoAsk !== null && (
+        <Sheet
+          title="Hoàn tác khôi phục?"
+          onClose={() => {
+            if (!undoing) setUndoAsk(null);
+          }}
+          footer={
+            <Button block variant="danger" disabled={undoing} onClick={() => void undoRestore()} data-testid="restore-undo-confirm">
+              {undoing ? 'Đang hoàn tác…' : 'Hoàn tác'}
+            </Button>
+          }
+        >
+          <p className="m-0 text-[15px] leading-5 font-semibold text-bad" data-testid="restore-undo-loss">
+            Hoàn tác sẽ bỏ {undoAsk} buổi tập đã lưu sau lúc khôi phục.
+          </p>
+          <p className="m-0 mt-2 text-[13px] leading-[18px] text-chu-phu">Dữ liệu về lại như trước lúc khôi phục.</p>
+        </Sheet>
+      )}
     </Page>
   );
 }
 
 /**
- * File chưa có Sức khỏe mà trên máy có (hay có thể có: dữ liệu còn ở localStorage, chưa đếm được): khôi phục chỉ thay Tài
+ * File không có Sức khỏe mà trên máy có (hay có thể có: dữ liệu còn ở localStorage, chưa đếm được): khôi phục chỉ thay Tài
  * chính và Thói quen.
  */
 const healthKept = (p: Pending) => p.preview.health.file === null && (p.preview.health.currentHas || !p.preview.health.moved);
@@ -394,6 +445,7 @@ function RestoreSummary({ pending }: { pending: Pending }) {
   // liệu Sức khỏe chưa ở IndexedDB (h.current null) thì không so: số trên máy không đếm được, không hiện số 0.
   const fileHas = h.file !== null && (h.file.plans + h.file.workouts + h.file.metrics > 0 || h.file.current);
   const showHealth = h.current !== null && (h.currentHas || fileHas);
+  const lostText = healthLostText(h.lost);
   return (
     <div className="space-y-3" data-testid="restore-summary">
       <div className="grid grid-cols-2 gap-3">
@@ -416,9 +468,9 @@ function RestoreSummary({ pending }: { pending: Pending }) {
           {preview.newer > 0 ? `: ${preview.newer} khoản ghi hoặc sửa sau lúc xuất file sẽ mất.` : '. Khoản ghi sau lúc xuất file sẽ mất.'}
         </p>
       )}
-      {h.lost > 0 && (
+      {lostText && (
         <p className="m-0 text-[15px] leading-5 font-semibold text-bad" data-testid="restore-health-lost">
-          {h.lost} buổi tập trên máy chưa có trong file sẽ mất.
+          {lostText}
         </p>
       )}
       {healthKept(pending) && (
@@ -438,6 +490,12 @@ function RestoreSummary({ pending }: { pending: Pending }) {
         <p className="m-0 text-[13px] leading-[18px] text-bad" data-testid="restore-unknown">
           File có dữ liệu bản này chưa biết ({checked.unknown.slice(0, 3).join(', ')}
           {checked.unknown.length > 3 ? '…' : ''}), sẽ bị bỏ. Cập nhật Orbit rồi khôi phục để giữ đủ.
+        </p>
+      )}
+      {checked.invalid.length > 0 && (
+        <p className="m-0 text-[13px] leading-[18px] text-bad" data-testid="restore-invalid">
+          File có giá trị không hợp lệ ({checked.invalid.slice(0, 3).join(', ')}
+          {checked.invalid.length > 3 ? '…' : ''}), sẽ bị bỏ hoặc cắt bớt khi khôi phục.
         </p>
       )}
       {undoable && <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Khôi phục xong vẫn hoàn tác được cho tới khi đóng app.</p>}
