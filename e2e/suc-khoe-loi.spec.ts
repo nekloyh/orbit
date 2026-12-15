@@ -213,7 +213,7 @@ test('bộ nhớ trình duyệt đầy: lần ghi hỏng và hiện lời báo "
   expect((await healthRows(page, 'bodyMetrics')).map((m) => m.kg)).toEqual([72.5]);
 });
 
-test('bộ nhớ đầy lúc tích một hiệp: báo chưa lưu, hiệp không hiện là đã tích; hết đầy thì tích lại được và còn sau khi tải lại', async ({ app: page }) => {
+test('bộ nhớ đầy lúc tích một hiệp: báo chưa lưu, hiệp không hiện là đã tích, không đếm nghỉ; hết đầy thì tích lại được, đếm nghỉ, còn sau khi tải lại', async ({ app: page }) => {
   await openHealth(page, { demo: true });
   await page.getByTestId('health-start').click();
   await expect(page.getByRole('region', { name: 'Đang tập' })).toBeVisible();
@@ -222,11 +222,14 @@ test('bộ nhớ đầy lúc tích một hiệp: báo chưa lưu, hiệp không 
   await page.getByTestId('set-tick-0').click();
   await expect(page.getByTestId('toast')).toContainText('Chưa lưu được. Thử lại.');
   await expect(page.getByTestId('set-tick-0')).toHaveAttribute('aria-checked', 'false');
+  // Hiệp chưa lưu thì không đếm nghỉ cho nó.
+  await expect(page.getByTestId('rest-pill')).toHaveCount(0);
   expect(await healthRows(page, 'healthCurrent')).toEqual(before);
 
   await freeDisk(page);
   await page.getByTestId('set-tick-0').click();
   await expect(page.getByTestId('set-tick-0')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('rest-pill')).toBeVisible();
   await page.reload();
   await page.getByTestId('health-start').click();
   await expect(page.getByTestId('set-tick-0')).toHaveAttribute('aria-checked', 'true');

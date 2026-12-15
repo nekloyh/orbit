@@ -4,7 +4,8 @@
  * - có dấu (đã chép, không có gì để chép, hay bảng đã có dữ liệu): đã có trong file sao lưu ở trên;
  * - chưa có dấu (chép lỗi, kho đang chạy bằng localStorage dự phòng): CHƯA có trong file sao lưu, nên nói thẳng, và trang Sao
  *   lưu đổi lời "đủ dữ liệu" (onOutside).
- * Xuất riêng file `orbit.health` (exportAll của kho) còn tới khi dấu là `done`. Nhập file `orbit.health` (v0.17.0 – v0.17.4
+ * Xuất riêng file `orbit.health` (exportAll của kho) còn tới khi dấu là `done`, và chỉ khi kho đọc được và có dữ liệu
+ * (canExportHealth). Nhập file `orbit.health` (v0.17.0 – v0.17.4
  * xuất ra) thì giữ mãi: đọc và kiểm cả file trước (importAll chặt, một mục hỏng là từ chối), hỏi lại kèm số lịch, buổi, cân
  * nặng, rồi mới thay; lỗi ở bước nào thì dữ liệu đang có giữ nguyên. Trang Sao lưu tải file này bằng React.lazy, nên kho Sức
  * khỏe không vào gói chính hay gói Sao lưu.
@@ -19,6 +20,7 @@ import { db } from '../../db/schema';
 import { Button, Card, SectionTitle } from '../../ui/controls';
 import { Sheet } from '../../ui/Sheet';
 import { HealthDataError, HealthWriteError, healthCounts, healthStore, readHealthExport, useHealthSnapshot } from './store';
+import { canExportHealth, hasHealthData as hasData } from './storeApi';
 
 export type SendFiles = (list: File[], title: string, done?: (result: 'shared' | 'downloaded') => Promise<void> | void) => Promise<void>;
 
@@ -34,8 +36,6 @@ function countsLine(d: HealthData): string {
   const c = healthCounts(d);
   return `${c.plans} lịch · ${c.sessions} buổi đã tập · ${c.metrics} lần cân${c.current ? ' · 1 buổi đang tập dở' : ''}`;
 }
-
-const hasData = (d: HealthData) => d.plans.length + d.sessions.length + d.metrics.length + d.setups.length > 0 || d.current !== null;
 
 type Migration = Extract<HealthMeta, { key: 'migration' }>;
 
@@ -77,6 +77,8 @@ export function HealthBackup({
   const migration = useMigration();
   const shown = chosen || hasData(snap.data);
   const outside = shown && migration === null;
+  // Kho không đọc được hay chưa có gì: không mời xuất (file sẽ rỗng mà trông như bản giữ được).
+  const exportable = canExportHealth(snap);
 
   useEffect(() => onOutside(outside), [outside, onOutside]);
 
@@ -141,13 +143,13 @@ export function HealthBackup({
         <SectionTitle>Sức khỏe</SectionTitle>
         <p className="m-0 text-[13px] leading-[18px] text-muted" data-testid="health-backup-note">
           {migration === null
-            ? 'Lịch tập, buổi tập và cân nặng chưa có trong file sao lưu ở trên: chưa chuyển được sang kho mới, app sẽ thử lại lần mở sau. Xuất file Sức khỏe riêng để giữ.'
+            ? `Lịch tập, buổi tập và cân nặng chưa có trong file sao lưu ở trên: chưa chuyển được sang kho mới, app sẽ thử lại lần mở sau.${exportable ? ' Xuất file Sức khỏe riêng để giữ.' : ''}`
             : 'Lịch tập, buổi tập và cân nặng đã có trong file sao lưu ở trên.'}
         </p>
         <p className="m-0 mt-2 text-[15px] leading-5" data-testid="health-backup-counts">
           Trên máy: {countsLine(snap.data)}
         </p>
-        {migration?.state !== 'done' && (
+        {migration?.state !== 'done' && exportable && (
           <Button variant="secondary" block className="mt-3" disabled={sending} onClick={exportNow} data-testid="health-export">
             Xuất dữ liệu Sức khỏe
           </Button>

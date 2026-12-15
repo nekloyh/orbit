@@ -1,9 +1,9 @@
 /**
  * Bảng "Chép nhật ký cho Claude" (v0.17.2): ba câu hỏi ngắn không bắt buộc (mục tiêu đổi, chỗ đau mới, bài thích và không
  * thích), dòng "Xem trước" gập sẵn (số buổi, số tuần, cân nặng), thẻ báo bài chưa ghi mức (`logIssues`), rồi một nút chép
- * `exportLog({..., answers})`. Chép xong nút đọc "Đã chép" và hiện "Nhập lịch Claude gửi". Câu trả lời giữ lại khi đóng rồi
- * mở lại bảng trên cùng màn. Hôm nay, Kế hoạch đều mở bảng này; `onImport` thay cách mở trang Nhập lịch (Kế hoạch cần biết
- * để về Hôm nay sau khi nhập).
+ * `exportLog({..., answers})`. Chép xong nút đọc "Đã chép" và hiện "Nhập lịch Claude gửi" (chỗ giữ sẵn, bảng không nhảy).
+ * Câu trả lời giữ lại khi đóng rồi mở lại bảng trên cùng màn. Hôm nay, Kế hoạch đều mở bảng này; `onImport` thay cách mở trang
+ * Nhập lịch (Kế hoạch cần biết để về Hôm nay sau khi nhập).
  */
 import { useMemo, useState } from 'react';
 import { useUI } from '../../../app/ui';
@@ -75,6 +75,14 @@ function ExportLogBody({
         onClose={onClose}
         footer={
           <div className="flex flex-col gap-2" data-testid="health-log-sheet-footer">
+            {/* Chỗ của "Nhập lịch Claude gửi" giữ sẵn từ lúc mở, như bảng Nhờ Claude sửa lịch: chép xong bảng không cao thêm. */}
+            <div className="h-12" data-testid="health-log-import-slot">
+              {sent && (
+                <Button variant="secondary" block onClick={goImport} data-testid="health-log-import">
+                  Nhập lịch Claude gửi
+                </Button>
+              )}
+            </div>
             <p className="m-0 text-center text-[13px] leading-[18px] text-chu-phu">Nội dung này gửi cho Claude khi bạn dán.</p>
             {/* Vùng đọc luôn có sẵn: chữ trên nút đổi thành "Đã chép" không được trình đọc màn hình báo chắc chắn. */}
             <p className="sr-only" role="status">
@@ -83,11 +91,6 @@ function ExportLogBody({
             <Button block onClick={doCopy} data-testid="health-log-copy">
               {copiedText === text ? 'Đã chép' : 'Chép cho Claude'}
             </Button>
-            {sent && (
-              <Button variant="secondary" block onClick={goImport} data-testid="health-log-import">
-                Nhập lịch Claude gửi
-              </Button>
-            )}
           </div>
         }
       >

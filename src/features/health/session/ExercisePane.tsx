@@ -49,7 +49,7 @@ export function ExercisePane({
   return (
     <div className="flex flex-col" data-testid="exercise-pane" data-exercise={exercise.id}>
       <ExerciseArt exercise={exercise} />
-      <h2 className="ten-man m-0 mt-3 [overflow-wrap:anywhere]" data-testid="exercise-name">
+      <h2 className="ten-man m-0 mt-3 text-balance [overflow-wrap:anywhere]" data-testid="exercise-name">
         {exercise.name}
       </h2>
       {hasArt && exercise.cues.length > 0 && (

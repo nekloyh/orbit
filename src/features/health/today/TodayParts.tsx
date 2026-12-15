@@ -93,17 +93,28 @@ export function ClaudeNote({ text }: { text: string }) {
   );
 }
 
-/** Mỗi đề bài một dòng: hình, tên, "3 × 10–12 · 25 kg · ghế 4", rồi lời riêng của bài (nếu có) màu thu. */
+/**
+ * Mỗi đề bài một dòng: hình, tên, "3 × 10–12 · 25 kg · ghế 4", rồi lời riêng của bài (nếu có) màu thu. Buổi đang tập dở: trạng
+ * thái ("xong", "2/3 hiệp") đứng cuối hàng tên, không nối vào dòng đề bài (nối vào thì dòng dài làm chữ "xong" rớt một mình xuống
+ * dòng dưới).
+ */
 export function TargetList({ plan, rows, setups }: { plan: Plan; rows: TargetRow[]; setups: readonly MachineSetup[] }) {
   return (
     <ul className="m-0 flex list-none flex-col p-0" aria-label="Bài hôm nay">
       {rows.map(({ key, exercise: ex, target: t, status }) => {
-        const line = [t ? formatTarget(t) : null, setupText(ex, setups), status].filter(Boolean).join(' · ');
+        const line = [t ? formatTarget(t) : null, setupText(ex, setups)].filter(Boolean).join(' · ');
         return (
           <li key={key} className="flex gap-3 py-2.5" data-testid="health-target">
             <ExerciseThumb exercise={ex} decorative />
             <div className="flex min-w-0 flex-1 flex-col justify-center">
-              <span className="text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{ex.name}</span>
+              <span className="flex items-baseline gap-3">
+                <span className="min-w-0 flex-1 text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{ex.name}</span>
+                {status && (
+                  <span className="shrink-0 text-[13px] leading-[18px] whitespace-nowrap text-chu-phu tabular" data-testid="health-target-status">
+                    {status}
+                  </span>
+                )}
+              </span>
               {line && <span className="text-[13px] leading-[18px] text-chu-phu tabular">{line}</span>}
               {t &&
                 targetNotes(plan, t).map((text, j) => (

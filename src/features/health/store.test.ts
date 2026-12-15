@@ -1,13 +1,14 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { nextSession } from '../../domain/health/engine';
-import { HealthDataError, readLegacy, sealEnvelope, type HealthExport } from '../../domain/health/storeCore';
+import { EMPTY_HEALTH, HealthDataError, readLegacy, sealEnvelope, type HealthExport } from '../../domain/health/storeCore';
 import type { Session } from '../../domain/health/types';
 import { dropTestDbs, testDb, type DbControl } from '../../db/fixtures/healthTestDb';
 import { keepMigrationMarker } from '../../db/healthKeys';
 import type { OrbitDB } from '../../db/schema';
 import { demoData, seedDemo } from './devSeed';
 import { createDexieHealthStore, type DexieHealthStore } from './dexieStore';
+import { canExportHealth } from './storeApi';
 import { HEALTH_KEY_PREFIX, HealthWriteError, createHealthFacade, createLocalHealthStore, type HealthStore, type StorageLike } from './store';
 
 /** Storage giả: đếm số lần ghi từng khóa, có thể bắt đầy bộ nhớ hay chặn hẳn. */
@@ -781,6 +782,20 @@ describe('mặt tiền healthStore', () => {
     await facade.whenReady!();
     expect(facade.snapshot()).toMatchObject({ ready: true, storageError: 'unavailable' });
     await expect(facade.addMetric({ date: TODAY, kg: 70 })).rejects.toBeInstanceOf(HealthWriteError);
+  });
+});
+
+describe('xuất file Sức khỏe riêng (trang Sao lưu)', () => {
+  it('rv3 N3: kho không đọc được, chưa đọc xong hay chưa có gì thì không mời xuất (file sẽ rỗng); có dữ liệu thì xuất được, kể cả khi có phần hỏng', () => {
+    const data = demoData(TODAY);
+    expect(canExportHealth({ ready: true, data, storageError: null })).toBe(true);
+    expect(canExportHealth({ ready: true, data, storageError: 'corrupt' })).toBe(true);
+    expect(canExportHealth({ ready: true, data, storageError: 'migration' })).toBe(true);
+    expect(canExportHealth({ ready: true, data: { ...EMPTY_HEALTH, current: null }, storageError: null })).toBe(false);
+    expect(canExportHealth({ ready: true, data: EMPTY_HEALTH, storageError: 'unavailable' })).toBe(false);
+    expect(canExportHealth({ ready: true, data, storageError: 'unavailable' })).toBe(false);
+    expect(canExportHealth({ ready: false, data: EMPTY_HEALTH, storageError: null })).toBe(false);
+    expect(canExportHealth({ ready: true, data: { ...EMPTY_HEALTH, metrics: [{ id: 'm', date: TODAY, kg: 70 }] }, storageError: null })).toBe(true);
   });
 });
 

@@ -24,13 +24,14 @@ import {
   backupProblem,
   exportBackup,
   hasOwnData,
+  healthChangedSince,
+  healthCountText,
   healthLostText,
   healthMoved,
   importBackup,
   previewRestore,
   readBackupFile,
   restoreErrorText,
-  sessionsChangedSince,
   undoImport,
 } from '../../db/backup';
 import { ensureSeed, updateSettings } from '../../db/repo';
@@ -143,8 +144,8 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
   const [reading, setReading] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [undoing, setUndoing] = useState(false);
-  /** Số buổi tập lưu sau lúc khôi phục mà Hoàn tác sẽ bỏ: đang hỏi lại. */
-  const [undoAsk, setUndoAsk] = useState<number | null>(null);
+  /** Phần Sức khỏe lưu sau lúc khôi phục mà Hoàn tác sẽ bỏ ("2 buổi tập, 1 lần cân"): đang hỏi lại. */
+  const [undoAsk, setUndoAsk] = useState<string | null>(null);
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   /** Mục Sức khỏe đang hiện và dữ liệu Sức khỏe chưa vào file sao lưu (chưa chuyển được sang IndexedDB). */
@@ -231,17 +232,17 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
   };
 
   /**
-   * Chạm Hoàn tác: có buổi tập lưu hay đổi sau lúc khôi phục (Hoàn tác đặt lại Sức khỏe nên sẽ bỏ chúng) thì hỏi lại kèm số;
-   * không có thì hoàn tác luôn như trước.
+   * Chạm Hoàn tác: có buổi tập, lần cân, lịch hay số chỉnh máy lưu sau lúc khôi phục (Hoàn tác đặt lại Sức khỏe nên sẽ bỏ
+   * chúng) thì hỏi lại kèm số; không có thì hoàn tác luôn như trước.
    */
   const askUndo = async () => {
     if (!last || undoing) return;
     setError('');
     if (!last.keepHealth) {
       try {
-        const n = sessionsChangedSince(last.restored, (await exportBackup()).data);
-        if (n > 0) {
-          setUndoAsk(n);
+        const text = healthCountText(healthChangedSince(last.restored, (await exportBackup()).data));
+        if (text) {
+          setUndoAsk(text);
           return;
         }
       } catch (e) {
@@ -399,7 +400,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
           }
         >
           <p className="m-0 text-[15px] leading-5 font-semibold text-bad" data-testid="restore-undo-loss">
-            Hoàn tác sẽ bỏ {undoAsk} buổi tập đã lưu sau lúc khôi phục.
+            Hoàn tác sẽ bỏ {undoAsk} đã lưu sau lúc khôi phục.
           </p>
           <p className="m-0 mt-2 text-[13px] leading-[18px] text-chu-phu">Dữ liệu về lại như trước lúc khôi phục.</p>
         </Sheet>

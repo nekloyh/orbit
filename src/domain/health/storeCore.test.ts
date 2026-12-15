@@ -415,8 +415,16 @@ describe('xuất, nhập, phong bì', () => {
     const out = exportAll(full());
     expect(() => importAll({ ...out, metrics: [...out.metrics, { id: 'x', date: 'hôm qua', kg: 70 }] })).toThrow(/1 mục hỏng/);
     expect(() => importAll({ ...out, format: 'khac' })).toThrow(HealthDataError);
-    expect(() => importAll({ ...out, version: 2 })).toThrow(/bản 2/);
     expect(() => importAll('{không phải json')).toThrow(HealthDataError);
+  });
+
+  it('số phiên bản: thiếu hay sai thì nói thiếu (không "bản undefined"), bản mới hơn thì bảo cập nhật app', () => {
+    const out = exportAll(full());
+    const { version: _, ...noVersion } = out;
+    for (const bad of [noVersion, { ...out, version: '1' }, { ...out, version: 0 }, { ...out, version: 1.5 }, { ...out, version: null }]) {
+      expect(() => importAll(bad)).toThrow('File dữ liệu Sức khỏe thiếu số phiên bản');
+    }
+    expect(() => importAll({ ...out, version: 2 })).toThrow('File dữ liệu Sức khỏe được tạo từ bản Orbit mới hơn, hãy cập nhật app rồi thử lại');
   });
 
   it('rt1 F6: nhập file có mục trùng mã thì từ chối cả file (không thì xóa một buổi mất cả hai, Hoàn tác chỉ đưa lại một)', () => {

@@ -648,7 +648,11 @@ export function importAll(json: unknown): HealthData {
     }
   }
   if (!isObj(x) || x.format !== HEALTH_EXPORT_FORMAT) throw new HealthDataError('Không phải file dữ liệu Sức khỏe');
-  if (x.version !== HEALTH_EXPORT_VERSION) throw new HealthDataError(`File dữ liệu Sức khỏe bản ${String(x.version)} chưa đọc được`);
+  // Như file sao lưu (checkBackup): thiếu số bản hay số bản không hợp lệ nói thẳng là thiếu, không in "bản undefined".
+  const version = x.version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new HealthDataError('File dữ liệu Sức khỏe thiếu số phiên bản');
+  if (version > HEALTH_EXPORT_VERSION) throw new HealthDataError('File dữ liệu Sức khỏe được tạo từ bản Orbit mới hơn, hãy cập nhật app rồi thử lại');
+  if (version !== HEALTH_EXPORT_VERSION) throw new HealthDataError(`File dữ liệu Sức khỏe bản ${version} chưa đọc được`);
   // Hai mục cùng mã: luật của kho tìm theo mã, nên xóa một buổi là mất cả hai và Hoàn tác chỉ đưa lại một. Từ chối cả file.
   const dups = duplicateKeys(x);
   if (dups > 0) throw new HealthDataError(`File có ${dups} mục trùng mã`);

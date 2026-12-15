@@ -493,3 +493,65 @@ describe('M-32: localStorage chỉ dùng khi chắc chắn chưa có dấu chép
     expect(facade.metrics()).toHaveLength(old.metrics().length + 1);
   });
 });
+
+describe('M-32: mặt tiền đổi kho đúng lúc và đúng thứ tự (review rv3)', () => {
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 10));
+    expect(ok()).toBe(true);
+  };
+  /** Mặt tiền đang chạy trên kho localStorage dự phòng (lần chép đầu hỏng vì đầy ở workouts); `migrate` chép lại được. */
+  async function onFallback(watch: boolean) {
+    const { storage } = await legacyStorage();
+    const t = testDb();
+    t.ctl.failTable = 'workouts';
+    const migrate = rememberMigration(() => migrateHealth(t.database, storage));
+    const facade = createHealthFacade(() => openHealthStore(t.database, storage, migrate, { watch }));
+    await facade.whenReady!();
+    expect(facade.snapshot().storageError).toBe('migration');
+    t.ctl.failTable = null;
+    return { storage, ...t, migrate, facade };
+  }
+
+  it('N1: chép lại được lúc rảnh khi đang dùng kho dự phòng: mặt tiền sang IndexedDB ngay, không đợi lệnh ghi; khôi phục sau đó hiện lên màn', async () => {
+    const { database, migrate, facade } = await onFallback(true);
+    expect(facade.metrics().length).toBeGreaterThan(0);
+    await migrate();
+    await until(() => facade.snapshot().storageError === null);
+    // Khôi phục sao lưu (thay bảng, ghi rev "backup") mà không có lệnh ghi nào từ màn: màn thấy dữ liệu mới.
+    await database.transaction('rw', database.bodyMetrics, database.healthMeta, async () => {
+      await database.bodyMetrics.clear();
+      await database.bodyMetrics.put({ id: 'khoi-phuc', date: '2026-12-10', kg: 69 });
+      await database.healthMeta.put({ key: 'rev', by: 'backup', at: Date.now() });
+    });
+    await until(() => facade.metrics().length === 1);
+    expect(facade.metrics()[0].id).toBe('khoi-phuc');
+  });
+
+  it('N4: lệnh ghi gọi ra ngay lúc mặt tiền đổi kho đứng sau các lần tích đã xếp trước: không lần tích nào mất, buổi xong có đủ hiệp', async () => {
+    const { storage, database, migrate, facade } = await onFallback(false);
+    const cur = facade.currentSession()!;
+    await migrate();
+    const legacy = snapshotOf(storage);
+    const todo = cur.exercises.flatMap((l, i) => l.sets.map((y, k) => (y.done ? null : ([i, k] as const)))).filter((x) => x !== null).slice(0, 10);
+    const already = cur.exercises.flatMap((l) => l.sets.filter((y) => y.done)).length;
+    expect(todo.length).toBeGreaterThanOrEqual(5);
+    let finished: Promise<unknown> | null = null;
+    const stop = facade.subscribe(() => {
+      // Lần báo đầu sau khi đổi kho: chạm Xong buổi ngay trong lúc đó.
+      if (!finished && facade.snapshot().storageError !== 'migration') finished = facade.finishSession(cur.id, 'chạm ngay lúc đổi kho');
+    });
+    const tick = ([i, k]: readonly [number, number]) => (s: Session): Session => ({
+      ...s,
+      exercises: s.exercises.map((l, a) => (a === i ? { ...l, sets: l.sets.map((y, b) => (b === k ? { ...y, done: true } : y)) } : l)),
+    });
+    const results = await Promise.all(todo.map((at) => facade.updateCurrent(cur.id, tick(at))));
+    await finished;
+    stop();
+    expect(finished).not.toBeNull();
+    expect(results.every((r) => r !== null)).toBe(true);
+    const done = (await database.workouts.get(cur.id))!;
+    expect(done.exercises.flatMap((l) => l.sets.filter((y) => y.done)).length).toBe(already + todo.length);
+    expect(await database.healthCurrent.count()).toBe(0);
+    expect(snapshotOf(storage)).toEqual(legacy);
+  });
+});

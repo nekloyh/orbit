@@ -100,8 +100,13 @@ export interface RestState {
 }
 
 export interface RestTimer {
-  /** Bắt đầu đếm `sec` giây. Gọi trong cú chạm ✓ để mở khóa âm thanh. */
+  /** Bắt đầu đếm `sec` giây. Gọi trong cú chạm ✓ để mở khóa âm thanh, hoặc gọi `unlock` trong cú chạm rồi `begin` sau. */
   begin: (sec: number) => void;
+  /**
+   * Chỉ mở khóa âm thanh (tạo và resume AudioContext), không đếm. Gọi trong cú chạm ✓ khi phải chờ lưu xong mới biết có đếm
+   * hay không: iOS chỉ cho phát tiếng từ AudioContext được resume ngay trong cú chạm.
+   */
+  unlock: () => void;
   add: (sec: number) => void;
   /** Dừng hẳn: thôi đếm, thôi báo hết giờ. */
   skip: () => void;
@@ -279,14 +284,19 @@ export function createRestTimer(env: RestEnv = { makeAudio, beep, vibrate, onVis
     startTicking();
   };
 
+  const unlock = () => {
+    if (!audio) audio = env.makeAudio();
+    try {
+      void audio?.resume();
+    } catch {
+      /* bỏ qua */
+    }
+  };
+
   return {
+    unlock,
     begin(sec) {
-      if (!audio) audio = env.makeAudio();
-      try {
-        void audio?.resume();
-      } catch {
-        /* bỏ qua */
-      }
+      unlock();
       clearEnded();
       total = Math.max(1, sec);
       endAt = Date.now() + total * 1000;

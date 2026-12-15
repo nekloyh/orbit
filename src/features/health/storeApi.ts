@@ -133,3 +133,12 @@ export function isQuota(e: unknown): boolean {
 
 /** Bản sao sâu của thứ nơi gọi đưa vào: nơi gọi sửa tiếp đối tượng của nó cũng không đổi dữ liệu đang hiện. */
 export const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+
+/** Kho có dữ liệu nào không (lịch, buổi, cân, số chỉnh máy, buổi đang tập). */
+export const hasHealthData = (d: HealthData): boolean => d.plans.length + d.sessions.length + d.metrics.length + d.setups.length > 0 || d.current !== null;
+
+/**
+ * Xuất file Sức khỏe riêng có nghĩa không: kho đọc được (không `unavailable`) và có dữ liệu. Kho không đọc được thì bản chụp
+ * rỗng, file xuất ra rỗng mà trông như bản giữ được (review rv3 N3). Phần hỏng (`corrupt`) hay bộ nhớ đầy vẫn xuất được.
+ */
+export const canExportHealth = (snap: HealthSnapshot): boolean => snap.ready && snap.storageError !== 'unavailable' && hasHealthData(snap.data);

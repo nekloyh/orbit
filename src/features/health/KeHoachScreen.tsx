@@ -138,7 +138,7 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
         band={
           <>
             {header}
-            <h1 className="ten-man m-0 mt-1 [overflow-wrap:anywhere]" data-testid="health-plan-title">
+            <h1 className="ten-man m-0 mt-1 text-balance [overflow-wrap:anywhere]" data-testid="health-plan-title">
               {plan.title}
             </h1>
           </>

@@ -143,8 +143,9 @@ test('lịch có ngày bắt đầu đã qua: "Bắt đầu từ hôm nay" lưu 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   const sample = readFileSync(new URL('../bench/suc-khoe/mau/1a.txt', import.meta.url), 'utf8');
   const stale = (date: string) => sample.replace('"startDate": "2026-12-14"', `"startDate": "${date}"`);
+  // Giờ của test đứng yên nên hai lần nhập cùng importedAt, mã lại ngẫu nhiên: xếp lịch cũ trước, lịch đang dùng (vừa nhập) sau.
   const storedStarts = async () =>
-    (await healthRows<{ importedAt: number; plan: { startDate: string } }>(page, 'healthPlans')).sort((a, b) => a.importedAt - b.importedAt).map((p) => p.plan.startDate);
+    (await healthRows<{ active: boolean; plan: { startDate: string } }>(page, 'healthPlans')).sort((a, b) => Number(a.active) - Number(b.active)).map((p) => p.plan.startDate);
   const importText = async (text: string) => {
     await page.evaluate((t) => navigator.clipboard.writeText(t), text);
     await page.getByTestId('health-import-paste').click();

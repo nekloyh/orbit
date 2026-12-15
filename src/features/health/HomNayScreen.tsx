@@ -291,7 +291,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
           <>
             {header}
             {todayLine}
-            <h1 ref={dayNameRef} tabIndex={-1} className="so-lon m-0 outline-none [overflow-wrap:anywhere]" data-testid="health-day-name">
+            <h1 ref={dayNameRef} tabIndex={-1} className="so-lon m-0 text-balance outline-none [overflow-wrap:anywhere]" data-testid="health-day-name">
               {heroIsName ? (
                 hero.big
               ) : (

@@ -12,6 +12,7 @@
  * Không bao giờ ném lỗi vào lúc vẽ: kho không mở được, dữ liệu hỏng hay bộ nhớ đầy đều thành cờ `storageError`; chỉ lệnh ghi
  * mới trả Promise bị từ chối (để nút Lưu giữ nguyên màn và báo "Chưa lưu được", src/app/once.ts).
  */
+import { liveQuery } from 'dexie';
 import { use, useMemo, useSyncExternalStore } from 'react';
 import { newId } from '../../domain/text';
 import * as core from '../../domain/health/storeCore';
@@ -333,9 +334,20 @@ export function createLocalHealthStore(
  * lệnh ghi chờ kho mở. `notice`: lời báo thêm vào bản chụp khi kho không lỗi gì (chép dữ liệu hỏng, đang dùng kho cũ).
  * Kho báo HealthMovedError (kho localStorage dự phòng mà dấu chép đã có: chép lại được hay vừa xóa sạch; kho IndexedDB mà dấu
  * chưa có) thì mở lại kho (`open` chép lại nếu cần) một lần cho mọi lệnh đang chờ, dùng kho mới, chạy lại lệnh trên đó theo
- * đúng thứ tự. Lệnh ghi không bao giờ rơi vào kho sai chỗ, cũng không bị bỏ mà không báo.
+ * đúng thứ tự. Lệnh ghi không bao giờ rơi vào kho sai chỗ, cũng không bị bỏ mà không báo. Kho mở ra có `watchMoved` (kho
+ * localStorage dự phòng) thì mặt tiền nghe nó: dấu chép xuất hiện (chép lại được lúc rảnh, khôi phục, xóa sạch ở cửa sổ khác)
+ * là mở lại ngay, không đợi tới lệnh ghi sau, để màn hình không hiện mãi bản cũ (review rv3 N1).
+ * Mọi lệnh ghi đi qua MỘT hàng đợi của mặt tiền: lệnh sau chỉ bắt đầu khi lệnh trước đã xong, kể cả phần chạy lại trên kho mới;
+ * lệnh gọi ra ngay lúc đổi kho (người nghe được báo trong adopt) vẫn đứng sau các lệnh đã xếp trước nó (review rv3 N4).
  */
-export function createHealthFacade(open: () => Promise<{ store: HealthStore; notice?: HealthStorageError }>): HealthStore {
+export interface OpenedHealthStore {
+  store: HealthStore;
+  notice?: HealthStorageError;
+  /** Nghe tới khi kho này không còn là chỗ được ghi (có dấu chép): gọi `onMoved`. Trả hàm thôi nghe. */
+  watchMoved?: (onMoved: () => void) => () => void;
+}
+
+export function createHealthFacade(open: () => Promise<OpenedHealthStore>): HealthStore {
   const NOT_READY: HealthSnapshot = { ready: false, data: core.EMPTY_HEALTH, storageError: null };
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
@@ -348,9 +360,10 @@ export function createHealthFacade(open: () => Promise<{ store: HealthStore; not
   });
 
   let unsubscribe: () => void = () => undefined;
+  let stopMoved: () => void = () => undefined;
 
   /** Mở kho và chờ nó đọc xong (bản IndexedDB): màn hình chỉ thôi treo khi đã có dữ liệu thật. Không bị từ chối. */
-  function openStore(): Promise<{ store: HealthStore; notice?: HealthStorageError }> {
+  function openStore(): Promise<OpenedHealthStore> {
     return open()
       .catch((e: unknown) => {
         // Không tới đây (mở kho không ném); nếu tới thì kho rỗng báo `unavailable`, lệnh ghi bị từ chối: không ghi vào đâu cả.
@@ -364,12 +377,14 @@ export function createHealthFacade(open: () => Promise<{ store: HealthStore; not
   }
 
   /** Dùng kho vừa mở; kho cũ (nếu có) thôi nghe và thôi báo. */
-  function adopt(r: { store: HealthStore; notice?: HealthStorageError }): void {
+  function adopt(r: OpenedHealthStore): void {
     const old = impl;
     impl = r.store;
     notice = r.notice ?? null;
     unsubscribe();
     unsubscribe = r.store.subscribe(notify);
+    stopMoved();
+    stopMoved = r.watchMoved?.(() => void reopen(r.store)) ?? (() => undefined);
     (old as Partial<DexieHealthStore> | null)?.close?.();
     notify();
   }
@@ -412,7 +427,7 @@ export function createHealthFacade(open: () => Promise<{ store: HealthStore; not
     return outer;
   }
 
-  /** Chạy lệnh trên kho `s` (gọi `f` ngay, không chờ nhịp nào: thứ tự các lệnh giữ nguyên); kho đổi chỗ thì chạy lại trên kho mới. */
+  /** Chạy lệnh trên kho `s`; kho đổi chỗ thì chạy lại trên kho mới. */
   async function run<T>(s: HealthStore, f: (s: HealthStore) => Promise<T>): Promise<T> {
     try {
       return await f(s);
@@ -429,7 +444,13 @@ export function createHealthFacade(open: () => Promise<{ store: HealthStore; not
       }
     }
   }
-  const call = <T>(f: (s: HealthStore) => Promise<T>): Promise<T> => (impl ? run(impl, f) : start().then((s) => run(s, f)));
+  let queue: Promise<unknown> = Promise.resolve();
+  /** Xếp lệnh ghi vào hàng đợi của mặt tiền; tới lượt thì chạy trên kho đang dùng lúc đó (chưa mở thì chờ mở). */
+  function call<T>(f: (s: HealthStore) => Promise<T>): Promise<T> {
+    const job = queue.then(async () => run(impl ?? (await start()), f));
+    queue = job.catch(() => undefined);
+    return job;
+  }
 
   return {
     subscribe(listener) {
@@ -501,7 +522,7 @@ export async function openHealthStore(
   storage: StorageLike | null,
   migrate: () => Promise<unknown>,
   opts: { watch?: boolean; lost?: () => boolean } = {},
-): Promise<{ store: HealthStore; notice?: HealthStorageError }> {
+): Promise<OpenedHealthStore> {
   try {
     await migrate();
   } catch (e) {
@@ -510,7 +531,20 @@ export async function openHealthStore(
       const guard = async () => {
         if ((await healthMarkerState(database)) !== 'absent') throw new HealthMovedError();
       };
-      return { store: createLocalHealthStore(storage, { listen: opts.watch !== false, guard }), notice: 'migration' };
+      // Nghe dấu chép: có dấu là mặt tiền mở lại sang kho IndexedDB ngay (rv3 N1), không chỉ khi có lệnh ghi.
+      const watchMoved =
+        opts.watch === false
+          ? undefined
+          : (onMoved: () => void) => {
+              const sub = liveQuery(() => database.healthMeta.get('migration')).subscribe({
+                next: (m) => {
+                  if (m) onMoved();
+                },
+                error: (err: unknown) => console.error('Orbit: thôi theo dõi dấu chép dữ liệu Sức khỏe', err),
+              });
+              return () => sub.unsubscribe();
+            };
+      return { store: createLocalHealthStore(storage, { listen: opts.watch !== false, guard }), notice: 'migration', watchMoved };
     }
     console.error('Orbit: chưa đọc được dấu chép dữ liệu Sức khỏe, không dùng localStorage', e);
   }

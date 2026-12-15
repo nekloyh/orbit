@@ -461,6 +461,46 @@ describe('v0.17.2: exportLog giàu hơn', () => {
     expect(t).toContain('Số buổi tập: 15');
   });
 
+  it('một bài hai dòng trong cùng buổi (D-121): đếm buổi chứ không đếm dòng, mức so theo buổi, mỗi buổi một dòng', () => {
+    const twice: Plan = {
+      ...plan,
+      days: [{ ...plan.days[0], items: [plan.days[0].items[1], { ...plan.days[0].items[1], load: 30, reps: [12, 15] }] }],
+    };
+    const xo = (row: number, effort: 0 | 1 | 2, sets: [number, number][]) => ({
+      exercise: 'keo-xo-cap',
+      planned: 'keo-xo-cap',
+      row,
+      effort,
+      sets: sets.map(([load, reps]) => ({ load, reps, done: true })),
+    });
+    const two: Session[] = [
+      { ...sessions[0], id: 'd0', exercises: [xo(0, 1, [[40, 10], [40, 10]]), xo(1, 0, [[30, 12], [30, 12]])] },
+      { ...sessions[0], id: 'd1', index: 1, date: '2026-12-16', exercises: [xo(0, 1, [[42.5, 10], [42.5, 9]]), xo(1, 1, [[30, 12], [30, 12]])] },
+    ];
+    const t = exportLog({ plan: twice, sessions: two, metrics: [], setups: [] });
+    expect(t).toContain('- Kéo xô cáp (keo-xo-cap)\n  Số buổi tập: 2\n');
+    // Mức cao nhất của buổi đầu và buổi cuối, không phải dòng đầu của buổi đầu với dòng cuối của buổi cuối (40 → 30).
+    expect(t).toContain('  Mức: 40 kg → 42,5 kg\n');
+    expect(t).toContain('  14/12 40×10,10; 30×12,12 hết sức\n  16/12 42,5×10,9; 30×12,12\n');
+    expect(t).toContain('  Hiệp cuối hết sức: 1 / 2 buổi');
+    expect(t).toContain('Hiệp tốt nhất: 10 lần × 42,5 kg');
+    expect(t).toContain('Số buổi đã tập: 2 / 18');
+  });
+
+  it(`hai dòng cùng bài: giới hạn ${LOG_SESSIONS_CAP} buổi đếm theo buổi`, () => {
+    const twice: Plan = { ...plan, days: [{ ...plan.days[0], items: [plan.days[0].items[0], plan.days[0].items[0]] }] };
+    const many: Session[] = Array.from({ length: LOG_SESSIONS_CAP + 1 }, (_, i) => ({
+      ...sessions[0],
+      id: `t${i}`,
+      index: i,
+      date: `2027-01-${String(i + 1).padStart(2, '0')}`,
+      exercises: [0, 1].map((row) => ({ exercise: 'dap-dui-may', planned: 'dap-dui-may', row, sets: [{ reps: 12, load: 6, done: true }] })),
+    }));
+    const t = exportLog({ plan: twice, sessions: many, metrics: [], setups: [] });
+    expect(t).toContain(`Số buổi tập: ${LOG_SESSIONS_CAP + 1}\n`);
+    expect(t).toContain('  (1 buổi đầu không chép)\n  02/01 6×12; 6×12\n');
+  });
+
   it('câu trả lời thêm: ô trống bỏ, chữ dài cắt ở 300 ký tự, đứng trước lịch', () => {
     const t = exportLog({ plan, sessions, metrics, setups, answers: { goalChanged: '  Muốn tăng cơ\nhơn ', newPain: '', likes: 'x'.repeat(400) } });
     expect(t).toContain('Tôi trả lời thêm:\nMục tiêu có đổi không: Muốn tăng cơ hơn\nBài thích: ' + 'x'.repeat(299) + '…');

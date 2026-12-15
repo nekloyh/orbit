@@ -46,7 +46,7 @@ export function OldPlansSheet({ plans, current, history, onClose }: { plans: Sto
             {old.map((p) => (
               <li key={p.id} className="flex items-center gap-2 border-b border-ke-nhat py-2.5 last:border-b-0" data-testid="health-old-plan">
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{p.plan.title}</span>
+                  <span className="text-[15px] leading-5 font-semibold text-balance [overflow-wrap:anywhere]">{p.plan.title}</span>
                   <span className="text-[13px] leading-[18px] text-chu-phu">Nhập {importedOn(p.importedAt)}</span>
                 </span>
                 <Button variant="secondary" size="md" disabled={action.busy} onClick={() => reuse(p)}>

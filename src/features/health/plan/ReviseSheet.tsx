@@ -1,7 +1,8 @@
 /**
  * Bảng "Nhờ Claude sửa lịch" (v0.17.2): chọn lý do (`REVISE_REASONS`, chọn sẵn theo `reason`), ghi thêm nếu muốn, rồi chép
  * lời nhờ: `reviseRequest`, hoặc `injuryRequest` khi lý do là chấn thương và đang có cảnh báo đau lặp lại (`painAlertOf`).
- * Ba chạm: mở, lý do, chép. Chép xong nút chính thành "Nhập lịch Claude gửi"; đổi lý do hay lời ghi thì chép lại.
+ * Ba chạm: mở, lý do, chép. Chép xong nút chính thành "Nhập lịch Claude gửi" (hiện trong chỗ giữ sẵn phía trên, bảng không
+ * nhảy); đổi lý do hay lời ghi thì chép lại.
  * `onImport` thay cách mở trang Nhập lịch (Kế hoạch cần biết để về Hôm nay sau khi nhập).
  */
 import { useMemo, useState } from 'react';
@@ -77,6 +78,15 @@ function ReviseBody({ initial, onClose, onImport }: { initial?: ReviseReason; on
         onClose={onClose}
         footer={
           <div className="flex flex-col gap-2" data-testid="health-revise-footer">
+            {/* Chỗ của "Nhập lịch Claude gửi" giữ sẵn từ lúc mở (cao bằng một nút): chép xong nút hiện ra trong khoảng trống
+                trên dòng lời báo, bảng không cao thêm, nút vừa chạm không bị đẩy đi. */}
+            <div className="h-12" data-testid="health-revise-import-slot">
+              {sent && (
+                <Button block variant={copied ? 'primary' : 'secondary'} onClick={goImport} data-testid="health-revise-import">
+                  Nhập lịch Claude gửi
+                </Button>
+              )}
+            </div>
             <p className="m-0 text-center text-[13px] leading-[18px] text-chu-phu">Nội dung này gửi cho Claude khi bạn dán.</p>
             <p className="sr-only" role="status">
               {copied ? 'Đã chép yêu cầu' : ''}
@@ -84,11 +94,6 @@ function ReviseBody({ initial, onClose, onImport }: { initial?: ReviseReason; on
             <Button block variant={copied ? 'secondary' : 'primary'} disabled={!reason} onClick={doCopy} data-testid="health-revise-copy">
               {copied ? 'Đã chép' : 'Chép yêu cầu'}
             </Button>
-            {sent && (
-              <Button block variant={copied ? 'primary' : 'secondary'} onClick={goImport} data-testid="health-revise-import">
-                Nhập lịch Claude gửi
-              </Button>
-            )}
           </div>
         }
       >

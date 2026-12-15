@@ -96,10 +96,18 @@ function Live({
   const targets = useMemo(() => targetsForLogs(plan, history, session, scope.plans), [plan, history, session, scope.plans]);
   const warmups = useMemo(() => sessionWarmups(plan, session, targets), [plan, session, targets]);
 
-  /** Ghi một thay đổi lên buổi mới nhất trong kho (không lên bản chụp lúc vẽ), qua hàng đợi ghi: hai cú chạm liền nhau không đè nhau. */
-  const write = (fn: (s: Session) => Session) => {
-    healthStore.updateCurrent(session.id, fn).catch(failed);
-  };
+  /**
+   * Ghi một thay đổi lên buổi mới nhất trong kho (không lên bản chụp lúc vẽ), qua hàng đợi ghi: hai cú chạm liền nhau không đè
+   * nhau. Trả true khi đã lưu; lưu hỏng thì báo "Chưa lưu được" và trả false (không ném).
+   */
+  const write = (fn: (s: Session) => Session): Promise<boolean> =>
+    healthStore.updateCurrent(session.id, fn).then(
+      () => true,
+      (e: unknown) => {
+        failed(e);
+        return false;
+      },
+    );
   const close = () => setSheet(null);
   const discard = async () => {
     try {
@@ -139,13 +147,18 @@ function Live({
   /**
    * Tích (hoặc bỏ tích) hiệp j; tích thì đếm nghỉ (thay luôn lời báo hết giờ của lần nghỉ trước), trừ hiệp cuối cùng của cả
    * buổi: khi đó chỉ ẩn lời báo. Số đang hiện (kể cả số gợi ý màu xám) là số được ghi.
+   * Đếm nghỉ chỉ sau khi đã lưu: lưu hỏng thì hiệp không hiện là đã tích, nên cũng không đếm nghỉ cho nó. Âm thanh vẫn mở khóa
+   * ngay trong cú chạm (unlock), vì iOS không cho mở khóa sau khi chờ lưu.
    */
   const toggle = (j: number, done: boolean) => {
-    write((s) => toggleSet(s, li, j));
     const finalSet = isLast && log.sets.every((x, k) => k === j || x.done);
-    if (done) return;
-    if (finalSet) timer.dismiss();
-    else timer.begin(target?.restSec ?? DEFAULT_REST_SEC);
+    const rest = target?.restSec ?? DEFAULT_REST_SEC;
+    if (!done && !finalSet) timer.unlock();
+    void write((s) => toggleSet(s, li, j)).then((saved) => {
+      if (!saved || done) return;
+      if (finalSet) timer.dismiss();
+      else timer.begin(rest);
+    });
   };
   const goNext = () => {
     timer.dismiss();

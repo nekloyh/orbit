@@ -6,8 +6,12 @@
  *
  * Bề ngang ở 375 px: −, số, + và ✓ mỗi thứ là một hộp thật rộng 44 px (không dùng ::after nới vùng chạm: lệch nửa điểm ảnh ở
  * màn 3,5x là vùng chạm hụt), khe lưới 4 px nên không vùng nào lấn vùng nào. Viên trắng của −/+ vẽ lùi vào 3 px mỗi bên cho
- * thoáng. Cột Lần vì thế rộng 132 px ở mọi hàng để các cột thẳng hàng; cột Lần trước còn 57 px nên viết gọn "37,5 × 12"
- * (formatPrev); ô Mức 62 px vẫn vừa "102,5 kg".
+ * thoáng. Cột Lần vì thế rộng 132 px ở mọi hàng để các cột thẳng hàng; ô Mức 62 px vẫn vừa "102,5 kg".
+ * Cột số hiệp 20 px, chữ "Hiệp" (28 px) canh giữa trên số; ✓ sát mép phải của hàng (hàng chỉ có lề trái 4 px). Cột Lần trước
+ * còn 65 px, lùi vào 10 px cả chữ đầu cột lẫn số, để "Hiệp" và "Lần trước" đọc thành hai cột chứ không thành một cụm từ; 55 px
+ * còn lại vừa "37,5 × 12" (formatPrev viết gọn).
+ * Mọi cỡ trong bảng tính bằng px, không bằng rem: chữ của app cỡ px nên không to lên theo cỡ chữ gốc của trình duyệt, còn hộp
+ * tính bằng rem thì to lên (130%: ba nút −, số, + rộng 171 px trong cột 132 px, + đè lên ✓). Mọi hàng cao đúng 52 px.
  */
 import { formatNum, formatPrev, isSuggested, loadBox } from '../../../domain/health/sessionView';
 import type { ExerciseLog, LoadUnit, SetLog } from '../../../domain/health/types';
@@ -44,34 +48,36 @@ export function SetTable({
   onStep: (j: number, delta: number) => void;
 }) {
   const hasLoad = unit !== 'thân';
-  const cols = hasLoad ? '24px minmax(0,1fr) 62px 132px 44px' : '24px minmax(0,1fr) 132px 44px';
+  const cols = hasLoad ? '20px minmax(0,1fr) 62px 132px 44px' : '20px minmax(0,1fr) 132px 44px';
   const current = log.sets.findIndex((s) => !s.done);
   const word = isSec ? 'giây' : 'lần';
   const head = 'text-[13px] leading-[18px] whitespace-nowrap text-chu-phu';
+  /** Hàng đầu cột và mỗi hàng hiệp: cùng lưới, cùng lề trái 4 px, không lề phải (✓ sát mép nền xanh). */
+  const grid = 'grid gap-[4px] pl-[4px]';
   /** Số gợi ý xám chữ thường, số đã ghi Đêm đậm: khác cả màu lẫn nét để nhìn lướt cũng thấy, mà không gắt. */
   const ink = (s: SetLog) => (isSuggested(s) ? 'font-normal text-chu-phu' : 'font-semibold text-muc');
-  const box = (on: boolean) => `press no-select flex h-11 items-center justify-center rounded-xl text-[15px] tabular ${on ? 'bg-giay shadow-[0_0_0_1px_rgb(15_117_83/0.25)]' : 'bg-nen-phim'}`;
+  const box = (on: boolean) => `press no-select flex h-[44px] items-center justify-center rounded-[12px] text-[15px] tabular ${on ? 'bg-giay shadow-[0_0_0_1px_rgb(15_117_83/0.25)]' : 'bg-nen-phim'}`;
   /** Nút − / + và số ở giữa: mỗi nút một hộp 44 × 44 thật, nền trong suốt (viên trắng vẽ phía sau). */
-  const cell = 'press no-select relative flex h-11 w-11 shrink-0 items-center justify-center';
+  const cell = 'press no-select relative flex h-[44px] w-[44px] shrink-0 items-center justify-center';
   return (
     <div role="group" aria-label="Các hiệp" data-testid="set-table">
-      <div className="grid items-end gap-1 px-1 pb-1" style={{ gridTemplateColumns: cols }} aria-hidden="true">
-        {/* "Hiệp" (28 px) rộng hơn cột số hiệp: lùi ra mép bảng, thẳng lề với tên bài. */}
-        <span className={`${head} -ml-1`}>Hiệp</span>
-        <span className={head}>Lần trước</span>
+      <div className={`${grid} items-end pb-[4px]`} style={{ gridTemplateColumns: cols }} aria-hidden="true">
+        {/* "Hiệp" (28 px) rộng hơn cột số hiệp (20 px): canh giữa trên số, tràn đều hai bên, thẳng lề với tên bài. */}
+        <span className={`${head} justify-self-center`}>Hiệp</span>
+        <span className={`${head} pl-[10px]`}>Lần trước</span>
         {hasLoad && <span className={`${head} text-center`}>Mức</span>}
         <span className={`${head} text-center`}>{isSec ? 'Giây' : 'Lần'}</span>
         <span />
       </div>
-      <ol className="m-0 flex list-none flex-col gap-0.5 p-0">
+      <ol className="m-0 flex list-none flex-col gap-[2px] p-0">
         {log.sets.map((s, j) => {
           const on = j === current;
           const hint = isSuggested(s) ? ', gợi ý' : '';
           const reps = formatNum(s.reps);
           return (
-            <li key={j} className={`grid items-center gap-1 rounded-2xl p-1 ${on ? 'bg-cuc-quang-nhat' : ''}`} style={{ gridTemplateColumns: cols }} data-testid="set-row" aria-current={on ? 'step' : undefined}>
+            <li key={j} className={`${grid} items-center rounded-[16px] py-[4px] ${on ? 'bg-cuc-quang-nhat' : ''}`} style={{ gridTemplateColumns: cols }} data-testid="set-row" aria-current={on ? 'step' : undefined}>
               <span className="text-center text-[15px] font-semibold tabular text-chu-phu">{j + 1}</span>
-              <span className="min-w-0 truncate text-[13px] leading-[18px] text-chu-phu tabular" data-testid={`set-prev-${j}`}>
+              <span className="min-w-0 truncate pl-[10px] text-[13px] leading-[18px] text-chu-phu tabular" data-testid={`set-prev-${j}`}>
                 {formatPrev(previous[j], unit, isSec)}
               </span>
               {hasLoad && (
@@ -80,8 +86,8 @@ export function SetTable({
                 </button>
               )}
               {on ? (
-                <div className="relative flex h-11" role="group" aria-label={`Hiệp ${j + 1}, số ${word}`} data-testid={`set-stepper-${j}`}>
-                  <span className="absolute inset-y-0 right-[3px] left-[3px] rounded-xl bg-giay shadow-[0_0_0_1px_rgb(15_117_83/0.25)]" aria-hidden="true" />
+                <div className="relative flex h-[44px]" role="group" aria-label={`Hiệp ${j + 1}, số ${word}`} data-testid={`set-stepper-${j}`}>
+                  <span className="absolute inset-y-0 right-[3px] left-[3px] rounded-[12px] bg-giay shadow-[0_0_0_1px_rgb(15_117_83/0.25)]" aria-hidden="true" />
                   <button type="button" className={`${cell} text-thu disabled:text-chu-phu/50`} onClick={() => onStep(j, -step)} disabled={s.reps <= 0} aria-label={`Bớt ${formatNum(step)} ${word}`} data-testid={`set-minus-${j}`}>
                     <Sign />
                   </button>
@@ -117,11 +123,11 @@ export function SetTable({
                 aria-checked={s.done}
                 aria-label={`Hiệp ${j + 1} xong`}
                 onClick={() => onTick(j)}
-                className="press flex h-11 w-11 items-center justify-center"
+                className="press flex h-[44px] w-[44px] items-center justify-center"
                 data-testid={`set-tick-${j}`}
               >
                 {/* Vòng chưa tích: viền chữ phụ 70%, 3,5:1 trên nền trắng và 3,2:1 trên nền xanh của hiệp hiện tại (60% chỉ 2,79:1 và 2,61:1). */}
-                <span className={`flex h-8 w-8 items-center justify-center rounded-full ${s.done ? 'bg-muc text-giay' : 'border-2 border-chu-phu/70 text-transparent'}`}>
+                <span className={`flex h-[32px] w-[32px] items-center justify-center rounded-full ${s.done ? 'bg-muc text-giay' : 'border-2 border-chu-phu/70 text-transparent'}`}>
                   <Icon name="check" size={18} stroke={2.75} />
                 </span>
               </button>

@@ -779,20 +779,30 @@ export async function importBackup({ file, noHealth }: CheckedBackup): Promise<B
 /**
  * Hoàn tác khôi phục: đặt lại đúng bản chụp, nguyên tử như khôi phục. Trả dữ liệu vừa bị thay (để làm lại).
  * `keepHealth`: lần khôi phục cần hoàn tác là file không có Sức khỏe (noHealth), vốn không đổi Sức khỏe, nên hoàn tác cũng
- * không đụng tới: buổi tập ghi sau lúc khôi phục không mất. Không giữ thì buổi tập lưu sau lúc khôi phục sẽ mất: hỏi lại
- * trước, với số của sessionsChangedSince.
+ * không đụng tới: buổi tập ghi sau lúc khôi phục không mất. Không giữ thì Sức khỏe lưu sau lúc khôi phục sẽ mất: hỏi lại
+ * trước, với số của healthChangedSince.
  */
 export async function undoImport(snapshotFile: BackupFile, { keepHealth = false }: { keepHealth?: boolean } = {}): Promise<BackupFile> {
   return replaceData(() => snapshotFile.data, { health: !keepHealth });
 }
 
 /**
- * Buổi tập (đã xong hay đang tập dở) lưu hay đổi sau lúc khôi phục: không có trong dữ liệu vừa khôi phục (`restored`), hay khác
- * bản trong đó (tích thêm hiệp, xong buổi). Hoàn tác đặt lại Sức khỏe trước khi khôi phục nên sẽ bỏ chúng.
+ * Dòng Sức khỏe lưu hay đổi sau lúc khôi phục: không có trong dữ liệu vừa khôi phục (`restored`), hay khác bản trong đó (tích
+ * thêm hiệp, xong buổi, cân lại cùng ngày, sửa số chỉnh máy). Lịch chỉ tính lịch mới (đổi lịch đang dùng không mất gì đáng
+ * kể). Hoàn tác đặt lại Sức khỏe trước khi khôi phục nên sẽ bỏ chúng.
  */
-export function sessionsChangedSince(restored: BackupData, current: BackupData): number {
-  const was = new Map([...restored.workouts, ...restored.healthCurrent].map((s) => [s.id, stableJson(s)]));
-  return [...current.workouts, ...current.healthCurrent].filter((s) => was.get(s.id) !== stableJson(s)).length;
+export function healthChangedSince(restored: BackupData, current: BackupData): HealthLost {
+  const changed = <T>(now: T[], was: T[], key: (x: T) => string, same: (x: T) => string = stableJson) => {
+    const before = new Map(was.map((x) => [key(x), same(x)]));
+    return now.filter((x) => before.get(key(x)) !== same(x)).length;
+  };
+  const byId = (x: { id: string }) => x.id;
+  return {
+    workouts: changed([...current.workouts, ...current.healthCurrent], [...restored.workouts, ...restored.healthCurrent], byId),
+    metrics: changed(current.bodyMetrics, restored.bodyMetrics, byId),
+    plans: changed(current.healthPlans, restored.healthPlans, byId, () => ''),
+    setups: changed(current.exercisePrefs, restored.exercisePrefs, (x) => x.exercise),
+  };
 }
 
 /** Lỗi lúc ghi khôi phục (dữ liệu hiện tại giữ nguyên) thành lời tiếng Việt; chi tiết ghi console ở nơi gọi. */
@@ -878,18 +888,23 @@ export interface HealthLost {
 
 const NOTHING_LOST: HealthLost = { workouts: 0, metrics: 0, plans: 0, setups: 0 };
 
-/** "2 buổi tập, 1 lần cân trên máy không có trong file sẽ mất." (chỉ phần khác 0); không mất gì thì chuỗi rỗng. */
-export function healthLostText(lost: HealthLost): string {
+/** "2 buổi tập, 1 lần cân" (chỉ phần khác 0); không có gì thì chuỗi rỗng. */
+export function healthCountText(c: HealthLost): string {
   const parts = [
-    [lost.workouts, 'buổi tập'],
-    [lost.metrics, 'lần cân'],
-    [lost.plans, 'lịch'],
-    [lost.setups, 'số chỉnh máy'],
+    [c.workouts, 'buổi tập'],
+    [c.metrics, 'lần cân'],
+    [c.plans, 'lịch'],
+    [c.setups, 'số chỉnh máy'],
   ] as const;
-  const text = parts
+  return parts
     .filter(([n]) => n > 0)
     .map(([n, what]) => `${n} ${what}`)
     .join(', ');
+}
+
+/** "2 buổi tập, 1 lần cân trên máy không có trong file sẽ mất." (chỉ phần khác 0); không mất gì thì chuỗi rỗng. */
+export function healthLostText(lost: HealthLost): string {
+  const text = healthCountText(lost);
   return text ? `${text} trên máy không có trong file sẽ mất.` : '';
 }
 

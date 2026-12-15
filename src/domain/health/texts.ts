@@ -385,6 +385,29 @@ interface Perf {
   replaced?: string;
 }
 
+/** Các lần tập một bài trong cùng một buổi: lịch có thể có hai dòng cùng bài (D-121), mỗi dòng một `Perf`. */
+interface Visit {
+  session: Session;
+  rows: Perf[];
+  /** Mức cao nhất của buổi trên mọi dòng; chưa dòng nào ghi mức thì null. */
+  load: number | null;
+}
+
+/** Gộp các lần tập (đã theo thứ tự buổi) thành mỗi buổi một mục: đếm buổi, so mức theo buổi chứ không theo dòng. */
+function visitsOf(list: readonly Perf[]): Visit[] {
+  const out: Visit[] = [];
+  for (const p of list) {
+    const last = out.at(-1);
+    if (last && last.session.id === p.session.id) {
+      last.rows.push(p);
+      if (p.load !== null) last.load = last.load === null ? p.load : Math.max(last.load, p.load);
+    } else {
+      out.push({ session: p.session, rows: [p], load: p.load });
+    }
+  }
+  return out;
+}
+
 const SKIP_ORDER = ['đau', 'máy bận', 'khác'] as const;
 /** Mỗi bài chép tối đa bấy nhiêu buổi gần nhất, để nhật ký cả chu kỳ không quá dài. */
 export const LOG_SESSIONS_CAP = 12;
@@ -521,14 +544,16 @@ function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineS
     const unit = ex?.unit ?? 'kg';
     const hold = holds.has(id);
     const list = perfs.get(id) ?? [];
+    // Hai dòng cùng bài trong một buổi là một buổi: đếm, so mức và chép theo buổi.
+    const visits = visitsOf(list);
     const word = hold ? 'giây' : 'lần';
-    out.push(`- ${ex?.name ?? id} (${id})`, `  Số buổi tập: ${list.length}`);
+    out.push(`- ${ex?.name ?? id} (${id})`, `  Số buổi tập: ${visits.length}`);
 
-    if (list.length > 0) {
+    if (visits.length > 0) {
       if (unit === 'thân') {
         out.push('  Mức: thân người');
       } else {
-        const loaded = list.filter((p) => p.load !== null);
+        const loaded = visits.filter((v) => v.load !== null);
         if (loaded.length === 0) {
           out.push('  Mức: chưa ghi mức (hỏi tôi mức thật trước khi đặt load)');
         } else {
@@ -556,15 +581,16 @@ function logBody(plan: Plan, done: readonly Session[], setups: readonly MachineS
         out.push(`  Hiệp tốt nhất: ${num(best.reps)} ${word}${at}`);
       }
 
-      if (list.length > LOG_SESSIONS_CAP) out.push(`  (${list.length - LOG_SESSIONS_CAP} buổi đầu không chép)`);
-      for (const p of list.slice(-LOG_SESSIONS_CAP)) {
-        const extra = `${p.replaced ? ` (thay ${p.replaced})` : ''}${p.effort === 0 ? ' hết sức' : ''}`;
-        out.push(`  ${formatDM(p.session.date)} ${compactSets(p.sets, unit, p.timed)}${extra}`);
+      if (visits.length > LOG_SESSIONS_CAP) out.push(`  (${visits.length - LOG_SESSIONS_CAP} buổi đầu không chép)`);
+      // Mỗi buổi một dòng; hai dòng cùng bài của buổi đó nối bằng "; " như hai mức trong một dòng.
+      for (const v of visits.slice(-LOG_SESSIONS_CAP)) {
+        const replaced = v.rows.find((p) => p.replaced)?.replaced;
+        const extra = `${replaced ? ` (thay ${replaced})` : ''}${v.rows.some((p) => p.effort === 0) ? ' hết sức' : ''}`;
+        out.push(`  ${formatDM(v.session.date)} ${v.rows.map((p) => compactSets(p.sets, unit, p.timed)).join('; ')}${extra}`);
       }
 
-      const all = list.filter((p) => p.effort !== undefined);
-      if (all.length > 0) {
-        out.push(`  Hiệp cuối hết sức: ${all.filter((p) => p.effort === 0).length} / ${list.length} buổi`);
+      if (list.some((p) => p.effort !== undefined)) {
+        out.push(`  Hiệp cuối hết sức: ${visits.filter((v) => v.rows.some((p) => p.effort === 0)).length} / ${visits.length} buổi`);
       }
     }
 

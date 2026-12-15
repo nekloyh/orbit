@@ -45,7 +45,7 @@ Bốn tab và nút Ghi ở giữa thanh tab: Tổng quan, Giao dịch, Ghi, Th�
 
 Tracker thứ hai là Thói quen (Hôm nay, Lịch, Thống kê, danh sách), đổi ở Cài đặt. Dữ liệu hai tracker độc lập.
 
-Tracker thứ ba là Sức khỏe (v0.17, D-120, bản thử): Hôm nay, Lịch, Tiến bộ, Kế hoạch, nút + ghi cân nặng. Lịch tập do Claude web soạn từ lời nhắc mẫu của app, nhập bằng cách dán; màn Đang tập mỗi bài một màn, số lần điền sẵn theo buổi trước (xám là gợi ý, đen là đã ghi, −/+ ở hiệp hiện tại); năm luật tự chỉnh buổi sau, mỗi thay đổi một dòng lý do, kèm luật bước lớn và thẻ đau lặp lại. Hôm nay có ba trạng thái Bắt đầu, Đã xong, Nghỉ (v0.17.2, D-123). Hết chu kỳ thì chép nhật ký cho Claude qua một bảng ba câu hỏi; giữa chu kỳ thì "Nhờ Claude sửa lịch". Màu riêng Cực quang. Chi tiết ở SPEC-v0.14 mục 6.2; dữ liệu chưa vào sao lưu (M-32).
+Tracker thứ ba là Sức khỏe (v0.17, D-120): Hôm nay, Lịch, Tiến bộ, Kế hoạch, nút + ghi cân nặng. Lịch tập do Claude web soạn từ lời nhắc mẫu của app, nhập bằng cách dán; màn Đang tập mỗi bài một màn, số lần điền sẵn theo buổi trước (xám là gợi ý, đen là đã ghi, −/+ ở hiệp hiện tại); năm luật tự chỉnh buổi sau, mỗi thay đổi một dòng lý do, kèm luật bước lớn và thẻ đau lặp lại. Hôm nay có ba trạng thái Bắt đầu, Đã xong, Nghỉ (v0.17.2, D-123). Hết chu kỳ thì chép nhật ký cho Claude qua một bảng ba câu hỏi; giữa chu kỳ thì "Nhờ Claude sửa lịch". Màu riêng Cực quang. Chi tiết ở SPEC-v0.14 mục 6.2; dữ liệu nằm trong Dexie và trong file sao lưu từ v0.17.5 (D-126).
 
 ## 4. Mã tính năng
 
@@ -153,7 +153,7 @@ Trạng thái "đã trả" của khoản cố định, số gốc khoản vay, s
 
 ## 6. Dữ liệu
 
-- Kiểu dữ liệu: `src/domain/types.ts`. Bảng và các bước nâng cấp: `src/db/schema.ts` (IndexedDB version 5). File sao lưu: `src/db/backup.ts` (version 3, nhập được file version 1, 2 và file version 3 của bản cũ; mẫu ở `src/db/fixtures`).
+- Kiểu dữ liệu: `src/domain/types.ts`. Bảng và các bước nâng cấp: `src/db/schema.ts` (IndexedDB version 6). File sao lưu: `src/db/backup.ts` (version 4, có Sức khỏe; nhập được file version 1, 2 và 3, các file này không đụng dữ liệu Sức khỏe; mẫu ở `src/db/fixtures`).
 - Bảng `ledgerSums` (version 5, D-101) giữ sẵn số liệu suy ra: tổng theo ví, số dư quỹ, gốc và đã trả của khoản vay, số dòng, bộ đếm sửa đổi. Một middleware của Dexie cập nhật nó trong cùng giao dịch với mọi lần ghi; app tự kiểm và sửa mỗi ngày một lần. Bảng không vào file sao lưu.
 - Lúc mở app và lúc lưu, app chỉ đọc giao dịch theo khoảng ngày (D-102): số dòng đọc không tăng theo độ dài lịch sử.
 - Số version của IndexedDB và của file sao lưu tách nhau. Thêm trường không bắt buộc thì không tăng version file.

@@ -481,4 +481,24 @@ describe('tiếng bíp hết giờ nghỉ (v0.17.4): ba tiếng, to hơn, sáng 
     vi.advanceTimersByTime(30_000);
     expect(env.beep).toHaveBeenCalledTimes(1);
   });
+
+  it('unlock: tạo và resume âm thanh trong cú chạm mà không đếm; begin sau đó (lưu xong) dùng lại đúng âm thanh đó', () => {
+    const { env } = fakeEnv();
+    const resume = vi.fn(() => Promise.resolve());
+    const audio = { resume, close: () => Promise.resolve() } as unknown as AudioContext;
+    const makeAudio = vi.fn(() => audio);
+    const timer = createRestTimer({ ...env, makeAudio });
+    timer.attach();
+    timer.unlock();
+    expect(makeAudio).toHaveBeenCalledTimes(1);
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(timer.get()).toEqual(IDLE);
+    vi.advanceTimersByTime(60_000);
+    expect(timer.get()).toEqual(IDLE);
+    expect(env.beep).not.toHaveBeenCalled();
+    timer.begin(5);
+    expect(makeAudio).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5_000);
+    expect(env.beep).toHaveBeenCalledWith(audio);
+  });
 });

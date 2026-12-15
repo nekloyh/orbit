@@ -17,12 +17,13 @@ import {
   checkBackup,
   exportBackup,
   hasOwnData,
+  healthChangedSince,
+  healthCountText,
   healthLostText,
   healthMoved,
   importBackup,
   parseBackupText,
   previewRestore,
-  sessionsChangedSince,
   undoImport,
 } from './backup';
 import fixtureV1 from './fixtures/backup-v1.json';
@@ -288,26 +289,31 @@ describe('sao lưu version 4: Sức khỏe trong file sao lưu (M-32)', () => {
     expect(await db.transactions.count()).toBe(2);
   });
 
-  it('trước khi Hoàn tác file có Sức khỏe: đếm buổi tập lưu hay đổi sau lúc khôi phục (Hoàn tác sẽ bỏ) để hỏi lại; không có thì 0', async () => {
+  it('trước khi Hoàn tác file có Sức khỏe: đếm buổi tập, lần cân, lịch, số chỉnh máy lưu hay đổi sau lúc khôi phục (Hoàn tác sẽ bỏ) để hỏi lại; không có thì 0', async () => {
     await seedDevice();
     const checked = parseBackupText(JSON.stringify(fixtureV4));
     await importBackup(checked);
-    const now = async () => (await exportBackup(NOW)).data;
-    expect(sessionsChangedSince(checked.file.data, await now())).toBe(0);
-    // Cân thêm, sửa số chỉnh máy: không phải buổi tập, không tính.
-    await db.bodyMetrics.add({ id: 'm9', date: '2026-12-16', kg: 70 });
-    expect(sessionsChangedSince(checked.file.data, await now())).toBe(0);
-    // Tập xong buổi đang dở của file, rồi bắt đầu buổi mới.
+    const changed = async () => healthChangedSince(checked.file.data, (await exportBackup(NOW)).data);
+    expect(await changed()).toEqual(NOTHING_LOST);
+    expect(healthCountText(await changed())).toBe('');
+    // Tập xong buổi đang dở của file, bắt đầu buổi mới, sửa một buổi cũ.
     await db.transaction('rw', db.workouts, db.healthCurrent, async () => {
       const cur = (await db.healthCurrent.get('s-2'))!;
       await db.workouts.add({ ...cur, status: 'xong', finishedAt: NOW });
       await db.healthCurrent.delete('s-2');
       await db.healthCurrent.add(session('s-3', 3, '2026-12-16', NOW + HOUR, 'đang tập'));
     });
-    expect(sessionsChangedSince(checked.file.data, await now())).toBe(2);
-    // Sửa một buổi cũ cũng mất khi hoàn tác.
     await db.workouts.update('s-0', { note: 'Sửa sau khi khôi phục' });
-    expect(sessionsChangedSince(checked.file.data, await now())).toBe(3);
+    expect(await changed()).toEqual({ ...NOTHING_LOST, workouts: 3 });
+    // Cân thêm, cân lại cùng ngày, nhập lịch mới, đổi lịch đang dùng (không tính), ghi số chỉnh máy bài mới.
+    await db.bodyMetrics.add({ id: 'm9', date: '2026-12-16', kg: 70 });
+    await db.bodyMetrics.update('m1', { kg: 71 });
+    await db.healthPlans.add(plan('p2', 'Lịch mới', false, NOW));
+    await db.healthPlans.update('p-cu', { active: true });
+    await db.exercisePrefs.add({ exercise: 'plank', values: {}, restSec: 60 });
+    expect(await changed()).toEqual({ workouts: 3, metrics: 2, plans: 1, setups: 1 });
+    expect(healthCountText(await changed())).toBe('3 buổi tập, 2 lần cân, 1 lịch, 1 số chỉnh máy');
+    expect(healthCountText({ ...NOTHING_LOST, metrics: 1 })).toBe('1 lần cân');
   });
 
   it('Hoàn tác file chưa có Sức khỏe không đụng tới Sức khỏe: buổi tập ghi sau lúc khôi phục không mất, cả khi làm lại', async () => {

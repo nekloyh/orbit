@@ -388,7 +388,7 @@ function Preview({ plan, warnings, compareTo, history, plans }: { plan: Plan; wa
   const [open, setOpen] = useState(false);
   return (
     <section className="mt-4 flex flex-col" aria-label="Xem trước lịch" data-testid="health-import-preview">
-      <h2 className="m-0 mb-1 text-[15px] leading-[22px] font-semibold [overflow-wrap:anywhere]" data-testid="health-import-title">
+      <h2 className="m-0 mb-1 text-[15px] leading-[22px] font-semibold text-balance [overflow-wrap:anywhere]" data-testid="health-import-title">
         {plan.title}
       </h2>
       <SummaryRow label="Thời gian" value={spanLine(plan)} />

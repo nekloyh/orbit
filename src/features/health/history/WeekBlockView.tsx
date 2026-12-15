@@ -53,9 +53,11 @@ function SlotRow({ slot, onOpenSession }: { slot: WeekSlot; onOpenSession: (id: 
     );
   }
   if (slot.state === 'next') {
+    // Rãnh nằm trong cột nội dung như kẻ ngăn tuần (không tràn ra lề màn); lề trong 12 px nên cột ngày hẹp lại 12 px, để tên buổi
+    // vẫn thẳng cột với tên các buổi khác.
     return (
-      <div className="well -mx-3 my-1 flex min-h-14 items-center gap-3 rounded-2xl px-3 py-2" data-testid="health-slot-next">
-        <span className="flex w-[68px] shrink-0 items-center">
+      <div className="well my-1 flex min-h-14 items-center gap-3 rounded-2xl px-3 py-2" data-testid="health-slot-next">
+        <span className="flex w-[56px] shrink-0 items-center">
           <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-muc" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">

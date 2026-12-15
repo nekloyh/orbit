@@ -65,7 +65,7 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
           <>
             {header}
             <h1 className="sr-only">Lịch</h1>
-            <div className="mt-0.5 text-[15px] leading-5 [overflow-wrap:anywhere]" data-testid="health-cycle-title">
+            <div className="mt-0.5 text-[15px] leading-5 text-balance [overflow-wrap:anywhere]" data-testid="health-cycle-title">
               Chu kỳ: {plan.plan.title}
             </div>
             <span className="so-lon tabular" data-testid="health-cycle-count" aria-label={`Đã tập ${hero.done} trên ${hero.total} buổi`}>
