@@ -1,13 +1,16 @@
 /**
  * Lịch của tracker Sức khỏe (D-120): thấy ngay đã tập gì và sắp tới gì, theo tuần của chu kỳ. Tiến độ tính theo số buổi, không theo
- * ngày: buổi thứ k thuộc tuần `floor(k / daysPerWeek) + 1` (src/domain/health/progress.ts). Khối đầu: tên chu kỳ, "7/18" bằng số
- * chính, "Tuần 3/6", thanh tiến độ một đoạn mỗi tuần. Dưới: mỗi tuần một khối, tuần của buổi kế tiếp mở sẵn, các tuần khác gập
- * thành một dòng. Chạm buổi đã tập mở Nhật ký buổi; từ đó sửa được buổi (chặng 1 mục 7, history/EditFlow.tsx).
+ * ngày: buổi thứ k thuộc tuần `floor(k / daysPerWeek) + 1` (src/domain/health/progress.ts). Khối đầu (D-131): tên chu kỳ, vòng chu
+ * kỳ (một cung = số buổi đã tập, chấm ở buổi kế tiếp) với "7/18" ở giữa, dưới vòng "Tuần 3/6 · Đúng quỹ đạo · tuần 6 tập nhẹ"
+ * (nhịp ở src/domain/health/cycle.ts). Hết chu kỳ thì chạm vòng mở lại "Hết vòng chu kỳ". Dưới: mỗi tuần một khối, tuần của buổi
+ * kế tiếp mở sẵn, các tuần khác gập thành một dòng. Chạm buổi đã tập mở Nhật ký buổi; từ đó sửa được buổi (chặng 1 mục 7,
+ * history/EditFlow.tsx). Chưa có lịch: màn trống chung (vòng chưa có chấm, một câu, một nút).
  */
 import { useMemo, useState } from 'react';
 import { useUI } from '../../app/ui';
-import { breakLine, buildWeeks, cycleHero, weekLine } from '../../domain/health/progress';
-import { Button, EmptyState } from '../../ui/controls';
+import { cycleLine, cyclePace } from '../../domain/health/cycle';
+import { breakLine, buildWeeks, cycleHero } from '../../domain/health/progress';
+import { CycleOrbit, EmptyAction, EmptyBand } from '../../ui/SceneOrbit';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { EditFlow } from './history/EditFlow';
@@ -16,7 +19,8 @@ import type { HealthTabProps } from './nav';
 import { StorageNotice } from './StorageNotice';
 import { HEALTH_TONE } from './tone';
 
-export function LichScreen({ health, goTab }: HealthTabProps) {
+/** `onCycleEnd`: mở lại "Hết vòng chu kỳ" (HealthShell giữ màn đó). */
+export function LichScreen({ health, goTab, onCycleEnd }: HealthTabProps & { onCycleEnd: () => void }) {
   const { today } = useUI();
   const { plan, sessions } = health;
   // Tuần người dùng đã mở hay gập tay; chưa chạm thì tuần của buổi kế tiếp mở, các tuần khác gập.
@@ -24,11 +28,12 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
   const [viewing, setViewing] = useState<string | null>(null);
   const weeks = useMemo(() => (plan ? buildWeeks(plan.plan, sessions) : []), [plan, sessions]);
   const hero = useMemo(() => (plan ? cycleHero(plan.plan, sessions) : null), [plan, sessions]);
+  const line = useMemo(() => (plan && hero ? cycleLine(plan.plan, hero, cyclePace(plan.plan, sessions, today)) : null), [plan, hero, sessions, today]);
   const header = <TrackerHeader />;
 
   if (!health.ready) return <TabScroll testId="health-lich-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 
-  if (!plan || !hero) {
+  if (!plan || !hero || !line) {
     return (
       <TabScroll
         testId="health-lich-scroll"
@@ -37,16 +42,13 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
         band={
           <>
             {header}
-            <h1 className="ten-man m-0 mt-1">Lịch</h1>
+            <h1 className="sr-only">Lịch</h1>
+            <EmptyBand title="Chưa có lịch tập" />
           </>
         }
       >
         <StorageNotice error={health.storageError} />
-        <EmptyState
-          title="Chưa có lịch tập"
-          text="Lịch tập hiện theo tuần ở đây sau khi bạn nhập lịch do Claude soạn."
-          action={<Button onClick={() => goTab('kehoach')}>Tạo lịch với Claude</Button>}
-        />
+        <EmptyAction text="Lịch tập hiện theo tuần ở đây sau khi bạn nhập lịch do Claude soạn." action="Tạo lịch với Claude" onClick={() => goTab('kehoach')} />
       </TabScroll>
     );
   }
@@ -67,13 +69,29 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
             <div className="mt-0.5 text-[15px] leading-5 text-balance [overflow-wrap:anywhere]" data-testid="health-cycle-title">
               Chu kỳ: {plan.plan.title}
             </div>
-            <span className="so-lon tabular" data-testid="health-cycle-count" aria-label={`Đã tập ${hero.done} trên ${hero.total} buổi`}>
-              {hero.done}/{hero.total}
-            </span>
-            <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold" data-testid="health-week-line">
-              {weekLine(hero)}
+            {/* Vòng tràn hết bề ngang khối đầu như Tổng quan; số ở giữa vòng. Hết chu kỳ thì vòng là nút mở lại Hết vòng chu kỳ. */}
+            <div className="relative -mx-4 mt-1">
+              {hero.finished ? (
+                <button type="button" onClick={onCycleEnd} aria-label="Xem lại Hết vòng chu kỳ" className="block w-full active:opacity-80" data-testid="health-cycle-ring">
+                  <CycleOrbit done={hero.done} total={hero.total} />
+                </button>
+              ) : (
+                <CycleOrbit done={hero.done} total={hero.total} />
+              )}
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <div className="text-[13px] leading-[18px] text-chu-phu" aria-hidden="true">
+                  Đã tập
+                </div>
+                <span className="so-lon tabular whitespace-nowrap" data-testid="health-cycle-count" aria-label={`Đã tập ${hero.done} trên ${hero.total} buổi`}>
+                  {hero.done}/{hero.total}
+                </span>
+              </div>
+            </div>
+            <p className="m-0 mt-1 text-center text-[13px] leading-[18px] text-balance tabular" data-testid="health-week-line">
+              <b className="font-semibold">{line.week}</b>
+              {line.pace && ` · ${line.pace}`}
+              {line.light && <span className="text-chu-phu">{` · ${line.light}`}</span>}
             </p>
-            <WeekBar weeks={weeks} />
           </>
         }
       >
@@ -97,21 +115,5 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
       </TabScroll>
       {viewing && <EditFlow key={viewing} health={health} sessionId={viewing} start={{ kind: 'log' }} onClose={() => setViewing(null)} />}
     </>
-  );
-}
-
-/** Thanh tiến độ cả chu kỳ: một đoạn mỗi tuần, đoạn đầy theo số buổi đã tập của tuần đó. */
-function WeekBar({ weeks }: { weeks: { week: number; done: number; total: number }[] }) {
-  if (weeks.length === 0) return null;
-  const done = weeks.reduce((s, w) => s + w.done, 0);
-  const total = weeks.reduce((s, w) => s + w.total, 0);
-  return (
-    <div className="mt-3 flex gap-1" role="progressbar" aria-label="Tiến độ theo tuần" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} data-testid="health-week-bar">
-      {weeks.map((w) => (
-        <span key={w.week} className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muc/[0.08]">
-          <span className="block h-full rounded-full bg-thu" style={{ width: `${(w.done / Math.max(1, w.total)) * 100}%` }} />
-        </span>
-      ))}
-    </div>
   );
 }

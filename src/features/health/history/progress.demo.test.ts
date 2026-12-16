@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cycleLine, cyclePace } from '../../../domain/health/cycle';
 import { cycleHero, exerciseProgress, sessionLines, weekLine } from '../../../domain/health/progress';
 import { demoData } from '../devSeed';
 
@@ -11,6 +12,11 @@ describe('dữ liệu mẫu cho Lịch và Tiến bộ', () => {
     const hero = cycleHero(plan, data.sessions);
     expect(hero).toMatchObject({ done: 4, total: 18, week: 2, deload: false });
     expect(weekLine(hero)).toBe('Tuần 2/6');
+  });
+
+  it('dòng dưới vòng chu kỳ (D-131): buổi đầu CN 22/11, một tuần trọn đã qua, 4 buổi: đúng quỹ đạo', () => {
+    const line = cycleLine(plan, cycleHero(plan, data.sessions), cyclePace(plan, data.sessions, '2026-12-01'));
+    expect(line.text).toBe('Tuần 2/6 · Đúng quỹ đạo · tuần 6 tập nhẹ');
   });
 
   it('Tiến bộ có bài đi lên và mọi dòng nhật ký có hiệp', () => {

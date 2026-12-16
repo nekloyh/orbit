@@ -45,6 +45,7 @@ import {
 } from '../../domain/health/view';
 import { Button, EmptyState, SectionTitle, TextAction } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
+import { EmptyAction, EmptyBand } from '../../ui/SceneOrbit';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { type HealthTabProps, openImport, openSession } from './nav';
@@ -195,15 +196,16 @@ export function HomNayScreen({
         band={
           <>
             {header}
-            {todayLine}
+            <h1 className="sr-only">Hôm nay</h1>
+            <EmptyBand title="Chưa có lịch tập" />
           </>
         }
       >
         <StorageNotice error={health.storageError} />
-        <EmptyState
-          title="Chưa có lịch tập"
+        <EmptyAction
           text="Nhờ Claude soạn lịch cho 4–6 tuần từ lời nhắc mẫu, rồi dán vào app. App dẫn từng buổi và tự chỉnh mức tạ."
-          action={<Button onClick={() => goTab('kehoach')}>Tạo lịch với Claude</Button>}
+          action="Tạo lịch với Claude"
+          onClick={() => goTab('kehoach')}
         />
       </TabScroll>
     );

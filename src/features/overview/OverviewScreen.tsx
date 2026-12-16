@@ -2,7 +2,8 @@
  * Tổng quan v0.8 (D-70, SPEC-v0.8 mục 6): "Vòng, một dòng, tuần này, hôm nay."
  * Khối Trăng: hàng đầu chung (D-129: ba vòng nhỏ, tên tháng chạm để mở hoặc thu lịch cả tháng, nút tài khoản mở Cài đặt), vòng lớn phẳng với số "Còn để tiêu"
  * ở giữa (không ₫, không đếm chạy) và một dòng về hôm nay; chạm vòng thì dòng đó đổi sang câu dự báo cuối tháng (D-76),
- * chưa đủ ngày để dự báo thì là câu nhịp tiêu. Vòng có thêm điểm hạ cánh của dự báo.
+ * chưa đủ ngày để dự báo thì là câu nhịp tiêu. Vòng có thêm điểm hạ cánh của dự báo. Dòng đó mở đầu bằng tên nhịp "Đúng quỹ đạo"
+ * hay "Lệch quỹ đạo" (D-131).
  * Nền đất: việc cần làm tới hạn (D-58), hàng tuần có hôm nay (hoặc cả tháng), danh sách khoản của ngày đang chọn.
  */
 import { useId, useMemo, useState } from 'react';
@@ -195,17 +196,28 @@ export function OverviewScreen() {
               </div>
             </div>
           </div>
-          <p id={lineId} aria-live="polite" className="m-0 mt-1 text-center text-[13px] leading-[18px] text-chu-phu tabular" data-testid="overview-sub">
-            {explain && cast ? (
+          {/* D-131: tên nhịp ("Đúng quỹ đạo / Lệch quỹ đạo") lần đầu lên màn, đứng trước dòng dưới vòng. */}
+          <p aria-live="polite" className="m-0 mt-1 text-center text-[13px] leading-[18px] text-chu-phu tabular">
+            {words && (
               <>
-                {cast.text}
-                {cast.value && <b className="font-semibold text-muc"> {cast.value}</b>}
+                <b className="font-semibold text-muc" data-testid="overview-pace-word">
+                  {words.title}
+                </b>
+                {' · '}
               </>
-            ) : explain && words ? (
-              words.text
-            ) : (
-              line
             )}
+            <span id={lineId} data-testid="overview-sub">
+              {explain && cast ? (
+                <>
+                  {cast.text}
+                  {cast.value && <b className="font-semibold text-muc"> {cast.value}</b>}
+                </>
+              ) : explain && words ? (
+                words.text
+              ) : (
+                line
+              )}
+            </span>
           </p>
         </>
       }

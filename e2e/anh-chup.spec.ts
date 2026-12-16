@@ -1,6 +1,6 @@
 /**
- * So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/: mười lăm màn trên iPhone 12 mini (WebKit, gồm bốn màn Sức khỏe và Hôm nay
- * của Thói quen), ba màn trên Galaxy S9+ (Chromium 412 × 774). Bắt đổi bố cục, khoảng cách, màu mà các test theo vai trò và chữ không thấy.
+ * So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/: mười bảy màn trên iPhone 12 mini (WebKit, gồm năm màn Sức khỏe, Hôm nay
+ * và Lịch của Thói quen), ba màn trên Galaxy S9+ (Chromium 412 × 774). Bắt đổi bố cục, khoảng cách, màu mà các test theo vai trò và chữ không thấy.
  *
  * Chỉ chạy trong container Playwright chính thức: `pnpm e2e:screens` (cần `pnpm build` trước). Đổi giao diện có chủ ý thì tạo lại
  * ảnh mẫu bằng `pnpm e2e:screens:update`, mở từng ảnh xem đúng ý rồi mới commit. Hai project `anh-chup-*` của playwright.config.ts
@@ -15,6 +15,7 @@ import {
   NOW,
   expect,
   fab,
+  finishOnboarding,
   onboardWithPlan,
   openAdd,
   openBackupPage,
@@ -239,6 +240,41 @@ iphone.describe('iPhone 12 mini', () => {
     await expect(trackerRing(page, 'Tài chính')).toHaveAccessibleName(/, đang tiêu nhanh hơn ngày$/);
     await expect(trackerRing(page, 'Sức khỏe')).toHaveAccessibleName('Sức khỏe: 4 trên 18 buổi, hôm nay có buổi tập');
     await matches(page, 'thoi-quen-hom-nay');
+  });
+
+  // Chặng 3 "Vòng" (D-131): ảnh mẫu chụp trước khi đổi khối đầu, để thấy đúng phần đã đổi. Ba thói quen, một đã xong hôm nay.
+  iphone('Thói quen: lịch', { tag: '@iphone' }, async ({ app: page }) => {
+    await finishOnboarding(page);
+    await switchTracker(page, 'Thói quen');
+    for (const [name, perWeek] of [['Đọc sách', 0], ['Tập gym', 3], ['Ngủ trước 23h', 0]] as const) {
+      await page.getByTestId('fab-habit').click();
+      const sheet = page.getByRole('dialog', { name: 'Thói quen mới' });
+      await sheet.getByLabel('Tên thói quen').fill(name);
+      if (perWeek) {
+        await sheet.getByRole('radio', { name: 'Mỗi tuần' }).click();
+        await sheet.getByRole('button', { name: `${perWeek} ngày mỗi tuần` }).click();
+      }
+      await sheet.getByTestId('habit-save').click();
+      await expect(sheet).toHaveCount(0);
+    }
+    await page.getByTestId('habit-row').filter({ hasText: 'Đọc sách' }).getByTestId('habit-check').click();
+    await page.reload();
+    await expect(page.getByTestId('habit-row')).toHaveCount(3);
+    await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Lịch/ }).click();
+    await expect(page.getByTestId('habit-calendar').locator('[data-date="2026-12-01"]')).toHaveAttribute('aria-label', '1/12: xong 1/3');
+    await expect(trackerRing(page, 'Tài chính')).toHaveAccessibleName('Tài chính: chưa có kế hoạch tháng');
+    await expect(trackerRing(page, 'Sức khỏe')).toHaveAccessibleName('Sức khỏe: chưa có lịch tập');
+    await matches(page, 'thoi-quen-lich');
+  });
+
+  // Lịch của Sức khỏe với lịch mẫu: 4/18 buổi, tuần 2/6.
+  iphone('Sức khỏe: lịch', { tag: '@iphone' }, async ({ app: page }) => {
+    await openHealth(page, { demo: true, rest: true });
+    await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Lịch/ }).click();
+    await expect(page.getByTestId('health-cycle-count')).toHaveText('4/18');
+    await expect(trackerRing(page, 'Tài chính')).toHaveAccessibleName('Tài chính: chưa có kế hoạch tháng');
+    await expect(trackerRing(page, 'Thói quen')).toHaveAccessibleName('Thói quen: hôm nay không có việc');
+    await matches(page, 'suc-khoe-lich');
   });
 });
 

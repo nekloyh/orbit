@@ -565,13 +565,14 @@ describe('kho localStorage (đường lui khi chưa chép được sang IndexedD
     expect(storage.writes.size).toBe(0);
   });
 
-  it('xóa sạch xóa cả bản gốc .hong và ba cờ giao diện', async () => {
+  it('xóa sạch xóa cả bản gốc .hong và các cờ giao diện (cả cờ đã xem Hết vòng chu kỳ, D-131)', async () => {
     const { storage, store } = setup();
     await seedDemo(TODAY, store);
     storage.setItem(`${HEALTH_KEY_PREFIX}metrics.hong.5`, '{hỏng');
     storage.setItem('orbit.healthEarly', `${TODAY}|5`);
     storage.setItem('orbit.healthPainLater', `${TODAY}|gối`);
     storage.setItem('orbit.healthRest', JSON.stringify({ sessionId: 's', endsAt: 1, total: 60 }));
+    storage.setItem('orbit.healthCycleEnd', 'p1');
     await store.clearAll();
     expect(storage.map.size).toBe(0);
   });

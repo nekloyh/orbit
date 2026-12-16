@@ -17,8 +17,8 @@
  *   hàng đầu: <TrackerHeader /> (ba vòng nhỏ, D-129). Token: cuc-quang #7ED3B2, cuc-quang-nhat #DDF2E8 (nền nhấn
  *   nhẹ), cuc-quang-nen #E3F4EC (HEALTH_TOP), chữ và thanh tiến độ màu thu #0F7553. Chữ Đêm, nền đất, đỏ Sao Hỏa (lỗi, xóa)
  *   như cả app. Thang chữ PRODUCT.md §8 (src/ui/typeScale.test.ts chặn cỡ lạ).
- * CÁC MÀN. HomNayScreen (đề bài hôm nay, sẵn sàng, Bắt đầu / Tiếp tục buổi) · LichScreen (buổi theo tuần, nhật ký một buổi:
- *   history/) · TienBoScreen (tượng cơ thể và % hồi phục: figure/, mức tạ từng bài, kỷ lục, cân nặng) · KeHoachScreen (lịch đang dùng, lời nhắc cho Claude, chép
+ * CÁC MÀN. HomNayScreen (đề bài hôm nay, sẵn sàng, Bắt đầu / Tiếp tục buổi) · LichScreen (vòng chu kỳ, buổi theo tuần, nhật ký
+ *   một buổi: history/) · CycleEndScreen (Hết vòng chu kỳ, D-131: hiện một lần mỗi chu kỳ, cờ UI_KEYS.cycleEnd) · TienBoScreen (tượng cơ thể và % hồi phục: figure/, mức tạ từng bài, kỷ lục, cân nặng) · KeHoachScreen (lịch đang dùng, lời nhắc cho Claude, chép
  *   nhật ký, lịch cũ: plan/) · SessionPage (Đang tập, mỗi bài một màn: session/) · ImportPage (Nhập lịch: dán chữ hoặc chọn
  *   file) · QuickLogSheet (cân nặng, nút +) · HealthBackup (mục Sức khỏe của trang Sao lưu: số đếm, nhập file Sức khỏe cũ).
  * MỞ TRANG, BẢNG (./nav.ts): openSession(ui, sessionId) · openImport(ui) · openQuickLog(ui); trang đăng ký ở src/app/ui.tsx và
@@ -32,14 +32,17 @@ import { useBackClose } from '../../app/backStack';
 import { useTrackerStatusWriter } from '../../app/trackerStatus';
 import { useUI } from '../../app/ui';
 import { UI_KEYS } from '../../db/healthKeys';
+import { cycleHero } from '../../domain/health/progress';
 import { healthLine } from '../../domain/health/todayStatus';
 import type { Muscle, Readiness } from '../../domain/health/types';
 import { BottomNav, type NavTab } from '../../ui/BottomNav';
 import { PAPER } from '../../ui/theme';
+import { CycleEndScreen } from './CycleEndScreen';
 import { HomNayScreen } from './HomNayScreen';
 import { KeHoachScreen } from './KeHoachScreen';
 import { LichScreen } from './LichScreen';
 import { type HealthTab, openQuickLog } from './nav';
+import { ExportLogSheet } from './plan/ExportLogSheet';
 import { useHealth } from './store';
 import { TienBoScreen } from './TienBoScreen';
 import { HEALTH_FAB, HEALTH_TOP } from './tone';
@@ -67,6 +70,15 @@ function useDemoSeed(today: string) {
 function readEarly(): string | null {
   try {
     return localStorage.getItem(UI_KEYS.early);
+  } catch {
+    return null;
+  }
+}
+
+/** Mã lịch đã xem "Hết vòng chu kỳ" (D-131), hoặc null. */
+function readCycleEnd(): string | null {
+  try {
+    return localStorage.getItem(UI_KEYS.cycleEnd);
   } catch {
     return null;
   }
@@ -111,6 +123,25 @@ export function HealthShell() {
   const status = useMemo(() => (health.ready ? healthLine(health.plan, health.sessions, today, early) : null), [health, today, early]);
   useTrackerStatusWriter('health', status);
 
+  // Hết vòng chu kỳ (D-131): đủ buổi của lịch đang dùng thì hiện một lần, khi không có trang chồng nào (vừa lưu buổi cuối, trang
+  // Đang tập đóng lại thì hiện). Đã xem thì ghi mã lịch; chạm vòng ở tab Lịch mở lại. "Gửi nhật ký cho Claude" mở bảng Chép nhật ký.
+  const [seenEnd, setSeenEnd] = useState(readCycleEnd);
+  const [reopen, setReopen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  const stored = health.plan;
+  const finished = useMemo(() => (health.ready && stored ? cycleHero(stored.plan, health.sessions).finished : false), [health.ready, stored, health.sessions]);
+  const showEnd = finished && stored !== null && ui.pages.length === 0 && (reopen || seenEnd !== stored.id);
+  const closeEnd = () => {
+    if (!stored) return;
+    try {
+      localStorage.setItem(UI_KEYS.cycleEnd, stored.id);
+    } catch {
+      // Bộ nhớ đầy hay bị chặn: lần mở sau hiện lại, không sao.
+    }
+    setSeenEnd(stored.id);
+    setReopen(false);
+  };
+
   const props = { health, goTab };
   return (
     <>
@@ -127,11 +158,23 @@ export function HealthShell() {
             }}
           />
         )}
-        {tab === 'lich' && <LichScreen {...props} />}
+        {tab === 'lich' && <LichScreen {...props} onCycleEnd={() => setReopen(true)} />}
         {tab === 'tienbo' && <TienBoScreen {...props} focus={focus} early={early} />}
         {tab === 'kehoach' && <KeHoachScreen {...props} />}
       </div>
       <BottomNav tabs={TABS} active={tab} onTab={goTab} fab={{ label: 'Ghi nhanh', onClick: () => openQuickLog(ui), testId: 'fab-health', toneClass: HEALTH_FAB }} />
+      {showEnd && stored && (
+        <CycleEndScreen
+          plan={health.livePlan ?? stored.plan}
+          sessions={health.sessions}
+          onClose={closeEnd}
+          onSend={() => {
+            closeEnd();
+            setLogOpen(true);
+          }}
+        />
+      )}
+      <ExportLogSheet open={logOpen} onClose={() => setLogOpen(false)} />
     </>
   );
 }

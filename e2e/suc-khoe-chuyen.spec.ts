@@ -45,10 +45,18 @@ const nav = (page: Page) => page.getByRole('navigation', { name: 'Điều hướ
 const goTab = (page: Page, name: 'Hôm nay' | 'Lịch' | 'Tiến bộ' | 'Kế hoạch') => nav(page).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+/**
+ * Phần chữ các bản sau v0.17.4 cố ý thêm vào, bỏ ra trước khi so: D-131 thêm nhịp ("Đúng quỹ đạo", "Lệch quỹ đạo · thiếu N buổi")
+ * và tuần nhẹ kế tiếp ("tuần 6 tập nhẹ") vào dòng tuần của Lịch; phần v0.17.4 có ("Tuần 3/6", "· tuần nhẹ") vẫn phải y nguyên.
+ */
+const ADDED: Record<string, (s: string) => string> = {
+  'health-week-line': (s) => s.replace(/ · (Đúng quỹ đạo|Lệch quỹ đạo · thiếu \d+ buổi)/, '').replace(/ · tuần \d+ tập nhẹ$/, ''),
+};
+
 /** Chữ đang hiện của từng testid (chỉ phần tử đang thấy), gộp khoảng trắng: WebKit và Chromium xuống dòng innerText khác nhau. */
 async function texts(page: Page, want: Record<string, string[]>) {
   const out: Record<string, string[]> = {};
-  for (const id of Object.keys(want)) out[id] = (await page.locator(`[data-testid="${id}"]:visible`).allInnerTexts()).map(flat);
+  for (const id of Object.keys(want)) out[id] = (await page.locator(`[data-testid="${id}"]:visible`).allInnerTexts()).map(flat).map(ADDED[id] ?? ((x) => x));
   return out;
 }
 const same = (want: Record<string, string[]>) => Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v.map(flat)]));

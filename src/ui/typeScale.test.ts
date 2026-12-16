@@ -71,10 +71,10 @@ describe('D-61 thang chữ', () => {
 
 /**
  * Cổng D-62: không viền đen. Nút phụ, chip, nhãn, thanh tiến độ dùng nền nhạt; đường kẻ là Kẻ nhạt.
- * Viền Đêm chỉ còn ở: ô đang nhập (focus:), chip đang chọn (nền Đêm), ô gõ tên đang mở, ô tick thói quen.
+ * Viền Đêm chỉ còn ở: ô đang nhập (focus:), chip đang chọn (nền Đêm), ô gõ tên đang mở. Ô tick thói quen là rãnh lõm (D-131).
  */
 describe('D-62 không viền đen', () => {
-  const ALLOWED = [/focus:border-muc/, /border-muc bg-muc/, /'border-muc bg-muc/, /border-2 border-muc text-transparent/, /rounded-full border border-muc bg-giay px-3 text-\[16px\]/];
+  const ALLOWED = [/focus:border-muc/, /border-muc bg-muc/, /'border-muc bg-muc/, /rounded-full border border-muc bg-giay px-3 text-\[16px\]/];
   it('không dùng viền dày 1.5px', () => {
     const bad: string[] = [];
     for (const { file, lines } of sources) lines.forEach((line, i) => /border-\[1\.5px\]|border-r-\[1\.5px\]/.test(line) && bad.push(`${file}:${i + 1}`));

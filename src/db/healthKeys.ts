@@ -16,10 +16,17 @@ export const HEALTH_KEY_PREFIX = 'orbit.health.';
  * Cờ giao diện, ngoài kho Sức khỏe (không đặt dưới `orbit.health.` để kho không coi là dữ liệu, không vào file xuất):
  * "Tập sớm" (`ngày|số buổi`) và "Để sau" của thẻ đau (`ngày|vùng`) của màn Hôm nay; lần nghỉ đang chạy của màn Đang tập
  * (`{ sessionId, endsAt, total }`, session/useRestTimer.ts), để tải lại trang giữa giờ nghỉ không mất đồng hồ; tượng cơ thể ở
- * Tiến bộ đã xoay vòng lần đầu và đã lên màu tới buổi nào (giờ xong buổi, D-130; không có là chưa xoay lần nào).
- * Xóa toàn bộ dữ liệu thì xóa cả bốn.
+ * Tiến bộ đã xoay vòng lần đầu và đã lên màu tới buổi nào (giờ xong buổi, D-130; không có là chưa xoay lần nào); "Hết vòng chu
+ * kỳ" đã xem cho lịch nào (mã lịch, D-131: mỗi chu kỳ hiện một lần).
+ * Xóa toàn bộ dữ liệu thì xóa cả năm.
  */
-export const UI_KEYS = { early: 'orbit.healthEarly', painLater: 'orbit.healthPainLater', rest: 'orbit.healthRest', figure: 'orbit.healthFigure' } as const;
+export const UI_KEYS = {
+  early: 'orbit.healthEarly',
+  painLater: 'orbit.healthPainLater',
+  rest: 'orbit.healthRest',
+  figure: 'orbit.healthFigure',
+  cycleEnd: 'orbit.healthCycleEnd',
+} as const;
 
 /** `key` và `length` để tìm mọi khóa dưới tiền tố. */
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
@@ -36,7 +43,7 @@ export function browserStorage(): StorageLike | null {
   }
 }
 
-/** Mọi khóa của Sức khỏe đang có: dưới `orbit.health.` (dữ liệu, bản gốc phần hỏng, khóa lạ) và bốn cờ giao diện. */
+/** Mọi khóa của Sức khỏe đang có: dưới `orbit.health.` (dữ liệu, bản gốc phần hỏng, khóa lạ) và năm cờ giao diện. */
 export function healthKeysOf(storage: StorageLike): string[] {
   const out: string[] = [];
   for (let i = 0; i < storage.length; i += 1) {

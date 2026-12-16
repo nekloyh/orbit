@@ -1,7 +1,8 @@
 /**
  * Vòng lớn của hai khoảnh khắc v0.8 (D-72), phẳng như vòng Tổng quan (D-70): rãnh Đêm 16% dày 2, cung Nắng, chấm viền kem.
  * - `RoundOrbit` (Hết vòng): elip 320 × 176 nghiêng 8° trong khung 375 × 260, cung dày 10. Khoảng hở của cung là phần còn dư;
- *   vượt thì cung và chấm màu Sao Hỏa, chấm đi tiếp sang vòng thứ hai (lấn qua điểm đầu).
+ *   vượt thì cung và chấm màu Sao Hỏa, chấm đi tiếp sang vòng thứ hai (lấn qua điểm đầu). Cũng là vòng của Hết vòng chu kỳ tập
+ *   (D-131, `tone="cycle"`).
  * - `StepOrbit` (màn chào): elip 300 × 140, bốn điểm là bốn bước. Bước đã xong là điểm Cực quang có dấu ✓, bước chưa tới là
  *   điểm kem viền mờ; chấm Nắng đứng ở bước đang làm và trượt tới bước kế tiếp khi làm xong.
  * Đường vòng (hoặc cung) được vẽ một lần trong 900 ms; máy bật Giảm chuyển động thì chỉ hiện mờ dần 150 ms (CSS `orbit-draw`).
@@ -30,18 +31,22 @@ function Track({ e, draw }: { e: Ellipse; draw?: boolean }) {
   );
 }
 
-/** `spent` = phần tiền để tiêu đã tiêu của tháng vừa hết (có thể > 1). */
-export function RoundOrbit({ spent, over = false }: { spent: number; over?: boolean }) {
+/**
+ * `spent` = phần tiền để tiêu đã tiêu của tháng vừa hết (có thể > 1). `tone="cycle"`: Hết vòng chu kỳ tập của Sức khỏe (D-131),
+ * `spent` là phần buổi đã tập; cung và chấm Cực quang đậm (Sức khỏe không dùng vàng), đủ buổi thì vòng khép, không chấm.
+ */
+export function RoundOrbit({ spent, over = false, tone = 'month' }: { spent: number; over?: boolean; tone?: 'month' | 'cycle' }) {
   const arc = Math.max(0, Math.min(spent, 1));
   const [mx, my] = orbitPoint(spent >= 1 ? Math.min(spent - 1, 1) : arc, ROUND);
-  const color = over ? 'var(--color-vuot)' : 'var(--color-vang-dam)';
+  const color = tone === 'cycle' ? 'var(--color-thu)' : over ? 'var(--color-vuot)' : 'var(--color-vang-dam)';
+  const dot = tone === 'month' || spent < 1;
   return (
     <svg viewBox="0 0 375 260" className="block h-auto w-full overflow-visible" aria-hidden="true" data-testid="big-orbit">
       <Track e={ROUND} draw={arc === 0} />
       {arc > 0 && (
         <path className="orbit-draw" pathLength={1} d={orbitPath(arc, ROUND)} fill="none" stroke={color} strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
       )}
-      <circle className="orbit-dot-in" cx={mx} cy={my} r={13} fill={color} stroke={CREAM} strokeWidth={3.5} data-testid="big-orbit-dot" />
+      {dot && <circle className="orbit-dot-in" cx={mx} cy={my} r={13} fill={color} stroke={CREAM} strokeWidth={3.5} data-testid="big-orbit-dot" />}
     </svg>
   );
 }

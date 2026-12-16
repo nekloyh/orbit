@@ -1,6 +1,7 @@
 /**
  * H-06 Thống kê thói quen theo tháng: tỷ lệ hoàn thành từng thói quen, chuỗi dài nhất, số ngày đạt mọi thói quen.
  * H-07 "Gợi ý tuần này": bằng AI nếu có, không thì theo quy tắc trên máy (HabitTips).
+ * Khối đầu là khối "số" (D-131): "Hoàn thành", tỷ lệ chung của tháng bằng số 64, câu "N ngày đạt hết mọi thói quen".
  */
 import { useUI } from '../../app/ui';
 import { formatMonthName } from '../../domain/dates';
@@ -37,27 +38,18 @@ export function HabitStatsScreen({ habits, logs }: { habits: Habit[]; logs: Habi
               </DropButton>
             }
           />
-          <h1 className="ten-man m-0 mt-1">Thống kê</h1>
+          <h1 className="sr-only">Thống kê</h1>
+          <div className="mt-3.5 text-[15px] leading-5">Hoàn thành</div>
+          <div className="so-lon tabular whitespace-nowrap" data-testid="habit-rate">
+            {overall === null ? '–' : formatPercent(overall)}
+          </div>
+          <p className="m-0 mt-1.5 text-[13px] leading-[18px] text-chu-phu tabular" data-testid="habit-perfect">
+            <b className="font-semibold text-muc">{perfect} ngày</b> đạt hết mọi thói quen
+          </p>
         </>
       }
     >
-      <div className="mt-3 grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
-        <div className="min-w-0">
-          <div className="text-[13px] leading-[18px] text-chu-phu">Hoàn thành</div>
-          <div className="ten-man tabular" data-testid="habit-rate">
-            {overall === null ? '–' : formatPercent(overall)}
-          </div>
-        </div>
-        <div className="min-w-0">
-          <div className="text-[13px] leading-[18px] text-chu-phu">Ngày đạt hết</div>
-          <div className="ten-man tabular" data-testid="habit-perfect">
-            {perfect}
-            <span className="ml-1 don-vi">ngày</span>
-          </div>
-        </div>
-      </div>
-
-      <section className="mt-6 flex flex-col">
+      <section className="mt-3 flex flex-col">
         <SectionTitle>Từng thói quen</SectionTitle>
         {stats.length === 0 ? (
           <Empty>Chưa có thói quen nào trong tháng này.</Empty>

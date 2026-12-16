@@ -335,6 +335,26 @@
     inset 0 2px 5px rgb(74 62 30 / 0.08),
     0 1px 0 rgb(255 255 255 / 0.9);
 }
+/*
+ * D-131: nút tích của Thói quen. Chưa làm là rãnh lõm (nền Rãnh, bóng trong như `well`), mép trong Bụi sao 75%: 3,6:1 với nền
+ * đất, 3,2:1 với lòng rãnh (WCAG 1.4.11; 55% chỉ 2,55:1). Đã làm là hình đặc Cực quang đậm, sáng từ mép trên như nút Đêm.
+ */
+@utility tich-chua {
+  background-color: var(--color-ranh);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(85 86 107 / 0.75),
+    inset 0 2px 4px rgb(74 62 30 / 0.22),
+    0 1px 0 rgb(255 255 255 / 0.9);
+}
+@utility tich-xong {
+  background:
+    radial-gradient(140% 130% at 50% -25%, rgb(255 255 255 / 0.24) 0%, rgb(255 255 255 / 0) 44%, rgb(0 0 0 / 0.16) 100%),
+    var(--color-thu);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 1px 2px rgb(15 117 83 / 0.3),
+    0 6px 12px -6px rgb(15 117 83 / 0.6);
+}
 /* Nút Đêm: nút chính, mỗi màn một cái. Ánh sáng tỏa từ mép trên, không có vệt cứng. */
 @utility ink {
   color: #ffffff;

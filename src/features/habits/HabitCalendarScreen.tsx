@@ -1,11 +1,15 @@
 /**
  * H-05 Lịch thói quen: ô lịch của Tài chính, màu theo tỷ lệ thói quen hoàn thành trong ngày (4 mức nhiệt),
  * ngày chưa có thói quen viền đứt. Chạm một ngày để xem và sửa check-in của ngày đó.
+ * Khối đầu là khối "số" (D-131): "Hôm nay đã xong", số đã xong trên số thói quen của ngày đang xem (cùng hai số với ô lịch) và một
+ * câu.
+ * Tháng đã qua chưa chạm ngày nào thì khối đầu nói số ngày đạt hết của tháng (như Thống kê).
  */
 import { useState } from 'react';
 import { useUI } from '../../app/ui';
 import { addMonths, formatDMShort, formatDayHeading, formatMonthName, monthOf } from '../../domain/dates';
-import { activeOn, dayRatio, habitCalendar, habitsOn } from '../../domain/habits';
+import { calendarDayLabel, calendarDayLine } from '../../domain/habitRing';
+import { activeOn, dayRatio, habitCalendar, habitsOn, perfectDays } from '../../domain/habits';
 import type { Habit, HabitLog } from '../../domain/types';
 import { DropButton, Empty, SectionTitle } from '../../ui/controls';
 import { HeatCalendar, HeatLegend } from '../../ui/HeatCalendar';
@@ -24,6 +28,12 @@ export function HabitCalendarScreen({ habits, logs }: { habits: Habit[]; logs: H
   // Mọi thói quen đang theo dõi, kể cả thói quen tạo sau ngày đó: check-in bù thì ngày bắt đầu lùi về (D-29);
   // cộng thói quen đã ẩn nhưng còn tính vào ngày đó (D-30), để ô lịch và danh sách khớp nhau.
   const dayHabits = day ? habits.filter((h) => !h.archived || activeOn(h, day)) : [];
+  // Hai số của ô lịch ngày đang xem: thói quen của ngày đó và số đã đạt.
+  const countOn = (date: string) => {
+    const on = habitsOn(habits, date).length;
+    return { on, done: on ? Math.round((dayRatio(habits, logs, date) ?? 0) * on) : 0 };
+  };
+  const sel = day ? countOn(day) : null;
 
   return (
     <TabScroll
@@ -38,7 +48,31 @@ export function HabitCalendarScreen({ habits, logs }: { habits: Habit[]; logs: H
               </DropButton>
             }
           />
-          <h1 className="ten-man m-0 mt-1">Lịch</h1>
+          <h1 className="sr-only">Lịch</h1>
+          {day && sel ? (
+            <>
+              <div className="mt-3.5 text-[15px] leading-5">{calendarDayLabel(day, today)}</div>
+              <div className="so-lon tabular whitespace-nowrap" data-testid="habit-day-count">
+                {sel.on ? `${sel.done}/${sel.on}` : '–'}
+              </div>
+              <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold" data-testid="habit-day-sub">
+                {calendarDayLine(sel.done, sel.on, day === today)}
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="mt-3.5 text-[15px] leading-5">{formatMonthName(month, today)}</div>
+              <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+                <span className="so-lon tabular" data-testid="habit-day-count">
+                  {perfectDays(habits, logs, month, today)}
+                </span>
+                <span className="don-vi">ngày</span>
+              </div>
+              <p className="m-0 mt-1.5 text-[13px] leading-[18px] font-semibold" data-testid="habit-day-sub">
+                Đạt hết mọi thói quen
+              </p>
+            </>
+          )}
         </>
       }
     >
@@ -57,8 +91,7 @@ export function HabitCalendarScreen({ habits, logs }: { habits: Habit[]; logs: H
             }
           }}
           cells={cal.days.map((d) => {
-            const on = d.future || d.none ? 0 : habitsOn(habits, d.date).length;
-            const doneCount = on ? Math.round((dayRatio(habits, logs, d.date) ?? 0) * on) : 0;
+            const { on, done: doneCount } = d.future || d.none ? { on: 0, done: 0 } : countOn(d.date);
             return {
               date: d.date,
               day: d.day,

@@ -304,6 +304,11 @@ test('hết chu kỳ: Hôm nay chép được nhật ký ngay và mở Nhập l�
     const last = [...rows].sort((a, b) => a.startedAt - b.startedAt).at(-1)!;
     return Array.from({ length: 18 }, (_, i) => ({ ...last, id: `s${i}`, index: i }));
   });
+  // D-131: đủ buổi thì "Hết vòng chu kỳ" hiện trước (e2e/suc-khoe-het-vong.spec.ts); "Để sau" đóng lặng lẽ về Hôm nay.
+  const end = page.getByRole('dialog', { name: 'Hết vòng chu kỳ' });
+  await expect(end).toBeVisible();
+  await end.getByTestId('cycle-end-close').click();
+  await expect(end).toHaveCount(0);
   await expect(page.getByTestId('health-done-count')).toHaveText('18/18');
   // Hôm nay mở cùng bảng Chép nhật ký với Kế hoạch; chép xong thì "Nhập lịch Claude gửi" mở trang Nhập lịch.
   await page.getByTestId('health-copy-log').click();

@@ -31,8 +31,10 @@ test('H-01: chọn tracker Thói quen, nhớ khi mở lại app, quay lại Tài
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-chon-tracker-v03.png' });
   await sheet.getByRole('button', { name: /^Thói quen/ }).click();
 
-  await expect(page.getByTestId('habit-today-count')).toHaveText('0/0');
+  // D-131: màn trống chung (vòng chưa có chấm, một câu, một nút), không còn "0/0".
   await expect(page.getByRole('heading', { name: 'Chưa có thói quen' })).toBeVisible();
+  await expect(page.getByTestId('empty-orbit')).toBeVisible();
+  await expect(page.getByTestId('habit-today-count')).toHaveCount(0);
   await expect(fab(page)).toHaveCount(0);
   const top = (await trackerRings(page).boundingBox())!;
   expect(top.y).toBeGreaterThanOrEqual(TOP);
@@ -50,7 +52,7 @@ test('H-01: chọn tracker Thói quen, nhớ khi mở lại app, quay lại Tài
     }).observe(document, { childList: true, subtree: true });
   });
   await page.reload();
-  await expect(page.getByTestId('habit-today-count')).toHaveText('0/0');
+  await expect(page.getByRole('heading', { name: 'Chưa có thói quen' })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { sawFinance: boolean }).sawFinance)).toBe(false);
   await switchTracker(page, 'Tài chính');
   await expect(fab(page)).toBeVisible();
@@ -174,7 +176,7 @@ test('H-02: sửa tên và mục tiêu, ẩn có hoàn tác, hiện lại', asyn
   await page.getByRole('button', { name: /^Thiền 10 phút/ }).click();
   await page.getByRole('dialog', { name: 'Sửa thói quen' }).getByRole('button', { name: 'Ẩn thói quen này' }).click();
   await habitNav(page).getByRole('button', { name: /^Hôm nay/ }).click();
-  await expect(page.getByTestId('habit-today-count')).toHaveText('0/0');
+  await expect(page.getByRole('heading', { name: 'Chưa có thói quen' })).toBeVisible();
   await habitNav(page).getByRole('button', { name: /^Thói quen/ }).click();
   await page.getByRole('button', { name: 'Hiện lại Thiền 10 phút' }).click();
   await habitNav(page).getByRole('button', { name: /^Hôm nay/ }).click();

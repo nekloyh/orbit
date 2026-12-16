@@ -15,8 +15,9 @@ import { consistency, cycleHero, cycleRecords, cycleStartDate, exerciseProgress,
 import { figureLabel, figureState, mainsOf, needOrder, preselect, restedLine, uncountedLine, weekDots } from '../../domain/health/recovery';
 import { MUSCLES, type Muscle, type Readiness } from '../../domain/health/types';
 import { healthToday } from '../../domain/health/todayStatus';
-import { Button, EmptyState, SectionTitle } from '../../ui/controls';
+import { EmptyState, SectionTitle } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
+import { EmptyAction, EmptyBand } from '../../ui/SceneOrbit';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { RecoveryField } from './figure/RecoveryField';
@@ -107,12 +108,13 @@ export function TienBoScreen({ health, goTab, focus = null, early = null }: Heal
         band={
           <>
             {header}
-            <h1 className="ten-man m-0 mt-1">Tiến bộ</h1>
+            <h1 className="sr-only">Tiến bộ</h1>
+            <EmptyBand title="Chưa có lịch tập" />
           </>
         }
       >
         <StorageNotice error={health.storageError} />
-        <EmptyState title="Chưa có lịch tập" text="Số liệu tập luyện hiện ở đây sau khi bạn nhập lịch và tập xong buổi đầu." action={<Button onClick={() => goTab('kehoach')}>Tạo lịch với Claude</Button>} />
+        <EmptyAction text="Số liệu tập luyện hiện ở đây sau khi bạn nhập lịch và tập xong buổi đầu." action="Tạo lịch với Claude" onClick={() => goTab('kehoach')} />
         <div className="mt-6">
           <WeightSection metrics={metrics} cycleStart={today} />
         </div>

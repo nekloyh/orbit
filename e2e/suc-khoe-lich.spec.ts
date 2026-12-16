@@ -10,8 +10,10 @@ test('Lịch với dữ liệu mẫu: 4/18, tuần 2 mở sẵn, tuần 1 gập,
   await goTab(page, 'Lịch');
   await expect(page.getByTestId('health-cycle-title')).toHaveText('Chu kỳ: Toàn thân 3 buổi, chủ yếu trên máy');
   await expect(page.getByTestId('health-cycle-count')).toHaveText('4/18');
-  await expect(page.getByTestId('health-week-line')).toHaveText('Tuần 2/6');
-  await expect(page.getByTestId('health-week-bar')).toHaveAttribute('aria-valuenow', '4');
+  // D-131: vòng chu kỳ (một cung, một chấm) thay thanh chia tuần; tuần, nhịp và tuần nhẹ nói bằng chữ dưới vòng.
+  await expect(page.getByTestId('health-week-line')).toHaveText('Tuần 2/6 · Đúng quỹ đạo · tuần 6 tập nhẹ');
+  await expect(page.getByTestId('cycle-orbit')).toHaveAttribute('data-done', '4');
+  await expect(page.getByTestId('cycle-orbit')).toHaveAttribute('data-total', '18');
   await expect(page.getByTestId('health-week')).toHaveCount(6);
 
   await expect(week(page, 2)).toHaveAttribute('data-current', 'true');
@@ -196,7 +198,7 @@ test('có lịch mà chưa tập xong buổi nào: Lịch 0/18, Tiến bộ mờ
   await expect(page.getByTestId('health-day-name')).toHaveText('Buổi A');
   await goTab(page, 'Lịch');
   await expect(page.getByTestId('health-cycle-count')).toHaveText('0/18');
-  await expect(page.getByTestId('health-week-line')).toHaveText('Tuần 1/6');
+  await expect(page.getByTestId('health-week-line')).toHaveText('Tuần 1/6 · Đúng quỹ đạo · tuần 6 tập nhẹ');
   await expect(page.getByTestId('health-slot-next')).toContainText('Buổi A');
   await expect(page.getByTestId('health-slot-done')).toHaveCount(0);
   await goTab(page, 'Tiến bộ');
