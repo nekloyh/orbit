@@ -4,6 +4,7 @@
  * Thói quen "mỗi ngày" có perWeek = 7; "N ngày mỗi tuần" có perWeek = N, chuỗi tính theo tuần (thứ Hai → Chủ nhật).
  */
 import { addDays, dateInMonth, daysInMonth, diffDays, monthEnd, monthStart, weekStart, weekday } from './dates';
+import { habitsStatus, type TrackerStatus } from './trackerStatus';
 import type { AiTone, Habit, HabitLog } from './types';
 
 export type HeatLevel = 0 | 1 | 2 | 3 | 4;
@@ -89,6 +90,25 @@ export function activeOn(h: Habit, date: string): boolean {
 
 export function habitsOn(habits: Habit[], date: string): Habit[] {
   return habits.filter((h) => activeOn(h, date));
+}
+
+/**
+ * Số của màn Hôm nay (H-03) cho một ngày: thói quen đang theo dõi, cộng thói quen đã ẩn nhưng còn tính vào ngày đó (ẩn hôm
+ * nay thì hôm qua vẫn tính, D-30), và số đã đạt theo cùng quy tắc với lịch (metOn). Vòng nhỏ của Thói quen ở hàng đầu (D-129)
+ * đọc cùng hai số này.
+ */
+export function dayCounts(habits: Habit[], logs: HabitLog[], day: string): { active: Habit[]; done: number; total: number } {
+  const active = habits.filter((h) => !h.archived || activeOn(h, day));
+  return { active, done: active.filter((h) => metOn(h, logs, day)).length, total: active.length };
+}
+
+/**
+ * Dòng trạng thái của Thói quen cho vòng nhỏ (D-129). HabitShell và lượt tính lúc rảnh của vỏ app (src/app/statusRefresh.ts)
+ * cùng gọi hàm này trên cùng hai bảng, nên số trên vòng không thể khác số màn Hôm nay.
+ */
+export function habitsLine(habits: Habit[], logs: HabitLog[], today: string): TrackerStatus {
+  const c = dayCounts(habits, logs, today);
+  return habitsStatus(c.done, c.total, today);
 }
 
 /**

@@ -255,6 +255,13 @@ describe('exportLog', () => {
 
   it('cân nặng đầu về cuối, dấu phẩy thập phân', () => {
     expect(text).toContain('Cân nặng: 70,5 kg (2026-12-14) → 69,8 kg (2026-12-18)');
+    expect(text).not.toContain('Vòng eo');
+  });
+
+  it('vòng eo chỉ có khi đã đo: một lần một số, nhiều lần thì đầu về cuối', () => {
+    const at = (date: string, waistCm: number): BodyMetric => ({ id: date, date, kg: 70, waistCm });
+    expect(exportLog({ plan, sessions, metrics: [at('2026-12-14', 84)], setups: [] })).toContain('Vòng eo: 84 cm (2026-12-14)');
+    expect(exportLog({ plan, sessions, metrics: [at('2026-12-18', 83.5), at('2026-12-14', 84)], setups: [] })).toContain('Vòng eo: 84 cm (2026-12-14) → 83,5 cm (2026-12-18)');
   });
 
   // v0.17.2: dòng "Buổi cuối" thay bằng mỗi buổi một dòng "dd/mm mức×lần" (dòng cuối là buổi cuối).

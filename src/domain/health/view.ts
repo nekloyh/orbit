@@ -6,10 +6,11 @@ import { WEEKDAYS_VI, addDays, diffDays, formatDM, formatDMShort, formatDMY, toI
 import { catalogEntry } from './catalog';
 import { formatLoad, logGoal, nextSession, type HistoryScope } from './engine';
 import type { SessionStats } from './progress';
-import { KG_MAX, KG_MIN } from './storeCore';
+import { KG_MAX, KG_MIN, WAIST_CM_MAX, WAIST_CM_MIN } from './storeCore';
 import {
   REGIONS,
   RULES,
+  type BodyMetric,
   type Exercise,
   type MachineSetup,
   type NextSession,
@@ -73,6 +74,25 @@ export function kgError(text: string): string | null {
   if (n === null) return 'Chỉ gõ số, ví dụ 72,5.';
   if (n < KG_MIN || n > KG_MAX) return `Cân nặng từ ${KG_MIN} đến ${KG_MAX} kg.`;
   return null;
+}
+
+/** Lỗi của ô vòng eo (không bắt buộc: để trống thì không lỗi), hoặc null khi dùng được. */
+export function waistError(text: string): string | null {
+  if (!text.trim()) return null;
+  const n = parseKg(text);
+  if (n === null) return 'Chỉ gõ số, ví dụ 84.';
+  if (n < WAIST_CM_MIN || n > WAIST_CM_MAX) return `Vòng eo từ ${WAIST_CM_MIN} đến ${WAIST_CM_MAX} cm.`;
+  return null;
+}
+
+/** "72,4 kg", có vòng eo thì "72,4 kg · 84 cm". */
+export function formatMetric(m: Pick<BodyMetric, 'kg' | 'waistCm'>): string {
+  return m.waistCm === undefined ? formatKg(m.kg) : `${formatKg(m.kg)} · ${formatCm(m.waistCm)}`;
+}
+
+/** "84 cm", "83,5 cm": đúng số đã lưu (hai chữ số lẻ như cân nặng). */
+export function formatCm(cm: number): string {
+  return `${String(Math.round(cm * 100) / 100).replace('.', ',')} cm`;
 }
 
 /** "72,5 kg". */

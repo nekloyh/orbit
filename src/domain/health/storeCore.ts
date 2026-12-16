@@ -470,14 +470,24 @@ export function sortedMetrics(d: HealthData): BodyMetric[] {
   return [...d.metrics].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 }
 
-/** Ghi cân nặng một ngày; ngày đã có số thì thay số đó (giữ id). */
-export function addMetric(d: HealthData, input: { date: string; kg: number }, id: string): { data: HealthData; metric: BodyMetric } {
+/** Một lần ghi số đo. `waistCm`: không có thì giữ vòng eo đã ghi của ngày đó, `null` thì xóa. */
+export interface MetricInput {
+  date: string;
+  kg: number;
+  waistCm?: number | null;
+}
+
+/** Ghi cân nặng (và vòng eo, nếu có) một ngày; ngày đã có số thì thay số đó (giữ id). */
+export function addMetric(d: HealthData, input: MetricInput, id: string): { data: HealthData; metric: BodyMetric } {
   if (!isISODate(input.date)) throw new HealthDataError('Ngày không hợp lệ');
   if (!isNum(input.kg) || input.kg < KG_MIN || input.kg > KG_MAX) throw new HealthDataError(`Cân nặng từ ${KG_MIN} đến ${KG_MAX} kg`);
   const same = d.metrics.find((m) => m.date === input.date);
   const metric: BodyMetric = { id: same?.id ?? id, date: input.date, kg: round2(input.kg) };
-  // Lệnh này chỉ thay số cân; vòng eo đã ghi cùng ngày (trường dành sẵn) giữ nguyên.
-  if (same?.waistCm !== undefined) metric.waistCm = same.waistCm;
+  const waist = input.waistCm === undefined ? same?.waistCm : input.waistCm;
+  if (waist !== undefined && waist !== null) {
+    if (!isNum(waist) || waist < WAIST_CM_MIN || waist > WAIST_CM_MAX) throw new HealthDataError(`Vòng eo từ ${WAIST_CM_MIN} đến ${WAIST_CM_MAX} cm`);
+    metric.waistCm = round2(waist);
+  }
   return { data: { ...d, metrics: [...d.metrics.filter((m) => m !== same), metric] }, metric };
 }
 

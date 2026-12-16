@@ -46,6 +46,18 @@
   --color-cuc-quang: #7ed3b2;
   --color-cuc-quang-nhat: #ddf2e8;
   --color-cuc-quang-nen: #e3f4ec;
+  /*
+   * D-129: màu trời của tracker Thói quen (Hoàng hôn nhạt, suy từ nhiet-1), thay Trăng: mép trên khối đầu màn, dải đứng yên
+   * --top và màu thanh trạng thái (HABIT_TOP trong src/features/habits/tone.ts). Chữ Đêm trên khối này từ 13:1, Bụi sao từ 5,3:1 (đáy
+   * khối #f9d9c2).
+   */
+  --color-hoang-hon-nen: #fdebdc;
+  /*
+   * D-129: Hoàng hôn đậm, màu dữ liệu của Thói quen (cung vòng nhỏ, thanh tổng ở Hôm nay), như thu của Sức khỏe. Không bậc nhiet
+   * nào đạt 3:1 trên khối đầu (nhiet-4 #f28a1c chỉ 2,15 và 1,87); màu này cùng họ cam: 4,39 trên #fdebdc, 3,82 trên #f9d9c2,
+   * 5,1 trên núm, 3,26 với rãnh của thanh tổng, 3,35 với rãnh của vòng.
+   */
+  --color-hoang-hon-dam: #b05408;
 
   /* Tên cũ, trỏ sang bảng màu mới (các trang phụ dùng). */
   --color-bg: #ffffff;
@@ -233,6 +245,9 @@
 @utility band-top-cuc-quang {
   border-top: var(--top) solid var(--color-cuc-quang-nen);
 }
+@utility band-top-hoang-hon {
+  border-top: var(--top) solid var(--color-hoang-hon-nen);
+}
 /*
  * D-69: khối Trăng của mỗi tab và màn Ghi: bo đáy 36, sáng dần về phía trên trái, bóng ngả vàng đổ xuống nền đất.
  * Mép trên đúng màu Trăng phẳng để liền với dải đứng yên --top phía trên (không có vệt sáng ở chỗ nối).
@@ -260,9 +275,22 @@
     0 2px 4px rgb(15 117 83 / 0.08),
     0 18px 28px -18px rgb(15 117 83 / 0.4);
 }
+/* D-129: khối đầu màn của tracker Thói quen: cùng khuôn, màu Hoàng hôn nhạt (đào), bóng ngả cam. */
+@utility hero-thoi-quen {
+  background:
+    radial-gradient(70% 50% at 28% 40%, rgb(255 250 234 / 0.85), rgb(255 250 234 / 0) 70%),
+    linear-gradient(180deg, #fdebdc 0%, #f9d9c2 100%);
+  background-color: var(--color-hoang-hon-nen);
+  border-radius: 0 0 36px 36px;
+  box-shadow:
+    inset 0 -1.5px 0 rgb(255 255 255 / 0.6),
+    0 2px 4px rgb(150 72 24 / 0.08),
+    0 18px 28px -18px rgb(150 72 24 / 0.45);
+}
 /*
  * D-120: thông báo và tên tab khi giữ ngón tay dùng chữ Trăng, "Hoàn tác" màu Nắng. Ở tracker Sức khỏe (HealthShell đặt
- * data-tracker="health" trên <html>) đổi sang Cực quang, vì tracker này không dùng vàng. Tài chính, Thói quen không đổi.
+ * data-tracker="health" trên <html>) đổi sang Cực quang, vì tracker này không dùng vàng. D-129: Thói quen (HabitShell đặt
+ * data-tracker="habits") cũng thôi dùng vàng: chữ Hoàng hôn nhạt (nhiet-1), "Hoàn tác" nhiet-3. Tài chính không đổi.
  */
 :root[data-tracker='health'] .toast-pill,
 :root[data-tracker='health'] .nav-hud {
@@ -270,6 +298,13 @@
 }
 :root[data-tracker='health'] .toast-undo {
   color: var(--color-cuc-quang);
+}
+:root[data-tracker='habits'] .toast-pill,
+:root[data-tracker='habits'] .nav-hud {
+  color: var(--color-nhiet-1);
+}
+:root[data-tracker='habits'] .toast-undo {
+  color: var(--color-nhiet-3);
 }
 /* Thẻ trắng nổi trên nền đất: vành sáng, bóng bốn lớp ngả màu nền (một hướng sáng từ trên). */
 @utility card {
@@ -319,6 +354,9 @@
 }
 @utility nen-cuc-quang-tren {
   background-image: linear-gradient(var(--color-cuc-quang-nen) 50%, var(--color-nen) 50%);
+}
+@utility nen-hoang-hon-tren {
+  background-image: linear-gradient(var(--color-hoang-hon-nen) 50%, var(--color-nen) 50%);
 }
 @utility pb-safe {
   padding-bottom: var(--safe-bottom);
@@ -577,5 +615,22 @@ textarea {
   .anim-fade-in,
   .anim-toast-in {
     animation: none;
+  }
+}
+
+/* D-129: tên tracker vừa mở, cạnh ba vòng nhỏ ở hàng đầu: hiện 1,2 giây rồi tan, không che gì; Giảm chuyển động thì tắt ngay. */
+.tracker-name {
+  opacity: 0;
+  transition: opacity 0.24s ease-in;
+  pointer-events: none;
+}
+.tracker-name[data-shown] {
+  opacity: 1;
+  transition: opacity 0.12s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tracker-name,
+  .tracker-name[data-shown] {
+    transition: none;
   }
 }

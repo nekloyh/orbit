@@ -261,13 +261,16 @@ export function ProgressBar({ value, tone = 'ink', label, height = 6 }: { value:
   );
 }
 
-/** Thanh tổng tháng: rãnh nhạt bo tròn, phần đã dùng màu Nắng; vượt thì Sao Hỏa (D-62, không viền). */
+/**
+ * Thanh tổng: rãnh nhạt bo tròn, phần đã xong màu Hoàng hôn đậm (3,26:1 trở lên với rãnh trên khối đầu); vượt thì Sao Hỏa (D-62,
+ * không viền). Chỉ Thói quen dùng (Hôm nay), nên không dùng vàng (D-129).
+ */
 export function TotalBar({ value, label }: { value: number; label: string }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   const over = value > 1;
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-muc/[0.08]" role="img" aria-label={label}>
-      <div className={`h-full rounded-full ${over ? 'bg-vuot' : 'bg-vang-dam'}`} style={{ width: `${pct}%` }} />
+      <div className={`h-full rounded-full ${over ? 'bg-vuot' : 'bg-hoang-hon-dam'}`} style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -312,18 +315,19 @@ export function TextAction({ children, ...rest }: ButtonHTMLAttributes<HTMLButto
 }
 
 
-/** Nút chọn tháng: "Tháng 11 ▾". Hai độ đậm của thang chữ D-61: 400 hoặc 600. */
+/** Nút chọn tháng: "Tháng 11 ▾", đặt trong hàng đầu chung. Hai độ đậm của thang chữ D-61: 400 hoặc 600. */
 export function DropButton({ children, onClick, label, weight = 600 }: { children: ReactNode; onClick: () => void; label: string; weight?: 400 | 600 }) {
   return (
+    // D-129: điều khiển của màn trong hàng đầu chung (TrackerHeader): chữ 13/600, mũi tên 14, cao 44.
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="press flex h-11 items-center gap-1.5 text-[15px] text-muc"
+      className="press flex h-11 items-center gap-1 rounded-full px-1 text-[13px] leading-[18px] whitespace-nowrap text-muc tabular"
       style={{ fontWeight: weight }}
     >
       <span>{children}</span>
-      <Icon name="down" size={weight === 400 ? 14 : 16} stroke={2.5} />
+      <Icon name="down" size={14} stroke={2.5} />
     </button>
   );
 }

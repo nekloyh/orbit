@@ -753,6 +753,8 @@ export function exportLog(
     const last = metrics[metrics.length - 1];
     out.push(`Cân nặng: ${num(first.kg)} kg (${first.date}) → ${num(last.kg)} kg (${last.date})`);
   }
+  const waists = metrics.flatMap((m) => (m.waistCm === undefined ? [] : [`${num(m.waistCm)} cm (${m.date})`]));
+  if (waists.length > 0) out.push(`Vòng eo: ${waists.length === 1 ? waists[0] : `${waists[0]} → ${waists[waists.length - 1]}`}`);
 
   if (done.length > 0) out.push(...logBody(plan, done, input.setups));
 

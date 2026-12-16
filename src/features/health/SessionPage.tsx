@@ -44,9 +44,11 @@ import {
   visibleIndexes,
 } from '../../domain/health/sessionView';
 import type { Effort, Exercise, MachineSetup, Plan, Session, SetLog } from '../../domain/health/types';
+import { exerciseHistories } from '../../domain/health/exerciseHistory';
 import { exerciseIn } from '../../domain/health/view';
 import { Button, EmptyState } from '../../ui/controls';
 import { Page } from '../../ui/Page';
+import { ExerciseHistorySheet } from './history/ExerciseHistorySheet';
 import { ExercisePane } from './session/ExercisePane';
 import { FinishSheet } from './session/FinishSheet';
 import { DiscardSheet, MenuSheet } from './session/MenuSheet';
@@ -79,6 +81,7 @@ type SheetState =
   | { kind: 'menu' }
   | { kind: 'rest' }
   | { kind: 'swap' }
+  | { kind: 'history' }
   | { kind: 'set'; li: number; j: number }
   | { kind: 'finish'; at: number }
   | { kind: 'empty' };
@@ -402,6 +405,8 @@ function Live({
     }
   }
 
+  // Lịch sử của bài đang xem, chỉ tính khi mở menu hay bảng của nó.
+  const past = sheet?.kind === 'menu' || sheet?.kind === 'history' ? historyOf(scope, history, log.exercise, session.date) : null;
   const setSheetSet = sheet?.kind === 'set' ? session.exercises[sheet.li]?.sets[sheet.j] : undefined;
 
   return (
@@ -462,6 +467,8 @@ function Live({
           }}
           onSwap={() => setSheet({ kind: 'swap' })}
           onNote={() => setSheet({ kind: 'setup', note: true })}
+          canHistory={past !== null}
+          onHistory={() => setSheet({ kind: 'history' })}
           onRest={() => setSheet({ kind: 'rest' })}
           onSkip={(reason) => {
             write((s) => skipLog(s, li, reason));
@@ -473,6 +480,7 @@ function Live({
         />
       )}
       {sheet?.kind === 'swap' && <SwapSheet sections={swapChoices(plan, session, li, { setups, history })} planned={log.planned} onPick={swapTo} onClose={close} />}
+      {sheet?.kind === 'history' && past && <ExerciseHistorySheet history={past} onClose={close} />}
       {sheet?.kind === 'rest' && <RestSheet planSec={target?.restSec ?? DEFAULT_REST_SEC} savedSec={pref?.restSec ?? null} onSave={saveRest} onClose={close} />}
       {sheet?.kind === 'set' && setSheetSet && (
         <SetSheet
@@ -488,6 +496,12 @@ function Live({
       {sheet?.kind === 'empty' && <DiscardSheet title="Chưa tích hiệp nào. Bỏ buổi này?" onDiscard={() => void discard()} onClose={close} />}
     </>
   );
+}
+
+/** Lịch sử bài `id` qua mọi chu kỳ, hoặc null khi chưa tập buổi nào (buổi đang tập không nằm trong `history`). */
+function historyOf(scope: HistoryScope, history: readonly Session[], id: string, today: string) {
+  const all = exerciseHistories(scope.plans ?? [], scope.planId ?? null, history, today);
+  return [...all.current, ...all.past].find((h) => h.exercise.id === id) ?? null;
 }
 
 /** Mức của hiệp gần nhất trước hiệp j có mức (hiệp sau thường giữ mức hiệp trước); không có thì bảng lấy mức lần trước. */

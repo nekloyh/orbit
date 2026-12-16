@@ -98,7 +98,8 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 12_000 });
 
   await openTab(page, 'Giao dịch');
-  await topClear(page.locator('h1:visible'));
+  // D-129: hàng đầu tiên của mọi tab là hàng đầu chung (ba vòng nhỏ, nút tài khoản); tên màn ẩn hay nằm ở hàng dưới.
+  await topClear(page.locator('[data-testid="tracker-header"]:visible'));
   await shot('giao-dich');
   await page.getByTestId('tx-row').first().click();
   // D-58: sửa giao dịch dùng chung màn Thêm, cùng bố cục: chip, ghi chú, bàn phím, nút lưu vừa một màn.
@@ -107,7 +108,7 @@ test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info
   await editScreen(page).getByRole('button', { name: 'Đóng' }).click();
 
   await openTab(page, 'Thống kê');
-  await topClear(page.locator('h1:visible'));
+  await topClear(page.locator('[data-testid="tracker-header"]:visible'));
   await shot('thong-ke');
   await openTab(page, 'Ngân sách');
   await expect(page.getByTestId('budget-dot')).toBeVisible();

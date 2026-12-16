@@ -1,13 +1,12 @@
 /**
  * Tổng quan v0.8 (D-70, SPEC-v0.8 mục 6): "Vòng, một dòng, tuần này, hôm nay."
- * Khối Trăng: tên tháng (chạm để mở hoặc thu lịch cả tháng), bánh răng mở Cài đặt, vòng lớn phẳng với số "Còn để tiêu"
+ * Khối Trăng: hàng đầu chung (D-129: ba vòng nhỏ, tên tháng chạm để mở hoặc thu lịch cả tháng, nút tài khoản mở Cài đặt), vòng lớn phẳng với số "Còn để tiêu"
  * ở giữa (không ₫, không đếm chạy) và một dòng về hôm nay; chạm vòng thì dòng đó đổi sang câu dự báo cuối tháng (D-76),
  * chưa đủ ngày để dự báo thì là câu nhịp tiêu. Vòng có thêm điểm hạ cánh của dự báo.
  * Nền đất: việc cần làm tới hạn (D-58), hàng tuần có hôm nay (hoặc cả tháng), danh sách khoản của ngày đang chọn.
  */
 import { useId, useMemo, useState } from 'react';
 import { useDayMark, useDebts, useLinkedSums, useMonthTxs, usePlan, useSettings, useTxLookup, useTxsSince } from '../../app/hooks';
-import { usePwa } from '../../app/pwa';
 import { useUI } from '../../app/ui';
 import { billsOf, computeBudget, fixedIdsOf, flexMonthOf, monthTotals, todayLeft } from '../../domain/budget';
 import { type CalendarCell, calendarMonth, dayNet, defaultDay } from '../../domain/calendar';
@@ -25,6 +24,7 @@ import { HeroOrbit } from '../../ui/HeroOrbit';
 import { Icon } from '../../ui/Icon';
 import { GroupHeader, ListGroup, ListRow } from '../../ui/List';
 import { TabScroll } from '../../ui/TabFrame';
+import { TrackerHeader } from '../common/TrackerHeader';
 import { GAIN_KINDS, txGlyph, txHiddenLabel, txName, txSign, txSub } from '../ledger/txDisplay';
 import { DayStrip } from './DayStrip';
 
@@ -34,7 +34,6 @@ export function OverviewScreen() {
   const current = monthOf(today);
   const monthTxs = useMonthTxs(month);
   const recent = useTxsSince(addDays(today, -29));
-  const pwa = usePwa();
   const settings = useSettings();
   const [picked, setPicked] = useState<string | null>(null);
   const [explain, setExplain] = useState(false);
@@ -131,6 +130,9 @@ export function OverviewScreen() {
     ) : (
       `Đã chi ${formatNumber(budget.flexSpent)} trong ${formatNumber(budget.flexMonth)} ₫ để tiêu`
     )
+  ) : plan === null ? (
+    // D-129: chưa có kế hoạch thì số chính không đỏ (thu trừ chi âm không phải là "vượt"), câu dưới nói thiếu gì.
+    'Chưa có kế hoạch tháng'
   ) : empty ? (
     'Tháng này chưa có khoản thu hay chi nào'
   ) : totals.income > 0 ? (
@@ -145,23 +147,28 @@ export function OverviewScreen() {
       flush
       band={
         <>
-          <header className="flex h-12 items-center justify-between">
-            <h1 className="m-0">
-              <button type="button" onClick={toggleCalendar} aria-expanded={calOpen} aria-controls={calId} className="press flex h-11 items-center gap-1.5">
-                <span className="ten-man">
-                  Tháng {monthNo}
-                  {yearSuffix}
-                </span>
-                <Icon name="down" size={18} stroke={2.5} className={calOpen ? 'rotate-180 text-muc' : 'text-chu-phu'} />
+          {/* D-129: hàng đầu chung; tên tháng là điều khiển của màn (chạm để mở hoặc thu lịch cả tháng), tên màn cho trình đọc màn hình. */}
+          <TrackerHeader
+            control={
+              <button
+                type="button"
+                onClick={toggleCalendar}
+                aria-expanded={calOpen}
+                aria-controls={calId}
+                className="press flex h-11 items-center gap-1 rounded-full px-1 text-[13px] leading-[18px] font-semibold whitespace-nowrap tabular"
+              >
+                Tháng {monthNo}
+                {yearSuffix}
+                <Icon name="down" size={14} stroke={2.5} className={calOpen ? 'rotate-180' : ''} />
               </button>
-            </h1>
-            <button type="button" onClick={() => ui.push({ name: 'settings' })} aria-label="Tài khoản và cài đặt" className="press relative -mr-2.5 flex h-11 w-11 items-center justify-center text-chu-phu">
-              <Icon name="gear" size={24} stroke={1.9} />
-              {pwa.needRefresh && <span className="absolute top-1.5 right-1.5 h-[11px] w-[11px] rounded-full bg-cham-bao shadow-[0_0_0_2px_var(--color-vang)]" />}
-            </button>
-          </header>
+            }
+          />
+          <h1 className="sr-only">
+            Tổng quan tháng {monthNo}
+            {yearSuffix}
+          </h1>
           {/* Vòng tràn hết bề ngang khối Trăng; số nằm giữa vòng và không bắt chạm, chạm vào đâu trên vòng cũng là chạm vòng. */}
-          <div className="relative -mx-4 mt-1">
+          <div className="relative -mx-4 mt-2">
             {pace && words ? (
               <button
                 type="button"
@@ -180,7 +187,7 @@ export function OverviewScreen() {
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
               <div className="text-[13px] leading-[18px] text-chu-phu">{label}</div>
               <div
-                className={`font-so font-extrabold tracking-[-1px] whitespace-nowrap tabular ${left < 0 ? 'text-vuot' : ''}`}
+                className={`font-so font-extrabold tracking-[-1px] whitespace-nowrap tabular ${left < 0 && plan ? 'text-vuot' : ''}`}
                 style={{ fontSize: amountSize(leftText), lineHeight: 1 }}
                 data-testid="overview-left"
               >

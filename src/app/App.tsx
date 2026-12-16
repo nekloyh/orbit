@@ -12,7 +12,9 @@ import { allowBrowserTrial, browserTrialAllowed, isIOS, isStandalone } from './e
 import { PAPER, SURFACE_TOP } from '../ui/theme';
 import { useMonthTxs, usePlan, useSettings, useThemeColor, useWallets } from './hooks';
 import { useBackClose } from './backStack';
-import { activeTrackerOf, chooseTracker, promoteLegacyHealthFlag, useLegacyHealthFlag } from './tracker';
+import { ShellTracker, TRACKER_NAMES, activeTrackerOf, chooseTracker, promoteLegacyHealthFlag, useLegacyHealthFlag } from './tracker';
+import { useStatusRefresh, useTrackerStatusWriter } from './trackerStatus';
+import { financeStatus } from '../domain/trackerStatus';
 import { useAppLifecycle } from './lifecycle';
 import { Overlays } from './Overlays';
 import { PwaProvider, usePwa } from './pwa';
@@ -174,23 +176,52 @@ function useBudgetAlert(): boolean {
   return computeBudget(plan, txs, today).overspent || limitStatuses(plan, txs).some((l) => l.ratio > 1);
 }
 
+/**
+ * Dòng trạng thái cho ba vòng nhỏ ở hàng đầu (D-129), luôn chạy, ở cả khi đang mở Thói quen hay Sức khỏe. Tài chính: tính lại
+ * mỗi khi kế hoạch, giao dịch đổi, nên vòng Tài chính đúng ngay từ lần mở app vào thẳng tracker khác. Thói quen, Sức khỏe: dòng
+ * của hôm nay còn thiếu thì tính lúc rảnh (useStatusRefresh); tracker đang mở tự ghi dòng của nó. Thành phần riêng, không vẽ gì:
+ * giao dịch đổi thì chỉ nó vẽ lại.
+ */
+function StatusLines() {
+  const { today } = useUI();
+  const month = monthOf(today);
+  const plan = usePlan(month);
+  const txs = useMonthTxs(month);
+  useTrackerStatusWriter('finance', plan === undefined || txs === undefined ? null : financeStatus(plan, txs, today));
+  useStatusRefresh(today);
+  return null;
+}
+
 /** Dùng tracker từ cài đặt Shell đã đọc xong, để lần mở app không vẽ Tài chính trước rồi mới sang Thói quen. */
 function Main({ tracker }: { tracker: TrackerId }) {
   useAppLifecycle(tracker);
   useWallets(); // cập nhật bảng tên ví dùng chung cho cả app (D-59)
+  // D-129: đổi tracker (vòng nhỏ hay bảng Chọn tracker) thì trình đọc màn hình nói tracker mới; tên hiện trên màn chỉ là chữ thoáng qua.
+  const [shown, setShown] = useState(tracker);
+  const [said, setSaid] = useState('');
+  if (shown !== tracker) {
+    setShown(tracker);
+    setSaid(`Đã chuyển sang ${TRACKER_NAMES[tracker]}`);
+  }
   return (
     // relative: thanh tab nổi, mép cuộn mờ và tên khi giữ ngón tay đặt tuyệt đối theo khung này (D-63).
     <div className="relative flex h-full flex-col bg-nen">
+      <StatusLines />
+      <div className="sr-only" aria-live="polite" data-testid="tracker-announce">
+        {said}
+      </div>
       {/* Nền (tab và thanh tab) trơ khi có trang chồng, màn Ghi hay bảng trượt (src/ui/inert.ts). `contents`: không thêm hộp nào vào bố cục. */}
       <div className="contents" ref={backgroundRef} data-testid="app-background">
-        {tracker === 'finance' ? (
-          <FinanceShell />
-        ) : (
-          // Gói tracker tải lỗi (mất mạng lần đầu) thì đóng bảng báo lỗi là về Tài chính, không kẹt ở màn trống.
-          <ChunkBoundary key={tracker} onClose={() => void chooseTracker('finance')}>
-            <Suspense fallback={<div className="min-h-0 flex-1" aria-busy="true" />}>{tracker === 'habits' ? <HabitShell /> : <HealthShell />}</Suspense>
-          </ChunkBoundary>
-        )}
+        <ShellTracker.Provider value={tracker}>
+          {tracker === 'finance' ? (
+            <FinanceShell />
+          ) : (
+            // Gói tracker tải lỗi (mất mạng lần đầu) thì đóng bảng báo lỗi là về Tài chính, không kẹt ở màn trống.
+            <ChunkBoundary key={tracker} onClose={() => void chooseTracker('finance')}>
+              <Suspense fallback={<div className="min-h-0 flex-1" aria-busy="true" />}>{tracker === 'habits' ? <HabitShell /> : <HealthShell />}</Suspense>
+            </ChunkBoundary>
+          )}
+        </ShellTracker.Provider>
       </div>
       <Overlays />
     </div>

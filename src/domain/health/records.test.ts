@@ -167,6 +167,19 @@ describe('recordIndex: kỷ lục mức và kỷ lục lần', () => {
 });
 
 describe('recordBase: lịch sử của bài trên mọi chu kỳ, cùng đơn vị', () => {
+  it('Claude đổi mã mà giữ tên ở lịch mới: vẫn so với số cũ; khác dụng cụ thì không', () => {
+    const cu = makePlan({ exercises: [ex('day-vai-cu', 'Đẩy vai máy'), ex('cheo-cu', 'Chèo máy ngồi', { unit: 'nấc', step: 1, equipment: 'cáp' })], days: [{ id: 'A', name: 'A', items: [item('day-vai-cu'), item('cheo-cu')] }] });
+    const old = session(0, [
+      { exercise: 'day-vai-cu', planned: 'day-vai-cu', row: 0, sets: sets(45, [12]) },
+      { exercise: 'cheo-cu', planned: 'cheo-cu', row: 1, sets: sets(5, [12]) },
+    ], { id: 'o', planId: 'cu' });
+    const plans = [...PLANS, { id: 'cu', plan: cu }];
+    // 42,5 kg ở lịch mới chưa phải kỷ lục: lịch trước đã 45 kg.
+    expect(sessionRecords(P, [old], session(1, [log('day-vai', sets(42.5, [12])), log('cheo', sets(6, [12]))]), plans, [])).toEqual([]);
+    const hit = sessionRecords(P, [old], session(1, [log('day-vai', sets(47.5, [12]))]), plans, []);
+    expect(hit.map((r) => [r.text, r.before])).toEqual([['47,5 kg × 12', 'trước 45 kg']]);
+  });
+
   it('so trên mọi chu kỳ cùng đơn vị; kg không bao giờ so với nấc', () => {
     const OLD_KG = makePlan();
     const OLD_NAC = makePlan({ exercises: EXERCISES.map((e) => (e.id === 'day-vai' ? { ...e, unit: 'nấc' as const, step: 1 } : e)) });

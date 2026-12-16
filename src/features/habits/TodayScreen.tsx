@@ -1,37 +1,37 @@
 /**
- * H-03 Hôm nay (tracker Thói quen): khối Vàng "Hôm nay x/y" và thanh tổng, mỗi thói quen một dòng có nút check-in.
+ * H-03 Hôm nay (tracker Thói quen): khối Hoàng hôn nhạt "Hôm nay x/y" và thanh tổng, mỗi thói quen một dòng có nút check-in.
  * Nút ngày "Hôm nay / Hôm qua" để check-in bù cho hôm qua.
  */
 import { useState } from 'react';
 import { useUI } from '../../app/ui';
 import { addDays, formatDayHeading } from '../../domain/dates';
-import { activeOn, metOn } from '../../domain/habits';
+import { dayCounts } from '../../domain/habits';
 import type { Habit, HabitLog } from '../../domain/types';
 import { Button, EmptyState, Segmented, SectionTitle, TextAction, TotalBar } from '../../ui/controls';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { HabitRow } from './HabitRow';
 import { TabScroll } from '../../ui/TabFrame';
+import { HABIT_TONE } from './tone';
 
 export function TodayScreen({ habits, logs, onList }: { habits: Habit[]; logs: HabitLog[]; onList: () => void }) {
   const ui = useUI();
   const { today } = ui;
   const [which, setWhich] = useState<'today' | 'yesterday'>('today');
   const day = which === 'today' ? today : addDays(today, -1);
-  // Đang theo dõi, cộng thói quen đã ẩn nhưng còn tính vào ngày đó (ẩn hôm nay thì hôm qua vẫn tính, D-30).
-  const active = habits.filter((h) => !h.archived || activeOn(h, day));
-  // Đạt theo cùng quy tắc với lịch: thói quen N ngày/tuần đã đủ tuần thì ngày nghỉ cũng tính là xong.
-  const done = active.filter((h) => metOn(h, logs, day)).length;
-  const total = active.length;
+  // Đang theo dõi, cộng thói quen đã ẩn nhưng còn tính vào ngày đó (D-30); đạt theo cùng quy tắc với lịch (dayCounts).
+  const { active, done, total } = dayCounts(habits, logs, day);
   const left = total - done;
 
   return (
     <TabScroll
       testId="habit-today-scroll"
+      tone={HABIT_TONE}
       paperClassName="pt-3"
       band={
         <>
-          <TrackerHeader name="Thói quen" />
-          <div className="mt-0.5 text-[15px] leading-5">{which === 'today' ? 'Hôm nay' : 'Hôm qua'}</div>
+          <TrackerHeader />
+          <h1 className="sr-only">Thói quen</h1>
+          <div className="mt-2 text-[15px] leading-5">{which === 'today' ? 'Hôm nay' : 'Hôm qua'}</div>
           <div className="flex items-baseline gap-1 whitespace-nowrap">
             <span className="so-lon tabular" data-testid="habit-today-count">
               {done}/{total}

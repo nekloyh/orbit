@@ -1,12 +1,18 @@
-/** Tracker Thói quen (H-01): 4 tab Hôm nay, Lịch, Thống kê, Thói quen; nút + ở giữa thêm thói quen. Tải sau, không nằm trong gói chính. */
-import { useState } from 'react';
+/**
+ * Tracker Thói quen (H-01): 4 tab Hôm nay, Lịch, Thống kê, Thói quen; nút + ở giữa thêm thói quen. Tải sau, không nằm trong gói chính.
+ * Màu trời Hoàng hôn nhạt (D-129, ./tone.ts): tracker này không dùng Trăng, Nắng.
+ */
+import { useEffect, useState } from 'react';
 import { useHabitLogs, useHabits, useThemeColor } from '../../app/hooks';
+import { useTrackerStatusWriter } from '../../app/trackerStatus';
 import { useUI } from '../../app/ui';
+import { habitsLine } from '../../domain/habits';
 import { BottomNav, type NavTab } from '../../ui/BottomNav';
 import { HabitCalendarScreen } from './HabitCalendarScreen';
 import { HabitListScreen } from './HabitListScreen';
 import { HabitStatsScreen } from './HabitStatsScreen';
-import { PAPER, SURFACE_TOP } from '../../ui/theme';
+import { PAPER } from '../../ui/theme';
+import { HABIT_FAB, HABIT_TOP } from './tone';
 import { TodayScreen } from './TodayScreen';
 
 type HabitTab = 'today' | 'calendar' | 'stats' | 'list';
@@ -15,7 +21,7 @@ const TABS: NavTab<HabitTab>[] = [
   { id: 'today', label: 'Hôm nay', icon: 'today' },
   { id: 'calendar', label: 'Lịch', icon: 'calendar' },
   { id: 'stats', label: 'Thống kê', icon: 'stats' },
-  { id: 'list', label: 'Thói quen', icon: 'flame' },
+  { id: 'list', label: 'Thói quen', icon: 'list' },
 ];
 
 export function HabitShell() {
@@ -23,8 +29,18 @@ export function HabitShell() {
   const [tab, setTab] = useState<HabitTab>('today');
   const habits = useHabits();
   const logs = useHabitLogs();
-  // D-63: mọi tab mở đầu bằng dải Trăng.
-  useThemeColor(ui.pages.length === 0 ? SURFACE_TOP : PAPER);
+  // Tab nào cũng mở đầu bằng khối Hoàng hôn nhạt; chỉ trang chồng (nền trắng) đổi thanh trạng thái sang trắng.
+  useThemeColor(ui.pages.length === 0 ? HABIT_TOP : PAPER);
+  // Thông báo và tên tab khi giữ ngón tay thôi dùng vàng khi đang ở tracker này (src/index.css).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.tracker = 'habits';
+    return () => {
+      delete root.dataset.tracker;
+    };
+  }, []);
+  // Vòng nhỏ của Thói quen ở hàng đầu (D-129): số của hôm nay, cùng số với màn Hôm nay.
+  useTrackerStatusWriter('habits', habits && logs ? habitsLine(habits, logs, ui.today) : null);
 
   return (
     <>
@@ -38,7 +54,7 @@ export function HabitShell() {
           </>
         )}
       </div>
-      <BottomNav tabs={TABS} active={tab} onTab={setTab} fab={{ label: 'Thêm thói quen', onClick: () => ui.openSheet({ name: 'habit' }), testId: 'fab-habit' }} />
+      <BottomNav tabs={TABS} active={tab} onTab={setTab} fab={{ label: 'Thêm thói quen', onClick: () => ui.openSheet({ name: 'habit' }), testId: 'fab-habit', toneClass: HABIT_FAB }} />
     </>
   );
 }

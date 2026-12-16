@@ -20,6 +20,7 @@ import {
   weekStreak,
   weekStreakLine,
   weekdayLabel,
+  waistTrend,
   weightTrend,
 } from './progress';
 import { WORKOUT_FORMAT, WORKOUT_VERSION, type BodyMetric, type Exercise, type ExerciseLog, type Plan, type PlanDay, type PlanItem, type Session, type SetLog } from './types';
@@ -626,5 +627,20 @@ describe('chặng 1: hiệp thêm và bài bỏ giữa chừng trong Nhật ký 
     expect(p.stalled).toBe(false);
     const missed = [session(0, '2026-12-07', [log('dap-dui', sets([60], [12, 9, 9]))]), session(2, '2026-12-14', [log('dap-dui', sets([60], [11, 9, 8]))])];
     expect(exerciseProgress(makePlan(), missed).find((x) => x.exercise.id === 'dap-dui')!.stalled).toBe(true);
+  });
+});
+
+describe('waistTrend', () => {
+  const m = (date: string, waistCm?: number): BodyMetric => ({ id: date, date, kg: 70, ...(waistCm === undefined ? {} : { waistCm }) });
+  it('chưa đo thì null; đo một lần thì chỉ có số', () => {
+    expect(waistTrend([m('2026-12-01')], '2026-12-01')).toBeNull();
+    expect(waistTrend([m('2026-12-01', 84), m('2026-12-03')], '2026-12-01')).toEqual({ latest: { date: '2026-12-01', cm: 84 }, changeText: null });
+  });
+  it('thay đổi từ đầu chu kỳ, bỏ qua lần cân không đo eo; thứ tự đưa vào không quan trọng', () => {
+    const list = [m('2026-12-14', 84), m('2026-12-10'), m('2026-12-01', 86), m('2026-12-07', 85.5), m('2026-11-01', 90)];
+    expect(waistTrend(list, '2026-12-01', '2026-12-16')).toEqual({ latest: { date: '2026-12-14', cm: 84 }, changeText: '−2 cm từ 1/12 · 3 lần đo' });
+  });
+  it('chu kỳ này mới đo một lần: so với các lần trước đó; bằng nhau thì "Không đổi"', () => {
+    expect(waistTrend([m('2026-12-14', 84), m('2026-11-01', 84)], '2026-12-01', '2026-12-16')?.changeText).toBe('Không đổi từ 1/11 · 2 lần đo');
   });
 });

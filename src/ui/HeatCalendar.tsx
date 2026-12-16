@@ -1,6 +1,6 @@
 /**
  * Lịch tháng (D-64, bản final v0.7 mục 7): 7 cột T2–CN, ô 46 cao bo 11, số ngày 13 đậm, số tiền 11.
- * Hôm nay: cả ô nền Đêm, số ngày trắng, số tiền Trăng. Ngày đang xem (khác hôm nay): viền Đêm 1,5. Ngày chưa tới: chữ Bụi sao.
+ * Hôm nay: cả ô nền Đêm, số ngày trắng, chữ dưới Hoàng hôn nhạt (nhiet-1; Thói quen không dùng vàng, D-129). Ngày đang xem (khác hôm nay): viền Đêm 1,5. Ngày chưa tới: chữ Bụi sao.
  * Lịch thói quen (bốn mức, có viền cho ngày trống). Lịch chi tiêu của Tổng quan từ v0.8 là `DayStrip` (D-70). Vuốt ngang để đổi tháng.
  */
 import { type ReactNode, useRef } from 'react';
@@ -102,7 +102,7 @@ function HeatDay({ c, selected, onPick, palette }: { c: HeatCell; selected: bool
       className={`relative flex h-[46px] flex-col items-start rounded-[11px] pt-1 pr-1 pl-1.5 text-left ${look} ${selected && !c.isToday ? 'shadow-[inset_0_0_0_1.5px_#17172b]' : ''}`}
     >
       <span className={`text-[13px] leading-4 ${c.disabled ? '' : 'font-semibold'}`}>{c.day}</span>
-      {c.bottom && <span className={`mt-1.5 text-[11px] leading-[14px] ${c.isToday ? 'text-vang' : ''}`}>{c.bottom}</span>}
+      {c.bottom && <span className={`mt-1.5 text-[11px] leading-[14px] ${c.isToday ? 'text-nhiet-1' : ''}`}>{c.bottom}</span>}
       {/* Hai dấu xếp dọc ở góc, không lấn vào số ngày hai chữ số. */}
       {c.corner && <span className="absolute top-[7px] right-[7px] flex flex-col gap-[3px]">{c.corner}</span>}
     </button>

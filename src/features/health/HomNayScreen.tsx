@@ -80,7 +80,14 @@ function writeEarly(v: string): void {
   }
 }
 
-export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTabProps & { readiness: Readiness; onReadiness: (r: Readiness) => void }) {
+/** `onEarly`: vừa chạm "Tập sớm" (giá trị vừa lưu); HealthShell tính lại vòng nhỏ Sức khỏe ở hàng đầu (D-129). */
+export function HomNayScreen({
+  health,
+  goTab,
+  readiness,
+  onReadiness,
+  onEarly,
+}: HealthTabProps & { readiness: Readiness; onReadiness: (r: Readiness) => void; onEarly?: (early: string) => void }) {
   const ui = useUI();
   const { today } = ui;
   const { plan, livePlan, liveScope, sessions, history, scope, activeSession, setups } = health;
@@ -138,6 +145,7 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
     writeEarly(earlyKey);
     focusDayName.current = true;
     setEarly(earlyKey);
+    onEarly?.(earlyKey);
   };
 
   const start = async () => {
@@ -155,11 +163,11 @@ export function HomNayScreen({ health, goTab, readiness, onReadiness }: HealthTa
     }
   };
 
-  const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
+  const header = <TrackerHeader />;
   // Vẽ ở mọi trạng thái: sửa ngày của buổi hôm nay thì Hôm nay đổi trạng thái mà bộ sửa, Nhật ký buổi vẫn mở.
   const flow = editing ? <EditFlow key={`${editing.id}-${editing.li}`} health={health} sessionId={editing.id} start={{ kind: 'edit', li: editing.li }} onClose={() => setEditing(null)} /> : null;
   const todayLine = (
-    <div className="mt-0.5 text-[15px] leading-5" data-testid="health-today-line">
+    <div className="mt-2 text-[15px] leading-5" data-testid="health-today-line">
       Hôm nay · {detail}
       {kind === 'start' && next && !next.finished ? ` · buổi ${next.index + 1}/${next.total}` : ''}
     </div>

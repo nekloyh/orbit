@@ -1,6 +1,6 @@
 /**
- * So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/: mười ba màn trên iPhone 12 mini (WebKit, gồm ba màn Sức khỏe), ba màn trên Galaxy S9+
- * (Chromium 412 × 774). Bắt đổi bố cục, khoảng cách, màu mà các test theo vai trò và chữ không thấy.
+ * So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/: mười lăm màn trên iPhone 12 mini (WebKit, gồm bốn màn Sức khỏe và Hôm nay
+ * của Thói quen), ba màn trên Galaxy S9+ (Chromium 412 × 774). Bắt đổi bố cục, khoảng cách, màu mà các test theo vai trò và chữ không thấy.
  *
  * Chỉ chạy trong container Playwright chính thức: `pnpm e2e:screens` (cần `pnpm build` trước). Đổi giao diện có chủ ý thì tạo lại
  * ảnh mẫu bằng `pnpm e2e:screens:update`, mở từng ảnh xem đúng ý rồi mới commit. Hai project `anh-chup-*` của playwright.config.ts
@@ -25,7 +25,9 @@ import {
   record,
   settle,
   tapSplit,
+  switchTracker,
   test as iphone,
+  trackerRing,
   typeKeys,
 } from './fixtures';
 
@@ -195,6 +197,46 @@ iphone.describe('iPhone 12 mini', () => {
     await page.getByTestId('health-start').click();
     await expect(page.getByTestId('set-stepper-0')).toBeVisible();
     await matches(page, 'suc-khoe-dang-tap');
+  });
+
+  // v0.17.7: chấm đặc và vòng rỗng của "Hiệp theo nhóm cơ".
+  iphone('Sức khỏe: tiến bộ', { tag: '@iphone' }, async ({ app: page }) => {
+    await openHealth(page, { demo: true });
+    await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Tiến bộ/ }).click();
+    await page.getByTestId('health-muscles').getByRole('radio', { name: 'Tuần trước' }).click();
+    await expect(page.locator('[data-testid="health-muscle"][data-muscle="ngực"]')).toContainText('9 trên 9 hiệp');
+    await matches(page, 'suc-khoe-tien-bo');
+  });
+
+  // D-129: trời Hoàng hôn nhạt của Thói quen, và hai vòng đang đóng có cung, chấm báo: Tài chính tiêu nhanh hơn ngày (dữ liệu của
+  // seed), Sức khỏe có buổi hôm nay (lịch mẫu, "Tập sớm").
+  iphone('Thói quen: hôm nay', { tag: '@iphone' }, async ({ app: page }) => {
+    await seed(page);
+    await switchTracker(page, 'Sức khỏe');
+    await page.goto('./?suckhoe-demo=1');
+    await expect(page.getByTestId('health-status')).toHaveText('Nghỉ');
+    await page.getByTestId('health-early').click();
+    await expect(page.getByTestId('health-day-name')).toHaveText('Buổi B');
+    await switchTracker(page, 'Thói quen');
+    for (const [name, perWeek] of [['Đọc sách', 0], ['Tập gym', 3], ['Ngủ trước 23h', 0]] as const) {
+      await page.getByTestId('fab-habit').click();
+      const sheet = page.getByRole('dialog', { name: 'Thói quen mới' });
+      await sheet.getByLabel('Tên thói quen').fill(name);
+      if (perWeek) {
+        await sheet.getByRole('radio', { name: 'Mỗi tuần' }).click();
+        await sheet.getByRole('button', { name: `${perWeek} ngày mỗi tuần` }).click();
+      }
+      await sheet.getByTestId('habit-save').click();
+      await expect(sheet).toHaveCount(0);
+    }
+    await page.getByTestId('habit-row').filter({ hasText: 'Đọc sách' }).getByTestId('habit-check').click();
+    // Mở lại app: không còn thông báo "Đã lưu" và tên tracker vừa đổi.
+    await page.reload();
+    await expect(page.getByTestId('habit-row')).toHaveCount(3);
+    await expect(trackerRing(page, 'Thói quen')).toHaveAccessibleName('Thói quen: 1 trên 3, còn việc hôm nay');
+    await expect(trackerRing(page, 'Tài chính')).toHaveAccessibleName(/, đang tiêu nhanh hơn ngày$/);
+    await expect(trackerRing(page, 'Sức khỏe')).toHaveAccessibleName('Sức khỏe: 4 trên 18 buổi, hôm nay có buổi tập');
+    await matches(page, 'thoi-quen-hom-nay');
   });
 });
 

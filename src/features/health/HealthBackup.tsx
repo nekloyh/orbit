@@ -13,6 +13,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHealthChosen } from '../../app/tracker';
+import { clearTrackerStatuses } from '../../app/trackerStatus';
 import { useUI } from '../../app/ui';
 import type { HealthData } from '../../domain/health/storeCore';
 import type { HealthMeta } from '../../domain/health/types';
@@ -123,6 +124,8 @@ export function HealthBackup({
     setImporting(true);
     try {
       await healthStore.importAll(pending.text);
+      // Vòng nhỏ Sức khỏe ở hàng đầu (D-129): số cũ không còn đúng (đang ở tracker khác thì trống tới lần mở Sức khỏe sau).
+      clearTrackerStatuses();
       setPending(null);
       showToast({ text: 'Đã nhập dữ liệu Sức khỏe' });
       onImported?.();

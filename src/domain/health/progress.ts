@@ -303,6 +303,8 @@ export interface ExercisePoint {
   timed: boolean;
   /** Đáy khoảng lần của dòng lịch hôm đó (số giây với bài giữ); null khi không biết. */
   bottom: number | null;
+  /** Các dòng khác của cùng bài trong buổi đó (một bài hai dòng): không hiện, nhưng `bestSet` vẫn xét hiệp của chúng. */
+  others?: Pick<ExercisePoint, 'sets' | 'bottom'>[];
   /** Tên bài theo lịch khi buổi đó tập thay. */
   replaced?: string;
   /** Có hiệp hụt đáy khoảng lần. */
@@ -366,7 +368,7 @@ function valueText(metric: Metric, unit: LoadUnit, v: number): string {
   return unit === 'nấc' ? `nấc ${num(v)}` : `${num(v)} kg`;
 }
 
-function trendText(metric: Metric, unit: LoadUnit, first: number, latest: number): string {
+export function trendText(metric: Metric, unit: LoadUnit, first: number, latest: number): string {
   if (first === latest) return valueText(metric, unit, latest);
   if (metric === 'sec') return `${num(first)} → ${num(latest)} giây`;
   if (metric === 'reps') return `${num(first)} → ${num(latest)} lần`;
@@ -389,7 +391,12 @@ export function exerciseProgress(plan: Plan, history: readonly Session[]): Exerc
       // dòng nhiều lần hơn). Không theo thứ tự nhật ký: "làm sau" dời dòng nặng xuống cuối thì điểm vẫn vậy.
       const cur = list.at(-1);
       if (cur?.index !== p.index) list.push(p);
-      else if (heavier(p, cur)) list[list.length - 1] = p;
+      else {
+        const [top, under] = heavier(p, cur) ? [p, cur] : [cur, p];
+        // Dòng đo bằng giây không so với dòng đo bằng lần.
+        const others = [...(cur.others ?? []), ...(under.timed === top.timed ? [{ sets: under.sets, bottom: under.bottom }] : [])];
+        list[list.length - 1] = { ...top, ...(others.length ? { others } : {}) };
+      }
       points.set(log.exercise, list);
     });
   }
@@ -432,24 +439,51 @@ export interface RecordLine {
   date: string;
 }
 
+/** Hiệp tốt nhất của một bài. */
+export interface BestSet {
+  /** null khi bài đo bằng số lần hay số giây. */
+  load: number | null;
+  reps: number;
+  date: string;
+}
+
 /**
- * Kỷ lục của chu kỳ: mỗi bài có mức tạ, hiệp nặng nhất mà số lần vẫn đủ đáy khoảng lần (cùng mức thì nhiều lần hơn, rồi gần đây hơn).
- * Chỉ tính bài đã tập từ hai buổi (một buổi thì chưa có gì để phá). Mới nhất trước, tối đa `limit` dòng.
+ * Hiệp tốt nhất trong các buổi `points` (cũ trước): đo bằng mức tạ thì là hiệp nặng nhất mà số lần vẫn đủ đáy khoảng lần của buổi
+ * đó (cùng mức thì nhiều lần hơn); đo bằng lần hay giây thì là số lớn nhất. Bằng nhau thì lấy lần gần đây hơn. Không có thì null.
+ */
+export function bestSet(points: readonly ExercisePoint[], metric: Metric): BestSet | null {
+  let best: BestSet | null = null;
+  for (const { date, sets, bottom, others = [] } of points) {
+    for (const row of [{ sets, bottom }, ...others]) {
+      for (const s of row.sets) {
+        if (metric !== 'load') {
+          if (!best || s.reps >= best.reps) best = { load: null, reps: s.reps, date };
+          continue;
+        }
+        if (!hasLoad(s.load) || (row.bottom !== null && s.reps < row.bottom)) continue;
+        const top: number = best?.load ?? -Infinity;
+        if (!best || s.load > top || (s.load === top && s.reps >= best.reps)) best = { load: s.load, reps: s.reps, date };
+      }
+    }
+  }
+  return best;
+}
+
+/** "55 kg × 12", "nấc 7 × 10", "14 lần", "45 giây". */
+export function recordText(best: BestSet, metric: Metric, unit: LoadUnit): string {
+  return best.load === null ? valueText(metric, unit, best.reps) : `${valueText('load', unit, best.load)} × ${num(best.reps)}`;
+}
+
+/**
+ * Kỷ lục của chu kỳ: mỗi bài có mức tạ, hiệp tốt nhất (`bestSet`). Chỉ tính bài đã tập từ hai buổi (một buổi thì chưa có gì để
+ * phá). Mới nhất trước, tối đa `limit` dòng.
  */
 export function cycleRecords(list: readonly ExerciseProgress[], limit = 3): RecordLine[] {
   const out: (RecordLine & { order: number })[] = [];
   list.forEach((p, order) => {
     if (p.metric !== 'load' || p.points.length < 2) return;
-    let best: { load: number; reps: number; date: string } | null = null;
-    for (const pt of p.points) {
-      for (const s of pt.sets) {
-        if (!hasLoad(s.load) || (pt.bottom !== null && s.reps < pt.bottom)) continue;
-        if (!best || s.load > best.load || (s.load === best.load && s.reps >= best.reps)) best = { load: s.load, reps: s.reps, date: pt.date };
-      }
-    }
-    if (!best) return;
-    const load = p.exercise.unit === 'nấc' ? `nấc ${num(best.load)}` : `${num(best.load)} kg`;
-    out.push({ exercise: p.exercise.id, name: p.exercise.name, text: `${load} × ${num(best.reps)}`, date: best.date, order });
+    const best = bestSet(p.points, 'load');
+    if (best) out.push({ exercise: p.exercise.id, name: p.exercise.name, text: recordText(best, 'load', p.exercise.unit), date: best.date, order });
   });
   out.sort((a, b) => b.date.localeCompare(a.date) || a.order - b.order);
   return out.slice(0, limit).map(({ order: _o, ...r }) => r);
@@ -562,4 +596,27 @@ export function weightTrend(metrics: readonly BodyMetric[], cycleStart: string, 
   const since = `từ ${formatDMShort(first.date, today)}`;
   const text = rounded === 0 ? `Không đổi ${since}` : `${rounded < 0 ? '−' : '+'}${num(Math.abs(rounded))} kg ${since}`;
   return { series, latest, change, changeText: text };
+}
+
+// ───────────────────────── Vòng eo ─────────────────────────
+
+export interface WaistTrend {
+  /** Lần đo gần nhất. */
+  latest: { date: string; cm: number };
+  /** "−2 cm từ 1/12 · 3 lần đo"; mới đo một lần thì null. */
+  changeText: string | null;
+}
+
+/** Vòng eo, cùng cách chọn khoảng với `weightTrend`: từ đầu chu kỳ, chưa đủ hai lần đo thì tối đa 12 lần gần nhất. Chưa đo thì null. */
+export function waistTrend(metrics: readonly BodyMetric[], cycleStart: string, today?: string): WaistTrend | null {
+  const all = metrics.flatMap((m) => (m.waistCm === undefined ? [] : [{ date: m.date, cm: m.waistCm }])).sort((a, b) => a.date.localeCompare(b.date));
+  if (all.length === 0) return null;
+  let series = all.filter((m) => m.date >= cycleStart);
+  if (series.length < 2) series = all.slice(-12);
+  const latest = all[all.length - 1];
+  if (series.length < 2) return { latest, changeText: null };
+  const change = Math.round((latest.cm - series[0].cm) * 10) / 10;
+  const since = `từ ${formatDMShort(series[0].date, today)}`;
+  const text = change === 0 ? `Không đổi ${since}` : `${change < 0 ? '−' : '+'}${num(Math.abs(change))} cm ${since}`;
+  return { latest, changeText: `${text} · ${series.length} lần đo` };
 }

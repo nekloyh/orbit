@@ -29,6 +29,7 @@ import { Icon } from '../../ui/Icon';
 import { GroupHeader, Paper, RowBody } from '../../ui/List';
 import { SwipeRow } from '../../ui/SwipeRow';
 import { Sheet } from '../../ui/Sheet';
+import { TrackerHeader } from '../common/TrackerHeader';
 import { GAIN_KINDS, type TxLookup, txGlyph, txHiddenLabel, txName, txSign, txSub } from '../ledger/txDisplay';
 
 const DeleteLinkedSheet = lazy(() => import('./DeleteLinkedSheet').then((m) => ({ default: m.DeleteLinkedSheet })));
@@ -249,7 +250,9 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
     <div className="band-top-vang flex h-full flex-col bg-nen">
       <div className="hero relative z-[1] shrink-0" data-testid="tab-band">
       <div className="px-4">
-        <header className="flex h-11 items-center justify-between gap-2">
+        <TrackerHeader />
+        {/* Tên màn và hai nút của màn ở hàng dưới hàng đầu chung (D-129); đang tìm thì hàng này là ô tìm. */}
+        <div className="mt-1 flex h-11 items-center justify-between gap-2">
           {searching ? (
             <>
               <input
@@ -282,7 +285,7 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
               </div>
             </>
           )}
-        </header>
+        </div>
       </div>
       <div ref={chipsRef} className="mt-1 flex gap-2 overflow-x-auto px-4 pt-1 pb-6 [scrollbar-width:none]" role="group" aria-label="Lọc giao dịch">
         {[

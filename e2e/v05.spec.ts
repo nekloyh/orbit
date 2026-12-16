@@ -60,8 +60,11 @@ test('D-53: màu dịu và thanh điều hướng sáng; chữ tiêu đề và c
   // D-63: ô Ghi là ô vuông Nắng bên trong vùng chạm của nút.
   await expect(page.getByTestId('fab-add').locator('span').first()).toHaveCSS('background-color', 'rgb(242, 201, 76)');
   await expect(nav.getByRole('button', { name: /^Tổng quan/ })).toHaveCSS('color', 'rgb(23, 23, 43)');
+  // D-129: tab có khối trả lời bằng số (Ngân sách: Thực có) giữ tên màn cho trình đọc màn hình; tên màn hiện ra (Giao dịch) cỡ 28.
   await openTab(page, 'Ngân sách');
-  await expect(page.getByRole('heading', { name: 'Ngân sách', level: 1 })).toHaveCSS('font-size', '28px');
+  await expect(page.getByRole('heading', { name: 'Ngân sách', level: 1 })).toHaveClass(/sr-only/);
+  await openTab(page, 'Giao dịch');
+  await expect(page.getByRole('heading', { name: 'Giao dịch', level: 1 })).toHaveCSS('font-size', '28px');
   const add = await openAdd(page);
   // D-71: danh mục là núm tròn 52; đang chọn tô Nắng, còn lại là núm trắng nổi.
   const knob = add.getByRole('group', { name: 'Danh mục' }).getByRole('button', { name: 'Ăn uống', exact: true }).locator('span').first();

@@ -1,7 +1,7 @@
 /**
  * Menu ⋯ của bài đang tập (trang phác chặng 1, mục 3, 4, 6): chỉ là danh sách việc, không nhãn "mới", không dòng phụ; xóa ở
  * cuối, màu đỏ. Thứ tự: làm bài này sau (máy bận), Đổi bài, Ghi chú bài này (chỉ bài không có số chỉnh máy: bài có số chỉnh
- * ghi chú ở bảng Chỉnh máy), Giờ nghỉ, Bỏ bài này (kèm lý do), Bỏ cả buổi (xác nhận).
+ * ghi chú ở bảng Chỉnh máy), Lịch sử bài này (v0.17.7), Giờ nghỉ, Bỏ bài này (kèm lý do), Bỏ cả buổi (xác nhận).
  * Bỏ bài và Bỏ cả buổi hỏi lại ngay trong bảng này (một "màn" khác của cùng bảng). Đổi bài, Ghi chú, Giờ nghỉ mở bảng riêng:
  * màn cha đóng menu rồi mới mở bảng kia, không bao giờ chồng hai bảng. Mục không làm được vẫn hiện, mờ đi, kèm lý do
  * ("Đã tích 1 hiệp"): người dùng biết vì sao, không phải đi tìm một mục biến mất.
@@ -64,6 +64,8 @@ export function MenuSheet({
   onLater,
   onSwap,
   onNote,
+  canHistory,
+  onHistory,
   onRest,
   onSkip,
   onDiscard,
@@ -80,6 +82,10 @@ export function MenuSheet({
   onSwap: () => void;
   /** Mở bảng ghi chú (SetupSheet với ô ghi chú). Màn cha đóng menu trước. */
   onNote: () => void;
+  /** Bài đã tập ít nhất một buổi trước buổi này. */
+  canHistory: boolean;
+  /** Mở bảng Từng buổi tập của bài. Màn cha đóng menu trước. */
+  onHistory: () => void;
   /** Mở bảng Giờ nghỉ. Màn cha đóng menu trước. */
   onRest: () => void;
   onSkip: (reason: 'đau' | 'khác') => void;
@@ -121,6 +127,9 @@ export function MenuSheet({
             Ghi chú bài này
           </Item>
         )}
+        <Item onClick={onHistory} disabled={!canHistory} hint={canHistory ? undefined : 'Chưa có buổi nào trước buổi này'} testId="menu-history">
+          Lịch sử bài này
+        </Item>
         <Item onClick={onRest} testId="menu-rest">
           Giờ nghỉ
         </Item>

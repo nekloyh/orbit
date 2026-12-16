@@ -56,13 +56,40 @@ const SHAPES = {
       <path d="M8.2 12.3l2.6 2.6 5-5.3" stroke={on ? cut : 'currentColor'} />
     </>
   ),
-  /** Ngọn lửa (danh sách thói quen, chuỗi ngày). */
-  flame: (on: boolean) => (
-    <path
-      d="M12 3c.5 3 4.5 5 4.5 10a4.5 4.5 0 0 1-9 0c0-2.2 1-3.6 2.2-4.6.1 1.6.9 2.6 2 3 0-3.2-.6-5.6.3-8.4z"
-      fill={on ? 'currentColor' : 'none'}
-    />
-  ),
+  /** Ba dòng có chấm đầu dòng (danh sách thói quen, D-129: thay ngọn lửa, để mỗi icon tab một nghĩa). */
+  list: (on: boolean) =>
+    on ? (
+      <>
+        <g fill="currentColor">
+          <circle cx="6" cy="7" r="2.4" />
+          <circle cx="6" cy="12" r="2.4" />
+          <circle cx="6" cy="17" r="2.4" />
+        </g>
+        <path d="M10.5 7h9M10.5 12h9M10.5 17h9" strokeWidth="2.4" />
+      </>
+    ) : (
+      <>
+        <circle cx="6" cy="7" r="1.9" />
+        <circle cx="6" cy="12" r="1.9" />
+        <circle cx="6" cy="17" r="1.9" />
+        <path d="M10.5 7h9M10.5 12h9M10.5 17h9" />
+      </>
+    ),
+  /** Bìa kẹp có dấu tích (Kế hoạch của Sức khỏe, D-129: không dùng lại tờ sổ của Giao dịch). */
+  plan: (on: boolean, cut: string) =>
+    on ? (
+      <>
+        <path d="M7.5 5.5h9a3 3 0 0 1 3 3V18a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V8.5a3 3 0 0 1 3-3z" fill="currentColor" stroke="none" />
+        <rect x="8.5" y="3" width="7" height="4.5" rx="1.6" fill="currentColor" stroke={cut} strokeWidth="1.5" />
+        <path d="M8.8 14l2.2 2.2 4.2-4.5" stroke={cut} />
+      </>
+    ) : (
+      <>
+        <path d="M8.5 5.5H7.5a3 3 0 0 0-3 3V18a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V8.5a3 3 0 0 0-3-3h-1" />
+        <rect x="8.5" y="3" width="7" height="4.5" rx="1.6" />
+        <path d="M8.8 14l2.2 2.2 4.2-4.5" />
+      </>
+    ),
 } satisfies Record<string, (on: boolean, cut: string) => ReactNode>;
 
 export type TabIconName = keyof typeof SHAPES;

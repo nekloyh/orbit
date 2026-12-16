@@ -6,6 +6,8 @@ import { Empty, Row, SectionTitle, TextAction } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { targetText } from './HabitRow';
 import { TabScroll } from '../../ui/TabFrame';
+import { TrackerHeader } from '../common/TrackerHeader';
+import { HABIT_TONE } from './tone';
 
 export function HabitListScreen({ habits }: { habits: Habit[] }) {
   const ui = useUI();
@@ -15,11 +17,11 @@ export function HabitListScreen({ habits }: { habits: Habit[] }) {
   return (
     <TabScroll
       testId="habit-list-scroll"
+      tone={HABIT_TONE}
       band={
         <>
-          <header className="flex h-11 items-center">
-            <h1 className="ten-man m-0">Thói quen</h1>
-          </header>
+          <TrackerHeader />
+          <h1 className="ten-man m-0 mt-1">Thói quen</h1>
         </>
       }
     >

@@ -14,7 +14,7 @@
  *   Luật thuần ở src/domain/health: engine.ts (đề bài, năm luật), plan.ts (bộ đọc lịch), sessionView.ts (màn Đang tập),
  *   progress.ts (Lịch, Tiến bộ), planView.ts (Kế hoạch, Nhập lịch), texts.ts (lời nhắc, nhật ký cho Claude), view.ts.
  * MÀU (src/index.css). Tracker này không dùng Trăng, Nắng (vàng). Khối đầu tab: <TabScroll tone={HEALTH_TONE}> (./tone.ts),
- *   hàng tên: <TrackerHeader name="Sức khỏe" tone="cuc-quang" />. Token: cuc-quang #7ED3B2, cuc-quang-nhat #DDF2E8 (nền nhấn
+ *   hàng đầu: <TrackerHeader /> (ba vòng nhỏ, D-129). Token: cuc-quang #7ED3B2, cuc-quang-nhat #DDF2E8 (nền nhấn
  *   nhẹ), cuc-quang-nen #E3F4EC (HEALTH_TOP), chữ và thanh tiến độ màu thu #0F7553. Chữ Đêm, nền đất, đỏ Sao Hỏa (lỗi, xóa)
  *   như cả app. Thang chữ PRODUCT.md §8 (src/ui/typeScale.test.ts chặn cỡ lạ).
  * CÁC MÀN. HomNayScreen (đề bài hôm nay, sẵn sàng, Bắt đầu / Tiếp tục buổi) · LichScreen (buổi theo tuần, nhật ký một buổi:
@@ -26,10 +26,13 @@
  * Dữ liệu mẫu: mở app với `?suckhoe-demo=1` khi đang ở tracker Sức khỏe và kho còn trống (./devSeed.ts). e2e: e2e/suc-khoe*.spec.ts.
  * ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useThemeColor } from '../../app/hooks';
 import { useBackClose } from '../../app/backStack';
+import { useTrackerStatusWriter } from '../../app/trackerStatus';
 import { useUI } from '../../app/ui';
+import { UI_KEYS } from '../../db/healthKeys';
+import { healthLine } from '../../domain/health/todayStatus';
 import type { Readiness } from '../../domain/health/types';
 import { BottomNav, type NavTab } from '../../ui/BottomNav';
 import { PAPER } from '../../ui/theme';
@@ -45,8 +48,8 @@ const TABS: NavTab<HealthTab>[] = [
   { id: 'homnay', label: 'Hôm nay', icon: 'today' },
   { id: 'lich', label: 'Lịch', icon: 'calendar' },
   { id: 'tienbo', label: 'Tiến bộ', icon: 'stats' },
-  // Tờ lịch có dòng chữ: lịch tập Claude soạn.
-  { id: 'kehoach', label: 'Kế hoạch', icon: 'ledger' },
+  // Bìa kẹp có dấu tích: lịch tập Claude soạn (D-129: không dùng lại tờ sổ của Giao dịch).
+  { id: 'kehoach', label: 'Kế hoạch', icon: 'plan' },
 ];
 
 /** `?suckhoe-demo=1`: gieo dữ liệu mẫu (kho trống mới gieo), rồi bỏ tham số khỏi địa chỉ để tải lại không gieo nữa. */
@@ -58,6 +61,15 @@ function useDemoSeed(today: string) {
     history.replaceState(history.state, '', url);
     void import('./devSeed').then((m) => m.seedDemo(today)).catch((e: unknown) => console.error('Orbit: không gieo được dữ liệu mẫu', e));
   }, [today]);
+}
+
+/** "Tập sớm" đã lưu trên máy (HomNayScreen ghi), hoặc null. */
+function readEarly(): string | null {
+  try {
+    return localStorage.getItem(UI_KEYS.early);
+  } catch {
+    return null;
+  }
 }
 
 export function HealthShell() {
@@ -85,11 +97,19 @@ export function HealthShell() {
     return () => window.clearTimeout(id);
   }, []);
 
+  // Vòng nhỏ của Sức khỏe ở hàng đầu (D-129): buổi đã tập của chu kỳ, và hôm nay có buổi chưa tập, như trạng thái của Hôm nay.
+  // Cùng hàm với lượt tính lúc rảnh của vỏ app (healthLine), nên hai nơi ghi cùng một số.
+  // "Tập sớm" nằm ngoài kho (localStorage, HomNayScreen ghi): Hôm nay báo lên khi vừa chạm để tính lại ngay.
+  const [early, setEarly] = useState(readEarly);
+  const today = ui.today;
+  const status = useMemo(() => (health.ready ? healthLine(health.plan, health.sessions, today, early) : null), [health, today, early]);
+  useTrackerStatusWriter('health', status);
+
   const props = { health, goTab: setTab };
   return (
     <>
       <div className="relative min-h-0 flex-1" data-testid="health-shell">
-        {tab === 'homnay' && <HomNayScreen {...props} readiness={readiness} onReadiness={setReadiness} />}
+        {tab === 'homnay' && <HomNayScreen {...props} readiness={readiness} onReadiness={setReadiness} onEarly={setEarly} />}
         {tab === 'lich' && <LichScreen {...props} />}
         {tab === 'tienbo' && <TienBoScreen {...props} />}
         {tab === 'kehoach' && <KeHoachScreen {...props} />}

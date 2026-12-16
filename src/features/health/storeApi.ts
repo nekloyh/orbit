@@ -3,7 +3,7 @@
  * (./store.ts, v0.17.0 – v0.17.4, nay chỉ còn làm đường lui khi chưa chép được dữ liệu sang IndexedDB). Giao diện gọi qua
  * `healthStore` của ./store.ts, không gọi thẳng hai bản này.
  */
-import type { HealthData, HealthExport, PrefsPatch, StoredPlan } from '../../domain/health/storeCore';
+import type { HealthData, HealthExport, MetricInput, PrefsPatch, StoredPlan } from '../../domain/health/storeCore';
 import type { BodyMetric, MachineSetup, NextSession, Plan, Readiness, Session } from '../../domain/health/types';
 
 /**
@@ -103,8 +103,11 @@ export interface HealthStore {
 
   /** Cân nặng, mới nhất trước. */
   metrics(): BodyMetric[];
-  /** Ghi cân một ngày (20–300 kg); ngày đã có số thì thay số đó, giữ id. */
-  addMetric(input: { date: string; kg: number }): Promise<BodyMetric>;
+  /**
+   * Ghi cân một ngày (20–300 kg), kèm vòng eo (30–250 cm) nếu có; ngày đã có số thì thay số đó, giữ id. Không đưa `waistCm` thì
+   * vòng eo đã ghi của ngày đó giữ nguyên, `null` thì xóa.
+   */
+  addMetric(input: MetricInput): Promise<BodyMetric>;
   deleteMetric(id: string): Promise<void>;
   setups(): MachineSetup[];
   /** Nhớ số chỉnh máy của một bài ({ ghế: '5' }); ô trống bị bỏ. Giữ các lựa chọn khác của bài (như savePrefs với `values`). */

@@ -389,6 +389,15 @@ describe('cân nặng và số chỉnh máy', () => {
     expect(deleteMetric(d, 'm1').metrics.map((m) => m.id)).toEqual(['m2']);
   });
 
+  it('vòng eo: ghi kèm cân nặng; không đưa thì giữ, null thì xóa; ngoài khoảng thì từ chối', () => {
+    const d = addMetric(EMPTY_HEALTH, { date: '2026-12-01', kg: 72, waistCm: 84 }, 'm1').data;
+    expect(d.metrics).toEqual([{ id: 'm1', date: '2026-12-01', kg: 72, waistCm: 84 }]);
+    expect(addMetric(d, { date: '2026-12-01', kg: 71 }, 'x').metric).toEqual({ id: 'm1', date: '2026-12-01', kg: 71, waistCm: 84 });
+    expect(addMetric(d, { date: '2026-12-01', kg: 71, waistCm: null }, 'x').metric).toEqual({ id: 'm1', date: '2026-12-01', kg: 71 });
+    expect(() => addMetric(d, { date: '2026-12-02', kg: 71, waistCm: 29 }, 'x')).toThrow(HealthDataError);
+    expect(() => addMetric(d, { date: '2026-12-02', kg: 71, waistCm: Number.NaN }, 'x')).toThrow(HealthDataError);
+  });
+
   it('số chỉnh máy: bỏ ô trống, cắt chữ dài, không còn ô nào thì quên bài', () => {
     const d = saveSetup(EMPTY_HEALTH, 'dap-dui', { ghế: ' 5 ', 'tựa lưng': '', đệm: 'x'.repeat(40) });
     expect(d.setups).toEqual([{ exercise: 'dap-dui', values: { ghế: '5', đệm: 'x'.repeat(12) } }]);

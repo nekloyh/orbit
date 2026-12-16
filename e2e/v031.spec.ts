@@ -109,13 +109,13 @@ test('D-39: mọi tab có dải trên cùng đứng yên 94pt; cuộn thì nội
   await openTab(page, 'Thống kê');
   await bandHolds(page, 'stats-scroll');
 
-  // Tracker Thói quen: Hôm nay (dải Vàng), Lịch, Thống kê, danh sách.
+  // Tracker Thói quen: Hôm nay (dải Hoàng hôn nhạt, D-129), Lịch, Thống kê, danh sách.
   await openTab(page, 'Tổng quan');
   await openTrackerSheet(page);
   await page.getByRole('dialog', { name: 'Chọn tracker' }).getByRole('button', { name: /^Thói quen/ }).click();
   await bandHolds(page, 'habit-today-scroll');
   const color = await page.getByTestId('habit-today-scroll').evaluate((el) => getComputedStyle(el).borderTopColor);
-  expect(color).toBe('rgb(255, 240, 191)');
+  expect(color).toBe(HOANG_HON);
   const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
   for (const [tab, id] of [
     ['Lịch', 'habit-calendar-scroll'],
@@ -128,6 +128,8 @@ test('D-39: mọi tab có dải trên cùng đứng yên 94pt; cuộn thì nội
 });
 
 const VANG = 'rgb(255, 240, 191)';
+/** D-129: màu trời của tracker Thói quen (Hoàng hôn nhạt), thay Trăng. */
+const HOANG_HON = 'rgb(253, 235, 220)';
 const TRANG = 'rgb(255, 255, 255)';
 /** D-69: nền đất ấm dưới khối Trăng ở các tab và khung app. */
 const NEN = 'rgb(236, 234, 228)';
@@ -143,7 +145,7 @@ async function pageColor(page: Page) {
 }
 
 /** Vùng cuộn có khối Vàng trên cùng: nền dự phòng Vàng/nền dưới, khối Vàng rồi phần nền dưới (nền đất ở các tab) phủ kín tới đáy kể cả khi nội dung ngắn. */
-async function yellowScrollerCovered(scroll: ReturnType<Page['getByTestId']>, ground = NEN) {
+async function yellowScrollerCovered(scroll: ReturnType<Page['getByTestId']>, ground = NEN, top = VANG) {
   const r = await scroll.evaluate((el) => {
     const kids = [...el.children].map((c) => ({ bg: getComputedStyle(c).backgroundColor, bottom: c.getBoundingClientRect().bottom }));
     const box = el.getBoundingClientRect();
@@ -156,7 +158,7 @@ async function yellowScrollerCovered(scroll: ReturnType<Page['getByTestId']>, gr
     };
   });
   expect(r.image).toContain('linear-gradient');
-  expect(r.first).toBe('rgb(255, 240, 191)');
+  expect(r.first).toBe(top);
   expect(r.rest).toEqual([ground]);
   expect(r.gap).toBeLessThanOrEqual(0);
 }
@@ -206,12 +208,13 @@ test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, 
   await page.getByRole('button', { name: 'Quay lại' }).last().click();
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
 
+  // D-129: Thói quen mở đầu bằng khối Hoàng hôn nhạt, thanh trạng thái theo màu đó.
   await openTrackerSheet(page);
   await page.getByRole('dialog', { name: 'Chọn tracker' }).getByRole('button', { name: /^Thói quen/ }).click();
   await expect(page.getByTestId('habit-today-scroll')).toBeVisible();
-  await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
-  await yellowScrollerCovered(page.getByTestId('habit-today-scroll'));
+  await expect.poll(() => pageColor(page)).toBe(`${HOANG_HON} #fdebdc`);
+  await yellowScrollerCovered(page.getByTestId('habit-today-scroll'), NEN, HOANG_HON);
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Lịch/ }).click();
-  await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
-  await yellowScrollerCovered(page.getByTestId('habit-calendar-scroll'));
+  await expect.poll(() => pageColor(page)).toBe(`${HOANG_HON} #fdebdc`);
+  await yellowScrollerCovered(page.getByTestId('habit-calendar-scroll'), NEN, HOANG_HON);
 });

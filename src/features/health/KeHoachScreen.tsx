@@ -68,7 +68,7 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
 
   // Chép trong cú chạm (iOS): tính lời nhắc ngay trong hàm này, không chờ gì trước writeText.
   const copyPrompt = () => copy('prompt', buildPrompt(CATALOG, { today: ui.today, knownLoads: knownLoads(health.plans, health.history) }), PROMPT_TITLE);
-  const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
+  const header = <TrackerHeader />;
 
   if (!health.ready) return <TabScroll testId="health-kehoach-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 

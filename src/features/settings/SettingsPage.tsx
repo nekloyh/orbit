@@ -7,6 +7,7 @@ import { useCategories, useSettings } from '../../app/hooks';
 import { useOnce } from '../../app/once';
 import { usePwa } from '../../app/pwa';
 import { TRACKER_NAMES, leaveHealth, useActiveTracker } from '../../app/tracker';
+import { clearTrackerStatuses } from '../../app/trackerStatus';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
 import { WIPE_PHRASE, isWipePhrase } from '../../domain/wipe';
@@ -131,6 +132,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
                   // Kho Sức khỏe đang mở giữ bản chụp trong bộ nhớ: xóa qua kho để màn hình về rỗng; bỏ cờ tracker cũ.
                   await import('../health/store').then((m) => m.healthStore.clearAll());
                   leaveHealth();
+                  clearTrackerStatuses(); // vòng nhỏ ở hàng đầu không giữ số của dữ liệu đã xóa (D-129)
                   await ensureSeed();
                   setWipe(false);
                   ui.setCard(null);

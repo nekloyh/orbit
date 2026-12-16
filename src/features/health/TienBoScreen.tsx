@@ -1,12 +1,13 @@
 /**
  * Tiến bộ của tracker Sức khỏe (D-120): số liệu từ nhật ký các buổi đã tập và cân nặng. Khối đầu: số buổi đã tập của chu kỳ,
- * độ đều theo tuần dương lịch. Dưới: chuỗi tuần đủ buổi (từ 2 tuần, v0.17.2), Cân nặng (số, thay đổi, biểu đồ), Mức tạ từng bài
- * (chạm xem từng buổi), Kỷ lục chu kỳ.
- * Mọi phép tính ở src/domain/health/progress.ts. Chưa tập xong buổi nào thì phần theo bài chỉ có lời mời.
+ * độ đều theo tuần dương lịch. Dưới: chuỗi tuần đủ buổi (từ 2 tuần, v0.17.2), Hiệp theo nhóm cơ (v0.17.7), Cân nặng (số, thay đổi,
+ * biểu đồ, vòng eo), Mức tạ từng bài (qua mọi chu kỳ, chạm xem từng buổi; bài chỉ có ở lịch cũ gập lại), Kỷ lục chu kỳ.
+ * Mọi phép tính ở src/domain/health/progress.ts, exerciseHistory.ts và muscles.ts. Chưa tập xong buổi nào thì phần theo bài chỉ có lời mời.
  */
 import { useMemo, useState } from 'react';
 import { useUI } from '../../app/ui';
 import { formatDMShort } from '../../domain/dates';
+import { exerciseHistories } from '../../domain/health/exerciseHistory';
 import { consistency, cycleHero, cycleRecords, cycleStartDate, exerciseProgress, weekStreak, weekStreakLine } from '../../domain/health/progress';
 import { Button, EmptyState, SectionTitle } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
@@ -14,6 +15,7 @@ import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { ExerciseHistorySheet } from './history/ExerciseHistorySheet';
 import { ExerciseRows } from './history/ExerciseRows';
+import { MuscleSection } from './history/MuscleSection';
 import { WeightSection } from './history/WeightSection';
 import type { HealthTabProps } from './nav';
 import { StorageNotice } from './StorageNotice';
@@ -21,12 +23,14 @@ import { HEALTH_TONE } from './tone';
 
 export function TienBoScreen({ health, goTab }: HealthTabProps) {
   const { today } = useUI();
-  const { plan, livePlan, sessions, metrics } = health;
+  const { plan, livePlan, sessions, metrics, history, liveScope } = health;
   const [viewing, setViewing] = useState<string | null>(null);
   // Lịch kèm bài kho: bài đổi từ kho có tên và đơn vị đã chọn (kg hay nấc), không hiện mã kho.
-  const list = useMemo(() => (plan ? exerciseProgress(livePlan ?? plan.plan, sessions) : []), [plan, livePlan, sessions]);
-  const records = useMemo(() => cycleRecords(list), [list]);
-  const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
+  const records = useMemo(() => (plan ? cycleRecords(exerciseProgress(livePlan ?? plan.plan, sessions)) : []), [plan, livePlan, sessions]);
+  const plans = liveScope.plans;
+  const { current: list, past } = useMemo(() => exerciseHistories(plans ?? [], plan?.id ?? null, history, today), [plans, plan, history, today]);
+  const [showPast, setShowPast] = useState(false);
+  const header = <TrackerHeader />;
 
   if (!health.ready) return <TabScroll testId="health-tienbo-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 
@@ -56,7 +60,7 @@ export function TienBoScreen({ health, goTab }: HealthTabProps) {
   const steady = consistency(sessions, plan.plan.schedule.daysPerWeek, today);
   // Chuỗi tính trên buổi của mọi lịch: đổi sang chu kỳ mới không làm đứt chuỗi.
   const streak = weekStreakLine(weekStreak(plan.plan, health.history, today, health.plans));
-  const viewed = viewing ? list.find((p) => p.exercise.id === viewing) : undefined;
+  const viewed = viewing ? [...list, ...past].find((p) => p.exercise.id === viewing) : undefined;
 
   return (
     <>
@@ -88,6 +92,7 @@ export function TienBoScreen({ health, goTab }: HealthTabProps) {
             {streak}
           </p>
         )}
+        {history.length > 0 && <MuscleSection plans={plans ?? []} planId={plan.id} history={history} />}
         <WeightSection metrics={metrics} cycleStart={cycleStartDate(plan.plan, sessions)} />
         {list.length === 0 ? (
           <div className="mt-6">
@@ -113,8 +118,21 @@ export function TienBoScreen({ health, goTab }: HealthTabProps) {
             )}
           </>
         )}
+        {past.length > 0 && (
+          <section className="mt-4 flex flex-col" data-testid="health-past">
+            <h2 className="m-0">
+              <button type="button" onClick={() => setShowPast((o) => !o)} aria-expanded={showPast} aria-controls="health-past-list" className="press flex min-h-11 w-full items-center justify-between text-left text-[13px] leading-[18px] font-semibold" data-testid="health-past-toggle">
+                Bài của chu kỳ trước ({past.length})
+                <Icon name="down" size={16} stroke={2.4} className={`text-chu-phu ${showPast ? 'rotate-180' : ''}`} />
+              </button>
+            </h2>
+            <div id="health-past-list" hidden={!showPast}>
+              <ExerciseRows list={past} onOpen={setViewing} label="Bài của chu kỳ trước" />
+            </div>
+          </section>
+        )}
       </TabScroll>
-      {viewed && <ExerciseHistorySheet progress={viewed} onClose={() => setViewing(null)} />}
+      {viewed && <ExerciseHistorySheet history={viewed} onClose={() => setViewing(null)} />}
     </>
   );
 }

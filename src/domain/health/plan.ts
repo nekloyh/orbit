@@ -1184,7 +1184,7 @@ export interface PlanDiff {
   added: Exercise[];
   /** Bài của lịch cũ không còn, theo thứ tự lịch cũ. */
   dropped: Exercise[];
-  /** Phần của `kept` nhận theo tên vì Claude đổi mã: lịch sử theo mã không tự nối, nên nói cho người dùng biết. */
+  /** Phần của `kept` nhận theo tên vì Claude đổi mã. Mức mang sang, lịch sử bài và kỷ lục đều nối theo `matchExercise`. */
   renamed: { from: Exercise; to: Exercise }[];
 }
 

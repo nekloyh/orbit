@@ -20,6 +20,7 @@ import { readLedgerRev } from '../../db/repo';
 import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
 import { DropButton, ProgressBar, Segmented } from '../../ui/controls';
+import { TrackerHeader } from '../common/TrackerHeader';
 import { FoldSection } from '../../ui/FoldSection';
 import { Icon } from '../../ui/Icon';
 import { GroupHeader, ListGroup, ListRow } from '../../ui/List';
@@ -81,24 +82,26 @@ export function StatsScreen() {
       flush
       band={
         <>
-          <header className="flex h-11 items-center justify-between">
-            <h1 className="ten-man m-0">Thống kê</h1>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => ui.push({ name: 'ask' })}
-                aria-label="Hỏi Orbit về chi tiêu"
-                className="press flex h-11 items-center gap-1 text-[15px] font-semibold text-muc"
-                data-testid="open-ask"
-              >
-                <Icon name="chat" size={20} stroke={2.2} />
-                Hỏi
-              </button>
-              <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
-                {formatMonthName(month, today)}
-              </DropButton>
-            </div>
-          </header>
+          <TrackerHeader
+            control={
+              <>
+                <button
+                  type="button"
+                  onClick={() => ui.push({ name: 'ask' })}
+                  aria-label="Hỏi Orbit về chi tiêu"
+                  className="press flex h-11 items-center gap-1 rounded-full px-1 text-[13px] leading-[18px] font-semibold text-muc"
+                  data-testid="open-ask"
+                >
+                  <Icon name="chat" size={16} stroke={2.2} />
+                  Hỏi
+                </button>
+                <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
+                  {formatMonthName(month, today)}
+                </DropButton>
+              </>
+            }
+          />
+          <h1 className="sr-only">Thống kê</h1>
           <Segmented
             className="mt-3"
             label="Loại số liệu"

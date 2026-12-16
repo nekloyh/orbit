@@ -224,7 +224,7 @@ export interface BodyMetric {
   id: string;
   date: string;
   kg: number;
-  /** Dành sẵn: vòng eo (cm). */
+  /** Vòng eo (cm), đo cùng ngày cân (v0.17.7). */
   waistCm?: number;
 }
 

@@ -5,7 +5,7 @@
  * (promoteLegacyHealthFlag) rồi bỏ cờ. Chọn tracker luôn ghi cài đặt và bỏ cờ.
  * File này nằm trong gói chính nên không nhập gì của tính năng Sức khỏe.
  */
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 import { browserStorage, type StorageLike } from '../db/healthKeys';
 import { setActiveTracker } from '../db/repo';
 import type { Settings, TrackerId } from '../domain/types';
@@ -74,6 +74,18 @@ export function useActiveTracker(): TrackerId {
   return activeTrackerOf(settings, useLegacyHealthFlag());
 }
 
+/** Tracker của vỏ đang dựng, Main đặt từ cài đặt đã đọc xong (D-129). */
+export const ShellTracker = createContext<TrackerId | null>(null);
+
+/**
+ * Tracker mà màn đang vẽ thuộc về. Trong vỏ app thì biết ngay từ lần vẽ đầu; useActiveTracker mới gắn thì chưa đọc xong cài
+ * đặt, vẽ tạm là Tài chính (hàng đầu của Thói quen sẽ nháy núm ở vòng Tài chính mỗi lần đổi tab, và lỡ lượt hiện tên).
+ */
+export function useShellTracker(): TrackerId {
+  const fromSettings = useActiveTracker();
+  return useContext(ShellTracker) ?? fromSettings;
+}
+
 /** Đang mở tracker Sức khỏe. */
 export function useHealthChosen(): boolean {
   return useActiveTracker() === 'health';
@@ -97,6 +109,37 @@ export async function promoteLegacyHealthFlag(storage: StorageLike | null = brow
 /** Bỏ cờ Sức khỏe cũ (Xóa toàn bộ dữ liệu: cài đặt cũng bị xóa nên về Tài chính). */
 export function leaveHealth(storage: StorageLike | null = browserStorage()): void {
   dropFlag(storage);
+}
+
+/** Thời gian tên tracker vừa mở hiện cạnh ba vòng nhỏ (D-129). */
+export const SWITCH_NAME_MS = 1200;
+
+/**
+ * Lần đổi tracker bằng vòng nhỏ đang chờ hiện tên. `until` bắt đầu đếm khi hàng đầu của tracker mới vẽ lần đầu (gói Thói quen,
+ * Sức khỏe có thể tải mất một lúc), không phải lúc chạm.
+ */
+let pendingName: { to: TrackerId; until: number | null } | null = null;
+
+/** Chạm vòng nhỏ của tracker `to`: hàng đầu của tracker đó hiện tên nó. */
+export function markTrackerSwitch(to: TrackerId | null): void {
+  pendingName = to ? { to, until: null } : null;
+}
+
+/**
+ * Hàng đầu của tracker `id` hỏi còn hiện tên bao lâu (ms, 0 là không hiện). Lần hỏi đầu sau markTrackerSwitch bắt đầu đếm;
+ * hỏi lại (đổi tab trong lúc tên còn hiện, StrictMode vẽ hai lần) trả phần còn lại.
+ */
+export function trackerNameLeft(id: TrackerId, now = Date.now()): number {
+  if (!pendingName || pendingName.to !== id) return 0;
+  pendingName.until ??= now + SWITCH_NAME_MS;
+  const left = pendingName.until - now;
+  if (left <= 0) pendingName = null;
+  return Math.max(0, left);
+}
+
+/** Tên của tracker `id` đã tan: bỏ dấu, các hàng đầu vẽ sau đó (đổi tab) không hiện lại, kể cả khi đồng hồ đứng (test). */
+export function endTrackerName(id: TrackerId): void {
+  if (pendingName?.to === id) pendingName = null;
 }
 
 /** Đổi tracker: ghi cài đặt (hỏng thì ném, nơi gọi báo "Chưa lưu được" và giữ tracker cũ), rồi bỏ cờ cũ nếu còn. */

@@ -16,6 +16,7 @@ import { walletName } from '../../domain/wallets';
 import { amountSize } from '../../ui/AmountField';
 import { setFixedSettled } from '../../db/repo';
 import { Button, DropButton, EmptyState } from '../../ui/controls';
+import { TrackerHeader } from '../common/TrackerHeader';
 import { FoldSection } from '../../ui/FoldSection';
 import { Icon, type IconName } from '../../ui/Icon';
 import { ListGroup, ListRow, type RowContent } from '../../ui/List';
@@ -42,12 +43,14 @@ export function BudgetScreen() {
       flush
       band={
         <>
-          <header className="flex h-11 items-center justify-between">
-            <h1 className="ten-man m-0">Ngân sách</h1>
-            <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
-              {formatMonthName(month, today)}
-            </DropButton>
-          </header>
+          <TrackerHeader
+            control={
+              <DropButton label={`Chọn tháng, đang xem tháng ${monthNo}`} onClick={() => ui.openSheet({ name: 'month', current: month })}>
+                {formatMonthName(month, today)}
+              </DropButton>
+            }
+          />
+          <h1 className="sr-only">Ngân sách</h1>
           <RealMoney />
         </>
       }

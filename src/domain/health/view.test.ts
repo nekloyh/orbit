@@ -16,7 +16,9 @@ import {
   formatDayLabel,
   formatKg,
   initialOf,
+  formatMetric,
   kgError,
+  waistError,
   nextTrainingDate,
   painAlertText,
   painChipLabel,
@@ -89,6 +91,14 @@ describe('cân nặng gõ tay', () => {
     expect(kgError('abc')).toBe('Chỉ gõ số, ví dụ 72,5.');
     expect(kgError('19,9')).toBe('Cân nặng từ 20 đến 300 kg.');
     expect(kgError('300')).toBeNull();
+    // Vòng eo không bắt buộc: để trống không phải lỗi.
+    expect(waistError('  ')).toBeNull();
+    expect(waistError('83,5')).toBeNull();
+    expect(waistError('tám tư')).toBe('Chỉ gõ số, ví dụ 84.');
+    expect(waistError('12')).toBe('Vòng eo từ 30 đến 250 cm.');
+    expect(formatMetric({ kg: 72.4 })).toBe('72,4 kg');
+    expect(formatMetric({ kg: 72.4, waistCm: 83.5 })).toBe('72,4 kg · 83,5 cm');
+    expect(formatMetric({ kg: 71.25, waistCm: 83.25 })).toBe('71,25 kg · 83,25 cm');
     expect(formatKg(72.5)).toBe('72,5 kg');
     expect(formatKg(72)).toBe('72 kg');
   });

@@ -109,7 +109,8 @@ test('F-07/F-24: khoản thu, hoàn tiền; tổng chi trừ hoàn tiền', asyn
   await expect(page.getByTestId('toast')).toContainText('Hoàn tiền Mua sắm');
   await record(page, '15KK', 'Lương', { side: 'Thu nhập' });
   await expect(page.getByTestId('overview-left')).toHaveText('14.700.000');
-  await expect(page.getByTestId('overview-sub')).toHaveText('Đã chi 300.000 trong 15.000.000 ₫ thu nhập');
+  // D-129: tháng chưa có kế hoạch thì dòng dưới số nói thiếu kế hoạch (tổng chi, thu ở tab Thống kê ngay dưới).
+  await expect(page.getByTestId('overview-sub')).toHaveText('Chưa có kế hoạch tháng');
   await openTab(page, 'Thống kê');
   await expect(page.getByTestId('stats-total')).toHaveText('300.000');
   await page.getByRole('radio', { name: 'Thu nhập' }).click();

@@ -3,7 +3,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { StorageLike } from '../db/healthKeys';
 import { ensureSeed, getSettings, wipeAllData } from '../db/repo';
 import { db } from '../db/schema';
-import { LEGACY_HEALTH_FLAG, activeTrackerOf, chooseTracker, leaveHealth, promoteLegacyHealthFlag } from './tracker';
+import {
+  LEGACY_HEALTH_FLAG,
+  SWITCH_NAME_MS,
+  activeTrackerOf,
+  chooseTracker,
+  endTrackerName,
+  leaveHealth,
+  markTrackerSwitch,
+  promoteLegacyHealthFlag,
+  trackerNameLeft,
+} from './tracker';
 
 /** localStorage giả; `log` ghi lại thứ tự lần xóa cờ so với cài đặt lúc đó. */
 class FakeStorage implements StorageLike {
@@ -91,5 +101,32 @@ describe('M-32: lựa chọn Sức khỏe chuyển từ cờ localStorage vào c
     await ensureSeed();
     expect(activeTrackerOf(await getSettings(), false)).toBe('finance');
     expect(storage.map.size).toBe(0);
+  });
+});
+
+describe('Tên tracker vừa mở bằng vòng nhỏ (D-129)', () => {
+  it('đếm 1,2 giây từ lúc hàng đầu của tracker mới hỏi lần đầu; hỏi lại trả phần còn lại; hết giờ thì thôi', () => {
+    markTrackerSwitch('habits');
+    expect(trackerNameLeft('finance', 1_000)).toBe(0);
+    expect(trackerNameLeft('habits', 5_000)).toBe(SWITCH_NAME_MS);
+    expect(trackerNameLeft('habits', 5_400)).toBe(SWITCH_NAME_MS - 400);
+    expect(trackerNameLeft('habits', 5_000 + SWITCH_NAME_MS)).toBe(0);
+    // Đã hết: lần mở sau (không chạm vòng) không hiện lại.
+    expect(trackerNameLeft('habits', 5_100)).toBe(0);
+  });
+
+  it('đổi không thành (ghi cài đặt hỏng): bỏ lượt chờ', () => {
+    markTrackerSwitch('health');
+    markTrackerSwitch(null);
+    expect(trackerNameLeft('health', 1_000)).toBe(0);
+  });
+
+  it('tên đã tan (hết giờ ở hàng đầu): không hiện lại dù đồng hồ đứng yên; chỉ bỏ lượt của đúng tracker', () => {
+    markTrackerSwitch('habits');
+    expect(trackerNameLeft('habits', 1_000)).toBe(SWITCH_NAME_MS);
+    endTrackerName('health');
+    expect(trackerNameLeft('habits', 1_000)).toBe(SWITCH_NAME_MS);
+    endTrackerName('habits');
+    expect(trackerNameLeft('habits', 1_000)).toBe(0);
   });
 });

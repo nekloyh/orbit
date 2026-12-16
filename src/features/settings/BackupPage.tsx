@@ -10,6 +10,7 @@
 import { Component, type ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { type ShareRoute, shareOrDownload, shareRoute } from '../../app/files';
 import { useSettings } from '../../app/hooks';
+import { clearTrackerStatuses } from '../../app/trackerStatus';
 import { useUI } from '../../app/ui';
 import { formatDMY, toISODate } from '../../domain/dates';
 import { transactionsToCSV } from '../../domain/exportFormats';
@@ -217,6 +218,8 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
     try {
       const before = await importBackup(pending.checked);
       await ensureSeed();
+      // Vòng nhỏ ở hàng đầu (D-129): số cũ không còn đúng; tracker đang mở ghi lại ngay, hai tracker kia trống tới lần mở sau.
+      clearTrackerStatuses();
       // Màn chào (chưa có dữ liệu) không cần Hoàn tác; bản chụp của lần khôi phục trước đó (nếu có) vẫn giữ.
       if (pending.undoable) setLastRestore({ before, at: Date.now(), keepHealth: pending.checked.noHealth, restored: pending.checked.file.data });
       setPending(null);
@@ -263,12 +266,14 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
       const { keepHealth } = last;
       const replaced = await undoImport(last.before, { keepHealth });
       await ensureSeed();
+      clearTrackerStatuses();
       setLastRestore(null);
       showToast({
         text: 'Đã trở lại dữ liệu trước khi khôi phục',
         undo: async () => {
           const before = await undoImport(replaced, { keepHealth });
           await ensureSeed();
+          clearTrackerStatuses();
           setLastRestore({ before, at: last.at, keepHealth, restored: replaced.data });
           refresh();
         },

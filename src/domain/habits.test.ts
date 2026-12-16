@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   currentStreak,
+  dayCounts,
   dayRatio,
+  habitsLine,
   habitCalendar,
   habitMonthStats,
   habitWeekRows,
@@ -253,5 +255,38 @@ describe('Rà soát Sprint 14', () => {
     for (let d = '2026-11-01'; d <= '2026-11-30'; d = addDays(d, 1)) l.push(...logs('h', [d]));
     expect(habitMonthStats([h], l, '2026-10', '2026-12-01')[0]!.longest).toEqual({ value: 3, unit: 'ngày' });
     expect(habitMonthStats([habit({ id: 'x', startDate: '2026-11-15' })], [], '2026-10', '2026-12-01')).toEqual([]);
+  });
+});
+
+describe('Số của màn Hôm nay (dayCounts, D-129)', () => {
+  // 2026-12-02 là thứ Tư; tuần từ thứ Hai 30/11.
+  const read = habit({ id: 'read' });
+  const gym = habit({ id: 'gym', perWeek: 3 });
+  const old = habit({ id: 'old', archived: true, archivedAt: '2026-12-02' });
+
+  it('đếm thói quen đang theo dõi và thói quen đã ẩn còn tính vào ngày đó', () => {
+    const l = [...logs('read', ['2026-12-01'])];
+    expect(dayCounts([read, gym, old], l, '2026-12-01')).toMatchObject({ done: 1, total: 3 });
+    // Ẩn từ 2/12: hôm đó không còn tính.
+    expect(dayCounts([read, gym, old], l, '2026-12-02')).toMatchObject({ done: 0, total: 2 });
+  });
+
+  it('thói quen N ngày/tuần đã đủ tuần thì hôm nay tính là xong (như lịch)', () => {
+    const l = logs('gym', ['2026-11-30', '2026-12-01', '2026-12-02']);
+    const r = dayCounts([read, gym], l, '2026-12-03');
+    expect([r.done, r.total, r.active.map((h) => h.id)]).toEqual([1, 2, ['read', 'gym']]);
+  });
+
+  it('chưa có thói quen nào: 0 trên 0', () => {
+    expect(dayCounts([], [], '2026-12-02')).toMatchObject({ done: 0, total: 0 });
+  });
+});
+
+describe('habitsLine: dòng của vòng nhỏ, cùng cho HabitShell và lượt tính lúc rảnh (D-129)', () => {
+  it('số đã đạt trên số thói quen của hôm nay; còn việc thì báo', () => {
+    const l = logs('read', ['2026-12-01']);
+    expect(habitsLine([habit({ id: 'read' }), habit({ id: 'walk' })], l, '2026-12-01')).toEqual({ day: '2026-12-01', share: 0.5, count: [1, 2], alert: 'habit' });
+    expect(habitsLine([habit({ id: 'read' })], l, '2026-12-01')).toMatchObject({ count: [1, 1], alert: null });
+    expect(habitsLine([], [], '2026-12-01')).toMatchObject({ count: [0, 0], alert: null });
   });
 });

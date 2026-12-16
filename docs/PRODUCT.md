@@ -33,9 +33,11 @@ Tài liệu này thay cho SPEC-v0.1 đến SPEC-v0.10, PLAN.md và SPRINTS.md. C
 
 Bốn tab và nút Ghi ở giữa thanh tab: Tổng quan, Giao dịch, Ghi, Thống kê, Ngân sách.
 
+Hàng đầu chung của mọi tab ở cả ba tracker (D-129): bên trái ba vòng nhỏ trong một rãnh lõm, mỗi vòng một tracker (Tài chính: phần tiền để tiêu đã tiêu; Thói quen: số đã tích hôm nay; Sức khỏe: số buổi đã tập của chu kỳ). Chạm một vòng là sang tracker đó. Vòng của tracker đang đóng có chấm báo khi tracker đó còn việc hôm nay (tiêu nhanh hơn ngày, đã vượt, khoản cố định tới hạn hôm nay; thói quen chưa tích; buổi tập chưa tập). Bên phải: điều khiển của màn (tên tháng) và nút tài khoản mở Cài đặt. Mỗi tracker ghi một dòng trạng thái vào localStorage (`orbit.status.*`), dòng của ngày khác coi như trống (`src/domain/trackerStatus.ts`); dòng Thói quen, Sức khỏe còn thiếu cho hôm nay thì vỏ app tính lúc rảnh từ IndexedDB bằng gói tải sau (`src/app/statusRefresh.ts`), nên vòng có số mà không phải mở tracker.
+
 | Màn | Nội dung |
 |---|---|
-| Tổng quan | Vòng quỹ đạo với số "Còn để tiêu"; một dòng về hôm nay (chạm vòng đổi sang câu dự báo cuối tháng); dải tuần, chạm tên tháng mở lịch cả tháng; danh sách của ngày đang chọn; "Cần làm". Bánh răng mở Cài đặt. |
+| Tổng quan | Vòng quỹ đạo với số "Còn để tiêu"; một dòng về hôm nay (chạm vòng đổi sang câu dự báo cuối tháng); dải tuần, chạm tên tháng ở hàng đầu mở lịch cả tháng; danh sách của ngày đang chọn; "Cần làm". Tháng chưa có kế hoạch: số là thu trừ chi, màu Đêm (không đỏ), câu dưới "Chưa có kế hoạch tháng". |
 | Ghi | Số tiền, loại (Chi · Thu · Chuyển ví · Quỹ · Vay nợ), ngày, ví, ghi chú; năm núm danh mục (bốn hay dùng và "Tất cả"); bàn phím số; một nút Lưu. Đã có số tiền mà nút Lưu còn xám thì dòng chữ ngay trên nút nói thiếu gì: chọn danh mục, chọn quỹ, chọn người, chọn ví nhận, hay chỗ tạo quỹ, thêm ví (`src/domain/addSave.ts`). Danh mục vừa thêm từ bảng "Tất cả" được chọn sẵn. Có key AI: lúc chưa gõ số, chỗ nút Lưu là nút Nói, bên trái là núm Ảnh, góc trên là "Gõ câu". Một khoản thì điền vào màn Ghi; từ hai khoản thì mở trang Kiểm tra (vuốt trái để xóa một khoản, có Hoàn tác). Sửa giao dịch dùng chính màn này. |
 | Giao dịch | Danh sách theo ngày, tìm và lọc, vuốt để nhân bản hoặc xóa. Ô tìm đang mở thì Quay lại của Android đóng ô tìm trước. Khoản gắn khoản vay hay lần chia không nhân bản được. Xóa khoản của lần chia là xóa cả lần chia; xóa khoản gốc của khoản vay là xóa cả khoản vay cùng mọi lần trả. Hai việc này hỏi lại, nêu số giao dịch sẽ xóa, có Hoàn tác (`src/domain/txLinks.ts`). |
 | Thống kê | Cột sáu tháng, chi theo danh mục (chạm mở Giao dịch đã lọc), Hỏi Orbit, Nhìn lại, Kỷ lục. Nhìn lại có hai hàng: "Tuần trước" (khoảng ngày, kèm "trong kế hoạch" hay "vượt kế hoạch" khi trang Tuần so với kế hoạch; mở trang Tuần) và "Tháng trước" (mở Tổng kết tháng). Kỳ kết thúc trước ngày bắt đầu dùng thì không có hàng đó (`src/domain/lookBack.ts`). |
@@ -43,9 +45,9 @@ Bốn tab và nút Ghi ở giữa thanh tab: Tổng quan, Giao dịch, Ghi, Th�
 | Trang chồng | Cài đặt, AI, Sao lưu, Kiểm tra thiết bị, Ví, Quỹ, Vay nợ, Chia tiền, Kế hoạch tháng, Tổng kết, Khoản định kỳ. Vay nợ có "+ Khoản vay" (mở màn Ghi ở loại Vay nợ ngay trên trang) và hàng "Chia tiền" luôn ở đầu danh sách: số người còn khoản chia và số ròng như trang Chia tiền (`splitRowText`), chưa chia lần nào thì chỉ cách ghi. |
 | Khoảnh khắc | Màn chào bốn bước; Hết vòng ở lần mở đầu của tháng mới. |
 
-Tracker thứ hai là Thói quen (Hôm nay, Lịch, Thống kê, danh sách), đổi ở Cài đặt. Dữ liệu hai tracker độc lập.
+Tracker thứ hai là Thói quen (Hôm nay, Lịch, Thống kê, danh sách), đổi bằng vòng nhỏ ở hàng đầu hoặc dòng Tracker trong Cài đặt. Dữ liệu các tracker độc lập. Màu trời Hoàng hôn nhạt, không dùng Trăng, Nắng (D-129).
 
-Tracker thứ ba là Sức khỏe (v0.17, D-120): Hôm nay, Lịch, Tiến bộ, Kế hoạch, nút + ghi cân nặng. Lịch tập do Claude web soạn từ lời nhắc mẫu của app, nhập bằng cách dán; màn Đang tập mỗi bài một màn, số lần điền sẵn theo buổi trước (xám là gợi ý, đen là đã ghi, −/+ ở hiệp hiện tại); năm luật tự chỉnh buổi sau, mỗi thay đổi một dòng lý do, kèm luật bước lớn và thẻ đau lặp lại. Hôm nay có ba trạng thái Bắt đầu, Đã xong, Nghỉ (v0.17.2, D-123). Hết chu kỳ thì chép nhật ký cho Claude qua một bảng ba câu hỏi; giữa chu kỳ thì "Nhờ Claude sửa lịch". Màu riêng Cực quang. Chi tiết ở SPEC-v0.14 mục 6.2; dữ liệu nằm trong Dexie và trong file sao lưu từ v0.17.5 (D-126). Từ v0.17.6 (D-127) màn Đang tập cho thêm bớt hiệp, nhớ giờ nghỉ và ghi chú theo bài, báo kỷ lục khi tích, đổi sang bài bất kỳ trong kho; buổi đã lưu sửa được bằng chính màn đó.
+Tracker thứ ba là Sức khỏe (v0.17, D-120): Hôm nay, Lịch, Tiến bộ, Kế hoạch, nút + ghi cân nặng. Lịch tập do Claude web soạn từ lời nhắc mẫu của app, nhập bằng cách dán; màn Đang tập mỗi bài một màn, số lần điền sẵn theo buổi trước (xám là gợi ý, đen là đã ghi, −/+ ở hiệp hiện tại); năm luật tự chỉnh buổi sau, mỗi thay đổi một dòng lý do, kèm luật bước lớn và thẻ đau lặp lại. Hôm nay có ba trạng thái Bắt đầu, Đã xong, Nghỉ (v0.17.2, D-123). Hết chu kỳ thì chép nhật ký cho Claude qua một bảng ba câu hỏi; giữa chu kỳ thì "Nhờ Claude sửa lịch". Màu riêng Cực quang. Chi tiết ở SPEC-v0.14 mục 6.2; dữ liệu nằm trong Dexie và trong file sao lưu từ v0.17.5 (D-126). Từ v0.17.6 (D-127) màn Đang tập cho thêm bớt hiệp, nhớ giờ nghỉ và ghi chú theo bài, báo kỷ lục khi tích, đổi sang bài bất kỳ trong kho; buổi đã lưu sửa được bằng chính màn đó. Từ v0.17.7 (D-128) Tiến bộ có "Hiệp theo nhóm cơ" của tuần này và tuần trước (chấm đặc là hiệp đã tập, vòng rỗng là hiệp lịch còn lại), mức tạ và từng buổi của mỗi bài nối qua mọi chu kỳ (mở được cả từ ⋯ lúc đang tập), và vòng eo ghi cùng cân nặng.
 
 ## 4. Mã tính năng
 
@@ -192,7 +194,8 @@ Token màu, cỡ chữ và lớp dùng chung ở `src/index.css`; màu dải tr�
 | Màu | Hex | Nghĩa |
 |---|---|---|
 | Đêm | #17172B | Chữ, nút chính, ô hôm nay |
-| Trăng | #FFF0BF | Khối đầu mỗi màn |
+| Trăng | #FFF0BF | Khối đầu mỗi màn của Tài chính |
+| Hoàng hôn nhạt | #FDEBDC | Khối đầu mỗi màn của Thói quen (D-129); Sức khỏe dùng Cực quang nền #E3F4EC |
 | Nắng | #F2C94C | Tiền đã tiêu đang ổn, nút Ghi |
 | Hoàng hôn | #F28A1C | Tiêu nhanh hơn ngày |
 | Sao Hỏa | #B33029 | Vượt, xóa |
@@ -210,12 +213,12 @@ Token màu, cỡ chữ và lớp dùng chung ở `src/index.css`; màu dải tr�
 ## 9. Kiểm thử
 
 - Unit (Vitest) cho `src/domain`, `src/db`, `src/ai` và các cổng tĩnh trong `src/ui`.
-- e2e (Playwright): WebKit giả lập iPhone 12 mini chạy cả bộ; Chromium 412 × 774 chạy `e2e/android.spec.ts`.
+- e2e (Playwright): WebKit giả lập iPhone 12 mini chạy cả bộ; Chromium 412 × 774 chạy `e2e/android.spec.ts`, `e2e/a11y.spec.ts`, `e2e/hang-dau.spec.ts` và các file `e2e/suc-khoe*.spec.ts`.
 - Benchmark tách câu ở `bench/tach-cau`, chạy cùng `pnpm test`, đáp án do model viết và model khác soát (D-99), chưa có người soát. `bo-1`, `bo-2`, `bo-3` (445 câu) đã dùng để chỉnh luật: ngưỡng đúng trên 95% câu, sai ngầm không quá 1%. `bo-5` (188 câu, v0.16.3) là câu của đợt soát 05/12/2026 và câu về "chục", nhân, đơn giá, khoảng ngày, chiều thu/chi. `bo-6` (139 câu, v0.16.3) là bộ niêm phong cũ đã mở thành bộ chỉnh, thêm câu biếu, tặng, mừng, lì xì theo chiều ai đưa tiền cho ai; ngưỡng đúng trên 97,5%. `bo-7` (176 câu, v0.16.3) là bộ niêm phong vòng 2 (150 câu, người không đọc mã viết; đo lần đầu 92,0% câu đúng, 1,6% khoản sai ngầm) đã mở thành bộ chỉnh, không đổi đáp án nào, thêm 26 câu cùng các lớp lỗi đã sửa; ngưỡng đúng trên 99%, sai ngầm không quá 0,5%. Mọi file `*-niem-phong.jsonl` là bộ niêm phong, bộ chấm tự nhận: không được dùng để chỉnh luật và là con số báo cáo. `bo-4-niem-phong` (100 câu): 91% câu đúng, 2,5% sai ngầm (D-100); sau v0.16.3: 96%, 0,8%.
 - Bộ câu hỏi Hỏi Orbit ở `bench/hoi-dap`, chạy cùng `pnpm test`: mỗi file `<tên>.json` có dữ liệu sao lưu, ngày hôm nay và câu hỏi có đáp án; bộ chấm nạp dữ liệu như trang Hỏi Orbit, trả lời trên máy, xếp mỗi câu vào đúng, chưa hiểu, sai chắc nịch. Cổng: không có câu sai chắc nịch ở mọi bộ; `bo-1` (211 câu trên 3 tháng dữ liệu, đáp án tính bằng script Python độc lập `tao-bo-1.py`) đúng từ 92,8%; `bo-2` (155 câu, bộ niêm phong cũ do người không đọc mã viết, mở thành bộ chỉnh ở v0.16.3) đúng 100%; `bo-3` (165 câu: 150 câu của bộ niêm phong vòng 2, đo lần đầu đúng 94,7%, sai chắc nịch 2,7%, cộng 15 câu cùng các lớp lỗi đã sửa) đúng 100%. Không bộ nào được trả số 0 của một danh mục mà câu không nêu rõ (`zeroForUnnamedCategory`). File có `niem-phong` trong tên chỉ in số câu.
 - Cổng hiệu năng (D-103): `e2e/perf.spec.ts` đếm số dòng đọc từ IndexedDB lúc mở và lúc lưu ở hai lịch sử dài ngắn khác nhau; `pnpm build` hỏng khi JavaScript khởi đầu vượt 160 kB gzip; `pnpm perf` in bảng số đo.
 - `pnpm lint` (ESLint: typescript-eslint và quy tắc hook của React, không lỗi, không cảnh báo) chạy đầu `pnpm gate` và trong CI.
-- So ảnh chụp (D-116): `e2e/anh-chup.spec.ts` chụp 10 màn trên iPhone 12 mini và 3 màn trên Galaxy S9+ với dữ liệu và giờ cố định, rồi so với ảnh mẫu ở `e2e/anh-mau/`. Bộ này chạy trong container Playwright chính thức (`pnpm e2e:screens`), vì máy dev khác font. Ngưỡng: lệch màu 0,04, tối đa 0,1% điểm ảnh. Đổi giao diện có chủ ý thì chạy `pnpm e2e:screens:update`, xem từng ảnh đổi rồi mới commit.
+- So ảnh chụp (D-116): `e2e/anh-chup.spec.ts` chụp 18 màn: 15 trên iPhone 12 mini (gồm bốn màn Sức khỏe và Hôm nay của Thói quen) và 3 trên Galaxy S9+ với dữ liệu và giờ cố định, rồi so với ảnh mẫu ở `e2e/anh-mau/`. Bộ này chạy trong container Playwright chính thức (`pnpm e2e:screens`), vì máy dev khác font. Ngưỡng: lệch màu 0,04, tối đa 0,1% điểm ảnh. Đổi giao diện có chủ ý thì chạy `pnpm e2e:screens:update`, xem từng ảnh đổi rồi mới commit.
 - `pnpm gate` = lint, unit, build, e2e lặp hai lần, so ảnh chụp. Máy đang tải nặng thì các ca e2e dài có thể hết giờ; chạy lại với ít luồng hơn trước khi kết luận là lỗi.
 - Đổi schema: tăng version Dexie, thêm bước nâng cấp file sao lưu, thêm file mẫu của version cũ vào test.
 

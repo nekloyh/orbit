@@ -12,6 +12,7 @@
  */
 import { formatLoad, logGoal, type Goal } from './engine';
 import { libraryExercise } from './library';
+import { matchExercise } from './plan';
 import { historyBefore, isEngineDropped } from './sessionView';
 import type { ExerciseLog, LoadUnit, MachineSetup, Plan, Session, SetLog } from './types';
 
@@ -55,7 +56,7 @@ function nameIn(plan: Plan, exId: string): string {
 }
 
 /** Buổi đã xong, mỗi (lịch, thứ tự) một bản: trùng thì bản bắt đầu sau thắng, rồi id lớn hơn (như engine.ts). Thứ tự hỏng bị bỏ. */
-function latestCopies(sessions: readonly Session[]): Session[] {
+export function latestCopies(sessions: readonly Session[]): Session[] {
   const byKey = new Map<string, Session>();
   const start = (s: Session): number => (Number.isFinite(s.startedAt) ? s.startedAt : -Infinity);
   for (const s of sessions) {
@@ -72,6 +73,8 @@ function latestCopies(sessions: readonly Session[]): Session[] {
  * bài trong lịch của buổi đó đúng là `unit`, và dòng lịch hôm đó cùng kiểu `timed`. Lịch của buổi tra trong `plans` (lịch đã lưu);
  * không có lịch, không tìm được dòng lịch, hay hiệp không ghi mức (bài có tạ) thì bỏ qua. `before`: lịch sử trước buổi đang xét,
  * thường là `historyBefore(history, session)` của sessionView.ts. `setups`: số chỉnh máy, để biết đơn vị của bài lấy từ kho.
+ * `own`: lịch của buổi đang xét; có thì ở lịch khác bài được nhận theo `matchExercise` (Claude đổi mã mà giữ tên vẫn là một bài,
+ * như mức mang sang của engine.ts), không thì theo đúng mã.
  */
 export function recordBase(
   exId: string,
@@ -80,8 +83,9 @@ export function recordBase(
   before: readonly Session[],
   plans: readonly { id: string; plan: Plan }[],
   setups: readonly MachineSetup[],
+  own?: Plan,
 ): RecordBase {
-  return baseFrom(exId, unit, timed, latestCopies(before), plansById(plans), setups);
+  return baseFrom(exId, unit, timed, latestCopies(before), plansById(plans), setups, own);
 }
 
 function plansById(plans: readonly { id: string; plan: Plan }[]): Map<string, Plan> {
@@ -91,17 +95,21 @@ function plansById(plans: readonly { id: string; plan: Plan }[]): Map<string, Pl
 }
 
 /** Như `recordBase`, với các buổi đã lọc sẵn (`latestCopies`) và lịch đã tra sẵn theo id: `sessionRecords` dựng một lần cho cả buổi. */
-function baseFrom(exId: string, unit: LoadUnit, timed: boolean, copies: readonly Session[], byId: ReadonlyMap<string, Plan>, setups: readonly MachineSetup[]): RecordBase {
+function baseFrom(exId: string, unit: LoadUnit, timed: boolean, copies: readonly Session[], byId: ReadonlyMap<string, Plan>, setups: readonly MachineSetup[], own?: Plan): RecordBase {
   const out: RecordBase = { unit, timed, sets: [] };
+  const ex = own?.exercises.find((e) => e.id === exId);
+  const idIn = new Map<string, string>();
   for (const s of copies) {
     const plan = byId.get(s.planId);
     if (!plan) continue;
+    let id = idIn.get(s.planId);
+    if (id === undefined) idIn.set(s.planId, (id = (own && ex && matchExercise(ex, own, plan)?.id) ?? exId));
     let u: LoadUnit | null | undefined;
     s.exercises.forEach((log, i) => {
-      if (log?.exercise !== exId) return;
+      if (log?.exercise !== id) return;
       const sets = recordSets(log);
       if (sets.length === 0) return;
-      if (u === undefined) u = unitIn(plan, exId, setups);
+      if (u === undefined) u = unitIn(plan, log.exercise, setups);
       if (u !== unit) return;
       const g = logGoal(plan, s, i);
       if (!g || isTimed(g) !== timed) return;
@@ -233,7 +241,7 @@ export function sessionRecords(
     if (!base) {
       copies ??= latestCopies(historyBefore(history, session));
       byId ??= plansById(plans);
-      base = baseFrom(log.exercise, unit, timed, copies, byId, setups);
+      base = baseFrom(log.exercise, unit, timed, copies, byId, setups, plan);
       bases.set(key, base);
     }
     const hit = recordIndex(log, goal, base);

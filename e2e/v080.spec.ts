@@ -17,10 +17,12 @@ test('D-70: Tổng quan — vòng lớn phẳng, số ở giữa vòng, một d�
   await page.getByTestId('plan-save').click();
   await (await onboardingStep(page, 'onboarding-start')).click();
 
-  // Khối Trăng: tên tháng, bánh răng, vòng tràn bề ngang với số ở giữa (không ₫), một dòng về hôm nay.
+  // Khối Trăng: hàng đầu chung (D-129: ba vòng nhỏ, tên tháng, nút tài khoản), vòng tràn bề ngang với số ở giữa (không ₫),
+  // một dòng về hôm nay.
   const month = page.getByRole('button', { name: 'Tháng 12', exact: true });
   await expect(month).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('button', { name: 'Tài khoản và cài đặt' }).locator('svg[data-icon="gear"]')).toHaveCount(1);
+  await expect(page.getByTestId('overview-scroll').getByRole('group', { name: 'Đổi tracker, đang chọn Tài chính' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tài khoản và cài đặt' })).toBeVisible();
   const left = page.getByTestId('overview-left');
   await expect(left).toHaveText('4.200.000');
   await expect(left).toHaveCSS('font-size', '64px');

@@ -10,16 +10,17 @@ const H = 28;
 const PAD = 4;
 export const SPARK_MAX = 12;
 
-/** Toạ độ các chấm (cũ trước), tách khỏi React để thử được. */
-export function sparkPoints(values: readonly number[]): { x: number; y: number }[] {
-  const v = values.slice(-SPARK_MAX);
+/** Toạ độ các chấm (cũ trước), tách khỏi React để thử được. `box`: khung vẽ, mặc định cỡ của đường nhỏ ở danh sách bài. */
+export function sparkPoints(values: readonly number[], box = { w: W, h: H, pad: PAD, max: SPARK_MAX }): { x: number; y: number }[] {
+  const { w, h, pad } = box;
+  const v = values.slice(-box.max);
   if (v.length === 0) return [];
   const min = Math.min(...v);
   const max = Math.max(...v);
-  const step = v.length > 1 ? (W - 2 * PAD) / (v.length - 1) : 0;
+  const step = v.length > 1 ? (w - 2 * pad) / (v.length - 1) : 0;
   // Mọi buổi bằng nhau thì nằm một hàng giữa, không kéo giãn vô nghĩa.
-  const y = (n: number) => (max === min ? H / 2 : PAD + ((max - n) / (max - min)) * (H - 2 * PAD));
-  return v.map((n, i) => ({ x: v.length > 1 ? PAD + i * step : W - PAD, y: y(n) }));
+  const y = (n: number) => (max === min ? h / 2 : pad + ((max - n) / (max - min)) * (h - 2 * pad));
+  return v.map((n, i) => ({ x: v.length > 1 ? pad + i * step : w - pad, y: y(n) }));
 }
 
 export function Sparkline({ values, label }: { values: readonly number[]; label: string }) {

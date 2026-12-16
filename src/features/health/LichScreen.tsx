@@ -24,7 +24,7 @@ export function LichScreen({ health, goTab }: HealthTabProps) {
   const [viewing, setViewing] = useState<string | null>(null);
   const weeks = useMemo(() => (plan ? buildWeeks(plan.plan, sessions) : []), [plan, sessions]);
   const hero = useMemo(() => (plan ? cycleHero(plan.plan, sessions) : null), [plan, sessions]);
-  const header = <TrackerHeader name="Sức khỏe" tone="cuc-quang" />;
+  const header = <TrackerHeader />;
 
   if (!health.ready) return <TabScroll testId="health-lich-scroll" tone={HEALTH_TONE} band={header}>{null}</TabScroll>;
 

@@ -1,16 +1,9 @@
 /** v0.3 tracker Thói quen: H-01 chọn tracker, H-02 thói quen, H-03 Hôm nay, H-04 chuỗi, H-05 lịch, H-06 thống kê, H-07 gợi ý trên máy. */
 import type { Page } from '@playwright/test';
-import { expect, fab, finishOnboarding, openTab, openTrackerSheet, record, test } from './fixtures';
+import { expect, fab, finishOnboarding, openTab, openTrackerSheet, record, switchTracker, test, trackerRings } from './fixtures';
 
 const VH = 812;
 const TOP = 50 + 44;
-
-async function switchTracker(page: Page, name: 'Thói quen' | 'Tài chính') {
-  await openTrackerSheet(page);
-  const sheet = page.getByRole('dialog', { name: 'Chọn tracker' });
-  await sheet.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-  await expect(sheet).toHaveCount(0);
-}
 
 async function addHabit(page: Page, name: string, perWeek?: number) {
   await page.getByTestId('fab-habit').click();
@@ -41,7 +34,7 @@ test('H-01: chọn tracker Thói quen, nhớ khi mở lại app, quay lại Tài
   await expect(page.getByTestId('habit-today-count')).toHaveText('0/0');
   await expect(page.getByRole('heading', { name: 'Chưa có thói quen' })).toBeVisible();
   await expect(fab(page)).toHaveCount(0);
-  const top = (await page.getByRole('button', { name: /^Đổi tracker, đang chọn Thói quen/ }).boundingBox())!;
+  const top = (await trackerRings(page).boundingBox())!;
   expect(top.y).toBeGreaterThanOrEqual(TOP);
   // D-63: thanh tab kính nổi cao 56, đáy cách đáy màn 22.
   const nav = (await habitNav(page).getByTestId('tab-bar').boundingBox())!;
@@ -64,9 +57,9 @@ test('H-01: chọn tracker Thói quen, nhớ khi mở lại app, quay lại Tài
   await openTab(page, 'Giao dịch');
   await expect(page.getByTestId('tx-row')).toHaveCount(1);
 
-  // D-61: Cài đặt không liệt kê các tracker "Sắp có". D-64: chỉ một dòng Tracker (dải Tổng quan không còn nút đổi tracker).
+  // D-61: Cài đặt không liệt kê các tracker "Sắp có". D-129: đổi tracker bằng ba vòng nhỏ ở hàng đầu mọi tab; Cài đặt vẫn có dòng Tracker.
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Tổng quan/ }).click();
-  await expect(page.getByTestId('overview-scroll').getByRole('button', { name: /^Đổi tracker/ })).toHaveCount(0);
+  await expect(page.getByTestId('overview-scroll').getByRole('group', { name: 'Đổi tracker, đang chọn Tài chính' })).toBeVisible();
   await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
   await expect(page.getByTestId('profile-row')).toBeVisible();
   await expect(page.getByText('Sắp có')).toHaveCount(0);

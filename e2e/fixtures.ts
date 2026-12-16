@@ -197,24 +197,32 @@ export async function record(page: Page, keys: string, category: string, opts: {
 
 export type TabName = 'Tổng quan' | 'Giao dịch' | 'Thống kê' | 'Ngân sách';
 
+/** Ba vòng nhỏ ở hàng đầu của tab đang mở (D-129): nhóm "Đổi tracker, đang chọn …", mỗi vòng một nút "Tên tracker: …". */
+export function trackerRings(page: Page) {
+  return page.getByRole('group', { name: /^Đổi tracker, đang chọn / });
+}
+
+/** Vòng nhỏ của một tracker ở hàng đầu tab đang mở. */
+export function trackerRing(page: Page, name: 'Sức khỏe' | 'Tài chính' | 'Thói quen') {
+  return trackerRings(page).getByRole('button', { name: new RegExp(`^${name}:`) });
+}
+
 /**
- * Mở bảng "Chọn tracker". D-64: ở Tài chính, nút đổi tracker nằm trong Cài đặt (dải Tổng quan chỉ còn tên tháng và hồ sơ);
- * ở Thói quen, nút vẫn ở đầu màn Hôm nay.
+ * Mở bảng "Chọn tracker" từ dòng Tracker của Cài đặt (nút tài khoản ở hàng đầu, D-129). Hàng đầu không còn nút "Tên tracker ⌄":
+ * đổi tracker một chạm là switchTracker.
  */
 export async function openTrackerSheet(page: Page) {
-  const direct = page.getByRole('button', { name: /^Đổi tracker/ });
-  if (!(await direct.first().isVisible())) await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
+  await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
   await page.getByRole('button', { name: /^Đổi tracker/ }).last().click();
   const sheet = page.getByRole('dialog', { name: 'Chọn tracker' });
   await expect(sheet).toBeVisible();
   return sheet;
 }
 
-/** Đổi tracker bằng bảng "Chọn tracker". */
+/** Đổi tracker một chạm bằng vòng nhỏ ở hàng đầu (D-129); chờ tới khi hàng đầu của tracker mới đã vẽ. */
 export async function switchTracker(page: Page, name: 'Sức khỏe' | 'Tài chính' | 'Thói quen') {
-  const sheet = await openTrackerSheet(page);
-  await sheet.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-  await expect(sheet).toHaveCount(0);
+  await trackerRing(page, name).click();
+  await expect(trackerRings(page)).toHaveAccessibleName(`Đổi tracker, đang chọn ${name}`);
 }
 
 /**
