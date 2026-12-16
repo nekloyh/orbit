@@ -199,12 +199,14 @@ iphone.describe('iPhone 12 mini', () => {
     await matches(page, 'suc-khoe-dang-tap');
   });
 
-  // v0.17.7: chấm đặc và vòng rỗng của "Hiệp theo nhóm cơ".
+  // D-130: tượng cơ thể và bộ đọc số (vai 85%, chọn sẵn). Chờ tượng vẽ xong và đứng yên (hết vòng xoay lần đầu, hết lên màu).
   iphone('Sức khỏe: tiến bộ', { tag: '@iphone' }, async ({ app: page }) => {
     await openHealth(page, { demo: true });
     await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: /^Tiến bộ/ }).click();
-    await page.getByTestId('health-muscles').getByRole('radio', { name: 'Tuần trước' }).click();
-    await expect(page.locator('[data-testid="health-muscle"][data-muscle="ngực"]')).toContainText('9 trên 9 hiệp');
+    const figure = page.getByTestId('health-figure');
+    await expect(figure).toHaveAttribute('data-figure', 'ready');
+    await expect(figure).toHaveAttribute('data-moving', 'false');
+    await expect(page.getByTestId('health-recovery-percent')).toHaveText('85');
     await matches(page, 'suc-khoe-tien-bo');
   });
 

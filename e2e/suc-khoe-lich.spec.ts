@@ -200,8 +200,9 @@ test('có lịch mà chưa tập xong buổi nào: Lịch 0/18, Tiến bộ mờ
   await expect(page.getByTestId('health-slot-next')).toContainText('Buổi A');
   await expect(page.getByTestId('health-slot-done')).toHaveCount(0);
   await goTab(page, 'Tiến bộ');
-  await expect(page.getByTestId('health-done-total')).toHaveText('0');
-  await expect(page.getByTestId('health-steady')).toHaveText('Chưa đủ dữ liệu');
+  // D-130: tượng sứ trắng và lời mời thay cho dòng "0 buổi đã tập · Chưa đủ dữ liệu".
+  await expect(page.getByTestId('health-recovery-name')).toHaveText('Chưa tập buổi nào');
+  await expect(page.getByTestId('health-sessions-line')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Tập xong buổi đầu, số liệu sẽ hiện ở đây' })).toBeVisible();
   await expect(page.getByTestId('health-ex-row')).toHaveCount(0);
   // Cân nặng vẫn có, không phụ thuộc buổi tập.

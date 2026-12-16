@@ -35,7 +35,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
+        // suc-khoe/tuong.json: lưới tượng cơ thể của Tiến bộ (D-130), tải khi mở màn đó; giữ sẵn để dùng được khi không có mạng.
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}', 'suc-khoe/*.json'],
         // console gỡ lỗi chỉ tải khi bật (?debug=1), không cần chạy offline
         globIgnores: ['**/eruda-*.js'],
         cleanupOutdatedCaches: true,

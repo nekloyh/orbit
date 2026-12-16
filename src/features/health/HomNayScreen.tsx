@@ -4,7 +4,8 @@
  * - Bắt đầu (thứ tập, hoặc đang tập dở): ngày, "buổi 7/18", tên buổi bằng số chính (tên dài: phần đầu ngắn hay "Buổi B", phần
  *   còn lại ở dòng dưới, view.ts dayHero), số bài và phút ước; câu hỏi sẵn sàng (Khỏe · Hơi mệt · Đau…), đổi là tính lại ngay,
  *   kèm một dòng chung nói hệ quả. Dưới: mỗi đề bài một dòng, bài bị bỏ ở cuối. Nút Đêm "Bắt đầu buổi" / "Tiếp tục buổi" nổi
- *   trên thanh tab, có dải nền đất phía sau.
+ *   trên thanh tab, có dải nền đất phía sau. D-130: một nhóm chính của buổi còn dưới 60% hồi phục thì có một dòng "Vai mới hồi
+ *   45%" giữa số bài và câu hỏi sẵn sàng, chạm sang Tiến bộ ở đúng nhóm đó (không có khi đang tập dở).
  * - Đã xong (đã lưu một buổi hôm nay): "Đã xong", tóm tắt buổi (kèm "· 2 kỷ lục", records.ts sessionRecords), bài lên mức, buổi
  *   tới kèm "Tập sớm ›", dải 7 ngày; dưới là "Buổi vừa tập", bài có kỷ lục thêm "· Kỷ lục". Không có nút chính. Chạm một dòng của
  *   "Buổi vừa tập" mở bộ sửa buổi ở đúng bài đó (chặng 1 mục 7, history/EditFlow.tsx); đang tập dở một buổi thì không chạm được.
@@ -22,7 +23,8 @@ import { nextSession } from '../../domain/health/engine';
 import { sessionLines, sessionStats } from '../../domain/health/progress';
 import { sessionRecords } from '../../domain/health/records';
 import { isEngineDropped, logStatus, targetsForLogs, visibleIndexes } from '../../domain/health/sessionView';
-import type { Exercise, Readiness, Region, Session, Target } from '../../domain/health/types';
+import { mainsOf, recoveryColor, todayRecovery } from '../../domain/health/recovery';
+import type { Exercise, Muscle, Readiness, Region, Session, Target } from '../../domain/health/types';
 import {
   cycleEndLine,
   cycleNote,
@@ -42,6 +44,7 @@ import {
   weekStrip,
 } from '../../domain/health/view';
 import { Button, EmptyState, SectionTitle, TextAction } from '../../ui/controls';
+import { Icon } from '../../ui/Icon';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
 import { type HealthTabProps, openImport, openSession } from './nav';
@@ -54,6 +57,7 @@ import { PainAlertCard } from './today/PainAlertCard';
 import { ClaudeNote, CtaBand, CtaSpacer, DoneList, NextDayHead, NextLine, RaisedLine, TargetList, type TargetRow } from './today/TodayParts';
 import { WeekStrip } from './today/WeekStrip';
 import { HEALTH_TONE } from './tone';
+import { useNow, useRecovery } from './useRecovery';
 
 const KHOE: Readiness = { kind: 'khỏe' };
 
@@ -80,14 +84,18 @@ function writeEarly(v: string): void {
   }
 }
 
-/** `onEarly`: vừa chạm "Tập sớm" (giá trị vừa lưu); HealthShell tính lại vòng nhỏ Sức khỏe ở hàng đầu (D-129). */
+/**
+ * `onEarly`: vừa chạm "Tập sớm" (giá trị vừa lưu); HealthShell tính lại vòng nhỏ Sức khỏe ở hàng đầu (D-129).
+ * `onRecovery`: chạm dòng hồi phục (D-130): sang Tiến bộ, nhóm đó đã chọn.
+ */
 export function HomNayScreen({
   health,
   goTab,
   readiness,
   onReadiness,
   onEarly,
-}: HealthTabProps & { readiness: Readiness; onReadiness: (r: Readiness) => void; onEarly?: (early: string) => void }) {
+  onRecovery,
+}: HealthTabProps & { readiness: Readiness; onReadiness: (r: Readiness) => void; onEarly?: (early: string) => void; onRecovery?: (m: Muscle) => void }) {
   const ui = useUI();
   const { today } = ui;
   const { plan, livePlan, liveScope, sessions, history, scope, activeSession, setups } = health;
@@ -117,6 +125,9 @@ export function HomNayScreen({
   const failed = useSaveFailed();
   const { detail } = dayHeadingParts(today, today);
   const dayNameRef = useRef<HTMLHeadingElement>(null);
+  // % hồi phục (D-130) cho một dòng ở trạng thái Bắt đầu; chỉ để xem, không đổi đề bài.
+  const now = useNow();
+  const recovery = useRecovery(health, now);
   const statusRef = useRef<HTMLHeadingElement>(null);
   const focusDayName = useRef(false);
 
@@ -320,6 +331,8 @@ export function HomNayScreen({
   const dayCount = plan.plan.days.length;
   const hero = dayHero(next.day.name, dayCount ? ((next.index % dayCount) + dayCount) % dayCount : 0);
   const heroIsName = hero.line === null && hero.big === next.day.name.trim();
+  // Một nhóm chính của buổi sắp tập còn dưới 60%: một dòng, chạm sang Tiến bộ. Buổi đang tập dở thì không.
+  const tired = busy ? null : todayRecovery(recovery.groups, mainsOf(live, next.day.items.map((i) => i.exercise)));
   const rows: TargetRow[] = activeSession
     ? sessionRows(activeSession, targetsForLogs(live, history, activeSession, liveScope.plans ?? health.plans), exercise)
     : next.targets.map((t, i) => ({ key: `${t.planned}-${i}`, exercise: exercise(t.exercise), target: t }));
@@ -353,7 +366,20 @@ export function HomNayScreen({
               {sessionSummary(next.targets)}
               {next.deload ? ' · tuần nhẹ' : ''}
             </p>
-            <p className="m-0 mt-4 text-[13px] leading-[18px] font-semibold" id="health-ready-q">
+            {tired && (
+              <button
+                type="button"
+                onClick={() => onRecovery?.(tired.muscle)}
+                aria-label={tired.label}
+                className="press no-select -mx-2 mt-1 flex h-11 items-center gap-2.5 self-start rounded-[22px] px-2 text-left text-[13px] leading-[18px] font-semibold"
+                data-testid="health-recovery-today"
+              >
+                <span aria-hidden="true" className="recovery-dot" style={{ background: recoveryColor(tired.r) }} />
+                <span>{tired.text}</span>
+                <Icon name="forward" size={16} stroke={2.4} className="-ml-1 text-chu-phu" />
+              </button>
+            )}
+            <p className={`m-0 ${tired ? 'mt-1.5' : 'mt-4'} text-[13px] leading-[18px] font-semibold`} id="health-ready-q">
               Hôm nay thấy thế nào?
             </p>
             <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="health-ready-q">

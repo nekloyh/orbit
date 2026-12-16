@@ -617,6 +617,30 @@ textarea {
     animation: none;
   }
 }
+/* D-130, tượng cơ thể ở Tiến bộ: số 64 đổi nhóm thì đổi ngay, mờ vào 150 ms (không có số đếm chạy); bóng dưới chân hai lớp như
+   bóng của card; chấm màu dải ở dòng hồi phục của Hôm nay và danh sách nhóm (viền trắng 1,5 tách chấm khỏi nền). */
+.anim-fade-fast {
+  animation: orbit-fade-in 0.15s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim-fade-fast {
+    animation: none;
+  }
+}
+.figure-shadow {
+  background: radial-gradient(closest-side, rgb(15 117 83 / 0.28), rgb(15 117 83 / 0));
+}
+.figure-glow {
+  background: radial-gradient(closest-side, rgb(15 117 83 / 0.1), rgb(15 117 83 / 0));
+}
+.recovery-dot {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 1px 2px rgb(15 117 83 / 0.25);
+}
 
 /* D-129: tên tracker vừa mở, cạnh ba vòng nhỏ ở hàng đầu: hiện 1,2 giây rồi tan, không che gì; Giảm chuyển động thì tắt ngay. */
 .tracker-name {

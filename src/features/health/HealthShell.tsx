@@ -18,7 +18,7 @@
  *   nhẹ), cuc-quang-nen #E3F4EC (HEALTH_TOP), chữ và thanh tiến độ màu thu #0F7553. Chữ Đêm, nền đất, đỏ Sao Hỏa (lỗi, xóa)
  *   như cả app. Thang chữ PRODUCT.md §8 (src/ui/typeScale.test.ts chặn cỡ lạ).
  * CÁC MÀN. HomNayScreen (đề bài hôm nay, sẵn sàng, Bắt đầu / Tiếp tục buổi) · LichScreen (buổi theo tuần, nhật ký một buổi:
- *   history/) · TienBoScreen (mức tạ từng bài, kỷ lục, cân nặng) · KeHoachScreen (lịch đang dùng, lời nhắc cho Claude, chép
+ *   history/) · TienBoScreen (tượng cơ thể và % hồi phục: figure/, mức tạ từng bài, kỷ lục, cân nặng) · KeHoachScreen (lịch đang dùng, lời nhắc cho Claude, chép
  *   nhật ký, lịch cũ: plan/) · SessionPage (Đang tập, mỗi bài một màn: session/) · ImportPage (Nhập lịch: dán chữ hoặc chọn
  *   file) · QuickLogSheet (cân nặng, nút +) · HealthBackup (mục Sức khỏe của trang Sao lưu: số đếm, nhập file Sức khỏe cũ).
  * MỞ TRANG, BẢNG (./nav.ts): openSession(ui, sessionId) · openImport(ui) · openQuickLog(ui); trang đăng ký ở src/app/ui.tsx và
@@ -33,7 +33,7 @@ import { useTrackerStatusWriter } from '../../app/trackerStatus';
 import { useUI } from '../../app/ui';
 import { UI_KEYS } from '../../db/healthKeys';
 import { healthLine } from '../../domain/health/todayStatus';
-import type { Readiness } from '../../domain/health/types';
+import type { Muscle, Readiness } from '../../domain/health/types';
 import { BottomNav, type NavTab } from '../../ui/BottomNav';
 import { PAPER } from '../../ui/theme';
 import { HomNayScreen } from './HomNayScreen';
@@ -75,13 +75,19 @@ function readEarly(): string | null {
 export function HealthShell() {
   const ui = useUI();
   const [tab, setTab] = useState<HealthTab>('homnay');
+  // Nhóm cơ mở sẵn ở Tiến bộ khi tới từ dòng hồi phục của Hôm nay (D-130); đổi tab cách khác thì bỏ.
+  const [focus, setFocus] = useState<Muscle | null>(null);
+  const goTab = (t: HealthTab) => {
+    setFocus(null);
+    setTab(t);
+  };
   // Câu trả lời "Hôm nay thấy thế nào?" sống ở đây để đổi tab rồi quay lại không mất.
   const [readiness, setReadiness] = useState<Readiness>({ kind: 'khỏe' });
   const health = useHealth();
   // Tab nào cũng mở đầu bằng khối Cực quang; chỉ trang chồng (nền trắng) đổi thanh trạng thái sang trắng.
   useThemeColor(ui.pages.length === 0 ? HEALTH_TOP : PAPER);
   // D-75: Quay lại của Android ở tab khác thì về Hôm nay; ở Hôm nay mới thoát app.
-  useBackClose(() => setTab('homnay'), tab !== 'homnay');
+  useBackClose(() => goTab('homnay'), tab !== 'homnay');
   useDemoSeed(ui.today);
   // Thông báo và tên tab khi giữ ngón tay đổi màu Cực quang khi đang ở tracker này (src/index.css, không dùng vàng).
   useEffect(() => {
@@ -105,16 +111,27 @@ export function HealthShell() {
   const status = useMemo(() => (health.ready ? healthLine(health.plan, health.sessions, today, early) : null), [health, today, early]);
   useTrackerStatusWriter('health', status);
 
-  const props = { health, goTab: setTab };
+  const props = { health, goTab };
   return (
     <>
       <div className="relative min-h-0 flex-1" data-testid="health-shell">
-        {tab === 'homnay' && <HomNayScreen {...props} readiness={readiness} onReadiness={setReadiness} onEarly={setEarly} />}
+        {tab === 'homnay' && (
+          <HomNayScreen
+            {...props}
+            readiness={readiness}
+            onReadiness={setReadiness}
+            onEarly={setEarly}
+            onRecovery={(m) => {
+              setFocus(m);
+              setTab('tienbo');
+            }}
+          />
+        )}
         {tab === 'lich' && <LichScreen {...props} />}
-        {tab === 'tienbo' && <TienBoScreen {...props} />}
+        {tab === 'tienbo' && <TienBoScreen {...props} focus={focus} early={early} />}
         {tab === 'kehoach' && <KeHoachScreen {...props} />}
       </div>
-      <BottomNav tabs={TABS} active={tab} onTab={setTab} fab={{ label: 'Ghi nhanh', onClick: () => openQuickLog(ui), testId: 'fab-health', toneClass: HEALTH_FAB }} />
+      <BottomNav tabs={TABS} active={tab} onTab={goTab} fab={{ label: 'Ghi nhanh', onClick: () => openQuickLog(ui), testId: 'fab-health', toneClass: HEALTH_FAB }} />
     </>
   );
 }

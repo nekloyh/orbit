@@ -1,9 +1,11 @@
-/** v0.17.7 tracker Sức khỏe, trang phác mục 11: hiệp theo nhóm cơ, lịch sử bài qua mọi chu kỳ, vòng eo. */
+/**
+ * v0.17.7 tracker Sức khỏe, trang phác mục 11: lịch sử bài qua mọi chu kỳ, vòng eo. Hiệp theo nhóm cơ của tuần từ v0.17.8 nằm
+ * trong bộ đọc số của tượng cơ thể (D-130): e2e/suc-khoe-tuong.spec.ts.
+ */
 import type { Page } from '@playwright/test';
 import { editHealthRows, expect, healthRows, openHealth, setHealthRows, test } from './fixtures';
 
 const goTab = (page: Page, name: 'Lịch' | 'Tiến bộ' | 'Hôm nay') => page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
-const muscle = (page: Page, name: string) => page.locator(`[data-testid="health-muscle"][data-muscle="${name}"]`);
 
 type Row = Record<string, unknown> & { id: string; planId: string };
 interface PlanRow {
@@ -37,22 +39,6 @@ async function addOldCycle(page: Page, keep: 'cả hai' | 'chỉ lịch cũ' = '
     return keep === 'cả hai' ? [...old, ...rows] : old;
   });
 }
-
-test('Hiệp theo nhóm cơ: tuần này toàn vòng rỗng, tuần trước đủ chấm đặc, nhóm lịch không có được nêu tên', async ({ app: page }) => {
-  await openHealth(page, { demo: true });
-  await goTab(page, 'Tiến bộ');
-  const section = page.getByTestId('health-muscles');
-  // Tuần này (30/11 – 6/12) chưa tập: còn đủ ba buổi B, C, A của lịch.
-  await expect(section.getByTestId('health-muscle')).toHaveCount(8);
-  await expect(muscle(page, 'ngực').getByTestId('health-muscle-count')).toContainText('0 trên 9 hiệp');
-  await expect(muscle(page, 'tay sau').getByTestId('health-muscle-count')).toContainText('0 trên 2 hiệp');
-  await expect(section.getByTestId('health-muscle-missing')).toHaveText('Lịch không có bài chính cho: mông, bắp chân');
-
-  await section.getByRole('radio', { name: 'Tuần trước' }).click();
-  await expect(muscle(page, 'ngực').getByTestId('health-muscle-count')).toContainText('9 trên 9 hiệp');
-  await expect(muscle(page, 'đùi sau').getByTestId('health-muscle-count')).toContainText('3 trên 3 hiệp');
-  await expect(section.getByTestId('health-muscle-missing')).toHaveCount(0);
-});
 
 test('lịch sử bài qua hai chu kỳ (Claude đã đổi mã bài): mức từ chu kỳ trước, kỷ lục, hai khúc có tiêu đề, đường có vạch ngăn', async ({ app: page }) => {
   await openHealth(page, { demo: true });

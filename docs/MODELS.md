@@ -31,3 +31,11 @@ Chưa có model nào trong app.
 | Whisper tiny / base (bản đa ngữ gốc) | MIT | Giấy phép ổn nhưng tiếng Việt quá kém: 0–10% khoản ra đúng trên giọng tổng hợp. |
 | ViSoBERT | Chỉ cho nghiên cứu | Không phát hành kèm app được. |
 | multilingual-e5-small và các model embedding khoảng 470 MB | Chưa đọc | Không tốt hơn model 179 KB trên ghi chú tiếng Việt ngắn không dấu. |
+
+## Tài sản dựng sẵn (không phải model)
+
+Không phải model học máy, ghi ở đây để biết nguồn gốc mọi tài sản nhị phân đi kèm app.
+
+| Tài sản | Nguồn gốc | Giấy phép | Trạng thái |
+|---|---|---|---|
+| Lưới tượng cơ thể `public/suc-khoe/tuong.json` (278 kB, 9.622 đỉnh, 10 nhóm cơ) | Của dự án: sinh bằng `scripts/tuong/body.py` từ hàm khoảng cách viết tay, không dùng mô hình 3D, ảnh hay dữ liệu quét của bên thứ ba. Thư viện chỉ dùng lúc sinh, không đi kèm app: numpy, scipy, scikit-image (BSD-3-Clause), fast_simplification (MIT) | Của dự án | Đang dùng ở Tiến bộ của Sức khỏe từ v0.17.8 (D-130); là bản tạm, chủ dự án sẽ thay (PRODUCT.md mục 8, "Thay tượng cơ thể") |
