@@ -148,6 +148,8 @@ test('ghi chú ghim: viết trong bảng Chỉnh máy hay ⋯ → Ghi chú bài 
   await expect(menu(page).getByTestId('menu-note')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
+  // Số chỉnh máy và khối ghim nằm trong dòng gập (D-132): chạm mở một lần, đóng bảng thì dòng vẫn mở.
+  await page.getByTestId('exercise-more').click();
   await page.getByTestId('setup-edit').click();
   const setup = page.getByRole('dialog', { name: 'Chỉnh máy' });
   await expect(setup.getByLabel('Tựa lưng')).toHaveValue('4');
@@ -204,7 +206,8 @@ test('ghi chú ghim: viết trong bảng Chỉnh máy hay ⋯ → Ghi chú bài 
   await expect(name(page)).toHaveText('Đá đùi máy');
   await expect(pinned(page)).toContainText('Hạ chậm, không bật gối');
 
-  // Xóa hết chữ rồi Lưu là bỏ ghim; số chỉnh máy vẫn còn.
+  // Xóa hết chữ rồi Lưu là bỏ ghim; số chỉnh máy vẫn còn. Bài vừa đổi mở ra với dòng gập đóng.
+  await page.getByTestId('exercise-more').click();
   await pinned(page).click();
   await setup.getByLabel('Ghi chú bài này').fill('');
   await setup.getByTestId('setup-save').click();

@@ -48,9 +48,12 @@ const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
 /**
  * Phần chữ các bản sau v0.17.4 cố ý thêm vào, bỏ ra trước khi so: D-131 thêm nhịp ("Đúng quỹ đạo", "Lệch quỹ đạo · thiếu N buổi")
  * và tuần nhẹ kế tiếp ("tuần 6 tập nhẹ") vào dòng tuần của Lịch; phần v0.17.4 có ("Tuần 3/6", "· tuần nhẹ") vẫn phải y nguyên.
+ * D-132 thêm dấu "×" giữa mức và số lần ở hàng hiệp phẳng và chữ "Xong" trong vùng tích của hiệp hiện tại; số hiệp, lần trước,
+ * mức và số lần vẫn phải y nguyên.
  */
 const ADDED: Record<string, (s: string) => string> = {
   'health-week-line': (s) => s.replace(/ · (Đúng quỹ đạo|Lệch quỹ đạo · thiếu \d+ buổi)/, '').replace(/ · tuần \d+ tập nhẹ$/, ''),
+  'set-row': (s) => s.replace(/ Xong$/, '').replace(/ × (\d+)$/, ' $1'),
 };
 
 /** Chữ đang hiện của từng testid (chỉ phần tử đang thấy), gộp khoảng trắng: WebKit và Chromium xuống dòng innerText khác nhau. */
@@ -80,6 +83,9 @@ async function expectSameScreens(page: Page) {
   for (const [i, want] of SCREENS.dangTap.entries()) {
     await segs.nth(i).click();
     const { ticks, art, ...shown } = want;
+    // D-132: dòng Máy nằm trong dòng gập của bài, mở ra rồi mới so (bài nào cũng có dòng gập: ít nhất có cách làm).
+    await expect(page.getByTestId('exercise-name')).toHaveText(shown['exercise-name'][0]);
+    await page.getByTestId('exercise-more').click();
     await expect.poll(() => texts(page, shown), { message: `bài ${i + 1}` }).toEqual(same(shown));
     for (const [j, t] of ticks.entries()) await expect(page.getByTestId(`set-tick-${j}`)).toHaveAttribute('aria-checked', t!);
     await expect(page.getByTestId('exercise-art').locator('img')).toHaveAttribute('src', art!);

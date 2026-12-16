@@ -12,7 +12,7 @@
  * lỗi, số hay ngày bị từ chối): dòng đỏ "Chưa lưu được. Số vừa sửa vẫn ở đây.", nút thành "Thử lại", màn không đóng, số không mất.
  * Bỏ tích mọi hiệp rồi Lưu: bảng "Buổi này không còn hiệp nào" (Tiếp tục sửa, Xóa buổi này), vì storeCore không lưu buổi rỗng.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useUI } from '../../app/ui';
 import { formatDayHeading } from '../../domain/dates';
 import type { HistoryScope } from '../../domain/health/engine';
@@ -43,7 +43,7 @@ import { DateSheet } from './session/DateSheet';
 import { EmptyEditSheet } from './session/EmptyEditSheet';
 import { ExercisePane } from './session/ExercisePane';
 import { EditMenuSheet } from './session/MenuSheet';
-import { type SegmentState, SessionFrame } from './session/SessionFrame';
+import { type SegmentState, SessionFrame, useBarColor } from './session/SessionFrame';
 import { SetSheet } from './session/SetSheet';
 import { ValueSheet } from './session/ValueSheet';
 import { HealthDataError, healthStore } from './store';
@@ -63,27 +63,6 @@ type SheetState =
 /** Phần sửa được của buổi (ngày, hiệp, câu còn sức), để biết đã sửa chưa. Cờ `entered` không tính: sửa rồi trả số cũ là chưa sửa. */
 function editKey(s: Session): string {
   return JSON.stringify([s.date, s.exercises.map((l) => [l.effort ?? null, l.sets.map((x) => [x.reps, x.load, x.done, x.extra === true])])]);
-}
-
-/**
- * Bộ sửa là trang nền trắng mà không phải route (ui.pages không đổi), nên HealthShell vẫn đặt màu thanh trạng thái theo khối Cực
- * quang: đặt màu giấy suốt lúc mở, đóng thì trả màu cũ.
- */
-function usePaperTheme() {
-  useEffect(() => {
-    const meta = document.querySelector('meta[name="theme-color"]');
-    const html = document.documentElement.style;
-    const body = document.body.style;
-    const before = { meta: meta?.getAttribute('content') ?? null, html: html.backgroundColor, body: body.backgroundColor };
-    meta?.setAttribute('content', PAPER);
-    html.backgroundColor = PAPER;
-    body.backgroundColor = PAPER;
-    return () => {
-      if (before.meta !== null) meta?.setAttribute('content', before.meta);
-      html.backgroundColor = before.html;
-      body.backgroundColor = before.body;
-    };
-  }, []);
 }
 
 /** Mức của hiệp gần nhất trước hiệp j có mức; không có thì bảng lấy mức lần trước (như màn Đang tập). */
@@ -122,11 +101,13 @@ export function EditSessionPage({
   onDeleted: () => void;
 }) {
   const { today } = useUI();
-  usePaperTheme();
   // Bản đã lưu lúc mở: gốc để so (ô đã sửa, "Bỏ thay đổi?"), kể cả khi kho đổi trong lúc sửa.
   const [original] = useState(session);
   const [draft, setDraft] = useState(session);
   const visible = useMemo(() => visibleIndexes(original), [original]);
+  // Bộ sửa không phải route (ui.pages không đổi), nên vỏ Sức khỏe vẫn đặt màu thanh trạng thái theo khối Cực quang: khung đặt màu
+  // Nền đất của nó (SessionFrame, D-132); trang trắng "Không còn bài nào để sửa" thì đặt màu giấy.
+  useBarColor(visible.length === 0 ? PAPER : null);
   const [pos, setPos] = useState(() => Math.max(0, visible.indexOf(startAt)));
   const [sheet, setSheet] = useState<SheetState>(null);
   const [saving, setSaving] = useState(false);

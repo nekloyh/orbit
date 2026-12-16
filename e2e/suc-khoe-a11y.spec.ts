@@ -158,14 +158,15 @@ test('− và + của hiệp hiện tại: mỗi nút có vùng chạm 44 × 44 
   // Đo lại tới khi đúng (tối đa 5 giây): WebKit trong container đôi khi còn dịch hàng vài px sau khi hiệu ứng báo xong, đo một lần
   // thì có lượt nút ✓ chỉ còn 34 px trong màn. Ngưỡng không nới: hàng đứng yên thì mỗi nút đủ 44 px.
   await expect(async () => {
-    // Đo bằng elementFromPoint: nút nào nhận cú chạm ở từng điểm trên hàng, từ mép phải ô Mức tới mép trái ✓.
+    // Đo bằng elementFromPoint: nút nào nhận cú chạm ở từng điểm trên tầng bộ đếm, từ mép trái − tới mép phải vùng tích. Từ D-132
+    // hiệp hiện tại có hai tầng: ô Mức ở tầng trên, bộ đếm ở tầng dưới, vùng tích cao cả hai tầng; ô Mức đo riêng ở dưới.
     const spans = await page.evaluate(() => {
       const ids = ['set-load-0', 'set-minus-0', 'set-reps-0', 'set-plus-0', 'set-tick-0'];
       const els = ids.map((id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!);
       const minus = els[1].getBoundingClientRect();
       const y = minus.top + minus.height / 2;
       const out: Record<string, [number, number]> = {};
-      for (let x = Math.floor(els[0].getBoundingClientRect().left); x <= Math.ceil(els[4].getBoundingClientRect().right); x += 0.5) {
+      for (let x = Math.floor(minus.left); x <= Math.ceil(els[4].getBoundingClientRect().right); x += 0.5) {
         const hit = document.elementFromPoint(x, y)?.closest('button');
         const i = hit ? els.indexOf(hit) : -1;
         if (i < 0) continue;
@@ -184,8 +185,13 @@ test('− và + của hiệp hiện tại: mỗi nút có vùng chạm 44 × 44 
       expect(await page.getByTestId(id).evaluate((el) => el.getBoundingClientRect().width), id).toBeGreaterThanOrEqual(44);
     }
     // Các vùng nối tiếp nhau, không chồng: mép phải vùng này nhỏ hơn mép trái vùng sau.
-    const order = ['set-load-0', 'set-minus-0', 'set-reps-0', 'set-plus-0', 'set-tick-0'];
+    const order = ['set-minus-0', 'set-reps-0', 'set-plus-0', 'set-tick-0'];
     for (let i = 1; i < order.length; i++) expect(spans.spans[order[i - 1]][1]).toBeLessThan(spans.spans[order[i]][0]);
+    // Ô Mức (tầng trên) cao 44 trở lên, nằm trọn trên bộ đếm, không lấn vùng tích.
+    const [load, stepper, tick] = await Promise.all(['set-load-0', 'set-stepper-0', 'set-tick-0'].map(async (id) => (await page.getByTestId(id).boundingBox())!));
+    expect(load.height).toBeGreaterThanOrEqual(44);
+    expect(load.y + load.height).toBeLessThanOrEqual(stepper.y);
+    expect(load.x + load.width).toBeLessThan(tick.x);
   }).toPass({ timeout: 5_000 });
 
   await page.getByTestId('set-plus-0').click();

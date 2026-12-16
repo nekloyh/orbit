@@ -1,6 +1,7 @@
 /**
  * Viên nghỉ trên nút dưới: "Nghỉ 1:12 ›" · "−15" · "+15" · "Bỏ qua". Ba nút nhỏ chỉ sửa lần nghỉ đang chạy; chữ giờ là nút (vùng
- * chạm ~145 × 44, sát ngón cái) mở bảng Giờ nghỉ, nơi số mới được nhớ cho bài (chặng 1 mục 3). Hết giờ: dải xanh "Hết giờ nghỉ"
+ * chạm ~145 × 44, sát ngón cái) mở bảng Giờ nghỉ, nơi số mới được nhớ cho bài (chặng 1 mục 3). Chặng 4 (D-132): giờ là chữ số 20
+ * như số của bảng hiệp (đọc từ xa lúc đang nghỉ), −15 và +15 là núm nổi của hệ soft. Hết giờ: dải xanh "Hết giờ nghỉ"
  * nhấp nháy 3 lần trong 3 giây (chỉ đổi độ đậm nhạt, không thêm màu; Giảm chuyển động thì đứng yên), rồi lặng thành viên nhạt
  * "Nghỉ quá 0:12" đếm tiếp tới khi tích hiệp, sang bài hay chạm vào nó để ẩn.
  * Kỷ lục (mục 5): vừa tích một hiệp phá kỷ lục thì chỗ chữ giờ hiện hai dòng "↑ Kỷ lục mới / 22,5 kg × 12" trong 4 giây (màn cha
@@ -16,7 +17,7 @@ import { formatClock } from '../../../domain/health/sessionView';
 import { Icon } from '../../../ui/Icon';
 import { type RestTimer, useRestState } from './useRestTimer';
 
-/** Nút nhỏ trong viên: cao 36, rộng tối thiểu 44, vùng chạm 48 (`hit`). */
+/** Nút nhỏ trong viên: cao 36, rộng tối thiểu 44, vùng chạm 48 (`hit`), không lấn nút bên cạnh (cách nhau 4). */
 const small = 'press hit relative flex h-9 min-w-11 shrink-0 items-center justify-center rounded-full px-3 text-[13px] font-semibold whitespace-nowrap tabular text-muc';
 
 /** Mũi tên lên của dòng kỷ lục (bộ icon chung chỉ có chữ V). */
@@ -87,17 +88,18 @@ export function RestPill({
             <RecordLines text={record} />
           ) : (
             <>
-              <span className="min-w-0 truncate text-[15px] font-semibold tabular" data-testid="rest-time">
-                Nghỉ {clock}
+              {/* Chữ giờ trong dòng (không flex) để chữ đọc ra vẫn là một dòng "Nghỉ 1:12". */}
+              <span className="min-w-0 truncate text-[15px] font-semibold" data-testid="rest-time">
+                Nghỉ <span className="ten-muc tabular ml-0.5">{clock}</span>
               </span>
               <Icon name="forward" size={16} stroke={2.25} className="shrink-0" />
             </>
           )}
         </button>
-        <button type="button" className={`${small} bg-giay`} onClick={() => timer.add(-15)} aria-label="Bớt 15 giây nghỉ" data-testid="rest-minus">
+        <button type="button" className={`${small} knob`} onClick={() => timer.add(-15)} aria-label="Bớt 15 giây nghỉ" data-testid="rest-minus">
           −15
         </button>
-        <button type="button" className={`${small} bg-giay`} onClick={() => timer.add(15)} aria-label="Thêm 15 giây nghỉ" data-testid="rest-plus">
+        <button type="button" className={`${small} knob`} onClick={() => timer.add(15)} aria-label="Thêm 15 giây nghỉ" data-testid="rest-plus">
           +15
         </button>
         <button type="button" className={small} onClick={timer.skip} data-testid="rest-skip">

@@ -359,6 +359,8 @@ test('số chỉnh máy: sửa từ màn tập, nhớ cho lần sau', async ({ a
   await openHealth(page, { demo: true });
   await startSession(page);
   await expect(page.getByTestId('exercise-setup')).toContainText('Máy: tựa lưng 4 · đệm đùi 2');
+  // Dòng Máy nằm trong dòng gập (D-132): chạm mở rồi mới tới "Sửa".
+  await page.getByTestId('exercise-more').click();
   await page.getByTestId('setup-edit').click();
   const sheet = page.getByRole('dialog', { name: 'Chỉnh máy' });
   await expect(sheet.getByLabel('Tựa lưng')).toHaveValue('4');

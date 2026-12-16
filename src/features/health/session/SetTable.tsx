@@ -1,25 +1,28 @@
 /**
- * Bảng hiệp của một bài: Hiệp · Lần trước · Mức · Lần · ✓. Hai ô Mức và Lần là nút mở bảng chỉnh số; ✓ tích hiệp.
- * Hàng hiệp đầu tiên chưa tích là "hiệp hiện tại", nền xanh nhạt; ô Lần của hàng đó có − và + (một chạm một lần, bài giữ thì
- * một bước giây), số ở giữa vẫn mở bảng chỉnh số cho thay đổi lớn. Số gợi ý (điền sẵn từ lần trước, chưa tích, chưa sửa) màu
- * xám chữ thường; số đã ghi (đã tích hay đã sửa) màu Đêm đậm. Bài thân người không có cột Mức; bài giữ tư thế đếm giây.
- *
- * Bề ngang ở 375 px: −, số, + và ✓ mỗi thứ là một hộp thật rộng 44 px (không dùng ::after nới vùng chạm: lệch nửa điểm ảnh ở
- * màn 3,5x là vùng chạm hụt), khe lưới 4 px nên không vùng nào lấn vùng nào. Viên trắng của −/+ vẽ lùi vào 3 px mỗi bên cho
- * thoáng. Cột Lần vì thế rộng 132 px ở mọi hàng để các cột thẳng hàng; ô Mức 62 px vẫn vừa "102,5 kg".
- * Cột số hiệp 20 px, chữ "Hiệp" (28 px) canh giữa trên số; ✓ sát mép phải của hàng (hàng chỉ có lề trái 4 px). Cột Lần trước
- * còn 65 px, lùi vào 10 px cả chữ đầu cột lẫn số, để "Hiệp" và "Lần trước" đọc thành hai cột chứ không thành một cụm từ; 55 px
- * còn lại vừa "37,5 × 12" (formatPrev viết gọn).
+ * Bảng hiệp của một bài. Chặng 4 "Đang tập" (D-132), đọc được ở tầm tay, dùng một tay giữa hai hiệp:
+ * - Mỗi hàng: số hiệp · lần trước · mức × lần · vùng tích. Mức và số lần là chữ số 20 của thang chữ; không chữ nào phải đọc giữa
+ *   hiệp nhỏ hơn 13. Số gợi ý (điền sẵn từ lần trước, chưa tích, chưa sửa) màu Bụi sao, số đã ghi (đã tích hay đã sửa) màu Đêm;
+ *   chữ số cùng một độ đậm nên chỉ màu nói khác nhau.
+ * - Vùng tích là cả phần phải của hàng (một phần ba bề ngang, cao bằng hàng): chạm chỗ nào trong vùng cũng tích, vẫn một chạm một
+ *   hiệp. Vòng tích nằm thẳng một cột ở mọi hàng (tâm cách mép phải hàng 40); chưa tích là rãnh lõm (`tich-chua`), đã tích là hình
+ *   đặc Cực quang đậm (`tich-xong`), như ô tích của Thói quen (D-131).
+ * - Hiệp hiện tại (hàng đầu tiên chưa tích) là thẻ trắng hai tầng: tầng trên ô mức trong rãnh lõm, tầng dưới bộ đếm − số + trong
+ *   rãnh lõm; vùng tích Cực quang nhạt cao cả hai tầng, có chữ "Xong" và vòng to hơn. Hàng đã xong và hàng chưa tới phẳng, không
+ *   nền, chữ nhỏ hơn. Ô mức và số ở giữa bộ đếm vẫn mở bảng chỉnh số cho thay đổi lớn; − và + một chạm một lần (bài giữ: một bước
+ *   giây). Bài thân người không có ô mức: tầng trên chỉ có số hiệp và lần trước.
+ * - Vùng chạm: mọi nút là một hộp thật cao ít nhất 44 (−, số, + rộng 44; ô số của hàng phẳng cao bằng hàng 56), các hộp nằm cạnh
+ *   nhau, không hộp nào lấn hộp nào; giữa nhóm số và vùng tích là khoảng trống, chạm hụt mép vùng tích không mở bảng số.
  * Mọi cỡ trong bảng tính bằng px, không bằng rem: chữ của app cỡ px nên không to lên theo cỡ chữ gốc của trình duyệt, còn hộp
- * tính bằng rem thì to lên (130%: ba nút −, số, + rộng 171 px trong cột 132 px, + đè lên ✓). Mọi hàng cao đúng 52 px.
+ * tính bằng rem thì to lên và đè nhau.
  *
- * Hiệp thêm (chặng 1 mục 1): dưới bảng, bên trái, "+ Thêm hiệp"; hàng cuối là hiệp thêm thì cạnh đó có "− Bớt". Cả hai cách cột ✓
- * hơn 200 px nên ngón cái đang tích không chạm nhầm. Một vạch mảnh "Hiệp thêm" đứng trên hiệp thêm đầu tiên; vạch và hàng mới
- * nằm dưới các hàng cũ nên không hàng nào xê dịch. Số của hiệp thêm là nút (bảng của hiệp: "Xóa hiệp này").
- * Kỷ lục (mục 5): hàng kỷ lục thay số ở cột "Lần trước" bằng nhãn xanh "Kỷ lục" (13 px, cột còn 55 px). Lúc vừa tích, vòng ✓ có
+ * Hiệp thêm (chặng 1 mục 1): dưới bảng, bên trái, "+ Thêm hiệp"; hàng cuối là hiệp thêm thì ngay trên nó có "− Bớt" (cùng cột trái,
+ * xa vùng tích hơn 100 px; đứng trên để "+ Thêm hiệp" không dời chỗ khi Bớt hiện ra lúc màn đã cuộn hết cỡ). Một vạch mảnh "Hiệp
+ * thêm" đứng trên hiệp thêm đầu tiên; vạch và hàng mới nằm dưới các hàng cũ nên không hàng nào xê dịch. Số của hiệp thêm là nút
+ * (bảng của hiệp: "Xóa hiệp này").
+ * Kỷ lục (mục 5): hàng kỷ lục thay số ở cột "Lần trước" bằng nhãn xanh "Kỷ lục" (13 px, vừa cột 58 px). Lúc vừa tích, vòng tích có
  * quầng xanh 0,4 giây (Giảm chuyển động: không quầng).
- * `mode='edit'` (bộ sửa buổi đã lưu): không có hiệp hiện tại (không nền xanh, không −/+), mọi ô chạm để sửa; ô khác bản đã lưu
- * (`baseline`) có viền Đêm. Nhãn Kỷ lục vẫn có, không quầng.
+ * `mode='edit'` (bộ sửa buổi đã lưu): không có hiệp hiện tại (không thẻ trắng, không −/+), mọi ô là hộp nền sáng chạm để sửa; ô khác
+ * bản đã lưu (`baseline`) nền trắng viền trong Đêm. Nhãn Kỷ lục vẫn có, không quầng.
  */
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useRef } from 'react';
 import { LOG_SETS_MAX, formatNum, formatPrev, isSuggested, loadBox } from '../../../domain/health/sessionView';
@@ -27,6 +30,13 @@ import type { ExerciseLog, LoadUnit, SetLog } from '../../../domain/health/types
 import { Icon } from '../../../ui/Icon';
 import { reducedMotion } from './RestPill';
 import type { SessionMode } from './SessionFrame';
+
+/**
+ * Cột của mọi hàng và của hàng đầu cột: số hiệp 22 · lần trước 58 (vừa "37,5 × 12" và nhãn "Kỷ lục") · mức × lần · vùng tích hơn
+ * một phần ba bề ngang (116 px ở màn 375, 128 px ở 412). Ở 375, cột mức × lần còn 121 px: vừa đúng hàng dài nhất "102,5 kg × 15"
+ * (đo 16/12: 61 + 4 + 12 + 44), còn vùng tích của hiệp hiện tại vừa "Xong" cạnh vòng 48.
+ */
+const COLS = '22px 58px minmax(0,1fr) 34.5%';
 
 /** Dấu − và + vẽ cùng nét để hai nút cân nhau (bộ icon chung không có dấu −). */
 function Sign({ plus }: { plus?: boolean }) {
@@ -37,15 +47,15 @@ function Sign({ plus }: { plus?: boolean }) {
   );
 }
 
-/** Quầng xanh quanh vòng ✓ của hàng vừa phá kỷ lục: hiện nhanh, giữ một chút rồi tan, tổng 0,4 giây. */
+/** Quầng xanh quanh vòng tích của hàng vừa phá kỷ lục: hiện nhanh, giữ một chút rồi tan, tổng 0,4 giây. */
 const HALO: Keyframe[] = [
   { boxShadow: '0 0 0 0 rgb(126 211 178 / 0.55)' },
   { boxShadow: '0 0 0 4px rgb(126 211 178 / 0.55)', offset: 0.35 },
   { boxShadow: '0 0 0 4px rgb(126 211 178 / 0)' },
 ];
 
-/** Vòng ✓ 32 px. `halo` bật thì chạy quầng một lần (không chạy khi người dùng bật Giảm chuyển động). */
-function TickMark({ done, halo }: { done: boolean; halo: boolean }) {
+/** Vòng tích 44 (hiệp hiện tại 48). `halo` bật thì chạy quầng một lần (không chạy khi người dùng bật Giảm chuyển động). */
+function TickMark({ done, halo, big }: { done: boolean; halo: boolean; big: boolean }) {
   const ring = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const el = ring.current;
@@ -54,9 +64,25 @@ function TickMark({ done, halo }: { done: boolean; halo: boolean }) {
     return () => a.cancel();
   }, [halo]);
   return (
-    // Vòng chưa tích: viền chữ phụ 70%, 3,5:1 trên nền trắng và 3,2:1 trên nền xanh của hiệp hiện tại (60% chỉ 2,79:1 và 2,61:1).
-    <span ref={ring} className={`flex h-[32px] w-[32px] items-center justify-center rounded-full ${done ? 'bg-muc text-giay' : 'border-2 border-chu-phu/70 text-transparent'}`} data-halo={halo || undefined}>
-      <Icon name="check" size={18} stroke={2.75} />
+    <span
+      ref={ring}
+      className={`flex shrink-0 items-center justify-center rounded-full ${big ? 'h-12 w-12' : 'h-11 w-11'} ${done ? 'tich-xong text-giay' : 'tich-chua text-transparent'}`}
+      data-halo={halo || undefined}
+    >
+      <Icon name="check" size={big ? 22 : 20} stroke={2.75} />
+    </span>
+  );
+}
+
+/** Mức tạ: số chữ 20, đơn vị chữ 13 ("30 kg", "nấc 7"; chưa có mức: "—"). Chữ đọc ra đúng như loadBox. */
+function LoadValue({ load, unit }: { load: number | null; unit: LoadUnit }) {
+  if (load === null) return <span className="ten-muc tabular">—</span>;
+  const n = <span className="ten-muc tabular">{formatNum(load)}</span>;
+  const u = <span className="text-[13px] leading-[18px] font-semibold">{unit === 'nấc' ? 'nấc' : 'kg'}</span>;
+  // Hai chữ trong dòng (không flex): chữ đọc ra giữ đúng "30 kg" kể cả khi đọc theo bố cục (innerText).
+  return (
+    <span className="whitespace-nowrap">
+      {unit === 'nấc' ? u : n} {unit === 'nấc' ? n : u}
     </span>
   );
 }
@@ -64,7 +90,7 @@ function TickMark({ done, halo }: { done: boolean; halo: boolean }) {
 /** Nút chữ dưới bảng ("+ Thêm hiệp", "− Bớt"): chữ 15 px, cao 44 px. */
 function RowAction({ children, ...rest }: { children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className="press no-select flex h-[44px] items-center gap-[6px] text-[15px] font-semibold text-muc disabled:text-chu-phu/50" {...rest}>
+    <button type="button" className="press no-select flex h-[44px] items-center gap-[6px] pr-2 text-[15px] font-semibold text-muc disabled:text-chu-phu/50" {...rest}>
       {children}
     </button>
   );
@@ -100,11 +126,11 @@ export function SetTable({
   mode?: SessionMode;
   /** Chỉ số hiệp kỷ lục của bài (records.ts), null khi không có: ô "Lần trước" của hàng đó thành nhãn "Kỷ lục". */
   record?: number | null;
-  /** Hàng vừa phá kỷ lục lúc tích (chỉ 'live'): vòng ✓ có quầng 0,4 giây. */
+  /** Hàng vừa phá kỷ lục lúc tích (chỉ 'live'): vòng tích có quầng 0,4 giây. */
   halo?: number | null;
   /** Chỉ 'edit': hiệp của bản đã lưu, để ô đã sửa có viền Đêm. */
   baseline?: readonly SetLog[];
-  /** "+ Thêm hiệp". Không có thì không có hàng nút dưới bảng. */
+  /** "+ Thêm hiệp". Không có thì không có nút dưới bảng. */
   onAdd?: () => void;
   /** "− Bớt": bỏ hàng cuối (chỉ hiện khi hàng cuối là hiệp thêm). */
   onRemove?: () => void;
@@ -114,8 +140,8 @@ export function SetTable({
   const edit = mode === 'edit';
   const root = useRef<HTMLDivElement>(null);
   const count = useRef(log.sets.length);
-  // Vừa thêm hiệp (hay Hoàn tác một lần bớt): cuộn vừa đủ để thấy hàng mới và hàng "+ Thêm hiệp" dưới nó, vì hàng mới thường
-  // rơi xuống dưới viên nghỉ. Chỉ khi số hàng tăng: tích, sửa số không cuộn gì.
+  // Vừa thêm hiệp (hay Hoàn tác một lần bớt): cuộn vừa đủ để thấy hàng mới và nút dưới bảng, vì hàng mới thường rơi xuống dưới
+  // viên nghỉ. Chỉ khi số hàng tăng: tích, sửa số không cuộn gì.
   useEffect(() => {
     const grew = log.sets.length > count.current;
     count.current = log.sets.length;
@@ -124,39 +150,38 @@ export function SetTable({
     el?.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
   }, [log.sets.length]);
   const hasLoad = unit !== 'thân';
-  const cols = hasLoad ? '20px minmax(0,1fr) 62px 132px 44px' : '20px minmax(0,1fr) 132px 44px';
   const current = edit ? -1 : log.sets.findIndex((s) => !s.done);
   const firstExtra = log.sets.findIndex((s) => s.extra === true);
   const lastIsExtra = log.sets.length > 0 && log.sets[log.sets.length - 1].extra === true;
   const word = isSec ? 'giây' : 'lần';
-  const head = 'text-[13px] leading-[18px] whitespace-nowrap text-chu-phu';
-  /** Hàng đầu cột và mỗi hàng hiệp: cùng lưới, cùng lề trái 4 px, không lề phải (✓ sát mép nền xanh). */
-  const grid = 'grid gap-[4px] pl-[4px]';
-  /** Số gợi ý xám chữ thường, số đã ghi Đêm đậm: khác cả màu lẫn nét để nhìn lướt cũng thấy, mà không gắt. */
-  const ink = (s: SetLog) => (isSuggested(s) ? 'font-normal text-chu-phu' : 'font-semibold text-muc');
+  /** Số gợi ý Bụi sao, số đã ghi Đêm (chữ số 20 chỉ có một độ đậm). */
+  const tone = (s: SetLog) => (isSuggested(s) ? 'text-chu-phu' : 'text-muc');
   /** Ô đã sửa so với bản đã lưu (chỉ 'edit'): nền trắng, viền trong 2 px màu Đêm. */
   const changed = (j: number, field: 'load' | 'reps') => {
     if (!edit || !baseline) return false;
     const b = baseline[j];
     return !b || b[field] !== log.sets[j][field];
   };
-  const box = (on: boolean, mark = false) =>
-    `press no-select flex h-[44px] items-center justify-center rounded-[12px] text-[15px] tabular ${
-      mark ? 'bg-giay shadow-[inset_0_0_0_2px_#17172b]' : on ? 'bg-giay shadow-[0_0_0_1px_rgb(15_117_83/0.25)]' : 'bg-nen-phim'
-    }`;
-  /** Nút − / + và số ở giữa: mỗi nút một hộp 44 × 44 thật, nền trong suốt (viên trắng vẽ phía sau). */
-  const cell = 'press no-select relative flex h-[44px] w-[44px] shrink-0 items-center justify-center';
+  /** Ô số của hàng phẳng: lúc tập là chữ trần cao bằng hàng; lúc sửa buổi là hộp nền sáng (chạm để sửa), ô đã sửa viền Đêm. */
+  const plain = (j: number, field: 'load' | 'reps') =>
+    edit
+      ? `h-[44px] justify-center rounded-[12px] px-2 ${changed(j, field) ? 'bg-giay shadow-[inset_0_0_0_2px_#17172b]' : 'bg-nen-phim'}`
+      : `h-[56px] ${field === 'load' ? 'pr-1' : 'pl-1'}`;
+  const times = (
+    <span className="w-3 shrink-0 text-center text-[13px] leading-[18px] text-chu-phu" aria-hidden="true">
+      ×
+    </span>
+  );
   return (
     <div ref={root} role="group" aria-label="Các hiệp" data-testid="set-table" data-mode={mode}>
-      <div className={`${grid} items-end pb-[4px]`} style={{ gridTemplateColumns: cols }} aria-hidden="true">
-        {/* "Hiệp" (28 px) rộng hơn cột số hiệp (20 px): canh giữa trên số, tràn đều hai bên, thẳng lề với tên bài. */}
-        <span className={`${head} justify-self-center`}>Hiệp</span>
-        <span className={`${head} pl-[10px]`}>Lần trước</span>
-        {hasLoad && <span className={`${head} text-center`}>Mức</span>}
-        <span className={`${head} text-center`}>{isSec ? 'Giây' : 'Lần'}</span>
-        <span />
+      <div className="grid h-[22px] items-center gap-x-1.5 pl-2 text-[13px] leading-[18px] whitespace-nowrap text-chu-phu" style={{ gridTemplateColumns: COLS }} aria-hidden="true">
+        {/* "Hiệp" (28 px) rộng hơn cột số hiệp (22 px): canh giữa trên số. "Xong" canh giữa trên cột vòng tích. */}
+        <span className="justify-self-center">Hiệp</span>
+        <span>Lần trước</span>
+        <span>{hasLoad ? `Mức × ${word}` : isSec ? 'Giây' : 'Lần'}</span>
+        <span className="justify-self-end pr-[24px]">Xong</span>
       </div>
-      <ol className="m-0 flex list-none flex-col gap-[2px] p-0">
+      <ol className="m-0 mt-0.5 flex list-none flex-col gap-1 p-0">
         {log.sets.map((s, j) => {
           const on = j === current;
           const extra = s.extra === true;
@@ -164,121 +189,180 @@ export function SetTable({
           const kind = extra ? ', hiệp thêm' : '';
           const reps = formatNum(s.reps);
           const rec = record === j;
+          const loadLabel = `Hiệp ${j + 1}${kind}, mức ${loadBox(s.load, unit)}${hint}. Chạm để sửa`;
+          const repsLabel = `Hiệp ${j + 1}${kind}, ${reps} ${word}${hint}. Chạm để sửa`;
+          const num =
+            extra && onSetMenu ? (
+              <button
+                type="button"
+                className={`press hit no-select h-[44px] self-center text-center text-[15px] font-semibold tabular text-chu-phu [--hit-w:44px] ${on ? 'col-start-1 row-start-1' : ''}`}
+                onClick={() => onSetMenu(j)}
+                aria-label={`Hiệp ${j + 1}, hiệp thêm. Chạm để xem tùy chọn`}
+                aria-haspopup="dialog"
+                data-testid={`set-num-${j}`}
+              >
+                {j + 1}
+              </button>
+            ) : (
+              <span className={`self-center text-center text-[15px] font-semibold tabular ${on ? 'col-start-1 row-start-1 text-muc' : 'text-chu-phu'}`} data-testid={`set-num-${j}`}>
+                {j + 1}
+              </span>
+            );
+          const prev = rec ? (
+            <span className={`min-w-0 self-center ${on ? 'col-start-2 row-start-1' : ''}`} data-testid={`set-prev-${j}`} data-record="true">
+              <span className="inline-flex h-[22px] items-center rounded-full bg-cuc-quang-nhat px-[6px] text-[13px] leading-[18px] font-semibold whitespace-nowrap text-thu shadow-[inset_0_0_0_1px_rgb(15_117_83/0.35)]">
+                Kỷ lục
+              </span>
+            </span>
+          ) : (
+            <span className={`min-w-0 self-center truncate text-[13px] leading-[18px] text-chu-phu tabular ${on ? 'col-start-2 row-start-1' : ''}`} data-testid={`set-prev-${j}`}>
+              {formatPrev(previous[j], unit, isSec)}
+            </span>
+          );
+          const tick = (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={s.done}
+              aria-label={`Hiệp ${j + 1}${kind} xong${rec ? ', kỷ lục' : ''}`}
+              onClick={() => onTick(j)}
+              className={
+                on
+                  ? 'press no-select @container col-start-4 row-span-2 row-start-1 mr-1 flex items-center justify-end gap-1.5 self-stretch rounded-[16px] bg-cuc-quang-nhat pr-3 text-[15px] font-semibold text-thu'
+                  : 'press no-select flex h-[56px] w-full items-center justify-end pr-[18px]'
+              }
+              data-testid={`set-tick-${j}`}
+            >
+              {/* Chữ "Xong" chỉ khi vùng đủ rộng cho cả chữ lẫn vòng (màn hẹp hơn 360 thì chỉ còn vòng). */}
+              {on && (
+                <span className="hidden @min-[96px]:inline" aria-hidden="true">
+                  Xong
+                </span>
+              )}
+              <TickMark done={s.done} halo={!edit && halo === j} big={on} />
+            </button>
+          );
           return [
             j === firstExtra && (
               // Vạch "Hiệp thêm" chỉ để nhìn: nhãn đọc của từng hiệp thêm đã nói "hiệp thêm".
-              <li key="extra" className="mx-[4px] mt-[6px] mb-[2px] flex items-center gap-[8px] text-[13px] leading-[18px] whitespace-nowrap text-chu-phu" aria-hidden="true" data-testid="set-extra-divider">
+              <li key="extra" className="mx-2 mt-1.5 flex items-center gap-[8px] text-[13px] leading-[18px] whitespace-nowrap text-chu-phu" aria-hidden="true" data-testid="set-extra-divider">
                 Hiệp thêm
-                <span className="h-px flex-1 bg-ke-nhat" />
+                <span className="h-px flex-1 bg-ranh" />
               </li>
             ),
-            <li
-              key={j}
-              className={`${grid} items-center rounded-[16px] py-[4px] ${on ? 'bg-cuc-quang-nhat' : ''}`}
-              style={{ gridTemplateColumns: cols }}
-              data-testid="set-row"
-              data-extra={extra || undefined}
-              aria-current={on ? 'step' : undefined}
-            >
-              {extra && onSetMenu ? (
-                <button
-                  type="button"
-                  className="press hit no-select h-[44px] text-center text-[15px] font-semibold tabular text-chu-phu [--hit-w:44px]"
-                  onClick={() => onSetMenu(j)}
-                  aria-label={`Hiệp ${j + 1}, hiệp thêm. Chạm để xem tùy chọn`}
-                  aria-haspopup="dialog"
-                  data-testid={`set-num-${j}`}
+            on ? (
+              // Hiệp hiện tại: thẻ trắng hai tầng, vùng tích cao cả thẻ.
+              <li
+                key={j}
+                className="card grid gap-x-1.5 gap-y-1 rounded-[20px] py-1 pl-2"
+                style={{ gridTemplateColumns: COLS, gridTemplateRows: hasLoad ? '52px 52px' : '44px 52px' }}
+                data-testid="set-row"
+                data-extra={extra || undefined}
+                aria-current="step"
+              >
+                {num}
+                {prev}
+                {hasLoad && (
+                  <button
+                    type="button"
+                    className={`well press no-select col-start-3 row-start-1 flex h-[52px] w-full items-center justify-center rounded-[14px] ${tone(s)}`}
+                    onClick={() => onEdit(j, 'load')}
+                    aria-label={loadLabel}
+                    data-testid={`set-load-${j}`}
+                    data-suggested={isSuggested(s) || undefined}
+                  >
+                    <LoadValue load={s.load} unit={unit} />
+                  </button>
+                )}
+                <div
+                  className="well col-span-2 col-start-2 row-start-2 grid h-[52px] grid-cols-[44px_minmax(44px,1fr)_44px] items-center rounded-[14px]"
+                  role="group"
+                  aria-label={`Hiệp ${j + 1}, số ${word}`}
+                  data-testid={`set-stepper-${j}`}
                 >
-                  {j + 1}
-                </button>
-              ) : (
-                <span className="text-center text-[15px] font-semibold tabular text-chu-phu" data-testid={`set-num-${j}`}>
-                  {j + 1}
-                </span>
-              )}
-              {rec ? (
-                <span className="min-w-0 pl-[6px]" data-testid={`set-prev-${j}`} data-record="true">
-                  <span className="inline-flex h-[22px] items-center rounded-full bg-cuc-quang-nhat px-[6px] text-[13px] leading-[18px] font-semibold whitespace-nowrap text-thu shadow-[inset_0_0_0_1px_rgb(15_117_83/0.35)]">
-                    Kỷ lục
-                  </span>
-                </span>
-              ) : (
-                <span className="min-w-0 truncate pl-[10px] text-[13px] leading-[18px] text-chu-phu tabular" data-testid={`set-prev-${j}`}>
-                  {formatPrev(previous[j], unit, isSec)}
-                </span>
-              )}
-              {hasLoad && (
-                <button
-                  type="button"
-                  className={`${box(on, changed(j, 'load'))} ${ink(s)} w-full`}
-                  onClick={() => onEdit(j, 'load')}
-                  aria-label={`Hiệp ${j + 1}${kind}, mức ${loadBox(s.load, unit)}${hint}. Chạm để sửa`}
-                  data-testid={`set-load-${j}`}
-                  data-suggested={isSuggested(s) || undefined}
-                >
-                  {loadBox(s.load, unit)}
-                </button>
-              )}
-              {on ? (
-                <div className="relative flex h-[44px]" role="group" aria-label={`Hiệp ${j + 1}, số ${word}`} data-testid={`set-stepper-${j}`}>
-                  <span className="absolute inset-y-0 right-[3px] left-[3px] rounded-[12px] bg-giay shadow-[0_0_0_1px_rgb(15_117_83/0.25)]" aria-hidden="true" />
-                  <button type="button" className={`${cell} text-thu disabled:text-chu-phu/50`} onClick={() => onStep(j, -step)} disabled={s.reps <= 0} aria-label={`Bớt ${formatNum(step)} ${word}`} data-testid={`set-minus-${j}`}>
+                  <button
+                    type="button"
+                    className="press no-select flex h-[52px] w-[44px] items-center justify-center text-thu disabled:text-chu-phu/50"
+                    onClick={() => onStep(j, -step)}
+                    disabled={s.reps <= 0}
+                    aria-label={`Bớt ${formatNum(step)} ${word}`}
+                    data-testid={`set-minus-${j}`}
+                  >
                     <Sign />
                   </button>
                   <button
                     type="button"
-                    className={`${cell} text-[15px] tabular ${ink(s)}`}
+                    className={`press no-select ten-muc tabular flex h-[52px] min-w-[44px] items-center justify-center ${tone(s)}`}
                     onClick={() => onEdit(j, 'reps')}
-                    aria-label={`Hiệp ${j + 1}${kind}, ${reps} ${word}${hint}. Chạm để sửa`}
+                    aria-label={repsLabel}
                     data-testid={`set-reps-${j}`}
                     data-suggested={isSuggested(s) || undefined}
                   >
                     {reps}
                   </button>
-                  <button type="button" className={`${cell} text-thu`} onClick={() => onStep(j, step)} aria-label={`Thêm ${formatNum(step)} ${word}`} data-testid={`set-plus-${j}`}>
+                  <button
+                    type="button"
+                    className="press no-select flex h-[52px] w-[44px] items-center justify-center text-thu"
+                    onClick={() => onStep(j, step)}
+                    aria-label={`Thêm ${formatNum(step)} ${word}`}
+                    data-testid={`set-plus-${j}`}
+                  >
                     <Sign plus />
                   </button>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  className={`${box(false, changed(j, 'reps'))} ${ink(s)} w-[60px] justify-self-center`}
-                  onClick={() => onEdit(j, 'reps')}
-                  aria-label={`Hiệp ${j + 1}${kind}, ${reps} ${word}${hint}. Chạm để sửa`}
-                  data-testid={`set-reps-${j}`}
-                  data-suggested={isSuggested(s) || undefined}
-                >
-                  {reps}
-                </button>
-              )}
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={s.done}
-                aria-label={`Hiệp ${j + 1}${kind} xong${rec ? ', kỷ lục' : ''}`}
-                onClick={() => onTick(j)}
-                className="press flex h-[44px] w-[44px] items-center justify-center"
-                data-testid={`set-tick-${j}`}
-              >
-                <TickMark done={s.done} halo={!edit && halo === j} />
-              </button>
-            </li>,
+                {tick}
+              </li>
+            ) : (
+              <li key={j} className="grid min-h-[56px] items-center gap-x-1.5 pl-2" style={{ gridTemplateColumns: COLS }} data-testid="set-row" data-extra={extra || undefined}>
+                {num}
+                {prev}
+                <div className="flex min-w-0 items-center">
+                  {hasLoad && (
+                    <>
+                      <button
+                        type="button"
+                        className={`press no-select flex min-w-[44px] shrink-0 items-center ${plain(j, 'load')} ${tone(s)}`}
+                        onClick={() => onEdit(j, 'load')}
+                        aria-label={loadLabel}
+                        data-testid={`set-load-${j}`}
+                        data-suggested={isSuggested(s) || undefined}
+                      >
+                        <LoadValue load={s.load} unit={unit} />
+                      </button>
+                      {times}
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className={`press no-select ten-muc tabular flex min-w-[44px] shrink-0 items-center ${plain(j, 'reps')} ${tone(s)}`}
+                    onClick={() => onEdit(j, 'reps')}
+                    aria-label={repsLabel}
+                    data-testid={`set-reps-${j}`}
+                    data-suggested={isSuggested(s) || undefined}
+                  >
+                    {reps}
+                  </button>
+                </div>
+                {tick}
+              </li>
+            ),
           ];
         })}
       </ol>
       {onAdd && (
-        // Hàng nút dưới bảng, bên trái (xa cột ✓). Bớt chỉ hiện khi có cái để bớt: hiệp của đề bài không bớt được.
-        <div className="mt-[4px] flex items-center gap-[24px] pl-[6px]" data-testid="set-actions">
-          <RowAction onClick={onAdd} disabled={log.sets.length >= LOG_SETS_MAX} data-testid="set-add">
-            <Sign plus />
-            Thêm hiệp
-          </RowAction>
+        // Nút dưới bảng, cột trái (xa vùng tích). Bớt chỉ hiện khi có cái để bớt (hiệp của đề bài không bớt được), đứng trên
+        // "+ Thêm hiệp".
+        <div className="mt-1 flex flex-col items-start pl-1.5" data-testid="set-actions">
           {lastIsExtra && onRemove && (
             <RowAction onClick={onRemove} aria-label={`Bớt hiệp ${log.sets.length}`} data-testid="set-remove">
               <Sign />
               Bớt
             </RowAction>
           )}
+          <RowAction onClick={onAdd} disabled={log.sets.length >= LOG_SETS_MAX} data-testid="set-add">
+            <Sign plus />
+            Thêm hiệp
+          </RowAction>
         </div>
       )}
     </div>
