@@ -19,7 +19,7 @@
  * xa vùng tích hơn 100 px; đứng trên để "+ Thêm hiệp" không dời chỗ khi Bớt hiện ra lúc màn đã cuộn hết cỡ). Một vạch mảnh "Hiệp
  * thêm" đứng trên hiệp thêm đầu tiên; vạch và hàng mới nằm dưới các hàng cũ nên không hàng nào xê dịch. Số của hiệp thêm là nút
  * (bảng của hiệp: "Xóa hiệp này").
- * Kỷ lục (mục 5): hàng kỷ lục thay số ở cột "Lần trước" bằng nhãn xanh "Kỷ lục" (13 px, vừa cột 58 px). Lúc vừa tích, vòng tích có
+ * Kỷ lục (mục 5): hàng kỷ lục thay số ở cột "Lần trước" bằng nhãn xanh "Kỷ lục" (13 px, vừa cột 62 px). Lúc vừa tích, vòng tích có
  * quầng xanh 0,4 giây (Giảm chuyển động: không quầng).
  * `mode='edit'` (bộ sửa buổi đã lưu): không có hiệp hiện tại (không thẻ trắng, không −/+), mọi ô là hộp nền sáng chạm để sửa; ô khác
  * bản đã lưu (`baseline`) nền trắng viền trong Đêm. Nhãn Kỷ lục vẫn có, không quầng.
@@ -32,11 +32,12 @@ import { reducedMotion } from './RestPill';
 import type { SessionMode } from './SessionFrame';
 
 /**
- * Cột của mọi hàng và của hàng đầu cột: số hiệp 22 · lần trước 58 (vừa "37,5 × 12" và nhãn "Kỷ lục") · mức × lần · vùng tích hơn
- * một phần ba bề ngang (116 px ở màn 375, 128 px ở 412). Ở 375, cột mức × lần còn 121 px: vừa đúng hàng dài nhất "102,5 kg × 15"
- * (đo 16/12: 61 + 4 + 12 + 44), còn vùng tích của hiệp hiện tại vừa "Xong" cạnh vòng 48.
+ * Cột của mọi hàng và của hàng đầu cột: số hiệp 18 (vừa "10") · lần trước 62 (vừa "37,5 × 12", nhãn "Kỷ lục" và đầu cột "Lần trước"
+ * 60 px) · mức × lần · vùng tích hơn một phần ba bề ngang (116 px ở màn 375, 128 px ở 412). Ở 375, cột mức × lần còn 121 px: vừa
+ * đúng hàng dài nhất "102,5 kg × 15" (đo 16/12: 61 + 4 + 12 + 44), còn vùng tích của hiệp hiện tại vừa "Xong" cạnh vòng 48.
+ * D-133: hai cột đầu từ 22 + 58 thành 18 + 62 (tổng không đổi) để đầu cột "Lần trước" không tràn sát "Mức × lần".
  */
-const COLS = '22px 58px minmax(0,1fr) 34.5%';
+const COLS = '18px 62px minmax(0,1fr) 34.5%';
 
 /** Dấu − và + vẽ cùng nét để hai nút cân nhau (bộ icon chung không có dấu −). */
 function Sign({ plus }: { plus?: boolean }) {
@@ -175,8 +176,9 @@ export function SetTable({
   return (
     <div ref={root} role="group" aria-label="Các hiệp" data-testid="set-table" data-mode={mode}>
       <div className="grid h-[22px] items-center gap-x-1.5 pl-2 text-[13px] leading-[18px] whitespace-nowrap text-chu-phu" style={{ gridTemplateColumns: COLS }} aria-hidden="true">
-        {/* "Hiệp" (28 px) rộng hơn cột số hiệp (22 px): canh giữa trên số. "Xong" canh giữa trên cột vòng tích. */}
-        <span className="justify-self-center">Hiệp</span>
+        {/* D-133: "Hiệp" (28 px) tràn cột số hiệp và gần chạm "Lần trước" ở khổ 375, nên cột này ghi "#", canh giữa trên số.
+            Hàng đầu cột chỉ để nhìn (aria-hidden): nhãn đọc của từng ô đã nói "Hiệp N". "Xong" canh giữa trên cột vòng tích. */}
+        <span className="justify-self-center">#</span>
         <span>Lần trước</span>
         <span>{hasLoad ? `Mức × ${word}` : isSec ? 'Giây' : 'Lần'}</span>
         <span className="justify-self-end pr-[24px]">Xong</span>

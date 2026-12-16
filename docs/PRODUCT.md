@@ -203,11 +203,12 @@ Token màu, cỡ chữ và lớp dùng chung ở `src/index.css`; màu dải tr�
 | Sao Hỏa | #B33029 | Vượt, xóa |
 | Cực quang | #0F7553 | Tiền vào |
 | Bụi sao | #55566B | Chữ phụ |
-| Nền đất | #ECEAE4 | Nền dưới khối Trăng |
+| Nền đất | #ECEAE4 | Nền dưới khối Trăng, nền trang chồng và bảng (D-133) |
 | Rãnh | #DFDCD4 | Đáy hốc |
 
 - **Chữ**: sáu bậc 64 (số chính, một lần mỗi màn), 28 (tên màn), 20 (số phụ), 15, 13, 11. Big Shoulders chỉ cho số và tên màn; Be Vietnam Pro hai độ đậm 400 và 600. `src/ui/typeScale.test.ts` chặn cỡ ngoài thang.
-- **Lớp**: `hero` (khối Trăng), `knob` (nổi, chạm được), `well` (lõm, "đang ở đây"), `ink` (nút Đêm, một cái mỗi màn), `card`. Trang chồng nền trắng.
+- **Lớp**: `hero` (khối Trăng), `knob` (nổi, chạm được), `well` (lõm: "đang ở đây", ô nhập), `ink` (nút Đêm, nhiều nhất một cái mỗi màn), `card` (thẻ trắng bo 20).
+- **Trang chồng và bảng** (D-133): nền Nền đất, nút Quay lại và Đóng là núm tròn 40. Hàng gom trong thẻ trắng (`Group` ở `src/ui/Group.tsx`), tiêu đề nhóm 13/600 ngoài thẻ; hàng cao từ 52, cách nhau bằng khoảng trống, không kẻ: [núm icon 40] tên, dòng phụ … số hay ›. Ô nhập là rãnh lõm cao 44 bo 14, viền 1px chữ phụ 70% (đang nhập thì Đêm), nhãn 13/600 ở trên; không ô gạch chân, không chữ chạm gạch chân (nút chữ 13/600, vùng chạm 44). Nút chính của trang dài (Kế hoạch tháng, Nhập lịch) ghim dưới đáy, ngoài vùng cuộn (`footer` của `Page`).
 - **Hình dữ liệu**: chỉ vòng quỹ đạo và chấm, vẽ phẳng. Một ngoại lệ (D-130): tượng cơ thể ở Tiến bộ của Sức khỏe. Nắng và Hoàng hôn không tô chữ. Mỗi màu một nghĩa trong mỗi tracker: ở Tài chính màu xanh chỉ cho tiền kiếm được; ở Sức khỏe Cực quang là sức đã bỏ ra (buổi đã tập, cơ đã dùng), mệt là đậm hơn trên một dải Cực quang (sứ #F6F4EE → #3C9A78 ở 60% → #0B5A40 ở 10%), không đỏ, không vàng.
 - **Tượng cơ thể** (D-130): lưới WebGL tự vẽ, không thư viện; chỉ vẽ lại khi có thay đổi (lúc đứng yên không có vòng `requestAnimationFrame`), mất ngữ cảnh WebGL thì dựng lại khi trình duyệt trả. Canvas `touch-action: pan-y` để kéo dọc vẫn cuộn trang. Lần đầu mở xoay một vòng 1,6 giây; sau mỗi buổi mới, các nhóm lên màu một lần trong 900 ms; Giảm chuyển động thì không cả hai, đổi mặt tức thì kèm mờ 150 ms. Nhãn đọc do dữ liệu sinh, kèm danh sách ẩn đủ mười nhóm.
 - Vùng chạm tối thiểu 44; nút nhỏ hơn 44 có vùng chạm 48 × 48 bằng lớp `hit` mà không đổi hình (D-108). Hiệu ứng có hồi kết; tôn trọng Giảm chuyển động.

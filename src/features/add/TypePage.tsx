@@ -42,7 +42,7 @@ export function TypePage({ initial, note, onSubmit, onClose }: { initial: string
           rows={3}
           aria-label="Một câu, nhiều khoản"
           placeholder="sáng phở 45, grab 60, tối siêu thị 320"
-          className="min-h-[96px] w-full resize-none rounded-none border-0 border-b border-ke-nhat bg-transparent px-0 py-2 text-[16px] leading-6 text-muc outline-none placeholder:text-chu-phu focus:border-b-2 focus:border-muc"
+          className="well min-h-[96px] w-full resize-none rounded-2xl border border-chu-phu/70 p-3 text-[16px] leading-6 text-muc outline-none placeholder:text-chu-phu focus:border-muc"
           data-testid="type-text"
         />
         {note && (

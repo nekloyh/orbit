@@ -8,7 +8,7 @@ import { updateSettings } from '../db/repo';
 import { StepOrbit } from '../ui/BigOrbit';
 import { Button, TextAction } from '../ui/controls';
 import { Icon } from '../ui/Icon';
-import { PAPER, SURFACE_TOP } from '../ui/theme';
+import { GROUND, SURFACE_TOP } from '../ui/theme';
 
 import { usePlan, useSettings, useThemeColor } from './hooks';
 import { useUI } from './ui';
@@ -106,7 +106,7 @@ export function Onboarding() {
   const walletsSet = Object.keys(settings?.walletOpening ?? {}).length > 0;
   // "Để sau": bỏ qua bước này trong lần mở màn chào; bước vẫn chưa xong (điểm kem trên vòng).
   const [later, setLater] = useState<number[]>([]);
-  useThemeColor(ui.add !== null || ui.pages.length === 0 ? SURFACE_TOP : PAPER); // màn Thêm (Chuyển tiền giữa ví) có đầu Vàng
+  useThemeColor(ui.add !== null || ui.pages.length === 0 ? SURFACE_TOP : GROUND); // màn Thêm (Chuyển tiền giữa ví) có đầu Vàng
   // Kế hoạch tháng còn đang đọc từ kho: chưa biết bước nào, không vẽ bước 3 rồi nhảy sang bước 4.
   const loading = plan === undefined || settings === undefined;
   const done = [true, walletsSet, !!plan, false] as const;
@@ -145,7 +145,8 @@ export function Onboarding() {
           <button
             type="button"
             onClick={() => setLater((l) => [...l, step])}
-            className="press mx-auto mt-1 h-11 px-3 text-[13px] font-semibold underline decoration-1 underline-offset-4"
+            // D-133: nút chữ 13/600 không gạch chân (thôi kiểu đường link web).
+            className="press mx-auto mt-1 h-11 px-3 text-[13px] font-semibold text-muc"
             data-testid="onboarding-later"
           >
             Để sau

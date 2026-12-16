@@ -24,7 +24,8 @@ import { usableWallet, walletName } from '../../domain/wallets';
 import { deleteTransactions } from '../../db/repo';
 import { db } from '../../db/schema';
 import { deleteSplitGroup, restoreSplitGroup, saveSplitGroup, settleSplitPerson } from '../../db/splits';
-import { Button, Chip, EmptyState, SectionTitle, TextAction } from '../../ui/controls';
+import { Button, Chip, EmptyState, FIELD, TextAction } from '../../ui/controls';
+import { Group, PANEL } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
@@ -44,7 +45,9 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
 
   return (
     <Page title="Chia tiền" onBack={onBack}>
-      <section className="grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
+      {/* D-133: hai tổng chung một thẻ; mỗi người một thẻ; nhóm là một nhóm dòng. Không kẻ ngang; không nút Đêm nào (mỗi người
+          một nút "Đã nhận đủ" là núm, vì không có một việc chính duy nhất cho cả trang). */}
+      <section className="card grid grid-cols-2 gap-3 rounded-[20px] p-4">
         <div>
           <div className="text-[13px] text-chu-phu">Người khác nợ mình</div>
           <div className="ten-muc tabular" data-testid="split-owed-to-me">
@@ -58,7 +61,7 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
           </div>
         </div>
       </section>
-      <p className="chu-thich mt-2 mb-4 text-chu-phu">Đã bù trừ hai chiều.</p>
+      <p className="chu-thich mt-2 mb-4 px-4 text-chu-phu">Đã bù trừ hai chiều.</p>
 
       {nets.length === 0 ? (
         // Chưa chia lần nào (trang Vay nợ luôn có lối vào đây, v0.16.3): nói cách chia, cùng lời với hàng "Chia tiền".
@@ -71,15 +74,14 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
         nets.map((p) => <PersonBlock key={p.person} p={p} onSettle={() => setSettling(p)} onRemind={() => setReminding(p)} />)
       )}
 
-      <section className="mt-5 flex flex-col">
-        <SectionTitle action={<TextAction onClick={() => setEditing({ members: [] })}>+ Nhóm</TextAction>}>Nhóm</SectionTitle>
-        {groups.length === 0 && suggested.length === 0 && <p className="chu-thich my-2.5 text-chu-phu">Nhóm hay đi cùng hiện ở đây sau 2 lần chia chung.</p>}
+      <Group title="Nhóm" action={<TextAction onClick={() => setEditing({ members: [] })}>+ Nhóm</TextAction>} className="mt-2">
+        {groups.length === 0 && suggested.length === 0 && <p className="chu-thich my-2.5 px-4 text-chu-phu">Nhóm hay đi cùng hiện ở đây sau 2 lần chia chung.</p>}
         {groups.map((g) => (
           <button
             key={g.id}
             type="button"
             onClick={() => setEditing(g)}
-            className="flex min-h-12 w-full items-center gap-2 border-b border-ke-nhat py-1.5 text-left active:bg-nen-phim"
+            className="flex min-h-[52px] w-full items-center gap-2 py-1.5 pr-3.5 pl-4 text-left text-muc active:bg-muc/[0.05]"
             data-testid="split-group"
           >
             <span className="min-w-0 flex-1">
@@ -90,7 +92,7 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
           </button>
         ))}
         {suggested.map((m) => (
-          <div key={groupKey(m)} className="flex min-h-12 items-center gap-2 border-b border-ke-nhat py-1.5" data-testid="split-group-suggestion">
+          <div key={groupKey(m)} className="flex min-h-[52px] items-center gap-2 py-1.5 pr-3 pl-4" data-testid="split-group-suggestion">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold">{m.join(', ')}</span>
               <span className="block text-[13px] leading-4 text-chu-phu">Hay chia chung, chưa đặt tên</span>
@@ -100,7 +102,7 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
             </Button>
           </div>
         ))}
-      </section>
+      </Group>
 
       {settling && <SettleSheet p={settling} onClose={() => setSettling(null)} />}
       {reminding && <RemindSheet p={reminding} onClose={() => setReminding(null)} />}
@@ -112,8 +114,8 @@ export function SplitPage({ onBack }: { onBack: () => void }) {
 function PersonBlock({ p, onSettle, onRemind }: { p: PersonNet; onSettle: () => void; onRemind: () => void }) {
   const status = p.net > 0 ? `nợ mình ${formatVND(p.net)}` : p.net < 0 ? `mình nợ ${formatVND(-p.net)}` : 'bù trừ hết';
   return (
-    <section className="mb-5 flex flex-col" data-testid="split-person" aria-label={p.person}>
-      <div className="flex items-baseline justify-between gap-2 border-b border-ke-nhat pb-1.5">
+    <section className={`${PANEL} mb-3`} data-testid="split-person" aria-label={p.person}>
+      <div className="flex items-baseline justify-between gap-2 pb-1">
         <h2 className="m-0 min-w-0 truncate text-[15px] font-semibold">{p.person}</h2>
         <span className={`shrink-0 text-[15px] font-semibold tabular ${p.net < 0 ? 'text-vuot' : ''}`} data-testid="split-net">
           {status}
@@ -121,7 +123,7 @@ function PersonBlock({ p, onSettle, onRemind }: { p: PersonNet; onSettle: () => 
       </div>
       <ul className="m-0 list-none p-0">
         {p.items.map((i) => (
-          <li key={i.txId} className="flex min-h-10 items-center gap-2 border-b border-ke-nhat py-1 text-[15px]" data-testid="split-item">
+          <li key={i.txId} className="flex min-h-10 items-center gap-2 py-1 text-[15px]" data-testid="split-item">
             <span className="w-11 shrink-0 text-chu-phu tabular">{formatDM(i.date)}</span>
             <span className="min-w-0 flex-1 truncate">
               {i.note.trim() || 'Chia tiền'}
@@ -136,7 +138,7 @@ function PersonBlock({ p, onSettle, onRemind }: { p: PersonNet; onSettle: () => 
         ))}
       </ul>
       <div className="mt-2.5 flex gap-2">
-        <Button size="md" onClick={onSettle} className="flex-1" data-testid="split-settle">
+        <Button variant="secondary" size="md" onClick={onSettle} className="flex-1" data-testid="split-settle">
           {p.net > 0 ? 'Đã nhận đủ' : p.net < 0 ? 'Trả hết' : 'Ghi bù trừ'}
         </Button>
         {p.net > 0 && (
@@ -181,36 +183,39 @@ function SettleSheet({ p, onClose }: { p: PersonNet; onClose: () => void }) {
         </Button>
       }
     >
-      <ul className="m-0 list-none border-t border-ke-nhat p-0 text-[15px]">
-        {p.owedToMe > 0 && (
-          <li className="flex h-10 items-center justify-between border-b border-ke-nhat">
-            <span>{p.person} nợ mình</span>
-            <span className="font-semibold tabular">{formatVND(p.owedToMe)}</span>
+      {/* D-133: các dòng tính và ví nhận/trả nằm chung một thẻ trắng trên nền bảng. */}
+      <div className={`${PANEL} pt-2`}>
+        <ul className="m-0 list-none p-0 text-[15px]">
+          {p.owedToMe > 0 && (
+            <li className="flex h-10 items-center justify-between">
+              <span>{p.person} nợ mình</span>
+              <span className="font-semibold tabular">{formatVND(p.owedToMe)}</span>
+            </li>
+          )}
+          {p.iOwe > 0 && (
+            <li className="flex h-10 items-center justify-between">
+              <span>Mình nợ {p.person}</span>
+              <span className="font-semibold tabular">−{formatVND(p.iOwe)}</span>
+            </li>
+          )}
+          <li className="flex h-10 items-center justify-between font-semibold">
+            <span>{p.net >= 0 ? 'Tiền vào ví' : 'Tiền ra khỏi ví'}</span>
+            <span className="tabular">{formatVND(Math.abs(p.net))}</span>
           </li>
+        </ul>
+        {p.owedToMe > 0 && p.iOwe > 0 && (
+          <p className="chu-thich mt-2 mb-0 text-chu-phu">Ghi một khoản thu nợ và một khoản trả nợ cùng ví để bù trừ; ví chỉ đổi đúng số ròng. Hoàn tác thì xóa cả hai.</p>
         )}
-        {p.iOwe > 0 && (
-          <li className="flex h-10 items-center justify-between border-b border-ke-nhat">
-            <span>Mình nợ {p.person}</span>
-            <span className="font-semibold tabular">−{formatVND(p.iOwe)}</span>
-          </li>
+        {p.net !== 0 && (
+          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Ví">
+            {wallets.active.map((w) => (
+              <Chip key={w.id} selected={w.id === wallet} onClick={() => setWalletId(w.id)}>
+                {w.name}
+              </Chip>
+            ))}
+          </div>
         )}
-        <li className="flex h-10 items-center justify-between font-semibold">
-          <span>{p.net >= 0 ? 'Tiền vào ví' : 'Tiền ra khỏi ví'}</span>
-          <span className="tabular">{formatVND(Math.abs(p.net))}</span>
-        </li>
-      </ul>
-      {p.owedToMe > 0 && p.iOwe > 0 && (
-        <p className="chu-thich mt-1 mb-0 text-chu-phu">Ghi một khoản thu nợ và một khoản trả nợ cùng ví để bù trừ; ví chỉ đổi đúng số ròng. Hoàn tác thì xóa cả hai.</p>
-      )}
-      {p.net !== 0 && (
-        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Ví">
-          {wallets.active.map((w) => (
-            <Chip key={w.id} selected={w.id === wallet} onClick={() => setWalletId(w.id)}>
-              {w.name}
-            </Chip>
-          ))}
-        </div>
-      )}
+      </div>
     </Sheet>
   );
 }
@@ -266,7 +271,7 @@ function RemindSheet({ p, onClose }: { p: PersonNet; onClose: () => void }) {
         </Button>
       }
     >
-      <label className="flex flex-col gap-0.5">
+      <label className="flex flex-col gap-1">
         <span className="text-[13px] leading-[18px] font-semibold">Tin nhắn, sửa được trước khi gửi</span>
         <textarea
           value={text}
@@ -274,7 +279,7 @@ function RemindSheet({ p, onClose }: { p: PersonNet; onClose: () => void }) {
           ref={area}
           rows={3}
           data-testid="split-reminder"
-          className="w-full resize-none rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 py-2 text-[15px] leading-[22px] text-muc outline-none focus:border-b-2"
+          className="well w-full resize-none rounded-[14px] border border-chu-phu/70 px-3.5 py-2.5 text-[15px] leading-[22px] text-muc outline-none focus:border-muc"
         />
       </label>
       {failed && <p className="chu-thich mt-2 mb-0 text-vuot">Máy chưa cho gửi hay chép tự động. Chạm giữ vào tin nhắn để chép.</p>}
@@ -317,28 +322,23 @@ function GroupSheet({ group, onClose }: { group: SplitGroup | { members: string[
         </Button>
       }
     >
-      <label className="flex flex-col gap-0.5">
+      <label className="flex flex-col gap-1">
         <span className="text-[13px] leading-[18px] font-semibold">Tên nhóm</span>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          aria-label="Tên nhóm"
-          className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] text-muc outline-none focus:border-b-2"
-        />
+        <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Tên nhóm" className={FIELD} />
       </label>
-      <h3 className="mt-4 mb-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Người trong nhóm</h3>
-      <ul className="m-0 list-none p-0">
+      <h3 className="mt-4 mb-0 pb-1 text-[13px] leading-[18px] font-semibold">Người trong nhóm</h3>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {members.map((m, i) => (
-          <li key={i} className="flex min-h-12 items-center border-b border-ke-nhat">
+          <li key={i} className="flex items-center gap-1">
             <input
               value={m}
               onChange={(e) => setAt(i, e.target.value)}
               placeholder="Tên người"
               aria-label={`Người ${i + 1} trong nhóm`}
-              className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] font-semibold text-muc outline-none placeholder:font-normal placeholder:text-chu-phu"
+              className="well h-11 min-w-0 flex-1 appearance-none rounded-[14px] border border-chu-phu/70 px-3.5 text-[16px] font-semibold text-muc outline-none placeholder:font-normal placeholder:text-chu-phu focus:border-muc"
             />
             {m.trim() && (
-              <button type="button" aria-label={`Bỏ ${m.trim()} khỏi nhóm`} onClick={() => setMembers(members.filter((_, j) => j !== i))} className="press -mr-2.5 flex h-11 w-11 items-center justify-center">
+              <button type="button" aria-label={`Bỏ ${m.trim()} khỏi nhóm`} onClick={() => setMembers(members.filter((_, j) => j !== i))} className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center">
                 <Icon name="close" size={18} />
               </button>
             )}
@@ -348,7 +348,7 @@ function GroupSheet({ group, onClose }: { group: SplitGroup | { members: string[
       {saved && (
         <Button
           variant="ghost"
-          className="mt-3 text-vuot"
+          className="mt-3 -ml-1 text-vuot"
           disabled={busy}
           onClick={async () => {
             if (busy) return;

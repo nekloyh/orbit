@@ -18,7 +18,8 @@ import { useUI } from '../../app/ui';
 import type { HealthData } from '../../domain/health/storeCore';
 import type { HealthMeta } from '../../domain/health/types';
 import { db } from '../../db/schema';
-import { Button, Card, SectionTitle } from '../../ui/controls';
+import { Button } from '../../ui/controls';
+import { Group } from '../../ui/Group';
 import { Sheet } from '../../ui/Sheet';
 import { HealthDataError, HealthWriteError, healthCounts, healthStore, readHealthExport, useHealthSnapshot } from './store';
 import { canExportHealth, hasHealthData as hasData } from './storeApi';
@@ -142,8 +143,7 @@ export function HealthBackup({
 
   return (
     <>
-      <Card>
-        <SectionTitle>Sức khỏe</SectionTitle>
+      <Group title="Sức khỏe" pad>
         <p className="m-0 text-[13px] leading-[18px] text-muted" data-testid="health-backup-note">
           {migration === null
             ? `Lịch tập, buổi tập và cân nặng chưa có trong file sao lưu ở trên: chưa chuyển được sang kho mới, app sẽ thử lại lần mở sau.${exportable ? ' Xuất file Sức khỏe riêng để giữ.' : ''}`
@@ -165,7 +165,7 @@ export function HealthBackup({
           data-testid="health-import-input"
           onChange={(e) => void onPick(e.target.files?.[0])}
         />
-        <Button variant="ghost" className="mt-1 px-0" disabled={reading || importing} onClick={() => picker.current?.click()} data-testid="health-import-pick-file">
+        <Button variant="ghost" className="mt-1 -ml-1 self-start" disabled={reading || importing} onClick={() => picker.current?.click()} data-testid="health-import-pick-file">
           {reading ? 'Đang đọc file…' : 'Nhập dữ liệu Sức khỏe'}
         </Button>
         {error && (
@@ -173,7 +173,7 @@ export function HealthBackup({
             {error}
           </p>
         )}
-      </Card>
+      </Group>
 
       {pending && (
         <Sheet
@@ -186,15 +186,18 @@ export function HealthBackup({
           }
         >
           <div className="space-y-3" data-testid="health-import-summary">
-            <div>
-              <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Trong file</p>
-              <p className="m-0 mt-0.5 text-[15px] leading-5 font-semibold" data-testid="health-import-file-counts">
-                {countsLine(pending.data)}
-              </p>
-            </div>
-            <div>
-              <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Đang có trên máy</p>
-              <p className="m-0 mt-0.5 text-[15px] leading-5">{countsLine(snap.data)}</p>
+            {/* D-133: hai bên để so nằm chung một thẻ trắng trên nền bảng. */}
+            <div className="card flex flex-col gap-3 rounded-[20px] p-4">
+              <div>
+                <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Trong file</p>
+                <p className="m-0 mt-0.5 text-[15px] leading-5 font-semibold" data-testid="health-import-file-counts">
+                  {countsLine(pending.data)}
+                </p>
+              </div>
+              <div>
+                <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Đang có trên máy</p>
+                <p className="m-0 mt-0.5 text-[15px] leading-5">{countsLine(snap.data)}</p>
+              </div>
             </div>
             <p className="m-0 text-[13px] leading-[18px]">Toàn bộ dữ liệu Sức khỏe hiện tại sẽ được thay bằng dữ liệu trong file. Tài chính và Thói quen không đổi.</p>
           </div>

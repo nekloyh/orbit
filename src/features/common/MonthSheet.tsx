@@ -27,9 +27,10 @@ export function MonthSheet({ tracker, onClose }: { tracker?: 'habits'; onClose: 
   for (let m = habits ? current : addMonths(current, 1); m >= oldest && months.length < 36; m = addMonths(m, -1)) months.push(m);
   return (
     <Sheet title="Chọn tháng" onClose={onClose}>
-      <ul className="m-0 list-none p-0">
+      {/* D-133: các tháng là một nhóm dòng trong thẻ trắng bo 20 trên nền bảng, tách nhau bằng khoảng trống. */}
+      <ul className="card m-0 flex list-none flex-col rounded-[20px] px-0 py-1">
         {months.map((m) => (
-          <li key={m} className="border-b border-ke-nhat last:border-b-0">
+          <li key={m}>
             <button
               type="button"
               aria-pressed={m === month}
@@ -37,7 +38,7 @@ export function MonthSheet({ tracker, onClose }: { tracker?: 'habits'; onClose: 
                 setMonth(m);
                 onClose();
               }}
-              className="flex h-12 w-full items-center justify-between text-left text-[15px] font-semibold"
+              className="flex h-12 w-full items-center justify-between pr-3.5 pl-4 text-left text-[15px] font-semibold text-muc active:bg-muc/[0.05]"
             >
               <span>
                 {formatMonthLabel(m)}

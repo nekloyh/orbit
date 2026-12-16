@@ -10,13 +10,18 @@ import { TRACKER_NAMES, leaveHealth, useActiveTracker } from '../../app/tracker'
 import { clearTrackerStatuses } from '../../app/trackerStatus';
 import { useUI } from '../../app/ui';
 import { dailyReminderICS } from '../../domain/exportFormats';
+import type { TrackerId } from '../../domain/types';
 import { WIPE_PHRASE, isWipePhrase } from '../../domain/wipe';
 import { ensureSeed, wipeAllData } from '../../db/repo';
 import { db } from '../../db/schema';
-import { Avatar, Button, LinkRow, Row, SectionTitle, Toggle } from '../../ui/controls';
+import { Avatar, Button, FIELD, LinkRow, Row, Toggle } from '../../ui/controls';
+import { Group } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
+
+/** Màu chữ cái của ảnh hồ sơ, trùng LOOK của src/features/common/TrackerHeader.tsx. */
+const AVATAR_LETTER: Record<TrackerId, string | undefined> = { finance: undefined, habits: 'text-nhiet-3', health: 'text-cuc-quang' };
 
 function appUrl(): string {
   return new URL(import.meta.env.BASE_URL, location.origin).href;
@@ -25,7 +30,8 @@ function appUrl(): string {
 export function SettingsPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();
   const settings = useSettings();
-  const trackerName = TRACKER_NAMES[useActiveTracker()];
+  const tracker = useActiveTracker();
+  const trackerName = TRACKER_NAMES[tracker];
   const categories = useCategories();
   const aiKey = useLiveQuery(() => db.secrets.get('openai').then((s) => !!s), []);
   const pwa = usePwa();
@@ -44,7 +50,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   return (
     <Page title="Cài đặt" onBack={onBack}>
       {pwa.needRefresh && (
-        <div className="mb-4 flex items-center justify-between gap-3 bg-vang px-4 py-3">
+        <div className="card mb-3 flex items-center justify-between gap-3 rounded-[20px] px-4 py-3">
           <span className="text-[15px] leading-5 font-semibold">Có bản Orbit mới. Nên sao lưu trước khi cập nhật.</span>
           <Button size="md" onClick={pwa.applyUpdate}>
             Cập nhật
@@ -56,18 +62,19 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         type="button"
         onClick={() => ui.openSheet({ name: 'profile' })}
         aria-label={`Sửa hồ sơ, ${settings?.name || 'Chưa đặt tên'}`}
-        className="flex h-[68px] w-full items-center gap-3 border-y border-ke-nhat text-left"
+        className="card press flex min-h-[72px] w-full items-center gap-3 rounded-[20px] px-3.5 text-left text-muc"
         data-testid="profile-row"
       >
-        <Avatar name={settings?.name} />
+        {/* Chữ cái theo tracker như ở đầu tab (TrackerHeader): Thói quen, Sức khỏe không dùng vàng. */}
+        <Avatar name={settings?.name} letterClass={AVATAR_LETTER[tracker]} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] leading-[22px] font-semibold">{settings?.name || 'Chưa đặt tên'}</span>
         </span>
-        <Icon name="forward" size={20} />
+        <Icon name="forward" size={18} />
       </button>
 
-      <section className="mt-5">
-        <SectionTitle>Chung</SectionTitle>
+      {/* D-133: mỗi nhóm một thẻ trắng bo 20, dòng tách bằng khoảng trống; tên nhóm thẳng hàng với chữ trong thẻ. */}
+      <Group title="Chung" className="mt-2">
         {/* D-64: dải Tổng quan chỉ còn tên tháng và hồ sơ, nên đổi tracker nằm ở đây (Thói quen vẫn đổi được ở đầu màn Hôm nay). */}
         <Row onClick={() => ui.openSheet({ name: 'tracker' })} ariaLabel={`Đổi tracker, đang chọn ${trackerName}`}>
           <span className="flex-1 text-[15px]">Tracker</span>
@@ -77,23 +84,20 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <LinkRow label="Nhắc ghi chép" value="thêm vào Lịch, 21:00" icon="share" onClick={calendarReminder} />
         <LinkRow label="Danh mục" value={`${catCount} danh mục`} onClick={() => ui.push({ name: 'categories' })} />
         <LinkRow label="Sao lưu và khôi phục" value={settings?.lastBackupAt ? undefined : 'chưa sao lưu'} onClick={() => ui.push({ name: 'backup' })} />
-      </section>
+      </Group>
 
-      <section className="mt-5">
-        <SectionTitle>AI</SectionTitle>
+      <Group title="AI" className="mt-2">
         <LinkRow label="AI (OpenAI)" value={aiKey ? 'Đã có key' : 'Chưa có key'} onClick={() => ui.push({ name: 'ai' })} testId="ai-row" />
-      </section>
+      </Group>
 
-      <section className="mt-5">
-        <SectionTitle>Ghi chép</SectionTitle>
+      <Group title="Ghi chép" className="mt-2">
         <LinkRow label="Nút ghi nhanh" onClick={() => ui.push({ name: 'quickadds' })} />
         <LinkRow label="Khoản định kỳ" onClick={() => ui.push({ name: 'recurrings' })} />
         <LinkRow label="Vay nợ" onClick={() => ui.push({ name: 'debts' })} />
         <LinkRow label="Cảnh báo và gợi ý" value={`${settings?.mutedRules.length ?? 0} đã tắt`} onClick={() => ui.push({ name: 'rules' })} />
-      </section>
+      </Group>
 
-      <section className="mt-5">
-        <SectionTitle>Thiết bị</SectionTitle>
+      <Group title="Thiết bị" className="mt-2">
         <LinkRow label="Kiểm tra thiết bị" onClick={() => ui.push({ name: 'diagnostics' })} />
         <LinkRow label="Lưu trữ bền (persist)" value={settings?.persisted ? 'Đã bật' : 'Chưa được cấp'} />
         <Row>
@@ -109,8 +113,12 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           />
         </Row>
         <LinkRow label="Phiên bản" value={APP_VERSION} />
+      </Group>
+
+      {/* Việc không lấy lại được: thẻ riêng, cách các nhóm trên một khoảng. */}
+      <Group className="mt-6">
         <LinkRow label="Xóa toàn bộ dữ liệu" danger onClick={() => setWipe(true)} />
-      </section>
+      </Group>
 
       {wipe && (
         <Sheet
@@ -146,7 +154,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           }
         >
           <p className="m-0 text-[15px] leading-[22px]">Mọi giao dịch, kế hoạch, quỹ, khoản vay trên máy này sẽ bị xóa và không lấy lại được nếu chưa sao lưu.</p>
-          <label className="mt-4 flex flex-col gap-0.5">
+          <label className="mt-4 flex flex-col gap-1">
             <span className="text-[13px] leading-[18px] font-semibold">Gõ “{WIPE_PHRASE}” để xác nhận</span>
             <input
               value={confirmText}
@@ -157,7 +165,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
               spellCheck={false}
               placeholder={WIPE_PHRASE}
               aria-label={`Gõ “${WIPE_PHRASE}” để xác nhận`}
-              className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] outline-none focus:border-b-2"
+              className={FIELD}
             />
           </label>
         </Sheet>

@@ -28,7 +28,8 @@ import {
 } from '../../db/repo';
 import { db } from '../../db/schema';
 import { AmountField } from '../../ui/AmountField';
-import { Button, Card, Empty, Row, Segmented, SectionTitle, SelectField, TextAction, TextField, Toggle } from '../../ui/controls';
+import { Button, Empty, Row, Segmented, SelectField, TextAction, TextField, Toggle } from '../../ui/controls';
+import { GROUP, Group } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
@@ -44,11 +45,12 @@ function MoveButtons({ ids, index, table }: { ids: string[]; index: number; tabl
     void reorder(table, next);
   };
   return (
-    <span className="flex shrink-0">
-      <button type="button" aria-label="Lên" disabled={index === 0} onClick={(e) => (e.stopPropagation(), move(-1))} className="p-1.5 text-muted disabled:opacity-20">
+    // D-133: hai nút 44 × 44 (trước là 30 × 30).
+    <span className="-my-1 flex shrink-0">
+      <button type="button" aria-label="Lên" disabled={index === 0} onClick={(e) => (e.stopPropagation(), move(-1))} className="press flex h-11 w-11 items-center justify-center text-chu-phu disabled:opacity-20">
         <Icon name="up" size={18} />
       </button>
-      <button type="button" aria-label="Xuống" disabled={index === ids.length - 1} onClick={(e) => (e.stopPropagation(), move(1))} className="p-1.5 text-muted disabled:opacity-20">
+      <button type="button" aria-label="Xuống" disabled={index === ids.length - 1} onClick={(e) => (e.stopPropagation(), move(1))} className="press flex h-11 w-11 items-center justify-center text-chu-phu disabled:opacity-20">
         <Icon name="down" size={18} />
       </button>
     </span>
@@ -64,15 +66,7 @@ export function CategoriesPage({ onBack }: { onBack: () => void }) {
     const list = categories.filter((c) => c.type === type);
     const ids = list.map((c) => c.id);
     return (
-      <div>
-        <SectionTitle
-          action={
-            <TextAction onClick={() => ui.openSheet({ name: 'category-edit', type })}>+ Thêm</TextAction>
-          }
-        >
-          {title}
-        </SectionTitle>
-        <Card className="!py-1">
+      <Group title={title} action={<TextAction onClick={() => ui.openSheet({ name: 'category-edit', type })}>+ Thêm</TextAction>}>
           {list.map((c, i) => (
             <Row key={c.id} onClick={() => ui.openSheet({ name: 'category-edit', id: c.id, type })} className={c.archived ? 'opacity-50' : ''}>
               <span className="flex-1 text-[15px]">
@@ -82,14 +76,13 @@ export function CategoriesPage({ onBack }: { onBack: () => void }) {
               <MoveButtons ids={ids} index={i} table="categories" />
             </Row>
           ))}
-        </Card>
-      </div>
+      </Group>
     );
   };
   return (
     <Page title="Danh mục" onBack={onBack}>
       <div className="space-y-4">
-        <p className="text-[13px] text-muted">Màn Thêm giao dịch tự xếp danh mục theo số lần dùng 30 ngày gần nhất; thứ tự ở đây dùng khi bằng nhau. Danh mục chỉ ẩn, không xóa, để giao dịch cũ giữ nguyên.</p>
+        <p className="px-4 text-[13px] text-muted">Màn Thêm giao dịch tự xếp danh mục theo số lần dùng 30 ngày gần nhất; thứ tự ở đây dùng khi bằng nhau. Danh mục chỉ ẩn, không xóa, để giao dịch cũ giữ nguyên.</p>
         {section('expense', 'Chi tiêu')}
         {section('income', 'Thu nhập')}
       </div>
@@ -164,11 +157,11 @@ export function QuickAddsPage({ onBack }: { onBack: () => void }) {
         </button>
       }
     >
-      <p className="mb-3 text-[13px] text-muted">Nút hiện ở đầu màn Thêm giao dịch (Chi tiêu). Chạm 1 lần là lưu khoản đó với ngày và ví đang chọn.</p>
+      <p className="mb-3 px-4 text-[13px] text-muted">Nút hiện ở đầu màn Thêm giao dịch (Chi tiêu). Chạm 1 lần là lưu khoản đó với ngày và ví đang chọn.</p>
       {items.length === 0 ? (
         <Empty>Chưa có nút. Ví dụ: "Cà phê 30k", "Gửi xe 5k".</Empty>
       ) : (
-        <Card className="!py-1">
+        <div className={GROUP}>
           {items.map((q, i) => (
             <Row key={q.id} onClick={() => ui.openSheet({ name: 'quickadd-edit', id: q.id })}>
               <span className="flex-1">
@@ -180,7 +173,7 @@ export function QuickAddsPage({ onBack }: { onBack: () => void }) {
               <MoveButtons ids={ids} index={i} table="quickAdds" />
             </Row>
           ))}
-        </Card>
+        </div>
       )}
     </Page>
   );
@@ -249,9 +242,7 @@ export function RulesPage({ onBack }: { onBack: () => void }) {
   const settings = useSettings();
   const muted = new Set(settings?.mutedRules ?? []);
   const group = (when: 'after-tx' | 'open', title: string) => (
-    <div>
-      <SectionTitle>{title}</SectionTitle>
-      <Card className="!py-1">
+    <Group title={title}>
         {(Object.entries(RULES) as [RuleId, (typeof RULES)[RuleId]][])
           .filter(([, r]) => r.when === when)
           .sort((a, b) => a[1].priority - b[1].priority)
@@ -264,13 +255,12 @@ export function RulesPage({ onBack }: { onBack: () => void }) {
               <Toggle label={r.name} checked={!muted.has(id)} onChange={(on) => void toggleMutedRule(id, !on)} />
             </Row>
           ))}
-      </Card>
-    </div>
+    </Group>
   );
   return (
     <Page title="Cảnh báo và gợi ý" onBack={onBack}>
       <div className="space-y-4">
-        <p className="text-[13px] text-muted">Tối đa 1 thông điệp sau mỗi giao dịch và 1 thẻ mỗi lần mở app; cùng một thông điệp không lặp lại trong 24 giờ.</p>
+        <p className="px-4 text-[13px] text-muted">Tối đa 1 thông điệp sau mỗi giao dịch và 1 thẻ mỗi lần mở app; cùng một thông điệp không lặp lại trong 24 giờ.</p>
         {group('after-tx', 'Sau mỗi giao dịch')}
         {group('open', 'Khi mở app')}
       </div>
@@ -294,11 +284,11 @@ export function RecurringsPage({ onBack }: { onBack: () => void }) {
         </button>
       }
     >
-      <p className="mb-3 text-[13px] text-muted">Khi đến hạn, mục Lưu ý ở Ngân sách hỏi "Ghi" hoặc "Bỏ qua" từng lần, kể cả khi nhiều ngày không mở app; mỗi lần chỉ hỏi một lần.</p>
+      <p className="mb-3 px-4 text-[13px] text-muted">Khi đến hạn, mục Lưu ý ở Ngân sách hỏi "Ghi" hoặc "Bỏ qua" từng lần, kể cả khi nhiều ngày không mở app; mỗi lần chỉ hỏi một lần.</p>
       {items.length === 0 ? (
         <Empty>Chưa có khoản định kỳ. Ví dụ: Netflix hằng tháng, lương hằng tháng.</Empty>
       ) : (
-        <Card className="!py-1">
+        <div className={GROUP}>
           {items.map((r) => (
             <Row key={r.id} onClick={() => ui.openSheet({ name: 'recurring-edit', id: r.id })} className={r.active ? '' : 'opacity-50'}>
               <span className="flex-1">
@@ -312,7 +302,7 @@ export function RecurringsPage({ onBack }: { onBack: () => void }) {
               </span>
             </Row>
           ))}
-        </Card>
+        </div>
       )}
     </Page>
   );
@@ -410,7 +400,7 @@ export function RecurringEditSheet({ id, onClose }: { id?: string; onClose: () =
           onChange={(rule) => set({ rule })}
         />
         <TextField label="Lần đến hạn tới" type="date" value={d.nextDate} onChange={(nextDate) => nextDate && set({ nextDate })} />
-        <div className="flex items-center justify-between">
+        <div className="flex min-h-12 items-center justify-between">
           <span className="text-[15px]">Đang chạy</span>
           <Toggle label="Đang chạy" checked={d.active} onChange={(active) => set({ active })} />
         </div>

@@ -87,7 +87,7 @@ export function NewGoalSheet({
             ['custom', '', 'Tự đặt'],
           ] as const
         ).map(([c, emoji, label]) => (
-          <Chip key={c} selected={choice === c} onClick={() => pick(c)}>
+          <Chip key={c} selected={choice === c} onClick={() => pick(c)} className={choice === c ? '' : 'bg-giay!'}>
             {/* U-16: hình chỉ để nhìn, tên đọc là chữ. */}
             {emoji && <span aria-hidden="true">{emoji} </span>}
             {label}

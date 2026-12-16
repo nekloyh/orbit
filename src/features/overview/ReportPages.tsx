@@ -10,7 +10,8 @@ import { monthReviewInput, weekReviewInput } from '../../domain/localReview';
 import { monthSummary, prevPeriodUsable, weekCompare, weeklyReview } from '../../domain/summary';
 import { db } from '../../db/schema';
 import { monthReviewLines, weekReviewLines } from '../../ai/features';
-import { ProgressBar, SectionTitle } from '../../ui/controls';
+import { ProgressBar } from '../../ui/controls';
+import { Group } from '../../ui/Group';
 import { Page } from '../../ui/Page';
 import { AiReview } from './AiReview';
 
@@ -28,7 +29,7 @@ function Big({ label, value, tone, testId }: { label: string; value: number; ton
 
 function Line({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: 'thu' | 'vuot' }) {
   return (
-    <div className={`flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[15px] last:border-b-0 ${strong ? 'font-semibold' : ''}`}>
+    <div className={`flex min-h-9 items-center justify-between gap-3 py-1 text-[15px] ${strong ? 'font-semibold' : ''}`}>
       <span className={strong ? '' : 'text-chu-phu'}>{label}</span>
       <span className={`text-right tabular ${tone === 'thu' ? 'text-thu' : tone === 'vuot' ? 'text-vuot' : ''}`}>{value}</span>
     </div>
@@ -74,15 +75,15 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
 
   return (
     <Page title={title} onBack={onBack}>
-      {ongoing && <p className="chu-thich m-0 mb-2 text-chu-phu">Tháng chưa kết thúc, số liệu tính đến hôm nay.</p>}
-      <div className="grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
+      {/* D-133: mỗi phần một thẻ trắng bo 20 trên Nền đất, tên phần đứng trên thẻ; dòng tách bằng khoảng trống, không kẻ. */}
+      {ongoing && <p className="chu-thich m-0 mb-2 px-4 text-chu-phu">Tháng chưa kết thúc, số liệu tính đến hôm nay.</p>}
+      <div className="card grid grid-cols-2 gap-3 rounded-[20px] p-4">
         <Big label="Tổng thu" value={s.income} tone="thu" testId="summary-income" />
         <Big label="Tổng chi" value={s.expense} testId="summary-expense" />
       </div>
 
       {s.plan && s.flexMonth !== null && s.flexSpent !== null && (
-        <section className="mt-5 flex flex-col">
-          <SectionTitle>So với kế hoạch</SectionTitle>
+        <Group title="So với kế hoạch" pad className="mt-2">
           <Line
             label="Chi linh hoạt"
             value={`${formatNumber(s.flexSpent)} / ${formatNumber(s.flexMonth)}${s.flexMonth > 0 ? ` (${formatPercent(s.flexSpent / s.flexMonth)})` : ''}`}
@@ -96,30 +97,28 @@ export function SummaryPage({ month, onBack }: { month: string; onBack: () => vo
           {!ongoing && s.leftover !== null && (
             <Line label={s.leftover >= 0 ? 'Tiền dư' : 'Vượt kế hoạch'} value={`${formatNumber(Math.abs(s.leftover))} ₫`} strong tone={s.leftover >= 0 ? 'thu' : 'vuot'} />
           )}
-        </section>
+        </Group>
       )}
 
-      <section className="mt-5 flex flex-col">
-        <SectionTitle>Chi nhiều nhất</SectionTitle>
+      <Group title="Chi nhiều nhất" pad className="mt-2">
         {s.top.length === 0 ? (
-          <p className="m-0 py-3 text-[13px] text-chu-phu">Chưa có khoản chi.</p>
+          <p className="m-0 py-1 text-[13px] text-chu-phu">Chưa có khoản chi.</p>
         ) : (
           s.top.map((t, i) => (
             <Line key={t.categoryId} label={`${i + 1}. ${name(t.categoryId)}`} value={`${formatNumber(t.amount)}${s.expense > 0 ? ` · ${formatPercent(t.amount / s.expense)}` : ''}`} />
           ))
         )}
-      </section>
+      </Group>
 
-      <section className="mt-5 flex flex-col">
-        <SectionTitle>So với {formatMonthShort(prevMonth)}</SectionTitle>
-        <p className="m-0 py-2 text-[15px] leading-[22px]">
+      <Group title={`So với ${formatMonthShort(prevMonth)}`} pad className="mt-2">
+        <p className="m-0 text-[15px] leading-[22px]">
           {s.expenseChange === null
             ? `Chưa có số liệu chi ${formatMonthShort(prevMonth)} để so sánh.`
             : !prevOk
               ? `Chưa ghi trọn ${formatMonthShort(prevMonth)} nên chưa so sánh.`
               : `Chi ${s.expenseChange >= 0 ? 'nhiều' : 'ít'} hơn ${formatPercent(Math.abs(s.expenseChange))} (${formatCompact(s.prevExpense)} → ${formatCompact(s.expense)}).`}
         </p>
-      </section>
+      </Group>
 
       <AiReview
         kind="month"
@@ -181,7 +180,7 @@ export function WeekReviewPage({ weekStart, onBack }: { weekStart: string; onBac
   return (
     <Page title={title} onBack={onBack}>
       {finding && (
-        <section className="mb-5 flex flex-col gap-1.5 rounded-[20px] bg-vang px-4 py-3.5" aria-label="Phát hiện" data-testid="week-finding" data-code={finding.code}>
+        <section className="mb-3 flex flex-col gap-1.5 rounded-[20px] bg-vang px-4 py-3.5" aria-label="Phát hiện" data-testid="week-finding" data-code={finding.code}>
           <span className="text-[13px] leading-[18px] font-semibold text-chu-phu">Phát hiện</span>
           <p className="m-0 text-[15px] leading-[22px] font-semibold">{finding.text}</p>
           <p className="m-0 text-[13px] leading-[18px] text-chu-phu">{finding.detail}</p>
@@ -189,14 +188,15 @@ export function WeekReviewPage({ weekStart, onBack }: { weekStart: string; onBac
             <button
               type="button"
               onClick={() => ui.openLedger(finding.categoryId!, monthOf(weekEnd))}
-              className="press -mb-1 h-11 self-start text-[13px] font-semibold underline underline-offset-4"
+              className="press -mb-1 -ml-1 h-11 self-start px-1 text-[13px] font-semibold text-muc"
             >
               Xem các khoản {cats.get(finding.categoryId)?.name ?? ''}
             </button>
           )}
         </section>
       )}
-      <div className="border-y border-ke-nhat py-3">
+      {/* D-133: mỗi phần một thẻ trắng bo 20 trên Nền đất, không kẻ. */}
+      <div className="card rounded-[20px] p-4">
         <Big label="Tổng chi trong tuần" value={r.expense} testId="week-expense" />
         <p className="m-0 mt-1 text-[15px] leading-[22px]" data-testid="week-compare">
           {cmp.by === 'plan'
@@ -212,14 +212,12 @@ export function WeekReviewPage({ weekStart, onBack }: { weekStart: string; onBac
         {cmp.by === 'plan' && <p className="chu-thich m-0 mt-1 text-chu-phu">Chưa đủ 3 tuần lịch sử nên so với kế hoạch tháng.</p>}
       </div>
 
-      <section className="mt-5 flex flex-col">
-        <SectionTitle>Tăng mạnh nhất</SectionTitle>
-        <p className="m-0 py-2 text-[15px] leading-[22px]">{increase ? `${increase.name}: +${formatNumber(increase.delta)} ₫ so với tuần trước` : 'Không danh mục nào tăng.'}</p>
-      </section>
+      <Group title="Tăng mạnh nhất" pad className="mt-2">
+        <p className="m-0 text-[15px] leading-[22px]">{increase ? `${increase.name}: +${formatNumber(increase.delta)} ₫ so với tuần trước` : 'Không danh mục nào tăng.'}</p>
+      </Group>
 
-      <section className="mt-5 flex flex-col">
-        <SectionTitle>Đã ghi {r.daysLogged}/7 ngày</SectionTitle>
-        <div className="mt-3 flex justify-between">
+      <Group title={`Đã ghi ${r.daysLogged}/7 ngày`} pad className="mt-2">
+        <div className="flex justify-between">
           {days.map((d, i) => (
             <div key={d} className="flex flex-col items-center gap-1">
               <span
@@ -232,7 +230,7 @@ export function WeekReviewPage({ weekStart, onBack }: { weekStart: string; onBac
           ))}
         </div>
         <p className="chu-thich m-0 mt-2 text-chu-phu">Ngày có giao dịch hoặc đánh dấu "không tiêu gì" được tính là đã ghi.</p>
-      </section>
+      </Group>
 
       <AiReview
         kind="week"

@@ -33,6 +33,7 @@ import {
 import { fixRequest } from '../../domain/health/texts';
 import type { Issue, Plan, Session } from '../../domain/health/types';
 import { Button, SectionTitle, TextAction } from '../../ui/controls';
+import { GROUP } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { useAskClose } from '../../ui/Sheet';
@@ -163,7 +164,25 @@ export function ImportPage({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <Page title="Nhập lịch tập" onBack={back}>
+      <Page
+        title="Nhập lịch tập"
+        onBack={back}
+        // D-133: "Dùng lịch này" đứng yên ở chân trang, ngoài vùng cuộn: cuộn hết cỡ thì dòng cuối của xem trước nằm trên nút.
+        footer={
+          result && (
+            <div className="flex flex-col gap-2" data-testid="health-import-bar">
+              {saveError && (
+                <p role="alert" className="m-0 text-[13px] leading-[18px] font-semibold text-vuot" data-testid="health-import-save-error">
+                  {saveError}
+                </p>
+              )}
+              <Button block disabled={!plan || !fresh || saving} onClick={() => plan && applyPlan(plan)} data-testid="health-import-use">
+                {result.ok ? 'Dùng lịch này' : 'Chưa nhập được'}
+              </Button>
+            </div>
+          )
+        }
+      >
         <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Dán nguyên câu trả lời của Claude. Chữ thừa quanh lịch được bỏ qua.</p>
         <textarea
           ref={area}
@@ -177,7 +196,7 @@ export function ImportPage({ onBack }: { onBack: () => void }) {
           autoComplete="off"
           spellCheck={false}
           data-testid="health-import-text"
-          className="mt-3 block w-full resize-none overflow-y-auto rounded-2xl border border-ke-nhat bg-nen-phim p-3 font-mono text-[16px] leading-5 text-muc outline-none placeholder:text-chu-phu focus:border-muc"
+          className="well mt-3 block w-full resize-none overflow-y-auto rounded-2xl border border-chu-phu/70 p-3 font-mono text-[16px] leading-5 text-muc outline-none placeholder:text-chu-phu focus:border-muc"
         />
         <div className="mt-2 flex items-center justify-between gap-3">
           <Button variant="secondary" size="md" onClick={() => void paste()} data-testid="health-import-paste">
@@ -206,24 +225,6 @@ export function ImportPage({ onBack }: { onBack: () => void }) {
         )}
         {readPlan && stale && <StaleStart line={stale} fixed={startToday} today={today} onFix={setStartToday} />}
         {plan && result?.ok && <Preview plan={plan} warnings={result.warnings} compareTo={activePlan} history={health.history} plans={health.plans} />}
-
-        {result && (
-          // Dính sát mép dưới màn (bù lề thanh Home của vùng cuộn), để chữ cuộn qua không lộ ra dưới nút.
-          <div
-            className="sticky -mx-4 mt-4 flex flex-col gap-2 border-t border-ke-nhat bg-giay px-4 pt-3"
-            style={{ bottom: 'calc(-1 * var(--home))', paddingBottom: 'calc(var(--home) + 8px)' }}
-            data-testid="health-import-bar"
-          >
-            {saveError && (
-              <p role="alert" className="m-0 text-[13px] leading-[18px] font-semibold text-vuot" data-testid="health-import-save-error">
-                {saveError}
-              </p>
-            )}
-            <Button block disabled={!plan || !fresh || saving} onClick={() => plan && applyPlan(plan)} data-testid="health-import-use">
-              {result.ok ? 'Dùng lịch này' : 'Chưa nhập được'}
-            </Button>
-          </div>
-        )}
       </Page>
       {ask}
       {sheet}
@@ -286,7 +287,7 @@ function StaleStart({ line, fixed, today, onFix }: { line: string; fixed: boolea
 
 function StartFixed({ today, onUndo }: { today: string; onUndo: () => void }) {
   return (
-    <div className="mt-4 flex min-h-11 items-center gap-2 rounded-2xl bg-nen-phim pr-2 pl-3" data-testid="health-import-start-fixed">
+    <div className="card mt-4 flex min-h-12 items-center gap-2 rounded-[20px] pr-2 pl-4" data-testid="health-import-start-fixed">
       <Icon name="check" size={18} stroke={2.4} className="shrink-0 text-thu" />
       <span className="min-w-0 flex-1 text-[15px] leading-5">{startTodayLine(today)}</span>
       <TextAction onClick={onUndo} data-testid="health-import-start-undo">
@@ -298,7 +299,7 @@ function StartFixed({ today, onUndo }: { today: string; onUndo: () => void }) {
 
 function StaleCard({ line, onFix }: { line: string; onFix: () => void }) {
   return (
-    <section className="mt-4 flex flex-col items-start gap-1 rounded-[20px] bg-nen-phim p-4" aria-label="Ngày bắt đầu" data-testid="health-import-stale">
+    <section className="card mt-4 flex flex-col items-start gap-1 rounded-[20px] p-4" aria-label="Ngày bắt đầu" data-testid="health-import-stale">
       <p className="m-0 text-[15px] leading-5 font-semibold">{line}</p>
       <p className="m-0 text-[13px] leading-[18px] text-chu-phu">Tuần nhẹ và các tuần ở tab Lịch sẽ lệch theo.</p>
       <Button variant="secondary" size="md" className="mt-2" onClick={onFix} data-testid="health-import-start-today">
@@ -333,52 +334,56 @@ function PlanCompare({ plan, previous, history, plans }: { plan: Plan; previous:
   const shown = loads.slice(0, cap);
   const cut = loads.length > SHOWN || diff.added.length > SHOWN || diff.dropped.length > SHOWN;
   return (
-    <section className="mt-4" aria-labelledby="health-import-compare-title" data-testid="health-import-compare">
-      <SectionTitle>
-        <span id="health-import-compare-title">So với chu kỳ trước</span>
-      </SectionTitle>
-      <ul className="m-0 grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-3 p-0">
-        {diff.added.length > 0 && (
-          <DiffRow label={`Thêm ${diff.added.length}`} accent testId="health-import-added">
-            {namesLine(diff.added, cap)}
-          </DiffRow>
-        )}
-        {diff.dropped.length > 0 && (
-          <DiffRow label={`Bỏ ${diff.dropped.length}`} testId="health-import-dropped">
-            {namesLine(diff.dropped, cap)}
-          </DiffRow>
-        )}
-        {diff.kept.length > 0 && (
-          <DiffRow label={`Giữ ${diff.kept.length}`} muted testId="health-import-kept">
-            {carried ? 'mức tạ từ chu kỳ trước' : loads.some((l) => l.from === 'lịch mới') ? 'mức theo lịch mới' : 'chưa có mức tạ'}
-          </DiffRow>
-        )}
-      </ul>
-      {loads.length > 0 && (
-        <ul className="m-0 mt-1 flex list-none flex-col p-0" data-testid="health-import-kept-loads">
-          {shown.map((l) => (
-            <li key={l.id} className="flex min-h-11 items-center gap-3 border-b border-ke-nhat py-2 last:border-b-0" data-testid="health-import-kept-load">
-              <span className="min-w-0 flex-1 text-[15px] leading-5 [overflow-wrap:anywhere]">{l.name}</span>
-              <span className={`shrink-0 text-right text-[15px] leading-5 tabular ${l.from ? 'font-semibold text-muc' : 'text-chu-phu'}`}>
-                {l.load}
-                {l.from === 'lịch mới' && carried && <span className="text-[13px] font-normal text-chu-phu"> · lịch mới</span>}
-              </span>
-            </li>
-          ))}
+    <section className="mt-3" aria-labelledby="health-import-compare-title" data-testid="health-import-compare">
+      <div className="px-4">
+        <SectionTitle>
+          <span id="health-import-compare-title">So với chu kỳ trước</span>
+        </SectionTitle>
+      </div>
+      <div className="card rounded-[20px] px-4 py-2">
+        <ul className="m-0 grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-3 p-0">
+          {diff.added.length > 0 && (
+            <DiffRow label={`Thêm ${diff.added.length}`} accent testId="health-import-added">
+              {namesLine(diff.added, cap)}
+            </DiffRow>
+          )}
+          {diff.dropped.length > 0 && (
+            <DiffRow label={`Bỏ ${diff.dropped.length}`} testId="health-import-dropped">
+              {namesLine(diff.dropped, cap)}
+            </DiffRow>
+          )}
+          {diff.kept.length > 0 && (
+            <DiffRow label={`Giữ ${diff.kept.length}`} muted testId="health-import-kept">
+              {carried ? 'mức tạ từ chu kỳ trước' : loads.some((l) => l.from === 'lịch mới') ? 'mức theo lịch mới' : 'chưa có mức tạ'}
+            </DiffRow>
+          )}
         </ul>
-      )}
-      {cut && (
-        <button
-          type="button"
-          onClick={() => setMore((m) => !m)}
-          aria-expanded={more}
-          className="press flex h-11 w-full items-center justify-between text-[15px] font-semibold"
-          data-testid="health-import-kept-more"
-        >
-          <span>{more ? 'Thu gọn' : 'Xem thêm'}</span>
-          <Icon name="down" size={16} stroke={2.4} className={more ? 'rotate-180' : ''} />
-        </button>
-      )}
+        {loads.length > 0 && (
+          <ul className="m-0 mt-1 flex list-none flex-col p-0" data-testid="health-import-kept-loads">
+            {shown.map((l) => (
+              <li key={l.id} className="flex min-h-11 items-center gap-3 py-2" data-testid="health-import-kept-load">
+                <span className="min-w-0 flex-1 text-[15px] leading-5 [overflow-wrap:anywhere]">{l.name}</span>
+                <span className={`shrink-0 text-right text-[15px] leading-5 tabular ${l.from ? 'font-semibold text-muc' : 'text-chu-phu'}`}>
+                  {l.load}
+                  {l.from === 'lịch mới' && carried && <span className="text-[13px] font-normal text-chu-phu"> · lịch mới</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {cut && (
+          <button
+            type="button"
+            onClick={() => setMore((m) => !m)}
+            aria-expanded={more}
+            className="press flex h-11 w-full items-center justify-between text-[15px] font-semibold"
+            data-testid="health-import-kept-more"
+          >
+            <span>{more ? 'Thu gọn' : 'Xem thêm'}</span>
+            <Icon name="down" size={16} stroke={2.4} className={more ? 'rotate-180' : ''} />
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -388,12 +393,15 @@ function Preview({ plan, warnings, compareTo, history, plans }: { plan: Plan; wa
   const [open, setOpen] = useState(false);
   return (
     <section className="mt-4 flex flex-col" aria-label="Xem trước lịch" data-testid="health-import-preview">
-      <h2 className="m-0 mb-1 text-[15px] leading-[22px] font-semibold text-balance [overflow-wrap:anywhere]" data-testid="health-import-title">
-        {plan.title}
-      </h2>
-      <SummaryRow label="Thời gian" value={spanLine(plan)} />
-      <SummaryRow label="Lịch" value={weekdaysLine(plan.schedule.weekdays)} />
-      <SummaryRow label="Tuần nhẹ" value={deloadLine(plan)} />
+      {/* D-133: tên lịch và ba dòng tóm tắt chung một thẻ nhóm; các buổi là thẻ; lời nhắc và ghi chú thẳng hàng chữ trong thẻ. */}
+      <div className={GROUP}>
+        <h2 className="m-0 px-4 pt-3 pb-1 text-[15px] leading-[22px] font-semibold text-balance [overflow-wrap:anywhere]" data-testid="health-import-title">
+          {plan.title}
+        </h2>
+        <SummaryRow label="Thời gian" value={spanLine(plan)} />
+        <SummaryRow label="Lịch" value={weekdaysLine(plan.schedule.weekdays)} />
+        <SummaryRow label="Tuần nhẹ" value={deloadLine(plan)} />
+      </div>
       {compareTo && <PlanCompare plan={plan} previous={compareTo.plan} history={history} plans={plans} />}
       <div className="mt-3 flex flex-col gap-3">
         {plan.days.map((d) => (
@@ -401,7 +409,7 @@ function Preview({ plan, warnings, compareTo, history, plans }: { plan: Plan; wa
         ))}
       </div>
       {warnings.length > 0 && (
-        <div className="mt-2">
+        <div className="mt-2 px-4">
           <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="press flex h-11 w-full items-center justify-between text-[15px] font-semibold" data-testid="health-import-warnings">
             <span>{warnings.length} lưu ý</span>
             <Icon name="down" size={16} stroke={2.4} className={open ? 'rotate-180' : ''} />
@@ -417,12 +425,12 @@ function Preview({ plan, warnings, compareTo, history, plans }: { plan: Plan; wa
           )}
         </div>
       )}
-      <p className="m-0 mt-3 text-[13px] leading-[18px] text-chu-phu" data-testid="health-import-caution">
+      <p className="m-0 mt-3 px-4 text-[13px] leading-[18px] text-chu-phu" data-testid="health-import-caution">
         {CAUTION_LINE}
       </p>
       {/* Ghi chú của lịch, đã gồm lời lưu ý Claude viết quanh khối lịch (withLead, bỏ câu lặp): đúng chữ sẽ lưu và hiện ở Hôm nay. */}
       {plan.notes && (
-        <div className="mt-3 flex flex-col gap-0.5" data-testid="health-import-notes">
+        <div className="mt-3 flex flex-col gap-0.5 px-4" data-testid="health-import-notes">
           <span className="text-[13px] leading-[18px] font-semibold">Claude lưu ý</span>
           <p className="m-0 text-[13px] leading-5 text-chu-phu [overflow-wrap:anywhere]">{plan.notes}</p>
         </div>

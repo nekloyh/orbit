@@ -83,13 +83,13 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
   return (
     <Page title="Kiểm tra thiết bị" onBack={onBack}>
       <div className="space-y-3">
-        <p className="text-[13px] text-muted">
+        <p className="px-4 text-[13px] text-muted">
           Orbit {APP_VERSION} · {isIOS() ? 'iOS' : 'không phải iOS'} · {navigator.userAgent}
         </p>
-        <p className="text-[13px] text-muted" data-testid="diag-viewport">
+        <p className="px-4 text-[13px] text-muted" data-testid="diag-viewport">
           Khổ màn {window.innerWidth} × {window.innerHeight} điểm · tỷ lệ điểm ảnh {window.devicePixelRatio}
         </p>
-        <p className="text-[13px] text-muted" data-testid="diag-health-migration">
+        <p className="px-4 text-[13px] text-muted" data-testid="diag-health-migration">
           {migrationText(migration)}
         </p>
 
@@ -132,7 +132,7 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
         </Check>
 
         <Check n={5} title={isIOS() ? 'Chọn file từ Tệp để nhập' : 'Chọn file trong máy để nhập'} ok={picked ? true : null}>
-          <label className="press inline-flex h-11 cursor-pointer items-center rounded-full bg-muc/[0.06] px-[18px] text-[15px] font-semibold text-muc">
+          <label className="knob press inline-flex h-11 cursor-pointer items-center rounded-full px-[18px] text-[15px] font-semibold text-muc">
             Chọn một file bất kỳ
             <input
               type="file"

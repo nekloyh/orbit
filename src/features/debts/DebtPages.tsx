@@ -16,6 +16,7 @@ import type { Debt } from '../../domain/types';
 import { updateDebt } from '../../db/repo';
 import { db } from '../../db/schema';
 import { Button, Card, Empty, SectionTitle, TextAction, TextField } from '../../ui/controls';
+import { GROUP } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 
@@ -35,7 +36,8 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
         </TextAction>
       }
     >
-      <Card className="mb-3 grid grid-cols-2 gap-3 border-y border-ke-nhat py-3">
+      {/* D-133: hai tổng chung một thẻ; các khoản vay là một nhóm dòng trong thẻ, không kẻ. */}
+      <section className="card mb-3 grid grid-cols-2 gap-3 rounded-[20px] p-4">
         <div>
           <div className="text-[13px] text-muted">Đang cho vay</div>
           <div className="ten-muc tabular">{formatVND(totals.lent)}</div>
@@ -44,31 +46,29 @@ export function DebtsPage({ onBack }: { onBack: () => void }) {
           <div className="text-[13px] text-muted">Đang nợ</div>
           <div className="ten-muc tabular">{formatVND(totals.borrowed)}</div>
         </div>
-      </Card>
+      </section>
       <SplitsRow debts={debts} />
       {statuses.length === 0 ? (
         <Empty>Chưa có khoản vay nào.</Empty>
       ) : (
-        <Card className="!py-1">
-          <ul className="divide-y divide-line">
-            {statuses.map((s) => (
-              <li key={s.debt.id}>
-                <button type="button" onClick={() => ui.push({ name: 'debt', debtId: s.debt.id })} className={`flex w-full items-center justify-between py-3 text-left ${s.remaining === 0 ? 'opacity-55' : ''}`}>
-                  <div className="min-w-0">
-                    <div className="truncate text-[15px]">
-                      {s.debt.direction === 'lent' ? 'Cho vay' : 'Vay'} · {s.debt.person}
-                    </div>
-                    <div className={`text-[13px] ${s.overdueDays ? 'text-bad' : 'text-muted'}`}>
-                      {s.debt.split && 'Chia tiền · '}
-                      {s.remaining === 0 ? 'Đã xong' : s.debt.dueDate ? `Hẹn ${formatDM(s.debt.dueDate)}${s.overdueDays ? ` · quá ${s.overdueDays} ngày` : ''}` : 'Không hẹn ngày'}
-                    </div>
+        <ul className={`m-0 list-none ${GROUP}`}>
+          {statuses.map((s) => (
+            <li key={s.debt.id}>
+              <button type="button" onClick={() => ui.push({ name: 'debt', debtId: s.debt.id })} className={`flex min-h-[52px] w-full items-center justify-between gap-3 py-2 pr-3.5 pl-4 text-left text-muc active:bg-muc/[0.05] ${s.remaining === 0 ? 'opacity-55' : ''}`}>
+                <div className="min-w-0">
+                  <div className="truncate text-[15px]">
+                    {s.debt.direction === 'lent' ? 'Cho vay' : 'Vay'} · {s.debt.person}
                   </div>
-                  <span className="tabular shrink-0 text-[15px] font-semibold">{s.remaining === 0 ? formatCompact(s.principal) : `còn ${formatCompact(s.remaining)}`}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
+                  <div className={`text-[13px] ${s.overdueDays ? 'text-bad' : 'text-muted'}`}>
+                    {s.debt.split && 'Chia tiền · '}
+                    {s.remaining === 0 ? 'Đã xong' : s.debt.dueDate ? `Hẹn ${formatDM(s.debt.dueDate)}${s.overdueDays ? ` · quá ${s.overdueDays} ngày` : ''}` : 'Không hẹn ngày'}
+                  </div>
+                </div>
+                <span className="tabular shrink-0 text-[15px] font-semibold">{s.remaining === 0 ? formatCompact(s.principal) : `còn ${formatCompact(s.remaining)}`}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </Page>
   );
@@ -88,7 +88,7 @@ function SplitsRow({ debts }: { debts: Debt[] }) {
     <button
       type="button"
       onClick={() => ui.push({ name: 'splits' })}
-      className="mb-3 flex min-h-14 w-full items-center gap-2 border-b border-ke-nhat py-1.5 text-left text-muc active:bg-muc/[0.05]"
+      className="card press mb-3 flex min-h-14 w-full items-center gap-2 rounded-[20px] py-1.5 pr-3.5 pl-4 text-left text-muc"
       data-testid="debts-open-splits"
     >
       <span className="flex min-w-0 flex-1 flex-col">
@@ -141,7 +141,7 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
               <span className={`text-[15px] ${status.overdueDays ? 'text-bad' : ''}`}>
                 {debt.dueDate ? `${formatDMY(debt.dueDate)}${status.overdueDays ? ` · quá ${status.overdueDays} ngày` : ''}` : 'Chưa hẹn'}
               </span>
-              <button type="button" className="hit text-[15px] font-semibold text-primary" onClick={() => setDue(debt.dueDate ?? '')}>
+              <button type="button" className="hit text-[13px] font-semibold text-muc" onClick={() => setDue(debt.dueDate ?? '')}>
                 Sửa
               </button>
             </div>
@@ -151,6 +151,7 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
                 <TextField label="Ngày hẹn" type="date" value={due} onChange={setDue} />
               </div>
               <Button
+                variant="secondary"
                 onClick={async () => {
                   await updateDebt(debt.id, { dueDate: due || undefined });
                   setDue(null);
@@ -163,10 +164,10 @@ export function DebtPage({ debtId, onBack }: { debtId: string; onBack: () => voi
         </Card>
         <Card>
           <SectionTitle>Lịch sử</SectionTitle>
-          <ul className="divide-y divide-line">
+          <ul className="m-0 list-none p-0">
             {history.map((t) => (
               <li key={t.id}>
-                <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex w-full justify-between py-2 text-left text-[15px]">
+                <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex min-h-11 w-full items-center justify-between text-left text-[15px]">
                   <span>
                     {formatDMY(t.date)} · {KIND_LABELS[t.kind]}
                   </span>

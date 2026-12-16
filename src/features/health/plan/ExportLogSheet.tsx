@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { useUI } from '../../../app/ui';
 import { logIssuesLine, logPreviewLine } from '../../../domain/health/planView';
 import { exportLog, type LogAnswers, logIssues } from '../../../domain/health/texts';
-import { Button, TextField } from '../../../ui/controls';
+import { Button, FIELD, TextField } from '../../../ui/controls';
 import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../../../ui/Sheet';
 import { openImport } from '../nav';
@@ -97,7 +97,7 @@ function ExportLogBody({
         <div className="flex flex-col gap-4" data-testid="health-log-sheet">
           <TextField label="Mục tiêu có đổi không?" placeholder="Bỏ trống nếu không đổi" value={answers.goalChanged ?? ''} onChange={set('goalChanged')} />
           <TextField label="Có chỗ nào mới bị đau?" placeholder="Bỏ trống nếu không" value={answers.newPain ?? ''} onChange={set('newPain')} />
-          <div className="flex flex-col gap-0.5" role="group" aria-labelledby="health-log-likes">
+          <div className="flex flex-col gap-1" role="group" aria-labelledby="health-log-likes">
             <span id="health-log-likes" className="text-[13px] leading-[18px] font-semibold">
               Thích và không thích bài nào?
             </span>
@@ -126,7 +126,7 @@ function ExportLogBody({
           </div>
 
           {issues && (
-            <p className="m-0 flex items-start gap-2 rounded-2xl bg-nen-phim p-3 text-[13px] leading-[18px] text-muc [overflow-wrap:anywhere]" data-testid="health-log-issues">
+            <p className="card m-0 flex items-start gap-2 rounded-[20px] p-3 text-[13px] leading-[18px] text-muc [overflow-wrap:anywhere]" data-testid="health-log-issues">
               <Icon name="info" size={18} className="mt-px shrink-0 text-chu-phu" />
               <span>{issues}</span>
             </p>
@@ -138,7 +138,7 @@ function ExportLogBody({
   );
 }
 
-/** Ô một dòng không nhãn hiện (nhãn đọc cho trình đọc màn hình), cùng kiểu với TextField: kẻ dưới, cao 44. */
+/** Ô một dòng không nhãn hiện (nhãn đọc cho trình đọc màn hình), cùng kiểu với TextField: rãnh lõm, cao 44 (D-133). */
 function LineInput({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (v: string) => void }) {
   return (
     <input
@@ -147,7 +147,7 @@ function LineInput({ label, placeholder, value, onChange }: { label: string; pla
       placeholder={placeholder}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-11 w-full min-w-0 appearance-none rounded-none border-0 border-b border-ke-nhat bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu focus:border-b-2 focus:border-muc"
+      className={FIELD}
     />
   );
 }

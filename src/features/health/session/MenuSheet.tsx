@@ -9,6 +9,7 @@
  */
 import { type ReactNode, useState } from 'react';
 import { Button } from '../../../ui/controls';
+import { GROUP } from '../../../ui/Group';
 import { Sheet } from '../../../ui/Sheet';
 
 /** Hỏi bỏ buổi: "Tiếp tục tập" hoặc "Bỏ buổi". */
@@ -49,7 +50,7 @@ function Item({ children, onClick, disabled, danger, hint, testId }: { children:
       onClick={onClick}
       disabled={disabled}
       data-testid={testId}
-      className={`press flex min-h-12 w-full flex-col items-start justify-center border-b border-ke-nhat py-1.5 text-left last:border-b-0 ${danger ? 'text-vuot' : 'text-muc'}`}
+      className={`press flex min-h-[52px] w-full flex-col items-start justify-center py-1.5 pr-3.5 pl-4 text-left active:bg-muc/[0.05] ${danger ? 'text-vuot' : 'text-muc'}`}
     >
       <span className={`text-[15px] leading-5 font-semibold ${disabled ? 'opacity-40' : ''}`}>{children}</span>
       {hint && <span className="text-[13px] leading-[18px] text-chu-phu">{hint}</span>}
@@ -115,7 +116,8 @@ export function MenuSheet({
 
   return (
     <Sheet title="Bài này" onClose={onClose} footer={CLOSE_IN_TITLE}>
-      <div>
+      {/* D-133: các mục là một nhóm dòng trong thẻ trắng bo 20, tách nhau bằng khoảng trống. */}
+      <div className={GROUP}>
         <Item onClick={onLater} disabled={!canLater} hint={canLater ? undefined : 'Đây là bài cuối của buổi'} testId="menu-later">
           Máy đang bận: làm bài này sau
         </Item>
@@ -151,7 +153,7 @@ export function MenuSheet({
 export function EditMenuSheet({ onDate, onDelete, onClose }: { onDate: () => void; onDelete: () => void; onClose: () => void }) {
   return (
     <Sheet title="Buổi này" onClose={onClose} footer={CLOSE_IN_TITLE}>
-      <div>
+      <div className={GROUP}>
         <Item onClick={onDate} testId="menu-date">
           Đổi ngày
         </Item>

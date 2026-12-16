@@ -376,10 +376,11 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
 
       {filterSheet && dateKeys && (
         <Sheet title="Bộ lọc" onClose={() => setFilterSheet(false)}>
-          <h3 className="m-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Tháng</h3>
-          <ul className="m-0 list-none p-0">
+          {/* D-133: tên nhóm trên thẻ, các tháng là một nhóm dòng trong thẻ trắng bo 20, không kẻ. */}
+          <h3 className="m-0 px-4 pb-1.5 text-[13px] leading-[18px] font-semibold">Tháng</h3>
+          <ul className="card m-0 flex list-none flex-col rounded-[20px] px-0 py-1">
             {[null, ...months].map((m) => (
-              <li key={m ?? 'all'} className="border-b border-ke-nhat last:border-b-0">
+              <li key={m ?? 'all'}>
                 <button
                   type="button"
                   aria-pressed={month === m}
@@ -387,7 +388,7 @@ export function TransactionsScreen({ staleLedgerSeq = 0 }: { staleLedgerSeq?: nu
                     setMonth(m);
                     setFilterSheet(false);
                   }}
-                  className="flex h-12 w-full items-center justify-between text-left text-[15px] font-semibold"
+                  className="flex h-12 w-full items-center justify-between pr-3.5 pl-4 text-left text-[15px] font-semibold text-muc active:bg-muc/[0.05]"
                 >
                   {m ? formatMonthLabel(m) : 'Mọi tháng'}
                   {month === m && (

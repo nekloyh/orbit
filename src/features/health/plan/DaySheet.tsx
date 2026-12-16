@@ -15,12 +15,13 @@ export function DaySheet({ plan, day, onClose }: { plan: Plan; day: PlanDay; onC
   return (
     <>
       <Sheet title={day.name} onClose={onClose}>
-        <ul className="m-0 flex list-none flex-col p-0" aria-label={`Bài của ${day.name}`}>
+        {/* D-133: các bài là một nhóm dòng trong thẻ trắng bo 20, không kẻ. */}
+        <ul className="card m-0 flex list-none flex-col rounded-[20px] px-0 py-1" aria-label={`Bài của ${day.name}`}>
           {day.items.map((item, i) => {
             const ex = exerciseIn(plan, item.exercise);
             return (
-              <li key={`${item.exercise}-${i}`} className="border-b border-ke-nhat last:border-b-0">
-                <button type="button" onClick={() => setOpen({ item, exercise: ex })} className="press flex w-full items-center gap-3 py-2.5 text-left" data-testid="health-plan-item">
+              <li key={`${item.exercise}-${i}`}>
+                <button type="button" onClick={() => setOpen({ item, exercise: ex })} className="press flex w-full items-center gap-3 py-2.5 pr-3.5 pl-3 text-left text-muc active:bg-muc/[0.05]" data-testid="health-plan-item">
                   <ExerciseThumb exercise={ex} decorative />
                   <span className="flex min-w-0 flex-1 flex-col justify-center">
                     <span className="text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{ex.name}</span>

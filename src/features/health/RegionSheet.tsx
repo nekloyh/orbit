@@ -20,9 +20,10 @@ export function RegionSheet({ initial, onDone, onClose }: { initial: readonly Re
         </Button>
       }
     >
+      {/* D-133: chip chưa chọn nền trắng trên Nền đất của bảng (Nền phím gần trùng nền). */}
       <div className="flex flex-wrap gap-2 pt-1" role="group" aria-label="Vùng đau">
         {REGIONS.map((r) => (
-          <Chip key={r} selected={picked.includes(r)} onClick={() => toggle(r)}>
+          <Chip key={r} selected={picked.includes(r)} onClick={() => toggle(r)} className={picked.includes(r) ? '' : 'bg-giay!'}>
             {r[0].toUpperCase() + r.slice(1)}
           </Chip>
         ))}

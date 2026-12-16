@@ -55,7 +55,7 @@ function CopyFallbackSheet({ title, text, onClose }: { title: string; text: stri
         rows={10}
         aria-label={title}
         data-testid="health-copy-fallback"
-        className="block max-h-[40dvh] w-full resize-none rounded-2xl bg-nen-phim p-3 font-mono text-[16px] leading-5 text-muc outline-none"
+        className="well block max-h-[40dvh] w-full resize-none rounded-2xl border border-chu-phu/70 p-3 font-mono text-[16px] leading-5 text-muc outline-none focus:border-muc"
       />
     </Sheet>
   );

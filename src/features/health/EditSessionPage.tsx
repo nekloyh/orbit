@@ -37,7 +37,7 @@ import { exerciseIn } from '../../domain/health/view';
 import { Button, EmptyState } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
-import { PAPER } from '../../ui/theme';
+import { GROUND } from '../../ui/theme';
 import { DeleteSessionSheet, dayNameOf, useDeleteSession } from './history/useDeleteSession';
 import { DateSheet } from './session/DateSheet';
 import { EmptyEditSheet } from './session/EmptyEditSheet';
@@ -106,8 +106,8 @@ export function EditSessionPage({
   const [draft, setDraft] = useState(session);
   const visible = useMemo(() => visibleIndexes(original), [original]);
   // Bộ sửa không phải route (ui.pages không đổi), nên vỏ Sức khỏe vẫn đặt màu thanh trạng thái theo khối Cực quang: khung đặt màu
-  // Nền đất của nó (SessionFrame, D-132); trang trắng "Không còn bài nào để sửa" thì đặt màu giấy.
-  useBarColor(visible.length === 0 ? PAPER : null);
+  // Nền đất của nó (SessionFrame, D-132); trang "Không còn bài nào để sửa" cũng nền đất (ui/Page, D-133).
+  useBarColor(visible.length === 0 ? GROUND : null);
   const [pos, setPos] = useState(() => Math.max(0, visible.indexOf(startAt)));
   const [sheet, setSheet] = useState<SheetState>(null);
   const [saving, setSaving] = useState(false);

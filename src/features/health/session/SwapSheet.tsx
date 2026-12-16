@@ -11,6 +11,7 @@ import type { SwapChoice, SwapSection } from '../../../domain/health/library';
 import { svgDataUrl } from '../../../domain/health/svg';
 import type { Equipment, Exercise } from '../../../domain/health/types';
 import { exerciseSvg, initialOf } from '../../../domain/health/view';
+import { GROUP } from '../../../ui/Group';
 import { Sheet } from '../../../ui/Sheet';
 import { ExerciseThumb } from '../ExerciseThumb';
 import { CLOSE_IN_TITLE } from './MenuSheet';
@@ -73,7 +74,7 @@ function PlanRow({ choice, planned, onPick }: { choice: SwapChoice; planned: str
       type="button"
       disabled={off}
       onClick={() => onPick(choice.exercise)}
-      className="press flex min-h-14 w-full items-center gap-3 border-b border-ke-nhat py-1.5 text-left last:border-b-0"
+      className="press flex min-h-14 w-full items-center gap-3 py-1.5 pr-3.5 pl-3 text-left active:bg-muc/[0.05]"
       data-testid="swap-option"
       data-exercise={choice.exercise.id}
       data-state={choice.state}
@@ -110,7 +111,8 @@ export function SwapSheet({
         <section key={`${s.kind}-${s.muscle ?? ''}`} aria-label={s.title} data-testid="swap-section" data-kind={s.kind}>
           <h3 className={`m-0 mb-1.5 text-[13px] leading-[18px] font-semibold ${k === 0 ? 'mt-1' : 'mt-3.5'}`}>{s.title}</h3>
           {s.kind === 'lịch' ? (
-            <div>
+            // D-133: bài trong lịch là một nhóm dòng trong thẻ trắng bo 20, không kẻ.
+            <div className={GROUP}>
               {s.choices.map((c) => (
                 <PlanRow key={c.exercise.id} choice={c} planned={planned} onPick={onPick} />
               ))}

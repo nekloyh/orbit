@@ -12,7 +12,8 @@ import { formatNumber } from '../../domain/money';
 import { updateSettings } from '../../db/repo';
 import { db } from '../../db/schema';
 import { isIOS } from '../../app/env';
-import { Button, ProgressBar, Row, SectionTitle, SelectField, TextField, Toggle } from '../../ui/controls';
+import { Button, ProgressBar, Row, SelectField, TextField, Toggle } from '../../ui/controls';
+import { Group } from '../../ui/Group';
 import { Page } from '../../ui/Page';
 
 const FEATURES: { id: AiFeature; label: string; sub: string }[] = [
@@ -75,16 +76,16 @@ export function AiPage({ onBack }: { onBack: () => void }) {
 
   return (
     <Page title="AI" onBack={onBack}>
-      <section className="flex flex-col">
-        <SectionTitle>Key OpenAI</SectionTitle>
+      {/* D-133: mỗi nhóm một thẻ trắng bo 20 trên Nền đất; nút Đêm duy nhất của trang là "Lưu key". */}
+      <Group title="Key OpenAI" pad>
         {hasKey ? (
           <>
-            <Row>
+            <div className="flex min-h-11 items-center gap-2">
               <span className="flex-1 text-[15px]">Key đã lưu</span>
               <span className="text-[15px] font-semibold tabular" data-testid="ai-key-mask">
                 {maskKey(key)}
               </span>
-            </Row>
+            </div>
             <div className="mt-3 flex gap-2">
               <Button variant="secondary" size="md" className="flex-1" disabled={checking} onClick={check}>
                 {checking ? 'Đang kiểm tra…' : 'Kiểm tra key'}
@@ -112,7 +113,7 @@ export function AiPage({ onBack }: { onBack: () => void }) {
             )}
           </>
         ) : (
-          <div className="mt-3 flex flex-col gap-3">
+          <div className="flex flex-col gap-3">
             <TextField
               label="Dán key (bắt đầu bằng sk-)"
               type="password"
@@ -128,10 +129,9 @@ export function AiPage({ onBack }: { onBack: () => void }) {
             </p>
           </div>
         )}
-      </section>
+      </Group>
 
-      <section className="mt-5 flex flex-col">
-        <SectionTitle>Tính năng</SectionTitle>
+      <Group title="Tính năng" className="mt-2">
         {FEATURES.map((f) => (
           <Row key={f.id}>
             <span className="min-w-0 flex-1">
@@ -141,33 +141,33 @@ export function AiPage({ onBack }: { onBack: () => void }) {
             <Toggle label={f.label} checked={hasKey && ai.features[f.id]} disabled={!hasKey} onChange={(v) => patch({ features: { ...ai.features, [f.id]: v } })} />
           </Row>
         ))}
-        {!hasKey && <p className="chu-thich mt-2 mb-0 text-chu-phu">Lưu key để bật các tính năng AI.</p>}
+        {!hasKey && <p className="chu-thich mt-1 mb-2 px-4 text-chu-phu">Lưu key để bật các tính năng AI.</p>}
         {/* D-78: giọng của Nhận xét và Hỏi Orbit; G3 (v0.16): chọn được cả khi chưa có key, vì nhận xét và gợi ý thói quen trên máy cũng theo giọng này. */}
-        <div className="mt-2">
+        <div className="mt-1 px-4 pb-3">
           <SelectField label="Giọng nhận xét" value={ai.tone ?? 'diu'} options={TONES.map((t) => ({ value: t.id, label: t.label }))} onChange={(tone) => patch({ tone })} />
           <p className="chu-thich m-0 mt-1 text-chu-phu" data-testid="ai-tone-sample">
             Ví dụ: "{(TONES.find((t) => t.id === ai.tone) ?? TONES[0]).sample}" Số liệu như nhau ở mọi giọng.
           </p>
         </div>
-      </section>
+      </Group>
 
-      <section className="mt-5 flex flex-col gap-4">
-        <SectionTitle>Model và hạn mức</SectionTitle>
-        <SelectField label="Model nhỏ (tách câu, đoán danh mục)" value={ai.smallModel} options={SMALL_MODELS.map((m) => ({ value: m as string, label: m }))} onChange={(smallModel) => patch({ smallModel })} />
-        <Usage label="Đã dùng hôm nay" used={usage?.small ?? 0} limit={ai.smallLimit} testId="ai-usage-small" />
-        <SelectField label="Giới hạn model nhỏ mỗi ngày" value={ai.smallLimit} options={SMALL_LIMITS.map((n) => ({ value: n, label: `${formatNumber(n)} token` }))} onChange={(smallLimit) => patch({ smallLimit })} />
-        <SelectField label="Model lớn (nhận xét tổng kết)" value={ai.largeModel} options={LARGE_MODELS.map((m) => ({ value: m as string, label: m }))} onChange={(largeModel) => patch({ largeModel })} />
-        <Usage label="Đã dùng hôm nay" used={usage?.large ?? 0} limit={ai.largeLimit} testId="ai-usage-large" />
-        <SelectField label="Giới hạn model lớn mỗi ngày" value={ai.largeLimit} options={LARGE_LIMITS.map((n) => ({ value: n, label: `${formatNumber(n)} token` }))} onChange={(largeLimit) => patch({ largeLimit })} />
-      </section>
+      <Group title="Model và hạn mức" pad className="mt-2">
+        <div className="flex flex-col gap-4">
+          <SelectField label="Model nhỏ (tách câu, đoán danh mục)" value={ai.smallModel} options={SMALL_MODELS.map((m) => ({ value: m as string, label: m }))} onChange={(smallModel) => patch({ smallModel })} />
+          <Usage label="Đã dùng hôm nay" used={usage?.small ?? 0} limit={ai.smallLimit} testId="ai-usage-small" />
+          <SelectField label="Giới hạn model nhỏ mỗi ngày" value={ai.smallLimit} options={SMALL_LIMITS.map((n) => ({ value: n, label: `${formatNumber(n)} token` }))} onChange={(smallLimit) => patch({ smallLimit })} />
+          <SelectField label="Model lớn (nhận xét tổng kết)" value={ai.largeModel} options={LARGE_MODELS.map((m) => ({ value: m as string, label: m }))} onChange={(largeModel) => patch({ largeModel })} />
+          <Usage label="Đã dùng hôm nay" used={usage?.large ?? 0} limit={ai.largeLimit} testId="ai-usage-large" />
+          <SelectField label="Giới hạn model lớn mỗi ngày" value={ai.largeLimit} options={LARGE_LIMITS.map((n) => ({ value: n, label: `${formatNumber(n)} token` }))} onChange={(largeLimit) => patch({ largeLimit })} />
+        </div>
+      </Group>
 
-      <section className="mt-5">
-        <SectionTitle>Dữ liệu gửi đi</SectionTitle>
-        <p className="chu mt-2 mb-0">
+      <Group title="Dữ liệu gửi đi" pad className="mt-2">
+        <p className="chu m-0">
           Chỉ gửi ghi chú, số tiền, tên danh mục hoặc số tổng hợp. Không gửi tên người trong vay nợ, không gửi cả sổ. Key dùng chương trình chia sẻ dữ liệu
           của OpenAI nên dữ liệu gửi đi có thể được dùng để huấn luyện model.
         </p>
-      </section>
+      </Group>
     </Page>
   );
 }

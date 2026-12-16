@@ -50,7 +50,7 @@ export function CategorySheet({
           <p className="m-0 mb-2 text-[13px] font-semibold">Chưa trả</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Hóa đơn chưa trả">
             {bills.map((b) => (
-              <Chip key={b.id} selected={billId === b.id} onClick={() => onBill(b.id)}>
+              <Chip key={b.id} selected={billId === b.id} onClick={() => onBill(b.id)} className={billId === b.id ? '' : 'bg-giay!'}>
                 {b.name} <span className="opacity-70">{formatCompact(b.amount)}</span>
               </Chip>
             ))}
@@ -62,7 +62,7 @@ export function CategorySheet({
           <p className="m-0 mb-2 text-[13px] font-semibold">Ghi nhanh</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Ghi nhanh">
             {quick.map((q) => (
-              <Chip key={q.id} action onClick={() => onQuick(q.id)}>
+              <Chip key={q.id} action onClick={() => onQuick(q.id)} className="bg-giay!">
                 {q.name} {formatCompact(q.amount)}
               </Chip>
             ))}

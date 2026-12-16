@@ -94,12 +94,13 @@ export function QuickLogSheet({ onClose }: { onClose: () => void }) {
       {metrics.length > 0 && (
         <section className="mt-5">
           <SectionTitle>Lần cân gần đây</SectionTitle>
-          <ul className="m-0 list-none p-0" aria-label="Lần cân gần đây">
+          {/* D-133: các lần cân là một nhóm dòng trong thẻ trắng bo 20, không kẻ. */}
+          <ul className="card m-0 flex list-none flex-col rounded-[20px] px-0 py-1" aria-label="Lần cân gần đây">
             {metrics.slice(0, RECENT).map((m) => (
-              <li key={m.id} className="flex min-h-11 items-center gap-2 border-b border-ke-nhat last:border-b-0" data-testid="health-kg-row">
+              <li key={m.id} className="flex min-h-11 items-center gap-2 pr-1 pl-4" data-testid="health-kg-row">
                 <span className="flex-1 text-[15px] leading-5">{formatDayLabel(m.date, ui.today)}</span>
                 <span className="text-[15px] leading-5 font-semibold tabular">{formatMetric(m)}</span>
-                <IconButton icon="trash" label={`Xóa ${formatMetric(m)} ngày ${formatDayLabel(m.date, ui.today)}`} className="-mr-2.5" onClick={() => void remove(m)} />
+                <IconButton icon="trash" label={`Xóa ${formatMetric(m)} ngày ${formatDayLabel(m.date, ui.today)}`} onClick={() => void remove(m)} />
               </li>
             ))}
           </ul>

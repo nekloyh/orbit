@@ -15,6 +15,7 @@ import { buildPrompt, knownLoads } from '../../domain/health/texts';
 import { deleteQuestion, deloadLine, logFirst, spanLine, weekdaysLine } from '../../domain/health/planView';
 import type { Plan, PlanDay } from '../../domain/health/types';
 import { Button, SectionTitle } from '../../ui/controls';
+import { GROUP } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { TabScroll } from '../../ui/TabFrame';
 import { TrackerHeader } from '../common/TrackerHeader';
@@ -155,7 +156,8 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
           </section>
         )}
 
-        <section aria-label="Tóm tắt lịch" data-testid="health-plan-summary">
+        {/* D-133: dòng tóm tắt và dòng việc nằm trong thẻ nhóm, như mọi danh sách của app. */}
+        <section aria-label="Tóm tắt lịch" data-testid="health-plan-summary" className={GROUP}>
           <SummaryRow label="Thời gian" value={spanLine(plan)} testId="health-plan-span" />
           <SummaryRow label="Lịch" value={weekdaysLine(plan.schedule.weekdays)} />
           <SummaryRow label="Tiến độ" value={progressText} testId="health-plan-progress" />
@@ -175,7 +177,7 @@ export function KeHoachScreen({ health, goTab }: HealthTabProps) {
         </div>
 
         <SectionTitle>Lịch và nhật ký</SectionTitle>
-        <div className="flex flex-col">
+        <div className={GROUP}>
           {!logAtTop && <ActionRow label="Chép nhật ký cho Claude" sub={LOG_SUB} icon="copy" onClick={openLog} testId="health-copy-log" />}
           <ActionRow label="Nhập lịch mới" icon="plus" onClick={startImport} testId="health-import-new" />
           <ActionRow label="Chép lời nhắc tạo lịch" sub="Để Claude soạn lịch mới" icon="copy" value={copied === 'prompt' ? 'Đã chép' : undefined} onClick={copyPrompt} testId="health-copy-prompt" />

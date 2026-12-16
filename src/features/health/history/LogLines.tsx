@@ -30,13 +30,14 @@ function LineText({ l }: { l: LogLine }) {
 
 export function LogLines({ lines, onOpen, canOpen }: { lines: LogLine[]; onOpen?: (li: number) => void; canOpen?: (li: number) => boolean }) {
   return (
-    <ul className="m-0 flex list-none flex-col p-0" aria-label="Các bài trong buổi">
+    // D-133: các bài là một nhóm dòng trong thẻ trắng bo 20, không kẻ.
+    <ul className="card m-0 flex list-none flex-col rounded-[20px] px-0 py-1" aria-label="Các bài trong buổi">
       {lines.map((l, i) => {
         const open = onOpen && (canOpen?.(i) ?? true);
         return (
-          <li key={`${l.exercise}-${i}`} className="border-b border-ke-nhat last:border-b-0" data-testid="health-log-line">
+          <li key={`${l.exercise}-${i}`} data-testid="health-log-line">
             {open ? (
-              <button type="button" onClick={() => onOpen(i)} className="press flex min-h-14 w-full items-center gap-3 py-3 text-left text-muc" data-testid="health-log-open">
+              <button type="button" onClick={() => onOpen(i)} className="press flex min-h-14 w-full items-center gap-3 py-3 pr-3.5 pl-4 text-left text-muc active:bg-muc/[0.05]" data-testid="health-log-open">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="sr-only">Sửa </span>
                   <LineText l={l} />
@@ -44,7 +45,7 @@ export function LogLines({ lines, onOpen, canOpen }: { lines: LogLine[]; onOpen?
                 <Icon name="forward" size={20} stroke={2.2} className="shrink-0" />
               </button>
             ) : (
-              <div className="flex flex-col py-3">
+              <div className="flex flex-col px-4 py-3">
                 <LineText l={l} />
               </div>
             )}

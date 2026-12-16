@@ -74,7 +74,7 @@ function HabitForm({ habit, onClose }: { habit?: Habit; onClose: () => void }) {
           <div className="mt-1 flex flex-col gap-2">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Số ngày mỗi tuần">
               {[1, 2, 3, 4, 5, 6].map((n) => (
-                <Chip key={n} selected={perWeek === n} onClick={() => setPerWeek(n)} aria-label={`${n} ngày mỗi tuần`}>
+                <Chip key={n} selected={perWeek === n} onClick={() => setPerWeek(n)} className={perWeek === n ? '' : 'bg-giay!'} aria-label={`${n} ngày mỗi tuần`}>
                   {n}
                 </Chip>
               ))}
@@ -89,8 +89,8 @@ function HabitForm({ habit, onClose }: { habit?: Habit; onClose: () => void }) {
         </p>
       )}
       {habit && (
-        <div className="mt-6 border-t border-ke-nhat pt-2">
-          <Button variant="ghost" onClick={() => void hide()}>
+        <div className="mt-6 flex flex-col items-start">
+          <Button variant="ghost" className="-ml-1" onClick={() => void hide()}>
             Ẩn thói quen này
           </Button>
           <p className="chu-thich m-0 text-chu-phu">Ẩn thì không tính vào Hôm nay và thống kê; lịch sử vẫn giữ, hiện lại được ở tab Thói quen.</p>

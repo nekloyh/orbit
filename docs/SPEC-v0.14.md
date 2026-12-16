@@ -173,6 +173,8 @@ Việc của máy chính (máy phụ không sửa `src/db/schema.ts` và `src/db
 
 v0.17.8 (D-130) là chặng 2 "Tượng" của kế hoạch nâng cấp giao diện toàn app (chặng 1 "Khung" ở D-129; chủ dự án duyệt trang phác ngày 16/12, trừ dáng tượng): khối đầu của Tiến bộ là tượng cơ thể tô theo % hồi phục của mười nhóm cơ, bộ đọc số của một nhóm và bảng "cách tính"; Hôm nay có một dòng khi nhóm chính của buổi sắp tập dưới 60%. Tính từ nhật ký sẵn có, không đổi schema hay file sao lưu, không đổi mức tạ. Tượng hiện tại là bản tạm: chủ dự án sẽ thay bằng lưới đẹp hơn hay bằng SVG theo PRODUCT.md mục 8 "Thay tượng cơ thể"; bảng nhóm phụ (`src/domain/health/muscleSecondary.ts`) chờ chủ dự án soát.
 
+Chặng 3 "Vòng" (D-131: vòng ngày của Thói quen, vòng chu kỳ của Sức khỏe, màn trống chung, Hết vòng chu kỳ), chặng 4 "Đang tập" (D-132: chữ đọc ở tầm tay, vùng tích rộng) và chặng 5 "Trang và bảng" (D-133: trang chồng và bảng nền Nền đất, hàng trong thẻ, ô nhập là rãnh lõm, Kế hoạch tháng trả lời trước) chỉ đổi cách trình bày, không đổi dữ liệu hay schema. Chặng 5 là chặng cuối của kế hoạch nâng cấp giao diện toàn app; còn lại cho bản sau: gạch chân và kẻ ngang trong các tab (Tổng quan, Giao dịch, Hôm nay và Thống kê của Thói quen, Hôm nay, Lịch và Tiến bộ của Sức khỏe), màn Gõ câu vẫn nền trắng.
+
 ## 7. Backend cho hồ sơ (D-90)
 
 1. **Làm cùng v0.19:** đường ống model. Dữ liệu, huấn luyện, chấm benchmark, đóng gói, phát hành có phiên bản và mã kiểm tra; app tải model theo một tệp kê khai trên hosting tĩnh, có quay lui.

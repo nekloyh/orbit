@@ -11,7 +11,7 @@ import { BottomNav, type NavTab } from '../../ui/BottomNav';
 import { HabitCalendarScreen } from './HabitCalendarScreen';
 import { HabitListScreen } from './HabitListScreen';
 import { HabitStatsScreen } from './HabitStatsScreen';
-import { PAPER } from '../../ui/theme';
+import { GROUND } from '../../ui/theme';
 import { HABIT_FAB, HABIT_TOP } from './tone';
 import { TodayScreen } from './TodayScreen';
 
@@ -29,8 +29,8 @@ export function HabitShell() {
   const [tab, setTab] = useState<HabitTab>('today');
   const habits = useHabits();
   const logs = useHabitLogs();
-  // Tab nào cũng mở đầu bằng khối Hoàng hôn nhạt; chỉ trang chồng (nền trắng) đổi thanh trạng thái sang trắng.
-  useThemeColor(ui.pages.length === 0 ? HABIT_TOP : PAPER);
+  // Tab nào cũng mở đầu bằng khối Hoàng hôn nhạt; trang chồng (Nền đất, D-133) đổi thanh trạng thái sang Nền đất.
+  useThemeColor(ui.pages.length === 0 ? HABIT_TOP : GROUND);
   // Thông báo và tên tab khi giữ ngón tay thôi dùng vàng khi đang ở tracker này (src/index.css).
   useEffect(() => {
     const root = document.documentElement;

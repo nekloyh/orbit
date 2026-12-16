@@ -61,10 +61,11 @@ export function DateSheet({
         </Button>
       }
     >
-      <label className="relative flex flex-col gap-0.5">
+      <label className="relative flex flex-col gap-1">
         <span className="text-[13px] leading-[18px] font-semibold">Ngày tập</span>
         {/* Chữ hiện thứ và ngày; ô ngày của máy nằm trùng lên, trong suốt: chạm là mở bộ chọn ngày (như DateChip). */}
-        <span className="flex h-11 items-center border-b border-ke-nhat text-[15px] text-muc tabular focus-within:shadow-[inset_0_-2px_0_#17172b]" data-testid="date-value">
+        {/* D-133: ô chọn ngày là rãnh lõm như ô nhập. */}
+        <span className="well flex h-11 items-center rounded-[14px] border border-chu-phu/70 px-3.5 text-[15px] text-muc tabular focus-within:border-muc" data-testid="date-value">
           {formatDayHeading(draft, today)}
           <input
             type="date"

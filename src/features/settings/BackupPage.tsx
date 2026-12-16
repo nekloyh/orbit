@@ -37,7 +37,8 @@ import {
 } from '../../db/backup';
 import { ensureSeed, updateSettings } from '../../db/repo';
 import { isIOS } from '../../app/env';
-import { Button, Card, SectionTitle } from '../../ui/controls';
+import { Button } from '../../ui/controls';
+import { Group } from '../../ui/Group';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
 
@@ -300,13 +301,14 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
 
   return (
     <Page title="Sao lưu" onBack={onBack}>
-      <div className="space-y-3">
+      {/* D-133: mỗi phần một thẻ trắng bo 20 trên Nền đất, tên phần đứng trên thẻ; nút Đêm duy nhất là "Sao lưu ngay". */}
+      <div className="flex flex-col gap-2">
         {last && (
-          <div role="status" className="rounded-2xl bg-vang px-4 py-3" data-testid="restore-undo-card">
+          <div role="status" className="card rounded-[20px] p-4" data-testid="restore-undo-card">
             <p className="m-0 text-[15px] leading-5 font-semibold">Đã khôi phục lúc {clock(last.at)}</p>
             <p className="m-0 mt-1 text-[13px] leading-[18px] text-chu-phu">Dữ liệu trước đó còn giữ tới khi đóng app.</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-4">
-              <Button size="md" disabled={undoing} onClick={() => void askUndo()} data-testid="restore-undo">
+              <Button variant="secondary" size="md" disabled={undoing} onClick={() => void askUndo()} data-testid="restore-undo">
                 {undoing ? 'Đang hoàn tác…' : 'Hoàn tác'}
               </Button>
               <Button variant="ghost" disabled={sending} onClick={saveBefore} data-testid="restore-save-before">
@@ -316,8 +318,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
           </div>
         )}
 
-        <Card>
-          <SectionTitle>Sao lưu</SectionTitle>
+        <Group title="Sao lưu" pad>
           <p className="text-[15px]">
             Lần gần nhất: <b>{settings?.lastBackupAt ? ago(settings.lastBackupAt) : 'chưa sao lưu lần nào'}</b>
           </p>
@@ -327,7 +328,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
           {prepError && (
             <p className="mt-2 text-[13px] text-bad" role="alert" data-testid="backup-prep-error">
               Chưa đọc được dữ liệu để sao lưu.{' '}
-              <button type="button" className="hit font-semibold underline" onClick={refresh}>
+              <button type="button" className="hit font-semibold text-muc" onClick={refresh}>
                 Thử lại
               </button>
             </p>
@@ -342,13 +343,13 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
           </p>
           <Button
             variant="ghost"
-            className="mt-1 px-0"
+            className="-ml-1 self-start"
             disabled={!files || sending}
             onClick={() => files && void send([files.csv], 'Giao dịch Orbit')}
           >
             Chỉ xuất CSV giao dịch
           </Button>
-        </Card>
+        </Group>
 
         <QuietBoundary>
           <Suspense fallback={null}>
@@ -356,8 +357,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
           </Suspense>
         </QuietBoundary>
 
-        <Card>
-          <SectionTitle>Khôi phục</SectionTitle>
+        <Group title="Khôi phục" pad>
           <p className="text-[13px] text-muted">Chọn file .json đã sao lưu. Toàn bộ dữ liệu hiện tại sẽ được thay bằng dữ liệu trong file.</p>
           <input
             ref={picker}
@@ -375,7 +375,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
               {error}
             </p>
           )}
-        </Card>
+        </Group>
       </div>
 
       {pending && (
@@ -454,7 +454,8 @@ function RestoreSummary({ pending }: { pending: Pending }) {
   const lostText = healthLostText(h.lost);
   return (
     <div className="space-y-3" data-testid="restore-summary">
-      <div className="grid grid-cols-2 gap-3">
+      {/* D-133: hai bên để so nằm chung một thẻ trắng trên nền bảng. */}
+      <div className="card grid grid-cols-2 gap-3 rounded-[20px] p-4">
         <Side
           title="Trong file"
           stats={preview.file}

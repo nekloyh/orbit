@@ -56,7 +56,8 @@ export function ValueSheet({
     setText(formatNum(next));
     onChange(next);
   };
-  const ring = 'press flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-muc/[0.06] ten-muc tabular leading-none text-muc';
+  // D-133: − và + là núm (thứ chạm được), ô số là rãnh lõm (chỗ để gõ).
+  const ring = 'knob press flex h-14 w-14 shrink-0 items-center justify-center rounded-full ten-muc tabular leading-none text-muc';
   return (
     <Sheet
       title={title}
@@ -92,7 +93,7 @@ export function ValueSheet({
               if (n !== null) onChange(n);
             }}
             onBlur={() => setText(formatNum(value))}
-            className="h-14 w-full rounded-2xl bg-nen-phim text-center text-[16px] font-semibold text-muc tabular outline-none focus:shadow-[0_0_0_2px_#17172b]"
+            className="well h-14 w-full rounded-2xl border border-chu-phu/70 text-center text-[16px] font-semibold text-muc tabular outline-none focus:border-muc"
             data-testid="value-input"
           />
           <span className="mt-1 text-[13px] leading-[18px] text-chu-phu" data-testid="value-step">

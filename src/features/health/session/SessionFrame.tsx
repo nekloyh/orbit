@@ -24,6 +24,7 @@ import { useDragDismiss } from '../../../ui/gestures';
 import { Icon } from '../../../ui/Icon';
 import { LAYER, useLayer } from '../../../ui/inert';
 import { useAskClose } from '../../../ui/Sheet';
+import { GROUND } from '../../../ui/theme';
 
 export type SegmentState = 'xong' | 'hiện tại' | 'chưa' | 'bỏ';
 
@@ -68,9 +69,6 @@ function useToastAboveFooter(footer: RefObject<HTMLElement | null>) {
     };
   }, [footer]);
 }
-
-/** Nền đất (--color-nen): nền của cả khung từ D-132. */
-const GROUND = '#eceae4';
 
 /**
  * Màu vùng thanh trạng thái suốt lúc khung (hay trang) mở, đóng thì trả màu cũ (D-52: iOS 26 lấy màu này từ nền html/body, các

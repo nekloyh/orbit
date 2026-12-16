@@ -37,7 +37,8 @@ export function RestSheet({
   const saving = useOnce();
   const save = (v: number) => void saving.run(() => onSave(v === planSec ? null : v));
   const bump = (d: number) => setSec((cur) => Math.min(PREF_REST_MAX, Math.max(REST_MIN_SEC, Math.round(cur / REST_STEP_SEC) * REST_STEP_SEC + d)));
-  const ring = 'press flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-muc/[0.06] ten-muc tabular leading-none text-muc disabled:opacity-35';
+  // D-133: − và + là núm (thứ chạm được), số giờ nghỉ nằm trong rãnh lõm như bộ đếm của bảng hiệp.
+  const ring = 'knob press flex h-14 w-14 shrink-0 items-center justify-center rounded-full ten-muc tabular leading-none text-muc disabled:opacity-35';
   return (
     <Sheet
       title="Giờ nghỉ"
@@ -53,22 +54,23 @@ export function RestSheet({
         <button type="button" className={ring} onClick={() => bump(-REST_STEP_SEC)} disabled={sec <= REST_MIN_SEC} aria-label="Bớt 15 giây" data-testid="rest-sheet-minus">
           −
         </button>
-        <output className="ten-muc flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl bg-nen-phim tabular text-muc" aria-live="polite" data-testid="rest-sheet-value">
+        <output className="well ten-muc flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl tabular text-muc" aria-live="polite" data-testid="rest-sheet-value">
           {formatClock(sec)}
         </output>
         <button type="button" className={ring} onClick={() => bump(REST_STEP_SEC)} disabled={sec >= PREF_REST_MAX} aria-label="Thêm 15 giây" data-testid="rest-sheet-plus">
           +
         </button>
       </div>
+      {/* Chip trắng trên Nền đất của bảng (chip thường nền Nền phím gần trùng nền). */}
       <div className="mt-1 flex flex-wrap gap-2" role="group" aria-label="Mức nhanh: chạm là lưu">
         {REST_PRESETS.map((p) => (
-          <Chip key={p} selected={sec === p} disabled={saving.busy} onClick={() => save(p)} data-testid={`rest-preset-${p}`}>
+          <Chip key={p} selected={sec === p} disabled={saving.busy} onClick={() => save(p)} className={sec === p ? '' : 'bg-giay!'} data-testid={`rest-preset-${p}`}>
             {formatClock(p)}
           </Chip>
         ))}
       </div>
       {sec !== planSec && (
-        <div className="mt-3 flex items-center justify-between border-t border-ke-nhat pt-1" data-testid="rest-plan">
+        <div className="mt-3 flex items-center justify-between pt-1" data-testid="rest-plan">
           <p className="m-0 text-[13px] leading-[18px] text-chu-phu tabular">Lịch: {formatClock(planSec)}</p>
           <TextAction onClick={() => save(planSec)} disabled={saving.busy} data-testid="rest-plan-reset">
             Về {formatClock(planSec)}

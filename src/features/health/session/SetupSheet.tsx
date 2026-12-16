@@ -65,7 +65,7 @@ export function SetupSheet({
               autoFocus={focusNote}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ví dụ: hạ tới ngang cằm thôi"
-              className="w-full resize-none rounded-2xl bg-nen-phim p-3 text-[16px] leading-6 text-muc outline-none placeholder:text-chu-phu focus:shadow-[0_0_0_2px_#17172b]"
+              className="w-full resize-none well rounded-2xl border border-chu-phu/70 p-3 text-[16px] leading-6 text-muc outline-none placeholder:text-chu-phu focus:border-muc"
               data-testid="setup-note"
             />
           </label>

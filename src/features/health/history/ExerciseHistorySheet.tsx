@@ -14,9 +14,10 @@ import { HistoryChart } from './HistoryChart';
 function Sessions({ segment, name }: { segment: HistorySegment; name: string }) {
   const { today } = useUI();
   return (
-    <ul className="m-0 flex list-none flex-col p-0" aria-label={`Các buổi tập ${name}, ${segment.title}`}>
+    // D-133: các buổi là một nhóm dòng trong thẻ trắng bo 20, tách nhau bằng khoảng trống, không kẻ.
+    <ul className="card m-0 flex list-none flex-col rounded-[20px] px-0 py-1" aria-label={`Các buổi tập ${name}, ${segment.title}`}>
       {[...segment.points].reverse().map((p) => (
-        <li key={p.index} className="flex gap-3 border-t border-ke-nhat py-3" data-testid="health-ex-session">
+        <li key={p.index} className="flex gap-3 px-4 py-3" data-testid="health-ex-session">
           <span className="w-[68px] shrink-0 pt-px text-[13px] leading-5 font-semibold tabular">{dateLabel(p.date, today)}</span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-[15px] leading-5 tabular">{p.setsText}</span>
@@ -54,7 +55,7 @@ export function ExerciseHistorySheet({ history, onClose }: { history: ExerciseHi
       {values.length > 1 && <HistoryChart values={values} breaks={history.breaks} label={`${exercise.name}: ${history.trend}, ${values.length} buổi`} />}
       {segments.map((s) => (
         <section key={s.planId} data-testid="health-ex-segment">
-          {many && <h3 className="m-0 pt-4 pb-2 text-[13px] leading-[18px] font-semibold text-chu-phu tabular [overflow-wrap:anywhere]">{s.title}</h3>}
+          {many && <h3 className="m-0 px-4 pt-4 pb-2 text-[13px] leading-[18px] font-semibold text-chu-phu tabular [overflow-wrap:anywhere]">{s.title}</h3>}
           <Sessions segment={s} name={exercise.name} />
         </section>
       ))}

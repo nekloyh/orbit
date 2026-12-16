@@ -20,10 +20,14 @@ import type { Category, SplitMode } from '../../domain/types';
 import { createSplit, deleteSplit, saveSplitGroup } from '../../db/splits';
 import { db } from '../../db/schema';
 import { AmountSheet } from '../../ui/AmountField';
-import { Button, Chip, Segmented, Stepper } from '../../ui/controls';
+import { Button, Chip, FIELD, Segmented, Stepper } from '../../ui/controls';
+import { PANEL } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
 import { useChanged } from '../../ui/useChanged';
+
+/** D-133: ô chọn (danh mục, ngày) là rãnh lõm như ô nhập; `select` hay `input` trong suốt phủ cả ô. */
+const WELL_PICK = 'well relative flex h-11 min-w-0 items-center gap-1.5 rounded-[14px] border border-chu-phu/70 px-3.5 focus-within:border-muc';
 
 interface PersonRow {
   key: number;
@@ -214,7 +218,7 @@ export function SplitSheet({
   };
 
   const owes = (name: string, amount: number) => (
-    <li key={name} className="flex h-9 items-center justify-between border-b border-ke-nhat text-[15px] last:border-b-0">
+    <li key={name} className="flex h-9 items-center justify-between gap-3 text-[15px]">
       <span className="truncate">{name}</span>
       <span className="shrink-0 font-semibold tabular">{formatVND(amount)}</span>
     </li>
@@ -231,8 +235,9 @@ export function SplitSheet({
         </Button>
       }
     >
+      {/* D-133: ô nhập là rãnh lõm; khối Trăng bo 20; mỗi phần một thẻ trắng, không kẻ ngang. */}
       <div className="flex items-end gap-2">
-        <label className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <label className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-[13px] leading-[18px] font-semibold">Gõ nhanh</span>
           <input
             value={quick}
@@ -241,7 +246,7 @@ export function SplitSheet({
             enterKeyHint="done"
             placeholder="trà sữa 120 chia 3"
             aria-label="Gõ nhanh câu chia tiền"
-            className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu focus:border-b-2"
+            className={FIELD}
           />
         </label>
         <Button variant="secondary" size="md" disabled={!quick.trim()} onClick={fillFromQuick}>
@@ -257,7 +262,7 @@ export function SplitSheet({
       <button
         type="button"
         onClick={() => setEditingTotal(true)}
-        className="press mt-3 flex w-full flex-col items-center bg-vang py-2"
+        className="press mt-3 flex w-full flex-col items-center rounded-[20px] bg-vang py-2"
         aria-label={`Tổng hóa đơn: ${formatNumber(total)} ₫${unsure ? ', nên kiểm lại' : ''}`}
         data-unsure={unsure || undefined}
       >
@@ -273,173 +278,178 @@ export function SplitSheet({
         </span>
       </button>
 
-      <div className="flex h-11 items-center border-b border-ke-nhat">
+      <div className={`${PANEL} mt-3 gap-2.5`}>
         <input
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="Ghi chú, ví dụ: trà sữa"
           aria-label="Ghi chú"
-          className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-muc outline-none placeholder:text-chu-phu"
+          className={FIELD}
         />
-      </div>
-      <div className="grid grid-cols-2 border-b border-ke-nhat text-[15px]">
-        <label className="relative flex h-11 min-w-0 items-center gap-1 font-semibold">
-          <span className="truncate">{categories.find((c) => c.id === categoryId)?.name ?? 'Chọn danh mục'}</span>
-          <Icon name="down" size={14} className="shrink-0" />
-          <select value={categoryId} aria-label="Danh mục phần mình" onChange={(e) => setCategoryId(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
-            {expenseCats.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="relative flex h-11 items-center gap-1.5 border-l border-ke-nhat pl-3">
-          <Icon name="calendar" size={16} stroke={1.8} />
-          <span>{formatDayShort(date, today)}</span>
-          <input
-            type="date"
-            max={today}
-            value={date}
-            aria-label="Ngày"
-            onChange={(e) => e.target.value && e.target.value <= today && setDate(e.target.value)}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          />
-        </label>
-      </div>
-
-      <h3 className="mt-4 mb-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Ai trả?</h3>
-      <div className="flex flex-wrap gap-2 pt-2.5" role="group" aria-label="Ai trả">
-        <Chip selected={payerKey === null} onClick={() => setPayerKey(null)}>
-          Mình
-        </Chip>
-        {rows
-          .filter((r) => r.name.trim())
-          .map((r) => (
-            <Chip key={r.key} selected={payerKey === r.key} onClick={() => setPayerKey(r.key)}>
-              {r.name.trim()}
-            </Chip>
-          ))}
-      </div>
-      {payerKey === null && (
-        <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Trả từ ví">
-          <span className="text-[13px] font-semibold">Trả từ</span>
-          {wallets.active.map((w) => (
-            <Chip key={w.id} selected={w.id === walletId} onClick={() => setWalletId(w.id)}>
-              {w.name}
-            </Chip>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-4 flex items-end justify-between border-b border-ke-nhat pb-1.5">
-        <h3 className="m-0 text-[13px] leading-[18px] font-semibold">{`${rows.length + 1} người`}</h3>
-        <Segmented
-          label="Cách chia"
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: 'equal', label: 'Chia đều' },
-            { value: 'parts', label: 'Theo phần' },
-          ]}
-        />
-      </div>
-      <ul className="m-0 list-none p-0" aria-label="Người cùng chia">
-        <li className="flex min-h-12 items-center gap-1 border-b border-ke-nhat" data-testid="split-row-me">
-          <span className="min-w-0 flex-1 text-[15px] font-semibold">Mình</span>
-          {mode === 'parts' && <Stepper value={myParts} onChange={setMyParts} label="Số phần của mình" />}
-          <span className="w-[92px] shrink-0 text-right text-[15px] font-semibold tabular">{formatNumber(plan.myShare)}</span>
-          {/* Cùng bề rộng với nút ✕ (44 − 10 lề âm) để cột số tiền thẳng hàng. */}
-          <span className="w-[34px] shrink-0" aria-hidden="true" />
-        </li>
-        {rows.map((r, i) => (
-          <li key={r.key} className="flex min-h-12 items-center gap-1 border-b border-ke-nhat" data-testid="split-row">
+        {/* Ngày rộng theo chữ ("Hôm nay, 1/12" không bị cắt), danh mục lấy phần còn lại và cắt bằng "…" khi dài. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 text-[15px]">
+          <label className={`${WELL_PICK} font-semibold`}>
+            <span className="truncate">{categories.find((c) => c.id === categoryId)?.name ?? 'Chọn danh mục'}</span>
+            <Icon name="down" size={14} className="shrink-0" />
+            <select value={categoryId} aria-label="Danh mục phần mình" onChange={(e) => setCategoryId(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+              {expenseCats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={WELL_PICK}>
+            <Icon name="calendar" size={16} stroke={1.8} className="shrink-0" />
+            <span className="whitespace-nowrap">{formatDayShort(date, today)}</span>
             <input
-              ref={(el) => {
-                if (el) inputs.current.set(r.key, el);
-                else inputs.current.delete(r.key);
-              }}
-              value={r.name}
-              onChange={(e) => updateRow(r.key, { name: e.target.value })}
-              placeholder={`Tên người ${i + 2}`}
-              aria-label={`Tên người ${i + 2}`}
-              enterKeyHint="done"
-              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-              className="h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] font-semibold text-muc outline-none placeholder:font-normal placeholder:text-chu-phu"
-            />
-            {payerKey === r.key && <span className="shrink-0 rounded-full bg-muc/[0.06] px-2 text-[13px] leading-[20px] font-semibold">trả</span>}
-            {mode === 'parts' && <Stepper value={r.parts} onChange={(v) => updateRow(r.key, { parts: v })} label={`Số phần của ${r.name.trim() || `người ${i + 2}`}`} />}
-            <span className="w-[92px] shrink-0 text-right text-[15px] tabular">{formatNumber(plan.shares[i] ?? 0)}</span>
-            <button type="button" onClick={() => removeRow(r.key)} aria-label={`Bỏ ${r.name.trim() || `người ${i + 2}`}`} className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center">
-              <Icon name="close" size={18} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-2.5 flex flex-wrap gap-2" aria-label="Thêm người">
-        <Chip dashed onClick={addEmpty} data-testid="split-add-person">
-          + Người mới
-        </Chip>
-        {groups.map((g) => (
-          <Chip key={g.id} action onClick={() => addPeople(g.members)} className="inline-flex items-center gap-1" data-testid="split-group-chip">
-            <Icon name="list" size={14} stroke={2.2} />
-            {g.name}
-          </Chip>
-        ))}
-        {suggested.map((m) => (
-          <Chip key={groupKey(m)} action onClick={() => addPeople(m)} className="inline-flex items-center gap-1" data-testid="split-suggested-chip">
-            <Icon name="list" size={14} stroke={2.2} />
-            {defaultGroupName(m)}
-          </Chip>
-        ))}
-        {quickPeople.slice(0, 10).map((p) => (
-          <Chip key={p} action onClick={() => addPeople([p])}>
-            {p}
-          </Chip>
-        ))}
-      </div>
-      {canName && naming === null && (
-        <p className="chu-thich mt-2 mb-0 flex items-center gap-2 text-chu-phu">
-          Nhóm này đã chia chung từ 2 lần.
-          <button type="button" className="press h-11 font-semibold text-muc underline underline-offset-4" onClick={() => setNaming(defaultGroupName(namedNow))}>
-            Lưu thành nhóm
-          </button>
-        </p>
-      )}
-      {naming !== null && (
-        <div className="mt-2 flex items-end gap-2">
-          <label className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-[13px] leading-[18px] font-semibold">Tên nhóm</span>
-            <input
-              value={naming}
-              autoFocus
-              onChange={(e) => setNaming(e.target.value)}
-              aria-label="Tên nhóm"
-              className="h-11 w-full rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] text-muc outline-none focus:border-b-2"
+              type="date"
+              max={today}
+              value={date}
+              aria-label="Ngày"
+              onChange={(e) => e.target.value && e.target.value <= today && setDate(e.target.value)}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             />
           </label>
-          <Button
-            variant="secondary"
-            size="md"
-            disabled={groupBusy}
-            onClick={async () => {
-              if (groupBusy) return;
-              setGroupBusy(true); // chạm hai lần không tạo hai nhóm
-              await saveSplitGroup({ name: naming, members: namedNow });
-              setGroupBusy(false);
-              setNaming(null);
-              ui.showToast({ text: `Đã lưu nhóm "${naming.trim() || defaultGroupName(namedNow)}"`, keep: true });
-            }}
-          >
-            Lưu nhóm
-          </Button>
         </div>
-      )}
+      </div>
 
-      <section className="mt-4 flex flex-col" aria-label="Kết quả chia" data-testid="split-summary">
-        <h3 className="m-0 border-b border-ke-nhat pb-1.5 text-[13px] leading-[18px] font-semibold">Kết quả</h3>
+      <div className={`${PANEL} mt-3`}>
+        <h3 className="m-0 text-[13px] leading-[18px] font-semibold">Ai trả?</h3>
+        <div className="flex flex-wrap gap-2 pt-2.5" role="group" aria-label="Ai trả">
+          <Chip selected={payerKey === null} onClick={() => setPayerKey(null)}>
+            Mình
+          </Chip>
+          {rows
+            .filter((r) => r.name.trim())
+            .map((r) => (
+              <Chip key={r.key} selected={payerKey === r.key} onClick={() => setPayerKey(r.key)}>
+                {r.name.trim()}
+              </Chip>
+            ))}
+        </div>
+        {payerKey === null && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2" role="group" aria-label="Trả từ ví">
+            <span className="text-[13px] font-semibold">Trả từ</span>
+            {wallets.active.map((w) => (
+              <Chip key={w.id} selected={w.id === walletId} onClick={() => setWalletId(w.id)}>
+                {w.name}
+              </Chip>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card mt-3 flex flex-col rounded-[20px] px-3 py-3.5">
+        <div className="flex items-end justify-between px-1 pb-1.5">
+          <h3 className="m-0 text-[13px] leading-[18px] font-semibold">{`${rows.length + 1} người`}</h3>
+          <Segmented
+            label="Cách chia"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'equal', label: 'Chia đều' },
+              { value: 'parts', label: 'Theo phần' },
+            ]}
+          />
+        </div>
+        <ul className="m-0 list-none p-0" aria-label="Người cùng chia">
+          <li className="flex min-h-[52px] items-center gap-1" data-testid="split-row-me">
+            <span className="min-w-0 flex-1 px-1 text-[15px] font-semibold">Mình</span>
+            {mode === 'parts' && <Stepper value={myParts} onChange={setMyParts} label="Số phần của mình" />}
+            <span className="w-[84px] shrink-0 text-right text-[15px] font-semibold tabular">{formatNumber(plan.myShare)}</span>
+            {/* Cùng bề rộng với nút ✕ (44 − 8 lề âm) để cột số tiền thẳng hàng. */}
+            <span className="w-9 shrink-0" aria-hidden="true" />
+          </li>
+          {rows.map((r, i) => (
+            <li key={r.key} className="flex min-h-[52px] items-center gap-1" data-testid="split-row">
+              <input
+                ref={(el) => {
+                  if (el) inputs.current.set(r.key, el);
+                  else inputs.current.delete(r.key);
+                }}
+                value={r.name}
+                onChange={(e) => updateRow(r.key, { name: e.target.value })}
+                placeholder={`Tên người ${i + 2}`}
+                aria-label={`Tên người ${i + 2}`}
+                enterKeyHint="done"
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                className="well h-11 min-w-0 flex-1 appearance-none rounded-[14px] border border-chu-phu/70 px-3 text-[16px] font-semibold text-muc outline-none placeholder:font-normal placeholder:text-chu-phu focus:border-muc"
+              />
+              {payerKey === r.key && <span className="shrink-0 rounded-full bg-muc/[0.06] px-2 text-[13px] leading-[20px] font-semibold">trả</span>}
+              {mode === 'parts' && <Stepper value={r.parts} onChange={(v) => updateRow(r.key, { parts: v })} label={`Số phần của ${r.name.trim() || `người ${i + 2}`}`} />}
+              <span className="w-[84px] shrink-0 text-right text-[15px] tabular">{formatNumber(plan.shares[i] ?? 0)}</span>
+              <button type="button" onClick={() => removeRow(r.key)} aria-label={`Bỏ ${r.name.trim() || `người ${i + 2}`}`} className="press -mr-2 flex h-11 w-11 shrink-0 items-center justify-center">
+                <Icon name="close" size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-2.5 flex flex-wrap gap-2 px-1" aria-label="Thêm người">
+          <Chip dashed onClick={addEmpty} data-testid="split-add-person">
+            + Người mới
+          </Chip>
+          {groups.map((g) => (
+            <Chip key={g.id} action onClick={() => addPeople(g.members)} className="inline-flex items-center gap-1" data-testid="split-group-chip">
+              <Icon name="list" size={14} stroke={2.2} />
+              {g.name}
+            </Chip>
+          ))}
+          {suggested.map((m) => (
+            <Chip key={groupKey(m)} action onClick={() => addPeople(m)} className="inline-flex items-center gap-1" data-testid="split-suggested-chip">
+              <Icon name="list" size={14} stroke={2.2} />
+              {defaultGroupName(m)}
+            </Chip>
+          ))}
+          {quickPeople.slice(0, 10).map((p) => (
+            <Chip key={p} action onClick={() => addPeople([p])}>
+              {p}
+            </Chip>
+          ))}
+        </div>
+        {canName && naming === null && (
+          <p className="chu-thich mt-2 mb-0 flex items-center gap-2 px-1 text-chu-phu">
+            Nhóm này đã chia chung từ 2 lần.
+            <button type="button" className="press h-11 px-1 font-semibold text-muc" onClick={() => setNaming(defaultGroupName(namedNow))}>
+              Lưu thành nhóm
+            </button>
+          </p>
+        )}
+        {naming !== null && (
+          <div className="mt-2 flex items-end gap-2 px-1">
+            <label className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-[13px] leading-[18px] font-semibold">Tên nhóm</span>
+              <input
+                value={naming}
+                autoFocus
+                onChange={(e) => setNaming(e.target.value)}
+                aria-label="Tên nhóm"
+                className={FIELD}
+              />
+            </label>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={groupBusy}
+              onClick={async () => {
+                if (groupBusy) return;
+                setGroupBusy(true); // chạm hai lần không tạo hai nhóm
+                await saveSplitGroup({ name: naming, members: namedNow });
+                setGroupBusy(false);
+                setNaming(null);
+                ui.showToast({ text: `Đã lưu nhóm "${naming.trim() || defaultGroupName(namedNow)}"`, keep: true });
+              }}
+            >
+              Lưu nhóm
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <section className={`${PANEL} mt-3`} aria-label="Kết quả chia" data-testid="split-summary">
+        <h3 className="m-0 pb-1 text-[13px] leading-[18px] font-semibold">Kết quả</h3>
         <ul className="m-0 list-none p-0">
-          <li className="flex h-9 items-center justify-between border-b border-ke-nhat text-[15px]">
+          <li className="flex h-9 items-center justify-between gap-3 text-[15px]">
             <span className="font-semibold">Phần mình, tính vào chi tiêu</span>
             <span className="shrink-0 font-semibold tabular">{formatVND(plan.myShare)}</span>
           </li>

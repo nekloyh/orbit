@@ -9,7 +9,8 @@ import { formatNumber } from '../../domain/money';
 import { MAX_WALLETS, MAX_WALLET_NAME, type Wallet, walletNameProblem } from '../../domain/wallets';
 import { addWallet, renameWallet, setWalletActual, setWalletArchived, updateSettings } from '../../db/repo';
 import { AmountField, AmountSheet } from '../../ui/AmountField';
-import { Balance, Button, SectionTitle, TextField } from '../../ui/controls';
+import { Balance, Button, TextField } from '../../ui/controls';
+import { Group } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { Page } from '../../ui/Page';
 import { Sheet } from '../../ui/Sheet';
@@ -60,10 +61,10 @@ function WalletSheet({ wallet, balance, list, onClose }: { wallet: Wallet | null
         <TextField label="Tên ví" value={name} onChange={(v) => setName(v.slice(0, MAX_WALLET_NAME))} placeholder="Ví dụ: Techcombank, MoMo" error={problem ?? undefined} autoFocus={!wallet} />
         {!wallet && <AmountField label="Số tiền đang có" value={actual} onChange={setActual} allowZero testId="wallet-new-amount" />}
         {wallet && wallet.id !== 'cash' && (
-          <div className="border-t border-ke-nhat pt-3">
+          <div className="mt-2 flex flex-col items-start">
             <Button
               variant="ghost"
-              className="hit text-vuot"
+              className="-ml-1 text-vuot"
               disabled={!canHide && !wallet.archived}
               onClick={async () => {
                 await setWalletArchived(wallet.id, !wallet.archived).then(
@@ -108,14 +109,14 @@ export function WalletsPage({ onBack }: { onBack: () => void }) {
 
   return (
     <Page title="Ví" onBack={onBack}>
-      <section className="flex flex-col">
-        <SectionTitle>Số dư</SectionTitle>
+      {/* D-133: các ví là một nhóm dòng trong thẻ trắng bo 20, tách nhau bằng khoảng trống. */}
+      <Group title="Số dư">
         {listed.map((w) => (
-          <div key={w.id} className="flex items-stretch border-b border-ke-nhat">
+          <div key={w.id} className="flex items-stretch">
             <button
               type="button"
               onClick={() => setEditing(w.id)}
-              className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3 py-1.5 text-left active:bg-nen-phim"
+              className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3 py-1.5 pl-4 text-left text-muc active:bg-muc/[0.05]"
               data-testid={`wallet-row-${w.id}`}
             >
               <span className="min-w-0">
@@ -126,17 +127,17 @@ export function WalletsPage({ onBack }: { onBack: () => void }) {
               </span>
               <span className="flex shrink-0 items-center gap-1 text-[15px] font-semibold">{balances && <Balance value={balances[w.id] ?? 0} />}</span>
             </button>
-            <button type="button" aria-label={`Sửa ví ${w.name}`} onClick={() => setSheet(w.id)} className="press flex w-11 shrink-0 items-center justify-center text-chu-phu" data-testid={`wallet-edit-${w.id}`}>
+            <button type="button" aria-label={`Sửa ví ${w.name}`} onClick={() => setSheet(w.id)} className="press mr-1 flex w-11 shrink-0 items-center justify-center text-chu-phu" data-testid={`wallet-edit-${w.id}`}>
               <Icon name="pen" size={18} />
             </button>
           </div>
         ))}
-        <div className="flex h-11 items-center justify-between text-[15px] font-semibold">
-          <span>Tổng {listed.length} ví</span>
-          <Balance value={total} />
-        </div>
-        <p className="m-0 mt-1 text-[13px] leading-[18px] text-chu-phu">Chạm một ví để nhập số tiền đang có.</p>
-      </section>
+      </Group>
+      <div className="flex h-11 items-center justify-between pr-12 pl-4 text-[15px] font-semibold">
+        <span>Tổng {listed.length} ví</span>
+        <Balance value={total} />
+      </div>
+      <p className="m-0 px-4 text-[13px] leading-[18px] text-chu-phu">Chạm một ví để nhập số tiền đang có.</p>
 
       {shown.length < MAX_WALLETS && (
         <Button variant="secondary" size="md" className="mt-3" onClick={() => setSheet('new')} data-testid="wallet-add">
@@ -144,17 +145,15 @@ export function WalletsPage({ onBack }: { onBack: () => void }) {
         </Button>
       )}
       {hidden.length > 0 && (
-        <section className="mt-5 flex flex-col">
-          <SectionTitle>Ví đã ẩn</SectionTitle>
+        <Group title="Ví đã ẩn" className="mt-3">
           {hidden.map((w) => (
-            <button key={w.id} type="button" onClick={() => setSheet(w.id)} className="flex h-11 items-center justify-between border-b border-ke-nhat text-left text-[13px] text-chu-phu" data-testid={`wallet-hidden-${w.id}`}>
+            <button key={w.id} type="button" onClick={() => setSheet(w.id)} className="flex min-h-12 items-center justify-between pr-3.5 pl-4 text-left text-[13px] text-chu-phu active:bg-muc/[0.05]" data-testid={`wallet-hidden-${w.id}`}>
               <span>{w.name}</span>
               <span className="font-semibold text-muc">Hiện lại</span>
             </button>
           ))}
-        </section>
+        </Group>
       )}
-
 
       <Button variant="secondary" block className="mt-5" onClick={() => ui.openAdd({ kind: 'transfer' })}>
         Chuyển tiền giữa ví

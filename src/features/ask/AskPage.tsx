@@ -32,7 +32,8 @@ import { balancesFromNets, walletListOf, walletName } from '../../domain/wallets
 import { readWalletNets } from '../../db/repo';
 import { db } from '../../db/schema';
 import { amountSize } from '../../ui/AmountField';
-import { Button, Chip, SectionTitle } from '../../ui/controls';
+import { Button, Chip, FIELD, SectionTitle } from '../../ui/controls';
+import { PANEL } from '../../ui/Group';
 import { Page } from '../../ui/Page';
 
 interface AiUse {
@@ -247,14 +248,15 @@ export function AskPage({ onBack }: { onBack: () => void }) {
           void ask(text);
         }}
       >
-        <label className="flex flex-col gap-0.5">
+        {/* D-133: ô hỏi là rãnh lõm; câu trả lời trong một thẻ trắng; "Vì sao?" là nút chữ 13/600 không gạch chân. */}
+        <label className="flex flex-col gap-1">
           <span className="text-[13px] leading-[18px] font-semibold">Hỏi về chi tiêu</span>
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
             enterKeyHint="send"
             placeholder="Tháng này ăn uống bao nhiêu?"
-            className="h-11 w-full appearance-none rounded-none border-0 border-b border-ke-nhat focus:border-muc bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu focus:border-b-2"
+            className={FIELD}
           />
         </label>
         <Button type="submit" block disabled={!text.trim() || busy} data-testid="ask-submit">
@@ -271,95 +273,100 @@ export function AskPage({ onBack }: { onBack: () => void }) {
       {/* Một hàng chip cuộn ngang, để câu trả lời không bị đẩy xuống dưới. */}
       <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]" role="group" aria-label="Câu mẫu">
         {SAMPLE_QUESTIONS.map((q) => (
-          <Chip key={q} action onClick={() => void ask(q)} disabled={busy} className="shrink-0 whitespace-nowrap">
+          // Chip trắng trên Nền đất (chip thường nền Nền phím gần trùng nền trang).
+          <Chip key={q} action onClick={() => void ask(q)} disabled={busy} className="shrink-0 whitespace-nowrap bg-giay!">
             {q}
           </Chip>
         ))}
       </div>
 
       {shown && (
-        <section className="mt-5 flex flex-col" data-testid="ask-answer" aria-live="polite">
-          <SectionTitle>Trả lời</SectionTitle>
-          <p className="m-0 mt-3 text-[15px] leading-6 font-semibold" data-testid="ask-text">
-            {shown.text}
-          </p>
-          {bigText && (
-            <div className="mt-2 flex items-baseline gap-1.5 whitespace-nowrap">
-              <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(bigText), lineHeight: 1 }} data-testid="ask-big">
-                {bigText}
-              </span>
-              <span className="don-vi">₫</span>
-            </div>
-          )}
-          {a && a.rows.length > 0 && (
-            <dl className="m-0 mt-3 border-t border-ke-nhat">
-              {a.rows.map((r, i) => (
-                <div key={i} className="flex min-h-9 items-center justify-between gap-3 border-b border-ke-nhat py-1 text-[15px] last:border-b-0">
-                  <dt className="text-chu-phu">{r.label}</dt>
-                  <dd className="m-0 text-right font-semibold tabular">{r.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          <p className="chu-thich m-0 mt-2 text-chu-phu" data-testid="ask-source">
-            {shown.by === 'ai' && shown.ai
-              ? `Diễn đạt bằng AI · ${shown.ai.model} · ${shown.ai.cached ? 'đã lưu, không tốn thêm token' : `${formatNumber(shown.ai.tokens)} token`}`
-              : 'Trả lời trên máy'}
-          </p>
-          {shown.note && (
-            <p className="chu-thich m-0 mt-1 text-chu-phu" role="status" data-testid="ask-note">
-              {shown.note}
+        <section className="mt-3 flex flex-col" data-testid="ask-answer" aria-live="polite">
+          <div className="px-4">
+            <SectionTitle>Trả lời</SectionTitle>
+          </div>
+          <div className={PANEL}>
+            <p className="m-0 text-[15px] leading-6 font-semibold" data-testid="ask-text">
+              {shown.text}
             </p>
-          )}
-          {!a && (
-            <p className="chu-thich m-0 mt-1 text-chu-phu">
-              Orbit hiểu: tổng chi, tổng thu (một hay vài danh mục), chi nhiều nhất, ngày hay tháng chi nhiều nhất, khoản lớn nhất, trung bình mỗi ngày, so hai kỳ, số
-              dư ví, hỏi theo ghi chú ("trà sữa", "grab") và số lần, còn tiêu được bao nhiêu, có vượt hạn mức không, quỹ và vay nợ.
+            {bigText && (
+              <div className="mt-2 flex items-baseline gap-1.5 whitespace-nowrap">
+                <span className="font-so font-extrabold tracking-[-1px] tabular" style={{ fontSize: amountSize(bigText), lineHeight: 1 }} data-testid="ask-big">
+                  {bigText}
+                </span>
+                <span className="don-vi">₫</span>
+              </div>
+            )}
+            {a && a.rows.length > 0 && (
+              <dl className="m-0 mt-3">
+                {a.rows.map((r, i) => (
+                  <div key={i} className="flex min-h-9 items-center justify-between gap-3 py-1 text-[15px]">
+                    <dt className="text-chu-phu">{r.label}</dt>
+                    <dd className="m-0 text-right font-semibold tabular">{r.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <p className="chu-thich m-0 mt-2 text-chu-phu" data-testid="ask-source">
+              {shown.by === 'ai' && shown.ai
+                ? `Diễn đạt bằng AI · ${shown.ai.model} · ${shown.ai.cached ? 'đã lưu, không tốn thêm token' : `${formatNumber(shown.ai.tokens)} token`}`
+                : 'Trả lời trên máy'}
             </p>
-          )}
-          {a && (
-            <>
-              <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 self-start text-[15px] font-semibold underline underline-offset-4">
-                Vì sao?
-              </button>
-              {why && (
-                <div className="border-t border-ke-nhat pt-2" data-testid="ask-why">
-                  <dl className="m-0">
-                    <WhyRow label="Hàm đã chạy" value={`${a.query.fn} (${ASK_FN_INFO[a.query.fn]})`} />
-                    <WhyRow label="Kỳ" value={`${a.period.label}: ${a.period.from} đến ${a.period.to}`} />
-                    {a.query.against && <WhyRow label="Kỳ để so" value={againstLabel(a.query, ui.today)} />}
-                    {a.query.categoryId && <WhyRow label="Danh mục" value={categories.find((c) => c.id === a.query.categoryId)?.name ?? a.query.categoryId} />}
-                    {a.query.categoryIds && (
-                      <WhyRow label="Danh mục" value={a.query.categoryIds.map((id) => categories.find((c) => c.id === id)?.name ?? id).join(', ')} />
+            {shown.note && (
+              <p className="chu-thich m-0 mt-1 text-chu-phu" role="status" data-testid="ask-note">
+                {shown.note}
+              </p>
+            )}
+            {!a && (
+              <p className="chu-thich m-0 mt-1 text-chu-phu">
+                Orbit hiểu: tổng chi, tổng thu (một hay vài danh mục), chi nhiều nhất, ngày hay tháng chi nhiều nhất, khoản lớn nhất, trung bình mỗi ngày, so hai kỳ, số
+                dư ví, hỏi theo ghi chú ("trà sữa", "grab") và số lần, còn tiêu được bao nhiêu, có vượt hạn mức không, quỹ và vay nợ.
+              </p>
+            )}
+            {a && (
+              <>
+                <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 -ml-1 h-11 self-start px-1 text-[13px] font-semibold text-muc">
+                  Vì sao?
+                </button>
+                {why && (
+                  <div className="pt-1" data-testid="ask-why">
+                    <dl className="m-0">
+                      <WhyRow label="Hàm đã chạy" value={`${a.query.fn} (${ASK_FN_INFO[a.query.fn]})`} />
+                      <WhyRow label="Kỳ" value={`${a.period.label}: ${a.period.from} đến ${a.period.to}`} />
+                      {a.query.against && <WhyRow label="Kỳ để so" value={againstLabel(a.query, ui.today)} />}
+                      {a.query.categoryId && <WhyRow label="Danh mục" value={categories.find((c) => c.id === a.query.categoryId)?.name ?? a.query.categoryId} />}
+                      {a.query.categoryIds && (
+                        <WhyRow label="Danh mục" value={a.query.categoryIds.map((id) => categories.find((c) => c.id === id)?.name ?? id).join(', ')} />
+                      )}
+                      {a.query.fn === 'wallet_balance' && <WhyRow label="Ví" value={a.query.walletId ? walletName(a.query.walletId) : 'Tất cả ví'} />}
+                      <WhyRow label="Hiểu câu hỏi bằng" value={shown.ai?.routed ? `AI (${shown.ai.model})` : 'quy tắc trên máy'} />
+                      {shown.ai && (
+                        <WhyRow
+                          label="Token AI"
+                          value={shown.ai.cached ? 'lấy từ lưu đệm, không tốn thêm' : shown.ai.tokens > 0 ? `${formatNumber(shown.ai.tokens)} token` : 'chưa đo được (lời gọi lỗi)'}
+                        />
+                      )}
+                    </dl>
+                    {shown.ai ? (
+                      <>
+                        <p className="chu-thich m-0 mt-2 text-chu-phu">
+                          {shown.ai.cached ? 'Dữ liệu đã gửi cho AI ở lần hỏi trước' : 'Dữ liệu đã gửi cho AI'} (câu hỏi, tên danh mục, số tổng hợp; không có ghi chú, tên
+                          người hay từng giao dịch):
+                        </p>
+                        {shown.ai.sent.map((s, i) => (
+                          <pre key={i} className="m-0 mt-1 rounded-xl bg-nen-phim p-2 text-[13px] leading-4 whitespace-pre-wrap" data-testid="ask-sent">
+                            {s}
+                          </pre>
+                        ))}
+                      </>
+                    ) : (
+                      <p className="chu-thich m-0 mt-2 text-chu-phu">Không gửi gì lên AI.</p>
                     )}
-                    {a.query.fn === 'wallet_balance' && <WhyRow label="Ví" value={a.query.walletId ? walletName(a.query.walletId) : 'Tất cả ví'} />}
-                    <WhyRow label="Hiểu câu hỏi bằng" value={shown.ai?.routed ? `AI (${shown.ai.model})` : 'quy tắc trên máy'} />
-                    {shown.ai && (
-                      <WhyRow
-                        label="Token AI"
-                        value={shown.ai.cached ? 'lấy từ lưu đệm, không tốn thêm' : shown.ai.tokens > 0 ? `${formatNumber(shown.ai.tokens)} token` : 'chưa đo được (lời gọi lỗi)'}
-                      />
-                    )}
-                  </dl>
-                  {shown.ai ? (
-                    <>
-                      <p className="chu-thich m-0 mt-2 text-chu-phu">
-                        {shown.ai.cached ? 'Dữ liệu đã gửi cho AI ở lần hỏi trước' : 'Dữ liệu đã gửi cho AI'} (câu hỏi, tên danh mục, số tổng hợp; không có ghi chú, tên
-                        người hay từng giao dịch):
-                      </p>
-                      {shown.ai.sent.map((s, i) => (
-                        <pre key={i} className="m-0 mt-1 bg-nen-phim p-2 text-[13px] leading-4 whitespace-pre-wrap" data-testid="ask-sent">
-                          {s}
-                        </pre>
-                      ))}
-                    </>
-                  ) : (
-                    <p className="chu-thich m-0 mt-2 text-chu-phu">Không gửi gì lên AI.</p>
-                  )}
-                </div>
-              )}
-            </>
-          )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </section>
       )}
     </Page>
@@ -374,7 +381,7 @@ function againstLabel(q: Query, today: string): string {
 
 function WhyRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-3 border-b border-ke-nhat py-1.5 text-[13px] last:border-b-0">
+    <div className="flex justify-between gap-3 py-1.5 text-[13px]">
       <dt className="shrink-0 text-chu-phu">{label}</dt>
       <dd className="m-0 text-right font-semibold">{value}</dd>
     </div>

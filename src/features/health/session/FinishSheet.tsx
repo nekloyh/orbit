@@ -57,7 +57,8 @@ export function FinishSheet({
       }
     >
       {/* Ba con số đọc một lần như dòng tóm tắt ("6 bài · 18/18 hiệp · 48 phút"), không đọc từng ô. */}
-      <div className="grid grid-cols-3 gap-2 border-b border-ke-nhat pt-1 pb-3.5" role="group" aria-label={statsLine(stats)} data-testid="finish-summary">
+      {/* D-133: ba con số trong một thẻ trắng, kỷ lục một nhóm dòng trong thẻ, ô ghi chú là rãnh lõm; không kẻ. */}
+      <div className="card grid grid-cols-3 gap-2 rounded-[20px] p-4" role="group" aria-label={statsLine(stats)} data-testid="finish-summary">
         {numbers.map((n) => (
           <div key={n.label} className="flex flex-col" aria-hidden="true">
             <span className="ten-muc tabular text-muc">{n.value}</span>
@@ -66,18 +67,18 @@ export function FinishSheet({
         ))}
       </div>
       {stats.skipped > 0 && (
-        <p className="m-0 mt-2 text-[13px] leading-[18px] text-chu-phu" aria-hidden="true">
+        <p className="m-0 mt-2 px-4 text-[13px] leading-[18px] text-chu-phu" aria-hidden="true">
           Bỏ {stats.skipped} bài
         </p>
       )}
       {shown.length > 0 && (
-        <section className="mt-3" aria-labelledby="finish-records" data-testid="finish-records">
+        <section className="card mt-3 rounded-[20px] px-4 pt-3 pb-1" aria-labelledby="finish-records" data-testid="finish-records">
           <h3 id="finish-records" className="m-0 mb-1 text-[13px] leading-[18px] font-semibold">
             Kỷ lục
           </h3>
           <ul className="m-0 list-none p-0">
             {shown.map((r) => (
-              <li key={`${r.li}-${r.exercise}`} className="flex min-h-11 items-center gap-2 border-b border-ke-nhat last:border-b-0" data-testid="finish-record">
+              <li key={`${r.li}-${r.exercise}`} className="flex min-h-11 items-center gap-2" data-testid="finish-record">
                 <ArrowUp />
                 <span className="min-w-0 flex-1 truncate text-[15px] leading-5 tabular">
                   {r.name} {r.text}
@@ -99,7 +100,7 @@ export function FinishSheet({
               autoFocus
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ví dụ: vai hơi mỏi, máy đạp đùi bận"
-              className="w-full resize-none rounded-2xl bg-nen-phim p-3 text-[16px] leading-6 text-muc outline-none placeholder:text-chu-phu focus:shadow-[0_0_0_2px_#17172b]"
+              className="w-full resize-none well rounded-2xl border border-chu-phu/70 p-3 text-[16px] leading-6 text-muc outline-none placeholder:text-chu-phu focus:border-muc"
               data-testid="finish-note"
             />
           </label>

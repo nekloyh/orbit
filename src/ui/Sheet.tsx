@@ -117,8 +117,9 @@ export function useAskClose(dirty: boolean | undefined, close: () => void, quest
 }
 
 /**
- * Bảng trượt từ dưới lên (thiết kế "Chọn tracker"): nền trắng, tay nắm 40×4,
- * tên 22px một dòng (D-53). Không có `footer` thì có nút "Đóng" viền ở cuối; có `footer` thì nút ✕ nằm ở tiêu đề.
+ * Bảng trượt từ dưới lên (thiết kế "Chọn tracker"): tay nắm 40×4, tên 20 một dòng (D-53). D-133, hệ soft: nền Nền đất, bo trên 28,
+ * nhóm dòng nằm trong thẻ trắng, ô nhập là rãnh lõm; ✕ là núm tròn 40 (vùng chạm 48).
+ * Không có `footer` thì có nút "Đóng" (núm) ở cuối; có `footer` thì nút ✕ nằm ở tiêu đề.
  * Đóng thêm được bằng chạm nền tối hoặc kéo tay nắm/tiêu đề xuống. `dirty`: đã nhập khác lúc mở, đóng mà không lưu thì hỏi.
  * `toastAbove`: thông báo hiện lúc bảng đang mở nổi trên mép bảng, không che ô nhập hay dòng cuối (bảng Ghi nhanh của Sức khỏe:
  * "Đã xóa 72,5 kg · Hoàn tác" khi bảng vẫn mở). Tắt thì thông báo ở chỗ thường. `toastOverFooter`: thông báo đè lên hàng nút
@@ -169,15 +170,15 @@ export function Sheet({
             ref={panel}
             tabIndex={-1}
             style={drag.style}
-            className="anim-sheet-in pb-home relative mx-auto flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col bg-giay outline-none"
+            className="anim-sheet-in pb-home relative mx-auto flex max-h-[min(92dvh,calc(100dvh-var(--top)))] w-full max-w-lg flex-col rounded-t-[28px] bg-nen outline-none"
           >
             <div className="relative touch-none px-4" {...drag.handlers} data-testid="sheet-grab">
               <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-vien-dut" aria-hidden="true" />
               <header className="flex min-h-11 items-center justify-between gap-2 pt-1">
                 <h2 className="ten-muc m-0 min-w-0 truncate">{title}</h2>
                 {footer && (
-                  <button type="button" onClick={close} aria-label="Đóng" className="press -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muc">
-                    <Icon name="close" size={24} />
+                  <button type="button" onClick={close} aria-label="Đóng" className="knob press hit flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muc">
+                    <Icon name="close" size={22} />
                   </button>
                 )}
               </header>

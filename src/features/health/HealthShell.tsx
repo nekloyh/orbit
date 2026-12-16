@@ -36,7 +36,7 @@ import { cycleHero } from '../../domain/health/progress';
 import { healthLine } from '../../domain/health/todayStatus';
 import type { Muscle, Readiness } from '../../domain/health/types';
 import { BottomNav, type NavTab } from '../../ui/BottomNav';
-import { PAPER } from '../../ui/theme';
+import { GROUND } from '../../ui/theme';
 import { CycleEndScreen } from './CycleEndScreen';
 import { HomNayScreen } from './HomNayScreen';
 import { KeHoachScreen } from './KeHoachScreen';
@@ -96,8 +96,8 @@ export function HealthShell() {
   // Câu trả lời "Hôm nay thấy thế nào?" sống ở đây để đổi tab rồi quay lại không mất.
   const [readiness, setReadiness] = useState<Readiness>({ kind: 'khỏe' });
   const health = useHealth();
-  // Tab nào cũng mở đầu bằng khối Cực quang; chỉ trang chồng (nền trắng) đổi thanh trạng thái sang trắng.
-  useThemeColor(ui.pages.length === 0 ? HEALTH_TOP : PAPER);
+  // Tab nào cũng mở đầu bằng khối Cực quang; trang chồng (Nền đất, D-133) đổi thanh trạng thái sang Nền đất.
+  useThemeColor(ui.pages.length === 0 ? HEALTH_TOP : GROUND);
   // D-75: Quay lại của Android ở tab khác thì về Hôm nay; ở Hôm nay mới thoát app.
   useBackClose(() => goTab('homnay'), tab !== 'homnay');
   useDemoSeed(ui.today);

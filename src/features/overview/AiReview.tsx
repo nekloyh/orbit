@@ -64,66 +64,71 @@ export function AiReview({ kind, lines, local }: { kind: 'month' | 'week'; lines
   };
 
   return (
-    <section className="mt-5 flex flex-col" data-testid="ai-review">
-      <SectionTitle
-        action={
-          shown && (
-            <TextAction disabled={busy} onClick={() => void ask(true)}>
-              {busy ? 'Đang viết…' : 'Viết lại'}
-            </TextAction>
-          )
-        }
-      >
-        Nhận xét
-      </SectionTitle>
-      <div className={busy ? 'opacity-50' : ''}>
-        {shown ? <ReviewBody review={shown.data} testId="ai-review" /> : <ReviewBody review={own} testId="local-review" />}
+    // D-133: tên phần đứng trên thẻ, nhận xét trong một thẻ trắng bo 20; "Vì sao?", "Cài đặt → AI" là nút chữ không gạch chân.
+    <section className="mt-2 flex flex-col" data-testid="ai-review">
+      <div className="px-4">
+        <SectionTitle
+          action={
+            shown && (
+              <TextAction disabled={busy} onClick={() => void ask(true)}>
+                {busy ? 'Đang viết…' : 'Viết lại'}
+              </TextAction>
+            )
+          }
+        >
+          Nhận xét
+        </SectionTitle>
       </div>
-      <p className="chu-thich m-0 mt-1 text-chu-phu" data-testid="review-source">
-        {shown ? `Nhận xét AI · ${shown.model}` : 'Nhận xét trên máy'}
-      </p>
-      {fail && (
-        <p className="chu-thich mt-1 mb-0 text-chu-phu" role="status" data-testid="ai-review-fail">
-          {fail}
+      <div className="card flex flex-col rounded-[20px] px-4 pt-1 pb-4">
+        <div className={busy ? 'opacity-50' : ''}>
+          {shown ? <ReviewBody review={shown.data} testId="ai-review" /> : <ReviewBody review={own} testId="local-review" />}
+        </div>
+        <p className="chu-thich m-0 mt-1 text-chu-phu" data-testid="review-source">
+          {shown ? `Nhận xét AI · ${shown.model}` : 'Nhận xét trên máy'}
         </p>
-      )}
-      {canAI && !shown && (
-        <Button variant="secondary" block className="mt-3" disabled={busy} onClick={() => void ask(false)}>
-          {busy ? 'Đang viết nhận xét…' : 'Nhận xét bằng AI'}
-        </Button>
-      )}
-      {!ready.key && (
-        <p className="chu-thich mt-1 mb-0 text-chu-phu">
-          Muốn có nhận xét bằng AI: thêm key ở{' '}
-          <button type="button" className="font-semibold text-muc underline underline-offset-2" onClick={() => ui.push({ name: 'ai' })}>
-            Cài đặt → AI
-          </button>
-          .
-        </p>
-      )}
-      {shown && (
-        <>
-          <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 h-11 self-start text-[15px] font-semibold underline underline-offset-4">
-            Vì sao?
-          </button>
-          {why && (
-            <div className="border-t border-ke-nhat pt-2" data-testid="ai-review-why">
-              <p className="chu-thich m-0 text-chu-phu">
-                Dữ liệu đã gửi cho {shown.model} ({formatNumber(shown.tokens)} token{shown.cached ? ', kết quả đã lưu, không gọi lại' : ''}). Không gửi ghi chú,
-                tên người hay từng giao dịch.
-              </p>
-              <dl className="m-0 mt-1">
-                {shown.sent.map((l) => (
-                  <div key={l.label} className="flex justify-between gap-3 border-b border-ke-nhat py-1.5 text-[13px] last:border-b-0">
-                    <dt className="text-chu-phu">{l.label}</dt>
-                    <dd className="m-0 text-right font-semibold tabular">{l.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          )}
-        </>
-      )}
+        {fail && (
+          <p className="chu-thich mt-1 mb-0 text-chu-phu" role="status" data-testid="ai-review-fail">
+            {fail}
+          </p>
+        )}
+        {canAI && !shown && (
+          <Button variant="secondary" block className="mt-3" disabled={busy} onClick={() => void ask(false)}>
+            {busy ? 'Đang viết nhận xét…' : 'Nhận xét bằng AI'}
+          </Button>
+        )}
+        {!ready.key && (
+          <p className="chu-thich mt-1 mb-0 text-chu-phu">
+            Muốn có nhận xét bằng AI: thêm key ở{' '}
+            <button type="button" className="hit font-semibold text-muc" onClick={() => ui.push({ name: 'ai' })}>
+              Cài đặt → AI
+            </button>
+            .
+          </p>
+        )}
+        {shown && (
+          <>
+            <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why} className="press mt-1 -ml-1 h-11 self-start px-1 text-[13px] font-semibold text-muc">
+              Vì sao?
+            </button>
+            {why && (
+              <div className="pt-1" data-testid="ai-review-why">
+                <p className="chu-thich m-0 text-chu-phu">
+                  Dữ liệu đã gửi cho {shown.model} ({formatNumber(shown.tokens)} token{shown.cached ? ', kết quả đã lưu, không gọi lại' : ''}). Không gửi ghi chú,
+                  tên người hay từng giao dịch.
+                </p>
+                <dl className="m-0 mt-1">
+                  {shown.sent.map((l) => (
+                    <div key={l.label} className="flex justify-between gap-3 py-1.5 text-[13px]">
+                      <dt className="text-chu-phu">{l.label}</dt>
+                      <dd className="m-0 text-right font-semibold tabular">{l.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -137,14 +142,14 @@ function ReviewBody({ review, testId }: { review: LocalReview; testId: 'ai-revie
       </p>
       <ul className="m-0 mt-2 list-none p-0">
         {review.points.map((p) => (
-          <li key={p} className="flex gap-2 border-b border-ke-nhat py-2 text-[15px] leading-[22px] last:border-b-0" data-testid={`${testId}-point`}>
+          <li key={p} className="flex gap-2 py-1.5 text-[15px] leading-[22px]" data-testid={`${testId}-point`}>
             <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-muc" />
             <span>{p}</span>
           </li>
         ))}
       </ul>
       {review.suggestion && (
-        <p className="mt-2 mb-0 bg-vang px-3 py-2.5 text-[15px] leading-5 font-semibold" data-testid={`${testId}-suggestion`}>
+        <p className="mt-2 mb-0 rounded-[14px] bg-vang px-3 py-2.5 text-[15px] leading-5 font-semibold" data-testid={`${testId}-suggestion`}>
           {review.suggestion}
         </p>
       )}

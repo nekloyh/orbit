@@ -106,7 +106,7 @@ function ReviseBody({ initial, onClose, onImport }: { initial?: ReviseReason; on
             {/* Hai cột đều nhau: bốn lý do không vừa một hàng ở 375 px, để "Khác" lẻ một mình trông như lỗi. */}
             <div className="grid grid-cols-2 gap-2">
               {REVISE_REASONS.map((r) => (
-                <Chip key={r} selected={reason === r} onClick={() => setReason(r)} className="w-full" data-testid={`health-revise-reason-${r}`}>
+                <Chip key={r} selected={reason === r} onClick={() => setReason(r)} className={`w-full ${reason === r ? '' : 'bg-giay!'}`} data-testid={`health-revise-reason-${r}`}>
                   {LABEL[r]}
                 </Chip>
               ))}

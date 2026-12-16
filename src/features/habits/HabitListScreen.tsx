@@ -3,6 +3,7 @@ import { useUI } from '../../app/ui';
 import type { Habit } from '../../domain/types';
 import { updateHabit } from '../../db/repo';
 import { Empty, Row, SectionTitle, TextAction } from '../../ui/controls';
+import { GROUP, Group } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { targetText } from './HabitRow';
 import { TabScroll } from '../../ui/TabFrame';
@@ -25,10 +26,12 @@ export function HabitListScreen({ habits }: { habits: Habit[] }) {
         </>
       }
     >
-      <section className="mt-3 flex flex-col">
-        <SectionTitle action={<TextAction onClick={() => ui.openSheet({ name: 'habit' })}>+ Thêm</TextAction>}>Đang theo dõi</SectionTitle>
+      {/* D-133: một văn phạm danh sách cho cả app: nhóm dòng trong thẻ trắng bo 20, dòng tách bằng khoảng trống. */}
+      <Group title="Đang theo dõi" action={<TextAction onClick={() => ui.openSheet({ name: 'habit' })}>+ Thêm</TextAction>} className="mt-3">
         {active.length === 0 ? (
-          <Empty>Chưa có thói quen nào. Bấm + để thêm.</Empty>
+          <div className="px-4">
+            <Empty>Chưa có thói quen nào. Bấm + để thêm.</Empty>
+          </div>
         ) : (
           active.map((h) => (
             <Row key={h.id} onClick={() => ui.openSheet({ name: 'habit', id: h.id })}>
@@ -40,29 +43,33 @@ export function HabitListScreen({ habits }: { habits: Habit[] }) {
             </Row>
           ))
         )}
-      </section>
+      </Group>
 
       {hidden.length > 0 && (
         <section className="mt-6 flex flex-col">
-          <SectionTitle>Đã ẩn</SectionTitle>
-          {hidden.map((h) => (
-            <Row key={h.id}>
-              <span className="min-w-0 flex-1 text-chu-phu">
-                <span className="block truncate text-[15px] font-semibold">{h.name}</span>
-                <span className="block text-[13px] leading-4">{targetText(h.perWeek)}</span>
-              </span>
-              <TextAction
-                aria-label={`Hiện lại ${h.name}`}
-                onClick={async () => {
-                  await updateHabit(h.id, { archived: false });
-                  ui.showToast({ text: `Đã hiện lại "${h.name}"` });
-                }}
-              >
-                Hiện lại
-              </TextAction>
-            </Row>
-          ))}
-          <p className="chu-thich m-0 mt-2 text-chu-phu">Thói quen ẩn không tính vào Hôm nay, lịch và thống kê; lịch sử check-in vẫn giữ.</p>
+          <div className="px-4">
+            <SectionTitle>Đã ẩn</SectionTitle>
+          </div>
+          <div className={GROUP}>
+            {hidden.map((h) => (
+              <Row key={h.id}>
+                <span className="min-w-0 flex-1 text-chu-phu">
+                  <span className="block truncate text-[15px] font-semibold">{h.name}</span>
+                  <span className="block text-[13px] leading-4">{targetText(h.perWeek)}</span>
+                </span>
+                <TextAction
+                  aria-label={`Hiện lại ${h.name}`}
+                  onClick={async () => {
+                    await updateHabit(h.id, { archived: false });
+                    ui.showToast({ text: `Đã hiện lại "${h.name}"` });
+                  }}
+                >
+                  Hiện lại
+                </TextAction>
+              </Row>
+            ))}
+          </div>
+          <p className="chu-thich m-0 mt-2 px-4 text-chu-phu">Thói quen ẩn không tính vào Hôm nay, lịch và thống kê; lịch sử check-in vẫn giữ.</p>
         </section>
       )}
     </TabScroll>

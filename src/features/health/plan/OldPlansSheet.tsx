@@ -42,9 +42,10 @@ export function OldPlansSheet({ plans, current, history, onClose }: { plans: Sto
         {old.length === 0 ? (
           <p className="m-0 py-2 text-[13px] leading-5 text-chu-phu">Không còn lịch cũ nào.</p>
         ) : (
-          <ul className="m-0 flex list-none flex-col p-0" aria-label="Lịch cũ">
+          // D-133: các lịch cũ là một nhóm dòng trong thẻ trắng bo 20, không kẻ.
+          <ul className="card m-0 flex list-none flex-col rounded-[20px] px-0 py-1" aria-label="Lịch cũ">
             {old.map((p) => (
-              <li key={p.id} className="flex items-center gap-2 border-b border-ke-nhat py-2.5 last:border-b-0" data-testid="health-old-plan">
+              <li key={p.id} className="flex items-center gap-2 py-2.5 pr-2.5 pl-4" data-testid="health-old-plan">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-[15px] leading-5 font-semibold text-balance [overflow-wrap:anywhere]">{p.plan.title}</span>
                   <span className="text-[13px] leading-[18px] text-chu-phu">Nhập {importedOn(p.importedAt)}</span>
@@ -52,7 +53,7 @@ export function OldPlansSheet({ plans, current, history, onClose }: { plans: Sto
                 <Button variant="secondary" size="md" disabled={action.busy} onClick={() => reuse(p)}>
                   Dùng lại
                 </Button>
-                <Button variant="ghost" className="-mr-1 min-w-11 justify-center text-vuot!" onClick={() => setPending({ kind: 'delete', stored: p })} aria-label={`Xóa lịch ${p.plan.title}`}>
+                <Button variant="ghost" className="min-w-11 justify-center text-vuot!" onClick={() => setPending({ kind: 'delete', stored: p })} aria-label={`Xóa lịch ${p.plan.title}`}>
                   Xóa
                 </Button>
               </li>

@@ -144,9 +144,9 @@ export function useHabitLogs(): HabitLog[] | undefined {
 }
 
 /**
- * Màu thanh trạng thái iOS theo màn: Vàng khi khối trên cùng là khối Vàng, trắng ở chỗ khác.
+ * Màu thanh trạng thái iOS theo màn: màu khối đầu của tracker ở các tab, Nền đất ở trang chồng (D-133).
  * D-52: iOS 26 không còn đọc theme-color mà lấy màu vùng thanh trạng thái từ nền trang (html/body),
- * nên nền trang đổi theo cùng màu. Khung app luôn nền trắng nên nền trang chỉ lộ ở vùng thanh trạng thái.
+ * nên nền trang đổi theo cùng màu. Khung app luôn có nền riêng nên nền trang chỉ lộ ở vùng thanh trạng thái.
  */
 export function useThemeColor(color: string) {
   useEffect(() => {

@@ -5,6 +5,7 @@ import { chooseTracker, useActiveTracker } from '../../app/tracker';
 import { useUI } from '../../app/ui';
 import { updateSettings } from '../../db/repo';
 import { Button, StatusLabel, TextField } from '../../ui/controls';
+import { GROUP } from '../../ui/Group';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
 import { useChanged } from '../../ui/useChanged';
@@ -23,7 +24,8 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
   const active = useActiveTracker();
   return (
     <Sheet title="Chọn tracker" onClose={onClose}>
-      <ul className="m-0 list-none border-t border-ke-nhat p-0">
+      {/* D-133: các tracker là một nhóm dòng trong thẻ trắng, tách nhau bằng khoảng trống. */}
+      <ul className={`m-0 list-none ${GROUP}`}>
         {TRACKERS.map((t) => {
           const body = (
             <>
@@ -32,7 +34,8 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
                 <div className="text-[13px] leading-4">{t.sub}</div>
               </div>
               {t.id === active ? (
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muc text-vang-dam" aria-label="Đang chọn">
+                // Dấu chọn trắng trên Đêm: bảng mở được từ cả ba tracker, Thói quen và Sức khỏe không dùng vàng.
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muc text-giay" aria-label="Đang chọn">
                   <Icon name="check" size={16} stroke={2.5} />
                 </span>
               ) : t.ready ? (
@@ -43,7 +46,7 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
             </>
           );
           return (
-            <li key={t.id} className="border-b border-ke-nhat last:border-b-0">
+            <li key={t.id}>
               {t.ready ? (
                 <button
                   type="button"
@@ -57,12 +60,12 @@ export function TrackerSheet({ onClose }: { onClose: () => void }) {
                       onClose();
                     })
                   }
-                  className="flex min-h-[61px] w-full items-center justify-between gap-3 py-2 text-left text-muc active:bg-nen-phim"
+                  className="flex min-h-[61px] w-full items-center justify-between gap-3 py-2 pr-3.5 pl-4 text-left text-muc active:bg-muc/[0.05]"
                 >
                   {body}
                 </button>
               ) : (
-                <div className="flex min-h-[61px] items-center justify-between gap-3 py-2">{body}</div>
+                <div className="flex min-h-[61px] items-center justify-between gap-3 py-2 pr-3.5 pl-4">{body}</div>
               )}
             </li>
           );

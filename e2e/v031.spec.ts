@@ -130,7 +130,6 @@ test('D-39: mọi tab có dải trên cùng đứng yên 94pt; cuộn thì nội
 const VANG = 'rgb(255, 240, 191)';
 /** D-129: màu trời của tracker Thói quen (Hoàng hôn nhạt), thay Trăng. */
 const HOANG_HON = 'rgb(253, 235, 220)';
-const TRANG = 'rgb(255, 255, 255)';
 /** D-69: nền đất ấm dưới khối Trăng ở các tab và khung app. */
 const NEN = 'rgb(236, 234, 228)';
 
@@ -163,7 +162,7 @@ async function yellowScrollerCovered(scroll: ReturnType<Page['getByTestId']>, gr
   expect(r.gap).toBeLessThanOrEqual(0);
 }
 
-test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, Thêm, Chào mừng; trắng ở trang chồng), khung app luôn nền đất', async ({
+test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, Thêm, Chào mừng; nền đất ở trang chồng, D-133), khung app luôn nền đất', async ({
   app: page,
 }) => {
   await page.goto('./');
@@ -171,12 +170,12 @@ test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, 
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await yellowScrollerCovered(page.getByTestId('onboarding-scroll'));
   await page.getByTestId('onboarding-wallets').click();
-  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
-  // Màn Thêm mở từ trang trắng (Chuyển tiền giữa ví) vẫn có đầu Vàng; đóng thì về trắng.
+  await expect.poll(() => pageColor(page)).toBe(`${NEN} #eceae4`);
+  // Màn Thêm mở từ trang chồng (Chuyển tiền giữa ví) vẫn có đầu Vàng; đóng thì về nền đất.
   await page.getByRole('button', { name: 'Chuyển tiền giữa ví' }).click();
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await page.getByRole('dialog', { name: 'Thêm giao dịch' }).getByRole('button', { name: 'Đóng' }).click();
-  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+  await expect.poll(() => pageColor(page)).toBe(`${NEN} #eceae4`);
   await page.getByRole('button', { name: 'Quay lại' }).last().click();
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
 
@@ -194,7 +193,7 @@ test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, 
   await add.getByRole('button', { name: 'Đóng' }).click();
   await expect(add).toHaveCount(0);
 
-  // D-63: tab nào cũng mở đầu bằng dải Trăng; chỉ trang chồng (nền trắng) đổi thanh trạng thái sang trắng.
+  // D-63: tab nào cũng mở đầu bằng dải Trăng; chỉ trang chồng (nền đất từ D-133) đổi thanh trạng thái sang màu nền đất.
   await openTab(page, 'Ngân sách');
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await yellowScrollerCovered(page.getByTestId('budget-scroll'));
@@ -204,7 +203,7 @@ test('D-52/D-63: nền trang đổi theo màu dải trên (Vàng ở mọi tab, 
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
   await openTab(page, 'Tổng quan');
   await page.getByRole('button', { name: 'Tài khoản và cài đặt' }).click();
-  await expect.poll(() => pageColor(page)).toBe(`${TRANG} #ffffff`);
+  await expect.poll(() => pageColor(page)).toBe(`${NEN} #eceae4`);
   await page.getByRole('button', { name: 'Quay lại' }).last().click();
   await expect.poll(() => pageColor(page)).toBe(`${VANG} #fff0bf`);
 

@@ -48,7 +48,8 @@ export function AmountSheet({
         </Button>
       }
     >
-      <div className="mb-3 flex flex-col bg-vang py-2">
+      {/* D-133: số xem trước trong khối Trăng bo 20 trên Nền đất; bàn phím phím trắng nổi như màn Ghi. */}
+      <div className="mb-3 flex flex-col rounded-[20px] bg-vang py-2">
         <div className="flex items-baseline justify-center gap-1.5" aria-live="polite">
           <span
             className={`font-so leading-none font-extrabold tracking-[-1px] tabular ${fresh ? FRESH_TINT : ''}`}
@@ -63,12 +64,12 @@ export function AmountSheet({
         {alt ? <AltAmountButton alt={alt} /> : fresh && <FreshCaption />}
       </div>
       {children}
-      <Keypad onKey={press} />
+      <Keypad onKey={press} ground />
     </Sheet>
   );
 }
 
-/** Ô số tiền trong biểu mẫu: nhãn 13/600, dòng kẻ dưới; chạm để mở bàn phím. */
+/** Ô số tiền trong biểu mẫu: nhãn 13/600 trên một rãnh lõm như ô nhập (D-133); chạm để mở bàn phím. */
 export function AmountField({
   label,
   value,
@@ -90,9 +91,9 @@ export function AmountField({
   };
   return (
     <>
-      <button type="button" onClick={openSheet} data-testid={testId} className="flex w-full flex-col gap-0.5 text-left">
+      <button type="button" onClick={openSheet} data-testid={testId} className="flex w-full min-w-0 flex-col gap-1 text-left">
         <span className="text-[13px] leading-[18px] font-semibold">{label}</span>
-        <span className={`flex h-11 w-full items-center justify-between border-b border-ke-nhat text-[15px] font-semibold tabular ${value ? '' : 'text-chu-phu'}`}>
+        <span className={`well flex h-11 w-full items-center justify-between rounded-[14px] border border-chu-phu/70 px-3.5 text-[15px] font-semibold whitespace-nowrap tabular ${value ? '' : 'text-chu-phu'}`}>
           {formatNumber(value)} ₫
         </span>
       </button>

@@ -12,7 +12,8 @@ const VARIANTS: Record<Variant, string> = {
   // Nút tắt: Đêm 10% (Kẻ nhạt gần như trùng nền đất, D-69).
   primary: 'ink active:brightness-90 disabled:bg-none disabled:bg-muc/10 disabled:text-chu-phu disabled:shadow-none',
   secondary: 'knob text-muc active:brightness-95 disabled:opacity-40',
-  ghost: 'bg-transparent text-muc underline decoration-1 underline-offset-4 disabled:text-chu-phu',
+  // D-133: nút chữ 13/600, không gạch chân (thay chữ gạch chân kiểu đường link web); vùng chạm cao 44.
+  ghost: 'bg-transparent text-muc disabled:text-chu-phu',
   danger: 'bg-vuot text-giay active:opacity-90 disabled:bg-muc/10 disabled:text-chu-phu',
 };
 
@@ -26,7 +27,7 @@ export function Button({
 }: { variant?: Variant; size?: 'lg' | 'md'; block?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const sizing =
     variant === 'ghost'
-      ? 'min-h-11 px-0 text-[15px]'
+      ? 'min-h-11 px-1 text-[13px]'
       : size === 'lg'
         ? 'h-12 px-6 text-[15px]'
         : 'relative h-10 px-4 text-[15px] before:absolute before:inset-x-0 before:-inset-y-[3px]';
@@ -233,7 +234,8 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       // đạt mức 3:1 cho thành phần giao diện (WCAG 1.4.11). Lúc bật: rãnh Mực đã đủ tương phản.
       className={`press hit h-[30px] w-[50px] shrink-0 [--hit-h:47.5px] rounded-full transition-colors disabled:opacity-40 ${checked ? 'bg-muc' : 'bg-ke-nhat ring-2 ring-chu-phu/60 ring-inset'}`}
     >
-      <span className={`absolute top-[3px] left-[3px] h-6 w-6 rounded-full bg-giay transition-transform ${checked ? 'translate-x-5' : ''}`} />
+      {/* D-133: núm gạt là một núm nổi (thứ chạm được), như mọi núm của hệ soft. */}
+      <span className={`knob absolute top-[3px] left-[3px] h-6 w-6 rounded-full transition-transform motion-reduce:transition-none ${checked ? 'translate-x-5' : ''}`} />
     </button>
   );
 }
@@ -275,9 +277,9 @@ export function TotalBar({ value, label }: { value: number; label: string }) {
   );
 }
 
-/** Thiết kế không dùng thẻ nổi: nhóm nội dung chỉ bằng khoảng trắng và đường kẻ. */
+/** D-133: một nhóm nội dung của trang chồng và bảng trượt là thẻ trắng bo 20 trên Nền đất, lề trong 16; không kẻ. */
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <section className={`flex flex-col ${className}`}>{children}</section>;
+  return <section className={`card flex flex-col rounded-[20px] p-4 ${className}`}>{children}</section>;
 }
 
 /** Số dư có thể âm (ví): âm hiện "−" và màu Vượt, kèm ₫. */
@@ -341,7 +343,10 @@ export function StatusLabel({ tone, children }: { tone: 'active' | 'soon' | 'war
   return <span className={`phu tabular ${cls}`}>{children}</span>;
 }
 
-/** Dòng danh sách bấm được: nhãn, giá trị phụ, mũi tên. Cao 44. */
+/**
+ * Dòng danh sách bấm được: nhãn, giá trị phụ, mũi tên. D-133: dòng nằm trong thẻ nhóm (bo 20), lề trái 16, cao từ 52, tách nhau
+ * bằng khoảng trống, không kẻ; vùng chạm 47,5 của hai công tắc ở hai dòng liền nhau không chồng.
+ */
 export function Row({ children, onClick, className = '', ariaLabel }: { children: ReactNode; onClick?: () => void; className?: string; ariaLabel?: string }) {
   const Tag = onClick ? 'button' : 'div';
   return (
@@ -349,7 +354,7 @@ export function Row({ children, onClick, className = '', ariaLabel }: { children
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       aria-label={ariaLabel}
-      className={`flex min-h-11 w-full items-center gap-2 border-b border-ke-nhat py-1 text-left text-muc last:border-b-0 ${onClick ? 'active:bg-muc/[0.05]' : ''} ${className}`}
+      className={`flex min-h-[52px] w-full items-center gap-2 py-1 pr-3.5 pl-4 text-left text-muc ${onClick ? 'active:bg-muc/[0.05]' : ''} ${className}`}
     >
       {children}
     </Tag>
@@ -383,7 +388,17 @@ export function LinkRow({
   );
 }
 
-/** Ô nhập: nhãn 13/600, kẻ dưới 1px; đang nhập kẻ 2px; lỗi kẻ đỏ kèm câu giải thích. */
+/**
+ * D-133: ô nhập là rãnh lõm (lõm là chỗ để gõ), bo 14, không gạch chân. Mép 1px Bụi sao 70% vẽ trên Rãnh ra #7e7e8a: 3,3:1 với
+ * Nền đất, 4,0:1 với thẻ trắng (WCAG 1.4.11, như đoạn "chưa" của thanh bài ở D-132); đang nhập mép Đêm; lỗi mép Sao Hỏa.
+ * Chữ gợi ý Bụi sao trên Rãnh 5,2:1. Ghép với màu mép: `FIELD` (thường), `FIELD_BASE` + `border-vuot` (lỗi).
+ */
+export const FIELD_BASE = 'well h-11 w-full min-w-0 appearance-none rounded-[14px] border px-3.5 text-[16px] text-muc outline-none placeholder:text-chu-phu';
+export const FIELD = `${FIELD_BASE} border-chu-phu/70 focus:border-muc`;
+/** Nhãn của ô nhập: 13/600, cách ô 4. */
+const FIELD_LABEL = 'text-[13px] leading-[18px] font-semibold';
+
+/** Ô nhập: nhãn 13/600 trên một rãnh lõm; lỗi mép đỏ kèm câu giải thích. */
 export function TextField({
   label,
   value,
@@ -410,8 +425,8 @@ export function TextField({
   autoFocus?: boolean;
 }) {
   return (
-    <label className="flex flex-col gap-0.5">
-      <span className="text-[13px] leading-[18px] font-semibold">{label}</span>
+    <label className="flex flex-col gap-1">
+      <span className={FIELD_LABEL}>{label}</span>
       <input
         type={type}
         value={value}
@@ -426,7 +441,7 @@ export function TextField({
         autoCorrect={type === 'password' ? 'off' : undefined}
         spellCheck={type === 'password' ? false : undefined}
         onChange={(e) => onChange(e.target.value)}
-        className={`h-11 w-full appearance-none rounded-none border-0 bg-transparent px-0 text-[16px] text-muc outline-none placeholder:text-chu-phu ${error ? 'border-b-2 border-vuot' : 'border-b border-ke-nhat focus:border-b-2 focus:border-muc'}`}
+        className={error ? `${FIELD_BASE} border-vuot` : FIELD}
       />
       {error && <span className="mt-1 chu-thich text-vuot">{error}</span>}
     </label>
@@ -445,15 +460,15 @@ export function SelectField<T extends string | number>({
   onChange: (v: T) => void;
 }) {
   return (
-    <label className="relative flex flex-col gap-0.5">
-      <span className="text-[13px] leading-[18px] font-semibold">{label}</span>
+    <label className="relative flex min-w-0 flex-col gap-1">
+      <span className={FIELD_LABEL}>{label}</span>
       <select
         value={String(value)}
         onChange={(e) => {
           const hit = options.find((o) => String(o.value) === e.target.value);
           if (hit) onChange(hit.value);
         }}
-        className="h-11 w-full appearance-none rounded-none border-0 border-b border-ke-nhat bg-transparent px-0 pr-6 text-[16px] text-muc outline-none focus:border-b-2 focus:border-muc"
+        className={`${FIELD} truncate pr-9`}
       >
         {options.map((o) => (
           <option key={String(o.value)} value={String(o.value)}>
@@ -461,15 +476,15 @@ export function SelectField<T extends string | number>({
           </option>
         ))}
       </select>
-      <Icon name="down" size={16} className="pointer-events-none absolute right-0 bottom-3.5" />
+      <Icon name="down" size={16} className="pointer-events-none absolute right-3.5 bottom-3.5" />
     </label>
   );
 }
 
-/** Trạng thái trống: tiêu đề chữ 15 đậm, câu phụ, một nút. */
+/** Trạng thái trống: tiêu đề chữ 15 đậm, câu phụ, một nút. Không kẻ trên (D-133: tách bằng khoảng trống). */
 export function EmptyState({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
   return (
-    <section className="flex flex-col items-start gap-2.5 border-t border-ke-nhat pt-4">
+    <section className="flex flex-col items-start gap-2.5 pt-4">
       <h2 className="m-0 text-[15px] leading-[22px] font-semibold">{title}</h2>
       {text && <p className="m-0 text-[13px] leading-5 text-chu-phu">{text}</p>}
       {action}

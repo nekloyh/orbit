@@ -143,7 +143,7 @@ export function QuickReviewPage({
               “{state.text}”
             </span>
             {!locked && (
-              <button type="button" onClick={() => onRetype(state.text!)} className="press relative z-[1] shrink-0 font-semibold underline underline-offset-4 before:absolute before:-inset-x-3 before:-inset-y-[15px]"
+              <button type="button" onClick={() => onRetype(state.text!)} className="press relative z-[1] shrink-0 font-semibold text-muc before:absolute before:-inset-x-3 before:-inset-y-[15px]"
                 data-testid="review-retype">
                 sửa câu
               </button>

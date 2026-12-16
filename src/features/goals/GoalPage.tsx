@@ -63,10 +63,10 @@ export function GoalPage({ goalId, onBack }: { goalId: string; onBack: () => voi
           {history.length === 0 ? (
             <p className="text-[13px] text-muted">Chưa có giao dịch.</p>
           ) : (
-            <ul className="divide-y divide-line">
+            <ul className="m-0 list-none p-0">
               {history.map((t) => (
                 <li key={t.id}>
-                  <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex w-full justify-between py-2 text-left text-[15px]">
+                  <button type="button" onClick={() => ui.openAdd({ edit: t.id })} className="flex min-h-11 w-full items-center justify-between text-left text-[15px]">
                     <span>
                       {formatDMY(t.date)} · {t.kind === 'save' ? 'Góp' : (categories.find((c) => c.id === t.categoryId)?.name ?? 'Chi')}
                     </span>

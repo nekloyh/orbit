@@ -9,7 +9,7 @@ import { BottomNav, type NavTab } from '../ui/BottomNav';
 import { ChunkBoundary } from '../ui/ChunkBoundary';
 import { backgroundRef } from '../ui/inert';
 import { allowBrowserTrial, browserTrialAllowed, isIOS, isStandalone } from './env';
-import { PAPER, SURFACE_TOP } from '../ui/theme';
+import { GROUND, SURFACE_TOP } from '../ui/theme';
 import { useMonthTxs, usePlan, useSettings, useThemeColor, useWallets } from './hooks';
 import { useBackClose } from './backStack';
 import { ShellTracker, TRACKER_NAMES, activeTrackerOf, chooseTracker, promoteLegacyHealthFlag, useLegacyHealthFlag } from './tracker';
@@ -237,9 +237,9 @@ function FinanceShell() {
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set([tab]));
   if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
   const [staleLedgerSeq] = useState(() => ui.ledger?.seq ?? 0);
-  // D-63: tab nào cũng mở đầu bằng dải Trăng; chỉ trang chồng (nền trắng) mới đổi thanh trạng thái sang trắng.
+  // D-63: tab nào cũng mở đầu bằng dải Trăng; chỉ trang chồng (Nền đất, D-133) mới đổi thanh trạng thái sang Nền đất.
   const yellowTop = ui.round !== null || ui.add !== null || ui.pages.length === 0;
-  useThemeColor(yellowTop ? SURFACE_TOP : PAPER);
+  useThemeColor(yellowTop ? SURFACE_TOP : GROUND);
   const tabs = TABS.map((t) => (t.id === 'budget' && alert ? { ...t, dot: 'có điều cần lưu ý' } : t));
   // D-75: Quay lại của Android ở tab khác thì về Tổng quan; ở Tổng quan mới thoát app.
   useBackClose(() => setTab('overview'), tab !== 'overview');
