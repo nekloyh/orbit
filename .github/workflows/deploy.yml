@@ -23,8 +23,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    # Bình thường 7–8 phút; kho gói Ubuntu có lúc chậm làm bước cài trình duyệt mất 16 phút (03/12/2026), nên chừa rộng.
-    timeout-minutes: 30
+    # Bộ e2e chạy hai lượt nay mất khoảng 28 phút (17/12/2026: lượt của tag v0.17.8 bị cắt ở phút 30 hai lần);
+    # kho gói Ubuntu có lúc chậm làm bước cài trình duyệt mất 16 phút (03/12/2026), nên chừa rộng.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
