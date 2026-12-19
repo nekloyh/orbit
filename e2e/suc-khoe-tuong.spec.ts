@@ -207,15 +207,16 @@ test('Giảm chuyển động, tuần đầu: không xoay vòng, tượng đứn
   await shiftWorkouts(page, 0, (w) => w.id === 'demo-3' || w.id === 'demo-4');
   await goTab(page, 'Tiến bộ');
   await expect(figure(page)).toHaveAttribute('data-figure', 'ready');
-  // Không vòng xoay, không lên màu dần: đứng yên ngay khi vẽ xong.
-  expect(await figure(page).getAttribute('data-moving')).toBe('false');
+  // Không vòng xoay, không lên màu dần: đứng yên ngay khi vẽ xong. Lần vẽ lại sau đổi mặt hay vẽ xong chiếm đúng một khung
+  // (`data-moving` true một khung), nên chờ tối đa 250 ms thay vì đọc một lần; xoay thật chạy 480 ms nên vẫn bị bắt.
+  await expect(figure(page)).toHaveAttribute('data-moving', 'false', { timeout: 250 });
   await expect(figure(page)).toContainText('Kéo để xoay');
   await expect(page.getByTestId('health-recovery-week')).toContainText('Càng đậm, càng cần nghỉ');
   // Tay sau ở mặt sau: tượng đổi mặt tức thì (không quay), chỉ có lần mờ vào 150 ms của tượng và dấu chọn; số không mờ vào,
   // vòng chọn không vẽ dần (bỏ qua chuyển tiếp nhấn nút của lớp press).
   await page.getByRole('button', { name: 'Nhóm sau' }).click();
   await expect(page.getByTestId('health-recovery-name')).toHaveText('Tay sau');
-  expect(await figure(page).getAttribute('data-moving')).toBe('false');
+  await expect(figure(page)).toHaveAttribute('data-moving', 'false', { timeout: 250 });
   const running = await page.evaluate(() =>
     document
       .getAnimations()
