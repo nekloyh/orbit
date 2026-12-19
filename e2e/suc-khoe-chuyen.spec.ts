@@ -124,7 +124,7 @@ test.describe('máy đang dùng v0.17.4 mở bản mới', () => {
       counts: { healthPlans: 1, workouts: 6, healthCurrent: 1, bodyMetrics: 3, exercisePrefs: 1, healthBroken: 0 },
       broken: 0,
     });
-    // Khóa cũ ở nguyên (đường lui, M-32): năm phần dữ liệu và hai cờ giao diện y như trước.
+    // Khóa cũ ở nguyên tới lần sao lưu đầu tiên sau lúc chép (M-32, D-134): năm phần dữ liệu và hai cờ giao diện y như trước.
     const keys = await legacyHealthKeys(page);
     for (const part of PARTS) expect(keys[`orbit.health.${part}`]).toBe(V0174_LOCAL[`orbit.health.${part}`]);
     expect(await page.evaluate(() => [localStorage.getItem('orbit.healthRest'), localStorage.getItem('orbit.healthEarly')])).toEqual([
@@ -158,9 +158,22 @@ test.describe('máy đang dùng v0.17.4 mở bản mới', () => {
     for (const t of DATA_TABLES) expect(json.data[t], t).toEqual(await healthRows(page, t));
     expect(json.data.workouts).toHaveLength(6);
     expect(json.data.healthCurrent).toEqual([legacy('current')]);
+    // D-134: file vừa xuất mang dữ liệu đã chép, nên khóa `orbit.health.*` cũ bị xóa; cờ giao diện giữ nguyên.
+    await expect.poll(async () => Object.keys(await legacyHealthKeys(page))).toEqual([]);
+    // (`orbit.healthRest` của bản mẫu đã hết giờ nên màn Đang tập tự xóa nó lúc so màn; không liên quan việc dọn.)
+    expect(await page.evaluate(() => localStorage.getItem('orbit.healthEarly'))).toBe(V0174_LOCAL['orbit.healthEarly']);
+    expect(await migration(page)).toMatchObject({ state: 'done', backedUpAt: json.exportedAt, cleanedAt: expect.any(Number) });
+    for (const t of DATA_TABLES) expect(await healthRows(page, t), t).toEqual(json.data[t]);
     await page.getByRole('button', { name: 'Quay lại' }).last().click();
     await page.getByRole('button', { name: /Kiểm tra thiết bị/ }).click();
     await expect(page.getByTestId('diag-health-migration')).toContainText('đã chuyển từ localStorage sang IndexedDB');
+    await expect(page.getByTestId('diag-health-migration')).toContainText('đã xóa dữ liệu cũ ở localStorage');
+
+    // Tải lại sau khi xóa khóa cũ: dữ liệu vẫn đủ, không chép lại, không báo lỗi.
+    await page.reload();
+    await expect(page.getByTestId('health-start')).toHaveText('Tiếp tục buổi');
+    await expect(page.getByTestId('health-storage-error')).toHaveCount(0);
+    for (const t of DATA_TABLES) expect(await healthRows(page, t), t).toEqual(json.data[t]);
   });
 
   test('"Xóa toàn bộ dữ liệu" rồi tải lại hai lần: không gì quay lại, kể cả khi khóa cũ còn sót', async ({ app: page }) => {
@@ -306,7 +319,7 @@ async function backToHealth(page: Page) {
   await expect(page.getByTestId('health-shell')).toBeVisible();
 }
 
-async function backupNow(page: Page): Promise<{ file: Download; json: { version: number; data: Record<string, Row[]> } }> {
+async function backupNow(page: Page): Promise<{ file: Download; json: { version: number; exportedAt: number; data: Record<string, Row[]> } }> {
   const downloads: Download[] = [];
   page.on('download', (d) => downloads.push(d));
   await page.getByTestId('backup-now').click();

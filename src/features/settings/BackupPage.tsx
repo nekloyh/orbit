@@ -62,6 +62,8 @@ interface Prepared {
   route: ShareRoute;
   /** Dòng lỗi trong file vừa xuất (chạy đúng phần kiểm của khôi phục), null là khôi phục được. */
   problem: string | null;
+  /** Giờ của bản chụp trong file (`exportedAt`): để ghi nhận Sức khỏe đã vào một file sao lưu (D-134). */
+  exportedAt: number;
 }
 
 async function prepareFiles(): Promise<Prepared> {
@@ -71,7 +73,7 @@ async function prepareFiles(): Promise<Prepared> {
   const text = JSON.stringify(backup);
   const json = new File([text], backupFileName('json', now), { type: 'application/json' });
   const csv = new File([transactionsToCSV(d.transactions, d.categories, d.goals, d.debts)], backupFileName('csv', now), { type: 'text/csv' });
-  return { json, csv, count: d.transactions.length, route: shareRoute([json, csv]), problem: backupProblem(text) };
+  return { json, csv, count: d.transactions.length, route: shareRoute([json, csv]), problem: backupProblem(text), exportedAt: backup.exportedAt };
 }
 
 // ---------- Bản chụp trước lần khôi phục gần nhất ----------
@@ -184,6 +186,10 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
     void send([files.json, files.csv], 'Sao lưu Orbit', async (result) => {
       await updateSettings({ lastBackupAt: Date.now() });
       showToast({ text: result === 'shared' ? 'Đã gửi file sao lưu' : 'Đã tải file sao lưu vào thư mục Tải xuống' });
+      // D-134: file này mang dữ liệu Sức khỏe đã chép, nên các khóa localStorage cũ (v0.17.0 – v0.17.4) xóa được. Lỗi thì thôi.
+      void import('../../db/healthLegacy')
+        .then((m) => m.afterBackupExported(files.exportedAt))
+        .catch((e: unknown) => console.warn('Orbit: chưa dọn được dữ liệu Sức khỏe cũ', e));
     });
   };
 

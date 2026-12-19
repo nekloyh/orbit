@@ -293,6 +293,13 @@ export type HealthMeta =
       counts?: Record<string, number>;
       /** Số chuỗi gốc đã cất vào healthBroken lúc chép (mục hỏng, trùng mã, bị bộ đọc sửa, bản `.hong`). */
       broken?: number;
+      /**
+       * Giờ xuất của file sao lưu đầu tiên mà CHÍNH MÁY NÀY xuất sau lúc chép (`done`), tức file có dữ liệu đã chép (D-134). Khôi
+       * phục file không đặt trường này: file của máy khác không mang dữ liệu cũ của máy này.
+       */
+      backedUpAt?: number;
+      /** Giờ đã xóa các khóa `orbit.health.*` cũ (cleanupLegacyHealth, D-134). */
+      cleanedAt?: number;
     }
   | { key: 'rev'; by: string; at?: number };
 

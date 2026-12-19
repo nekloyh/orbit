@@ -1,7 +1,6 @@
 /**
- * Giao diện chung của kho Sức khỏe. Hai bản cùng giao diện: kho IndexedDB (./dexieStore.ts, từ v0.17.5) và kho localStorage
- * (./store.ts, v0.17.0 – v0.17.4, nay chỉ còn làm đường lui khi chưa chép được dữ liệu sang IndexedDB). Giao diện gọi qua
- * `healthStore` của ./store.ts, không gọi thẳng hai bản này.
+ * Giao diện chung của kho Sức khỏe. Bản thật là kho IndexedDB (./dexieStore.ts, từ v0.17.5); kho localStorage của v0.17.0 –
+ * v0.17.4 cùng giao diện chỉ còn trong test (./fixtures/legacyStore.ts, D-134). Giao diện gọi qua `healthStore` của ./store.ts.
  */
 import type { HealthData, HealthExport, MetricInput, PrefsPatch, StoredPlan } from '../../domain/health/storeCore';
 import type { BodyMetric, MachineSetup, NextSession, Plan, Readiness, Session } from '../../domain/health/types';
@@ -9,7 +8,7 @@ import type { BodyMetric, MachineSetup, NextSession, Plan, Readiness, Session } 
 /**
  * `unavailable`: trình duyệt chặn lưu trữ (chế độ riêng tư, quyền) hay kho không mở được; `full`: lần ghi gần nhất không vừa bộ
  * nhớ; `corrupt`: lúc mở kho có phần đọc không được và đã bị bỏ qua (bản gốc vẫn giữ); `migration`: chưa chép được dữ liệu
- * sang IndexedDB, app đang dùng tiếp kho localStorage cũ và sẽ thử lại lần mở sau (M-32).
+ * sang IndexedDB, dữ liệu còn nguyên ở localStorage, kho không đọc không ghi gì và sẽ thử lại lần mở sau (M-32, D-134).
  */
 export type HealthStorageError = 'unavailable' | 'full' | 'corrupt' | 'migration' | null;
 
@@ -30,9 +29,9 @@ export class HealthWriteError extends Error {
 }
 
 /**
- * Kho này không còn là chỗ được ghi: kho localStorage dự phòng khi dấu chép (healthMeta 'migration') đã có hay không đọc được,
- * kho IndexedDB khi dấu chưa có (dữ liệu thật còn ở localStorage). Lệnh ghi chưa ghi gì; mặt tiền `healthStore` mở lại kho
- * rồi chạy lại lệnh trên kho mới. Luật (review F1, F2): đã có dấu thì không bao giờ ghi dữ liệu Sức khỏe vào localStorage.
+ * Kho này không còn là chỗ được ghi: kho IndexedDB khi dấu chép (healthMeta 'migration') chưa có (dữ liệu thật còn ở
+ * localStorage). Lệnh ghi chưa ghi gì; mặt tiền `healthStore` mở lại kho (tức là thử chép lại) rồi chạy lại lệnh trên kho mới.
+ * Luật (review F1, F2): không bao giờ ghi dữ liệu Sức khỏe vào localStorage.
  */
 export class HealthMovedError extends Error {
   constructor() {

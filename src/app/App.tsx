@@ -130,13 +130,16 @@ function OpenedShell({ blocked }: { blocked: boolean }) {
 
 /**
  * M-32: chép dữ liệu Sức khỏe cũ từ localStorage sang IndexedDB lúc rảnh, kể cả khi đang ở tracker khác, để bản sao lưu có
- * Sức khỏe. Gói chép tải sau; máy đã chép rồi thì chỉ đọc một dòng dấu. Hỏng thì thôi: lần mở này kho Sức khỏe dùng tiếp
- * localStorage, lần mở sau thử lại.
+ * Sức khỏe. Gói chép tải sau; máy đã chép rồi thì chỉ đọc một dòng dấu. Hỏng thì thôi: lần mở này Sức khỏe báo chưa chuyển
+ * được, lần mở sau thử lại. Chép xong và đã sao lưu sau lúc chép thì xóa các khóa cũ (D-134).
  */
 function migrateHealthWhenIdle(): void {
   const run = () =>
     void import('../db/healthLegacy')
-      .then((m) => m.ensureHealthMigrated())
+      .then(async (m) => {
+        await m.ensureHealthMigrated();
+        await m.cleanupHealthKeys();
+      })
       .catch((e: unknown) => console.error('Orbit: chưa chuyển được dữ liệu Sức khỏe', e));
   if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 5000 });
   else setTimeout(run, 2000);

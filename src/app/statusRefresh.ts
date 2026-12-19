@@ -36,7 +36,7 @@ function readEarly(): string | null {
 
 async function refreshHealth(today: string, since: number): Promise<void> {
   // Dữ liệu cũ (v0.17.4) còn ở localStorage thì chép trước (đã chép thì chỉ đọc dấu). Không đọc được localStorage, hay chép hỏng:
-  // kho Sức khỏe khi mở sẽ dùng tiếp localStorage, IndexedDB chưa có gì đúng để đọc, nên để vòng trống.
+  // dữ liệu còn ở localStorage, IndexedDB chưa có gì đúng để đọc, nên để vòng trống.
   if (!(await ensureHealthMigrated())) return;
   const rows = await db.transaction('r', [db.healthMeta, db.healthPlans, db.workouts, db.healthCurrent], async () => {
     if (!(await db.healthMeta.get('migration'))) return null;

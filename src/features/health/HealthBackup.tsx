@@ -2,8 +2,8 @@
  * Mục "Sức khỏe" của trang Sao lưu. Từ v0.17.5 (M-32) dữ liệu Sức khỏe ở IndexedDB và nằm trong file sao lưu của app; mục này
  * nói rõ dữ liệu đã vào file sao lưu hay chưa, theo dấu chuyển dữ liệu (healthMeta 'migration'):
  * - có dấu (đã chép, không có gì để chép, hay bảng đã có dữ liệu): đã có trong file sao lưu ở trên;
- * - chưa có dấu (chép lỗi, kho đang chạy bằng localStorage dự phòng): CHƯA có trong file sao lưu, nên nói thẳng, và trang Sao
- *   lưu đổi lời "đủ dữ liệu" (onOutside).
+ * - chưa có dấu (chép lỗi; dữ liệu còn nguyên ở localStorage, kho không đọc được nên không xuất riêng được): CHƯA có trong
+ *   file sao lưu, nên nói thẳng, và trang Sao lưu đổi lời "đủ dữ liệu" (onOutside).
  * Xuất riêng file `orbit.health` (exportAll của kho) còn tới khi dấu là `done`, và chỉ khi kho đọc được và có dữ liệu
  * (canExportHealth). Nhập file `orbit.health` (v0.17.0 – v0.17.4
  * xuất ra) thì giữ mãi: đọc và kiểm cả file trước (importAll chặt, một mục hỏng là từ chối), hỏi lại kèm số lịch, buổi, cân
