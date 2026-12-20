@@ -11,7 +11,7 @@ Kết quả thô, script và bộ thử nằm ngoài repo, ở `~/Projects/orbit
 - Dự án miễn phí, không gọi vốn. Phần AI, ML và backend nhắm vào công việc mới; mobile và frontend làm đẹp cho freelance và startup.
 - Đích: Google Play trước, App Store sau.
 - Sàn thiết bị: tầm trung trở lên. Máy thử: Galaxy S9+ và iPhone 12 mini.
-- Không có máy chủ của dự án, không có dịch vụ trả phí.
+- Không có máy chủ của dự án, không có dịch vụ trả phí. Ngoại lệ duy nhất: máy chủ thử nghiệm của chủ dự án cho Sức khỏe (D-135, mục 7.1), tắt mặc định.
 
 ## 2. Hiệu năng (D-84)
 
@@ -183,6 +183,26 @@ Chặng 3 "Vòng" (D-131: vòng ngày của Thói quen, vòng chu kỳ của S�
 2. **Sau khi có model riêng:** máy chủ suy luận tự dựng, tương thích API của OpenAI; app cho nhập địa chỉ máy chủ.
 3. **Chỉ thiết kế:** máy chủ đồng bộ mã hóa đầu cuối.
 
+### 7.1 Máy chủ riêng cho Sức khỏe (D-135, thử nghiệm)
+
+Chỉ chủ dự án dùng, tắt mặc định. Mục đích: Claude tự đọc nhật ký tập và gửi đề xuất chỉnh lịch, thay cho việc chép nhật ký sang Claude rồi dán lịch về; đồng thời là chỗ tập dựng hạ tầng.
+
+Điện thoại giữ bản gốc. App đẩy file `orbit.health` lên VPS sau khi lưu buổi tập và khi mở app. Claude đọc bản sao qua máy chủ MCP và ghi đề xuất; app kéo đề xuất về, hiện phần so sánh, người dùng bấm Áp dụng. Máy chủ đọc được dữ liệu dạng rõ.
+
+- **Thư mục**: `server/` (gói độc lập, lockfile riêng, nhập `src/domain/health`), `infra/` (Docker Compose, Caddy, tên biến môi trường), `src/features/sync/` (phần của app, tải sau, ngoài gói khởi đầu). Không đổi `src/db/schema.ts` và `src/db/backup.ts`.
+- **Hai cửa vào**: app dùng mã thiết bị; Claude dùng OAuth qua GitHub, chỉ một tài khoản.
+- **Lệch phiên bản**: máy chủ lưu nguyên bản sao kèm số phiên bản, gặp bản lạ vẫn nhận và báo "máy chủ cần cập nhật"; đường `/v1` chỉ thêm, không đổi; cập nhật máy chủ trước, app sau.
+
+| Chặng | Việc | Xong khi |
+|---|---|---|
+| 0 | Kiểm connector riêng trong app Claude trên iPhone với gói của chủ dự án | Thêm được một connector thử và gọi được từ điện thoại |
+| A | Khung `server/` và `infra/`, tách CI | CI của app chạy như cũ; máy chủ chạy được trên máy mình bằng Docker |
+| B | VPS, HTTPS, app đẩy bản sao, MCP chỉ đọc | Tập xong trên iPhone thì hỏi Claude "tuần này tôi tập thế nào" có câu trả lời đúng số liệu; dùng thử một tuần |
+| C | Claude ghi đề xuất, app so sánh và Áp dụng | Đổi một bài qua Claude rồi Áp dụng trong app; màn so sánh nói rõ phần bị đặt lại; đang tập dở thì app hỏi lại |
+| D | Gia cố vận hành: sao lưu, giám sát | Chỉ làm khi có người dùng thứ hai |
+
+Trước chặng C phải tách phần số liệu của `exportLog` khỏi lời yêu cầu "viết chu kỳ kế tiếp", và tách `PlanCompare` khỏi màn Nhập lịch. Khi lên Google Play, mô tả app ("dữ liệu chỉ nằm trên máy") và chính sách quyền riêng tư (M-15) phải khớp với việc này.
+
 ## 8. Loại khỏi kế hoạch
 
 - Viết lại bằng Flutter, Kotlin Multiplatform hoặc lõi Rust.
@@ -190,7 +210,7 @@ Chặng 3 "Vòng" (D-131: vòng ngày của Thói quen, vòng chu kỳ của S�
 - Bộ gắn nhãn tách khoản, LLM nhỏ và model nhìn-hiểu trên máy.
 - Hóa đơn giấy trên máy; dự báo chi tiêu bằng model.
 - Đọc thông báo ngân hàng trên Android, cho tới khi rõ chính sách của Google Play.
-- Máy chủ của dự án và dịch vụ trả phí.
+- Máy chủ của dự án và dịch vụ trả phí, trừ máy chủ thử nghiệm ở mục 7.1.
 
 ## 9. Còn mở
 
@@ -245,3 +265,4 @@ Chưa chặn việc nào; chủ dự án để sau (05/12/2026).
 | M-33 | Sức khỏe: thử trên hai máy thật | Mọi kiểm thử chạy trên máy giả lập. Chưa kiểm trên iPhone: nút Dán và lời xin quyền bộ nhớ tạm, bảng chữ chọn sẵn khi không chép được, thanh "Dùng lịch này" sát thanh Home, tiếng báo hết giờ nghỉ và giữ màn hình sáng, vuốt mép trái đóng màn Đang tập, bấm Lưu hai lần liền chỉ ra một buổi, ô nhập không phóng to. Số 6/6 lượt nhập được là do model đóng vai Claude web | Chủ dự án soạn một lịch thật trên Claude web, tập ít nhất 6 buổi trong 2 tuần, ghi lại chỗ vướng; sửa rồi mới gắn tag v0.17.0 |
 | M-34 | Sức khỏe: việc để sau bản đầu | Đã xong ở v0.17.3 (D-124) và v0.17.4 (D-125): đồng hồ nghỉ giữ qua tải lại trang, hoàn tác khi xóa buổi, tên buổi dài, năm hình vẽ lại, lớp trơ cho bảng trượt và cho trang chồng trang. Chi tiết dùng chung cuối cùng (nút chữ cạnh tên mục cao hơn chữ tên mục 5 px) đã sửa ở `SectionTitle` (`src/ui/controls.tsx`): nút canh giữa trong hộp cao bằng dòng tên mục | Đã xong |
 | M-35 | Sức khỏe: chặng 2 và 3 của "ghi buổi tập" (D-127) | Chặng 1 xong ở v0.17.6. Chặng 2, phần "xem" xong ở v0.17.7 (D-128): số hiệp theo nhóm cơ mỗi tuần (từ v0.17.8 nằm trong bộ đọc số của tượng, D-130), lịch sử bài qua mọi chu kỳ, vòng eo. Còn phần "ghi": thêm bài giữa buổi, buổi tự do không theo lịch, loại hiệp (thường, khởi động, giảm tạ; hiện bằng chữ). Chặng 3: siêu hiệp (chỉ khi lịch của Claude yêu cầu). Trường dữ liệu đã dành sẵn ở D-126 | Chủ dự án duyệt ngày 16/12. Chia chặng 2 làm hai bản, không bản nào đổi schema hay file sao lưu. v0.17.7 "xem" đã xong. v0.17.8 là tượng cơ thể (D-130), nên "ghi" sang bản sau: loại hiệp, thêm bài giữa buổi, buổi tự do; làm sau khi chủ dự án tập ít nhất hai buổi bằng v0.17.6 để sửa luôn chỗ vướng của chặng 1. Chặng 3 chỉ làm khi lịch của Claude có siêu hiệp. Chủ dự án sẽ chọn các tính năng tiếp theo sau v0.17.7, nên thứ tự này có thể đổi |
+| M-36 | Máy chủ riêng cho Sức khỏe (D-135) | Mới có quyết định và các chặng ở mục 7.1; chưa có VPS, tên miền và dòng mã nào. Chưa kiểm: connector riêng trong app Claude trên iPhone với gói của chủ dự án; Claude API có cho gọi thẳng từ trình duyệt không (phương án không cần máy chủ) | Chủ dự án làm chặng 0, thuê VPS và mua tên miền. Chặng A và phần máy chủ làm trên máy chính; phần giao diện trong app làm ở máy nào cũng được |
