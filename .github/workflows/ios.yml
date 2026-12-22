@@ -1,0 +1,97 @@
+# App iOS (D-136): Xcode không chạy trên Linux nên biên dịch ở máy macOS của GitHub (miễn phí vì repo công khai).
+# Ra `orbit-ios-chua-ky`: file .ipa CHƯA KÝ, cài lên iPhone bằng Apple ID của mình (README, mục "Cài lên iPhone").
+# Từ máy Arch: `pnpm ios:ipa` chạy workflow này, chờ xong rồi tải .ipa về dist-ios/.
+# Không có khóa ký hay bí mật nào ở đây.
+name: App iOS
+
+on:
+  workflow_dispatch:
+  # Mã giao diện đã có e2e WebKit ở deploy.yml; ở đây chỉ chạy khi đổi thứ ảnh hưởng tới vỏ.
+  pull_request:
+    paths: &vo
+      - 'ios/**'
+      - capacitor.config.ts
+      - vite.config.ts
+      - package.json
+      - pnpm-lock.yaml
+      - src/app/env.ts
+      - src/app/files.ts
+      - .github/workflows/ios.yml
+  push:
+    branches: [main]
+    paths: *vo
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Chạy thử trên iPhone Simulator
+    # Capacitor 9 cần Xcode 27; nhãn macos-latest (macOS 26) chỉ có Xcode 26.
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - &ma
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - &pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - &node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24 # Capacitor CLI 9 cần Node 24
+          cache: pnpm
+      - &cai
+        run: pnpm install --frozen-lockfile
+      - &web
+        name: Build web và chép vào dự án Xcode
+        run: pnpm ios:sync
+      - name: Dự án Xcode trong git phải khớp với Capacitor
+        run: git diff --exit-code -- ios
+      - name: Test giao diện trên Simulator
+        run: |
+          # Cỡ màn của máy thử thật (375 pt); Xcode bỏ mẫu máy này thì lấy iPhone 17e.
+          sim=$(xcrun simctl create orbit 'iPhone 12 mini' || xcrun simctl create orbit 'iPhone 17e')
+          xcrun simctl boot "$sim"
+          # Máy để Dark Mode: Orbit chỉ có giao diện sáng, thanh trạng thái vẫn phải đọc được (xem ảnh chụp).
+          xcrun simctl ui "$sim" appearance dark
+          xcodebuild test -project ios/App/App.xcodeproj -scheme App -destination "id=$sim" -derivedDataPath build-ios \
+            -resultBundlePath ket-qua.xcresult ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- -quiet
+      - name: Lấy ảnh chụp từng bước
+        if: always()
+        run: xcrun xcresulttool export attachments --path ket-qua.xcresult --output-path anh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: anh-simulator
+          path: anh
+          retention-days: 14
+
+  ipa:
+    name: Biên dịch .ipa cho iPhone
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - *ma
+      - *pnpm
+      - *node
+      - *cai
+      - *web
+      - name: Biên dịch bản Release (chưa ký)
+        run: |
+          version=$(node -p "require('./package.json').version")
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" -quiet
+          app=build-ios/Build/Products/Release-iphoneos/App.app
+          test -f "$app/public/index.html"
+          lipo -info "$app/App" | grep arm64
+          mkdir Payload && cp -R "$app" Payload/ && zip -qry "orbit-$version-b$GITHUB_RUN_NUMBER.ipa" Payload
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: orbit-ios-chua-ky
+          path: orbit-*.ipa
+          if-no-files-found: error
+          retention-days: 30

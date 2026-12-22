@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "public" / "icons"
+IOS = ROOT / "ios" / "App" / "App" / "Assets.xcassets"  # icon và màn chờ của vỏ iOS (D-136)
 DEM = (23, 23, 43)  # #17172B
 TRANG = (255, 240, 191)  # #FFF0BF
 NANG = (242, 201, 76)  # #F2C94C
@@ -58,9 +59,10 @@ def icon(size: int, scale: float = 1.0) -> Image.Image:
     return img.resize((size, size), Image.Resampling.LANCZOS)
 
 
-def splash(w: int, h: int) -> Image.Image:
+def splash(w: int, h: int, screen_w: int | None = None) -> Image.Image:
+    """`screen_w`: bề ngang màn hình khi ảnh rộng hơn màn hình (màn chờ iOS là ảnh vuông, máy cắt hai bên)."""
     img = Image.new("RGB", (w * 2, h * 2), TRANG)
-    unit = (w * 2) * 0.36 / 100  # hình gốc rộng khoảng 36% bề ngang
+    unit = ((screen_w or w) * 2) * 0.36 / 100  # hình gốc rộng khoảng 36% bề ngang
     mark(ImageDraw.Draw(img), w, h * 0.92, unit, DEM, NANG, WHITE, rx=50, ry=23, stroke=3, dot_r=9, edge=3)
     return img.resize((w, h), Image.Resampling.LANCZOS)
 
@@ -72,6 +74,8 @@ def main() -> None:
     icon(512, scale=0.78).save(OUT / "icon-maskable-512.png")  # vùng an toàn hình tròn 80%
     icon(180).save(OUT / "apple-touch-icon.png")
     splash(1125, 2436).save(OUT / "splash-1125x2436.png", optimize=True)
+    icon(1024).save(IOS / "AppIcon.appiconset" / "AppIcon-512@2x.png", optimize=True)
+    splash(2436, 2436, screen_w=1125).save(IOS / "Splash.imageset" / "splash.png", optimize=True)
     print("Đã tạo icon và màn chờ trong", OUT)
 
 

@@ -1,7 +1,7 @@
 /** Gói 0 (PLAN §7): 7 điểm phải thử trên iPhone thật, chạy ngay trong app. v0.17.5: một dòng về lần chuyển dữ liệu Sức khỏe (M-32). */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { type ReactNode, useEffect, useState } from 'react';
-import { APP_VERSION, isIOS, isStandalone } from '../../app/env';
+import { APP_VERSION, appUrl, isIOS, isStandalone } from '../../app/env';
 import { canShareFiles, shareOrDownload } from '../../app/files';
 import { useSettings } from '../../app/hooks';
 import { useUI } from '../../app/ui';
@@ -157,7 +157,7 @@ export function DiagnosticsPage({ onBack }: { onBack: () => void }) {
           <Button
             variant="secondary"
             onClick={async () => {
-              const ics = dailyReminderICS({ startDate: today, url: new URL(import.meta.env.BASE_URL, location.origin).href, now: new Date() });
+              const ics = dailyReminderICS({ startDate: today, url: appUrl(), now: new Date() });
               setIcsResult(await shareOrDownload([new File([ics], 'orbit-nhac-ghi-chi-tieu.ics', { type: 'text/calendar' })], 'Nhắc ghi chi tiêu'));
             }}
           >

@@ -29,7 +29,11 @@ pnpm e2e:docker   # e2e trong container Playwright; thêm `--repeat-each 2` đ�
 pnpm e2e:screens  # so ảnh chụp 20 màn với ảnh mẫu, trong container (cần Docker); `:update` để cập nhật ảnh mẫu
 pnpm gate         # lint + unit + build + e2e chạy hai lần + so ảnh chụp; chạy trước khi gắn tag
 pnpm perf         # đo Lưu, khởi động, số dòng đọc ở 0 / 2.000 / 20.000 khoản (Chromium)
+pnpm ios:ipa      # GitHub (macOS) biên dịch commit đang đứng thành .ipa chưa ký, tải về dist-ios/ (D-136)
+pnpm ios:sync     # build bản native, chép vào ios/; chạy sau khi đổi capacitor.config.ts hay nâng Capacitor (cần Node 24)
 ```
+
+Mã chỉ dành cho vỏ iOS rẽ nhánh bằng `isNative()` (`src/app/env.ts`); không nhập `@capacitor/*` vào gói khởi đầu.
 
 Máy chính (CachyOS) không chạy được WebKit của Playwright vì thiếu `libicu74` và `libxml2` bản cũ: dùng `pnpm e2e:docker` thay cho `pnpm e2e`. `pnpm test` chạy cả hai benchmark ở `bench/`: tách câu và Hỏi Orbit. Đổi giao diện có chủ ý thì chạy `pnpm e2e:screens:update`, xem từng ảnh đổi rồi mới commit.
 

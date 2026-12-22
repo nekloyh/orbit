@@ -1,3 +1,6 @@
 minimumReleaseAgeExclude:
   - '@tanstack/react-virtual@3.14.30'
   - '@tanstack/virtual-core@3.19.15'
+overrides:
+  # @capacitor/cli 9.2.0 kéo plist cũ (GHSA-rwwr-mcmf-whxp, mức cao, làm đỏ bước pnpm audit của CI). Bỏ khi Capacitor tự nâng.
+  plist: 5.0.1
