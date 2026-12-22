@@ -8,7 +8,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['dist', 'dev-dist', 'bench/**/*.py', '.claude', 'test-results', 'playwright-report'] },
+  { ignores: ['dist', 'dist-native', 'dev-dist', 'ios', 'bench/**/*.py', '.claude', 'test-results', 'playwright-report'] },
   tseslint.configs.recommended,
   {
     rules: {
