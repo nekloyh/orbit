@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { debugEnabled, setDebug } from '../../app/debug';
-import { APP_VERSION } from '../../app/env';
+import { APP_VERSION, appUrl } from '../../app/env';
 import { shareOrDownload } from '../../app/files';
 import { useCategories, useSettings } from '../../app/hooks';
 import { useOnce } from '../../app/once';
@@ -22,10 +22,6 @@ import { Sheet } from '../../ui/Sheet';
 
 /** Màu chữ cái của ảnh hồ sơ, trùng LOOK của src/features/common/TrackerHeader.tsx. */
 const AVATAR_LETTER: Record<TrackerId, string | undefined> = { finance: undefined, habits: 'text-nhiet-3', health: 'text-cuc-quang' };
-
-function appUrl(): string {
-  return new URL(import.meta.env.BASE_URL, location.origin).href;
-}
 
 export function SettingsPage({ onBack }: { onBack: () => void }) {
   const ui = useUI();

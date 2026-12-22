@@ -13,6 +13,24 @@ App ghi chép thu chi cá nhân tiếng Việt, chạy dưới dạng web app c�
 3. Mở Orbit từ biểu tượng trên màn hình chính. Chỉ dùng biểu tượng này: dữ liệu trong tab Safari và trong app đã cài là hai kho riêng.
 4. Lần đầu mở: chạm bánh răng ở Tổng quan để vào Cài đặt → **Kiểm tra thiết bị**.
 
+### Bản app iOS (thử)
+
+Cùng mã với bản web, bọc bằng Capacitor. Xcode không chạy trên Linux, nên máy macOS của GitHub biên dịch, chạy thử trên iPhone Simulator, rồi máy này tải file `.ipa` về. Cần iOS 16 trở lên.
+
+```sh
+pnpm ios:ipa       # chờ GitHub biên dịch commit đang đứng (đã đẩy lên), tải về dist-ios/orbit-<phiên bản>-b<số>.ipa
+```
+
+File `.ipa` chưa ký. Ký và cài bằng Apple ID thường, từ Arch:
+
+1. `sudo pacman -S usbmuxd` và `yay -S iloader-bin` ([iloader](https://github.com/nab138/iloader)).
+2. Cắm iPhone bằng cáp, bấm **Tin cậy** trên iPhone.
+3. Mở iloader, đăng nhập Apple ID (nên dùng một Apple ID phụ vì đây là công cụ của bên thứ ba), chọn nhập file IPA và trỏ tới file trong `dist-ios/`.
+4. Trên iPhone: Cài đặt → Quyền riêng tư và bảo mật → **Chế độ nhà phát triển** → bật, khởi động lại. Rồi Cài đặt → Cài đặt chung → VPN và quản lý thiết bị → tin cậy Apple ID vừa dùng.
+
+- Apple ID miễn phí ký được 7 ngày. Hết hạn thì app không mở được; cài lại file `.ipa` đè lên bằng cùng Apple ID thì dữ liệu còn. **Đừng xóa app**: xóa là mất dữ liệu.
+- App iOS và PWA là hai kho dữ liệu riêng. Chuyển dữ liệu: PWA → Sao lưu ngay → Lưu vào Tệp, rồi trong app iOS → Khôi phục từ file sao lưu.
+
 Android: mở địa chỉ app bằng Chrome rồi cài từ menu của trình duyệt.
 
 Sao lưu: Cài đặt → Sao lưu và khôi phục → **Sao lưu ngay** → Lưu vào Tệp (iCloud Drive). App nhắc khi quá 7 ngày chưa sao lưu.
@@ -33,6 +51,7 @@ pnpm e2e           # test giao diện: WebKit giả lập iPhone 12 mini, Chromi
 pnpm e2e:docker    # như pnpm e2e nhưng chạy trong container Playwright (máy thiếu thư viện cho WebKit, ví dụ Arch/CachyOS)
 pnpm e2e:screens   # so 13 ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/ (container, cần build trước)
 pnpm e2e:screens:update  # tạo lại ảnh mẫu sau khi đổi giao diện có chủ ý
+pnpm ios:sync      # build bản native và chép vào dự án Xcode ios/ (cần Node 24 trở lên)
 pnpm perf          # đo Lưu, khởi động, số dòng đọc ở 0 / 2.000 / 20.000 khoản (Chromium)
 pnpm gate          # lint + unit + build + e2e lặp hai lần + so ảnh chụp; chạy trước khi gắn tag
 ```
@@ -57,6 +76,7 @@ src/app/       khung app: điều hướng, vòng đời mở app, PWA, nút Qua
 src/features/  các màn hình
 src/ui/        thành phần dùng chung và cổng kiểm thiết kế
 e2e/           test giao diện Playwright
+ios/           dự án Xcode của vỏ Capacitor, có test giao diện chạy trên Simulator
 docs/          tài liệu
 ```
 
