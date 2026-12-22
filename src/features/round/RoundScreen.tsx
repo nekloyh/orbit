@@ -58,7 +58,7 @@ export function RoundScreen({ month, onDone }: { month: string; onDone: () => vo
       aria-describedby="round-sentence"
       data-testid="round-screen"
     >
-      {/* Bố cục theo khung 375 của iPhone 12 mini; màn rộng hơn (trình duyệt máy tính) thì giữ giữa, màn thấp thì cuộn được để luôn tới nút. */}
+      {/* Vòng chạy hết bề ngang điện thoại, tới 430 của iPhone 15 Plus (D-137); màn rộng hơn (trình duyệt máy tính) thì giữ giữa, màn thấp thì cuộn được để luôn tới nút. */}
       <div className="mx-auto flex min-h-full w-full max-w-lg flex-col">
         <p id="round-sentence" className="sr-only">
           {roundSentence(r)}
@@ -66,7 +66,7 @@ export function RoundScreen({ month, onDone }: { month: string; onDone: () => vo
         {/* D-72: một kết quả, một câu, một nút. Khối Trăng chứa tên khoảnh khắc, vòng với số còn dư ở giữa và câu "Tiêu … trên …". */}
         <section className="hero pt-safe shrink-0 pb-8">
           <h1 className="ten-man m-0 mt-11 text-center">Hết vòng tháng {m}</h1>
-          <div className="relative mx-auto mt-2 w-full max-w-[375px]">
+          <div className="relative mx-auto mt-2 w-full max-w-[430px]">
             <RoundOrbit spent={r.spent} over={over} />
             <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
               <span className="text-[13px] leading-[18px] text-chu-phu">{over ? 'Chi vượt' : 'Còn dư'}</span>

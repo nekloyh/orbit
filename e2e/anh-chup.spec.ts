@@ -1,9 +1,9 @@
 /**
- * So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/: mười bảy màn trên iPhone 12 mini (WebKit, gồm năm màn Sức khỏe, Hôm nay
+ * So ảnh chụp các màn chính với ảnh mẫu trong e2e/anh-mau/: mười bảy màn trên iPhone 12 mini và iPhone 15 Plus (WebKit, gồm năm màn Sức khỏe, Hôm nay
  * và Lịch của Thói quen), ba màn trên Galaxy S9+ (Chromium 412 × 774). Bắt đổi bố cục, khoảng cách, màu mà các test theo vai trò và chữ không thấy.
  *
  * Chỉ chạy trong container Playwright chính thức: `pnpm e2e:screens` (cần `pnpm build` trước). Đổi giao diện có chủ ý thì tạo lại
- * ảnh mẫu bằng `pnpm e2e:screens:update`, mở từng ảnh xem đúng ý rồi mới commit. Hai project `anh-chup-*` của playwright.config.ts
+ * ảnh mẫu bằng `pnpm e2e:screens:update`, mở từng ảnh xem đúng ý rồi mới commit. Ba project `anh-chup-*` của playwright.config.ts
  * chỉ có khi E2E_SCREENS=1; thẻ @iphone, @galaxy chọn ca cho từng máy.
  *
  * Dữ liệu cố định: kế hoạch tháng 12 và năm khoản chi hôm nay, giờ cố định bằng page.clock (NOW, 9:00 ngày 01/12/2026), nên
@@ -96,7 +96,7 @@ async function openBudget(page: Page) {
   await expect(page.getByTestId('tile-wallets')).toBeVisible();
 }
 
-iphone.describe('iPhone 12 mini', () => {
+iphone.describe('iPhone', () => {
   iphone('Tổng quan', { tag: '@iphone' }, async ({ app: page }) => {
     await seed(page);
     await matches(page, 'tong-quan');

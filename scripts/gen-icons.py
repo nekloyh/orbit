@@ -2,7 +2,7 @@
 """Vẽ icon và màn chờ của Orbit v0.7 (D-67) bằng Pillow. Chạy: pnpm icons
 
 Bản final v0.7 mục 2: icon nền Đêm, vòng Trăng nghiêng 18°, chấm Nắng viền Đêm ở 0,34 vòng.
-Màn chờ (iPhone 12 mini, 1125 × 2436): nền Trăng như dải đầu Tổng quan, hình gốc ở giữa (vòng Đêm, chấm Nắng viền trắng),
+Màn chờ (iPhone 12 mini 1125 × 2436, iPhone 15 Plus 1290 × 2796): nền Trăng như dải đầu Tổng quan, hình gốc ở giữa (vòng Đêm, chấm Nắng viền trắng),
 để lúc app mở xong không bị chớp màu.
 """
 import math
@@ -73,7 +73,8 @@ def main() -> None:
     icon(512).save(OUT / "icon-512.png")
     icon(512, scale=0.78).save(OUT / "icon-maskable-512.png")  # vùng an toàn hình tròn 80%
     icon(180).save(OUT / "apple-touch-icon.png")
-    splash(1125, 2436).save(OUT / "splash-1125x2436.png", optimize=True)
+    for w, h in ((1125, 2436), (1290, 2796)):  # iPhone 12 mini, iPhone 15 Plus
+        splash(w, h).save(OUT / f"splash-{w}x{h}.png", optimize=True)
     icon(1024).save(IOS / "AppIcon.appiconset" / "AppIcon-512@2x.png", optimize=True)
     splash(2436, 2436, screen_w=1125).save(IOS / "Splash.imageset" / "splash.png", optimize=True)
     print("Đã tạo icon và màn chờ trong", OUT)

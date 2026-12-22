@@ -4,18 +4,21 @@ import { type BrowserContextOptions, type Locator, type Page, test as base, expe
 /** Giờ cố định của mọi test: 9:00 sáng thứ Ba 01/12/2026 (tháng 12 có 31 ngày). */
 export const NOW = new Date('2026-12-01T09:00:00+07:00');
 
+/** Vùng an toàn trên của iPhone dọc: Dynamic Island của iPhone 15 Plus (rộng 430) 59px, tai thỏ của iPhone 12 mini 50px. */
+export const safeTop = (page: Page) => (page.viewportSize()?.width === 430 ? 59 : 50);
+
 /** Trang ở chế độ "đã cài vào màn hình chính" (gọi trước lần mở đầu): iOS không cài thì app chỉ hiện lời mời cài. */
 export async function asInstalledApp(page: Page) {
-  await page.addInitScript(() => {
+  await page.addInitScript((top) => {
     Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
-    // Vùng an toàn của iPhone 12 mini dọc: tai thỏ 50px, thanh Home 34px.
+    // Vùng an toàn theo máy ở trên, thanh Home 34px ở dưới.
     const safeArea = () => {
-      document.documentElement.style.setProperty('--sat', '50px');
+      document.documentElement.style.setProperty('--sat', `${top}px`);
       document.documentElement.style.setProperty('--sab', '34px');
     };
     if (document.documentElement) safeArea();
     document.addEventListener('DOMContentLoaded', safeArea);
-  });
+  }, safeTop(page));
 }
 
 export const test = base.extend<{ app: Page }>({

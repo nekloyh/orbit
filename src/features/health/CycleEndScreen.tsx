@@ -42,7 +42,7 @@ export function CycleEndScreen({ plan, sessions, onSend, onClose }: { plan: Plan
         <section className="hero-suc-khoe pt-safe shrink-0 px-4 pb-8">
           <h1 className="ten-man m-0 mt-11 text-center">Hết vòng chu kỳ</h1>
           <div className="relative -mx-4 mt-2" aria-hidden="true">
-            <div className="mx-auto w-full max-w-[375px]">
+            <div className="mx-auto w-full max-w-[430px]">
               <RoundOrbit spent={hero.total > 0 ? hero.done / hero.total : 0} tone="cycle" />
             </div>
             <div className="absolute inset-0 flex flex-col items-center justify-center">

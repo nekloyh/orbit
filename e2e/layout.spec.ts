@@ -1,9 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
-import { addScreen, back, editScreen, expect, onboardWithPlan, openAdd, openSettings, openTab, openTrackerSheet, pickType, record, settle, test, typeKeys } from './fixtures';
+import { addScreen, back, editScreen, expect, onboardWithPlan, openAdd, openSettings, openTab, openTrackerSheet, pickType, record, safeTop, settle, test, typeKeys } from './fixtures';
 
-const VH = 812;
+const VH = (page: Page) => page.viewportSize()!.height;
 const BOTTOM = 20; // UI-02: nút và nhãn cách mép dưới 20pt (thanh Home 34pt, phần dưới 14pt là vùng vuốt)
-const TOP = 50 + 44; // UI-01: tai thỏ 50pt + 44pt dưới vùng mờ của thanh trạng thái
+const TOP = (page: Page) => safeTop(page) + 44; // UI-01: tai thỏ hay Dynamic Island + 44pt dưới vùng mờ của thanh trạng thái
 
 async function noHorizontalOverflow(page: Page) {
   const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
@@ -14,17 +14,17 @@ async function noHorizontalOverflow(page: Page) {
 async function navFits(page: Page) {
   const bar = (await page.getByTestId('tab-bar').boundingBox())!;
   expect(Math.round(bar.height)).toBe(56);
-  expect(Math.round(bar.y + bar.height)).toBe(VH - 22);
+  expect(Math.round(bar.y + bar.height)).toBe(VH(page) - 22);
   expect(Math.round(bar.x)).toBe(16);
   const plus = (await page.getByTestId('fab-add').boundingBox())!;
   expect(Math.round(plus.height)).toBe(56);
-  expect(plus.y + plus.height).toBeLessThanOrEqual(VH - BOTTOM);
+  expect(plus.y + plus.height).toBeLessThanOrEqual(VH(page) - BOTTOM);
 }
 
-/** UI-01: hàng đầu tiên của màn hoặc trang (tên, nút) bắt đầu từ 94pt trở xuống, tránh vùng mờ. */
+/** UI-01: hàng đầu tiên của màn hoặc trang (tên, nút) nằm dưới vùng mờ (từ 94pt ở iPhone 12 mini, 103pt ở iPhone 15 Plus). */
 async function topClear(first: Locator) {
   const y = (await first.boundingBox())!.y;
-  expect(y).toBeGreaterThanOrEqual(TOP);
+  expect(y).toBeGreaterThanOrEqual(TOP(first.page()));
 }
 
 /** Màn Ghi (D-71): ghi chú trên khối Trăng, rồi danh mục, bàn phím và nút Lưu nằm trọn trên thanh Home, không chồng nhau. */
@@ -36,15 +36,15 @@ async function addFits(page: Page, add: Locator = addScreen(page)) {
   const pad = (await add.getByRole('group', { name: 'Bàn phím số' }).boundingBox())!;
   const save = (await add.getByTestId('add-save').boundingBox())!;
   const close = (await add.getByRole('button', { name: 'Đóng' }).boundingBox())!;
-  expect(close.y).toBeGreaterThanOrEqual(TOP); // UI-01: hàng nút đầu tiên dưới vùng mờ
-  expect(note.y).toBeGreaterThanOrEqual(TOP); // dưới tai thỏ
+  expect(close.y).toBeGreaterThanOrEqual(TOP(page)); // UI-01: hàng nút đầu tiên dưới vùng mờ
+  expect(note.y).toBeGreaterThanOrEqual(TOP(page)); // dưới tai thỏ
   expect(note.y + note.height).toBeLessThanOrEqual(chips.y + 1);
   expect(chips.height).toBeGreaterThanOrEqual(76); // một hàng núm danh mục có tên
   expect(chips.y + chips.height).toBeLessThanOrEqual(pad.y);
-  expect(pad.height).toBeGreaterThanOrEqual(4 * 44);
+  expect(pad.height).toBeGreaterThanOrEqual(4 * (VH(page) >= 900 ? 56 : 44)); // D-137: màn cao thì phím cao 56
   expect(pad.y + pad.height).toBeLessThanOrEqual(save.y);
   expect(Math.round(save.height)).toBe(48);
-  expect(save.y + save.height).toBeLessThanOrEqual(VH - BOTTOM);
+  expect(save.y + save.height).toBeLessThanOrEqual(VH(page) - BOTTOM);
 }
 
 /** Chờ màn sẵn sàng (trang tải muộn hiện tiêu đề) và hiệu ứng chạy xong, kiểm không tràn ngang, rồi chụp. */
@@ -68,7 +68,7 @@ async function lightOnly(page: Page) {
  * D-65: lượt đi qua mọi màn chỉ chạy ở hệ thống sáng. Mã nguồn không có chỗ nào đổi theo chế độ tối
  * (kiểm tĩnh ở src/ui/lightOnly.test.ts), nên lượt tối chỉ cần mở ba màn đại diện ở test kế tiếp.
  */
-test('Bố cục iPhone 12 mini: đi qua mọi màn', async ({ app: page }, info) => {
+test('Bố cục iPhone: đi qua mọi màn', async ({ app: page }, info) => {
   // Đi qua mọi màn và chụp ảnh. 06/12/2026: chạy riêng 28–59 giây, nhưng trong `pnpm gate` (8 luồng, lặp hai lần) ba lượt liền
   // vượt trần 90 giây cũ do tải máy. Lỗi bố cục thì hỏng ở bước kiểm, không ở hết giờ, nên nâng trần không che lỗi.
   test.setTimeout(180_000);

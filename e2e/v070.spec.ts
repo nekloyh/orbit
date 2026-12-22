@@ -317,9 +317,9 @@ test('D-67/D-72: Hết vòng — lần mở đầu của tháng mới, vòng ph�
   expect(await arc.evaluate((el) => getComputedStyle(el).animationDuration)).toBe('0.9s');
   await settle(page);
   await page.screenshot({ path: 'test-results/screens/iphone-12-mini-light-het-vong.png' });
-  // Trình duyệt máy tính (D-60): vòng giữ khung 375 ở giữa, màn cuộn được nên luôn tới được nút.
+  // Trình duyệt máy tính (D-60): vòng rộng tối đa 430 (D-137), ở giữa, màn cuộn được nên luôn tới được nút.
   await page.setViewportSize({ width: 1366, height: 600 });
-  expect(Math.round((await round.getByTestId('big-orbit').boundingBox())!.width)).toBe(375);
+  expect(Math.round((await round.getByTestId('big-orbit').boundingBox())!.width)).toBe(430);
   await round.getByRole('button', { name: 'Sang tháng 12' }).click();
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(round).toHaveCount(0);

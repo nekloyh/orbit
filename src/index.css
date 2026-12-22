@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* D-137: màn cao cỡ iPhone 15 Plus (430 × 932). iPhone 12 mini (812) và Galaxy S9+ (774) không vào nhánh này. */
+@custom-variant man-cao (@media (min-height: 900px));
+
 /*
  * Hệ thống thiết kế v0.8 "Soft" (D-69), nối tiếp v0.7 "Quỹ đạo" (D-62) và thang chữ D-61.
  * Bộ mặt của app: khối Trăng bo đáy ở đầu mỗi tab, nội dung nằm trên nền xám ấm (Nền đất), chữ số nén đậm.

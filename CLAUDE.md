@@ -26,7 +26,7 @@ pnpm test         # unit test
 pnpm build        # kiểm tra kiểu + build + trần 160 kB gzip của gói khởi đầu
 pnpm e2e          # test giao diện, cần build trước
 pnpm e2e:docker   # e2e trong container Playwright; thêm `--repeat-each 2` để thay cho bước e2e của gate
-pnpm e2e:screens  # so ảnh chụp 20 màn với ảnh mẫu, trong container (cần Docker); `:update` để cập nhật ảnh mẫu
+pnpm e2e:screens  # so 37 ảnh chụp trên ba máy với ảnh mẫu, trong container (cần Docker); `:update` để cập nhật ảnh mẫu
 pnpm gate         # lint + unit + build + e2e chạy hai lần + so ảnh chụp; chạy trước khi gắn tag
 pnpm perf         # đo Lưu, khởi động, số dòng đọc ở 0 / 2.000 / 20.000 khoản (Chromium)
 pnpm ios:ipa      # GitHub (macOS) biên dịch commit đang đứng thành .ipa chưa ký, tải về dist-ios/ (D-136)

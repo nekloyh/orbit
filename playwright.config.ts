@@ -6,7 +6,7 @@ const PORT = Number(process.env.E2E_PORT ?? 4173);
 /**
  * Bộ so ảnh chụp (e2e/anh-chup.spec.ts, ảnh mẫu trong e2e/anh-mau/) chỉ chạy khi E2E_SCREENS=1, do `pnpm e2e:screens` đặt khi chạy
  * trong container Playwright chính thức (scripts/e2e-docker.sh). Máy dev khác font và cách khử răng cưa, ảnh lệch dù giao diện
- * không đổi, nên `pnpm e2e` thường không có hai project này và bộ e2e thường không có mặt trong lượt so ảnh.
+ * không đổi, nên `pnpm e2e` thường không có các project này và bộ e2e thường không có mặt trong lượt so ảnh.
  */
 const SCREENS = process.env.E2E_SCREENS === '1';
 
@@ -23,7 +23,10 @@ const GALAXY_S9PLUS = {
 /** Máy của người dùng duy nhất. Ở chế độ app đã cài, trang chiếm toàn màn hình 375×812; tai thỏ (50px) và thanh Home (34px) được giả lập trong fixtures.ts. */
 const IPHONE_12_MINI = { ...devices['iPhone 12 Mini'], viewport: { width: 375, height: 812 } };
 
-/** Test giao diện trên bản build thật (có service worker): WebKit giả lập iPhone 12 mini, Chromium giả lập Galaxy S9+ (D-75), ở chế độ app đã cài. */
+/** iPhone 15 Plus, app đã cài: toàn màn hình 430 × 932; vùng an toàn trên 59px (Dynamic Island), dưới 34px, giả lập trong fixtures.ts. */
+const IPHONE_15_PLUS = { ...devices['iPhone 15 Plus'], viewport: { width: 430, height: 932 } };
+
+/** Test giao diện trên bản build thật (có service worker): WebKit giả lập iPhone 12 mini và iPhone 15 Plus, Chromium giả lập Galaxy S9+ (D-75), ở chế độ app đã cài. */
 export default defineConfig({
   testDir: 'e2e',
   // 04/12/2026: đủ 8 luồng, nhiều ca dài chạy 33–46 giây ngay ở bản 0.9.0 (đo bằng cùng máy), sát hạn 45 giây cũ.
@@ -56,12 +59,20 @@ export default defineConfig({
   projects: SCREENS
     ? [
         {
-          // Mười màn chính trên iPhone 12 mini (WebKit).
+          // Mười bảy màn trên iPhone 12 mini (WebKit).
           name: 'anh-chup-iphone-12-mini',
           testMatch: /anh-chup\.spec\.ts/,
           grep: /@iphone/,
           snapshotPathTemplate: '{testDir}/anh-mau/iphone-12-mini/{arg}{ext}',
           use: IPHONE_12_MINI,
+        },
+        {
+          // Cùng các màn đó trên iPhone 15 Plus (WebKit).
+          name: 'anh-chup-iphone-15-plus',
+          testMatch: /anh-chup\.spec\.ts/,
+          grep: /@iphone/,
+          snapshotPathTemplate: '{testDir}/anh-mau/iphone-15-plus/{arg}{ext}',
+          use: IPHONE_15_PLUS,
         },
         {
           // Ba màn trên Galaxy S9+ (Chromium): Tổng quan, Ghi, Ngân sách.
@@ -77,6 +88,12 @@ export default defineConfig({
           name: 'iphone-12-mini',
           testIgnore: [/android\.spec\.ts/, /perf\.spec\.ts/, /anh-chup\.spec\.ts/],
           use: IPHONE_12_MINI,
+        },
+        {
+          // iPhone 15 Plus: chỉ các file kiểm bố cục và vùng chạm, để cổng không dài gấp đôi; luồng nghiệp vụ đã chạy ở iPhone 12 mini.
+          name: 'iphone-15-plus',
+          testMatch: /(layout|a11y|hang-dau)\.spec\.ts/,
+          use: IPHONE_15_PLUS,
         },
         {
           // D-75: máy thứ hai. Chỉ chạy e2e/android.spec.ts (bố cục và nút Quay lại) và e2e/a11y.spec.ts (tiêu điểm,
