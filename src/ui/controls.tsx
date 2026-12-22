@@ -297,7 +297,9 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
   return (
     <div className="flex h-8 shrink-0 items-end justify-between pb-1.5">
       <h2 className="m-0 text-[13px] leading-[18px] font-semibold">{children}</h2>
-      {action}
+      {/* M-34: nút chữ (TextAction cao 36) canh giữa trong một hộp cao bằng dòng tên mục, nên chữ hai bên cùng một dòng;
+          trước đây canh đáy làm nút cao hơn tên mục 5 px. Nút tràn hộp đều hai phía, vùng chạm giữ nguyên. */}
+      {action && <div className="flex h-[18px] items-center">{action}</div>}
     </div>
   );
 }

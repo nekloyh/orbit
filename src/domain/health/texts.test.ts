@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parsePlan, parsePlanText } from './plan';
 import { sanitizeSvg } from './svg';
 import { CATALOG } from './catalog';
-import { FIND_LOAD_CUE, LEAD_RULE, LOG_SESSIONS_CAP, PLAN_RULES, buildPrompt, exportLog, fixRequest, injuryRequest, knownLoads, logIssues, reviseRequest } from './texts';
+import { FIND_LOAD_CUE, LEAD_RULE, LOG_SESSIONS_CAP, PLAN_RULES, buildPrompt, exportLog, fixRequest, injuryRequest, knownLoads, logFacts, logIssues, reviseRequest } from './texts';
 import { LIMITS, REGIONS, type BodyMetric, type Issue, type MachineSetup, type Plan, type Session } from './types';
 import { BIG_DAY_NAME_CHARS, dayHero } from './view';
 
@@ -236,6 +236,29 @@ const metrics: BodyMetric[] = [
   { id: 'm1', date: '2026-12-14', kg: 70.5 },
 ];
 const setups: MachineSetup[] = [{ exercise: 'dap-dui-may', values: { ghế: '4', 'đệm đùi': '3' } }];
+
+describe('logFacts', () => {
+  const facts = logFacts({ plan, sessions, metrics, setups });
+
+  it('chỉ có số liệu: không lời nhờ, không luật viết lịch, không khối lịch', () => {
+    expect(facts[0]).toBe('Chu kỳ: Toàn thân 3 buổi trên máy');
+    const text = facts.join('\n');
+    expect(text).toContain('Số buổi đã tập: 3 / 18');
+    expect(text).toContain('Cân nặng: 70,5 kg (2026-12-14) → 69,8 kg (2026-12-18)');
+    expect(text).toContain('Sức khỏe các buổi:');
+    expect(text).not.toContain('Hãy viết');
+    expect(text).not.toContain('orbit.workout');
+    expect(text).not.toContain('```');
+  });
+
+  it('exportLog chép nguyên phần này sau dòng "Số liệu cả chu kỳ:"', () => {
+    expect(exportLog({ plan, sessions, metrics, setups })).toContain(`Số liệu cả chu kỳ:\n${facts.join('\n')}\n`);
+  });
+
+  it('chưa tập buổi nào thì vẫn có tên chu kỳ và số buổi', () => {
+    expect(logFacts({ plan, sessions: [], metrics: [], setups: [] })).toEqual(['Chu kỳ: Toàn thân 3 buổi trên máy', 'Số buổi đã tập: 0 / 18', 'Chưa có buổi nào tập xong.']);
+  });
+});
 
 describe('exportLog', () => {
   const text = exportLog({ plan, sessions, metrics, setups });

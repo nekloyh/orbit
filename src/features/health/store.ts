@@ -4,27 +4,25 @@
  * Giao diện chỉ đọc ghi qua `healthStore` (giao diện ở ./storeApi.ts). Từ v0.17.5 (M-32) dữ liệu ở IndexedDB (./dexieStore.ts);
  * lần mở đầu chép một lần dữ liệu cũ từ localStorage (src/db/healthLegacy.ts) rồi mới đọc. `healthStore` là mặt tiền: chưa đọc
  * xong thì bản chụp `ready: false` (useHealthSnapshot treo màn trong Suspense, không thoáng hiện "Chưa có lịch tập"); chép
- * hỏng thì dùng tiếp kho localStorage cũ bên dưới (chỉ trong bản này) kèm lời báo, và thử chép lại lần mở sau.
+ * hỏng thì báo `migration`, không đọc không ghi gì, dữ liệu cũ nằm nguyên ở localStorage và lần mở sau (hay lệnh ghi sau) thử
+ * chép lại. Từ v0.18.0 (M-32, D-134) không còn kho localStorage dự phòng; mã của nó chỉ còn trong test (fixtures/legacyStore.ts).
  * Luật của kho (một lịch đang dùng, một buổi đang tập, cân mỗi ngày một số) nằm ở src/domain/health/storeCore.ts.
  *
- * Kho localStorage (v0.17.0 – v0.17.4): mỗi phần một khóa `orbit.health.<phần>`, giá trị là phong bì `{ v: 1, data }`. Buổi
- * đang tập có khóa riêng (`orbit.health.current`), nên lần ghi mỗi khi tích một hiệp chỉ ghi lại vài kB.
  * Không bao giờ ném lỗi vào lúc vẽ: kho không mở được, dữ liệu hỏng hay bộ nhớ đầy đều thành cờ `storageError`; chỉ lệnh ghi
  * mới trả Promise bị từ chối (để nút Lưu giữ nguyên màn và báo "Chưa lưu được", src/app/once.ts).
  */
 import { liveQuery } from 'dexie';
 import { use, useMemo, useSyncExternalStore } from 'react';
-import { newId } from '../../domain/text';
 import * as core from '../../domain/health/storeCore';
 import type { HistoryScope } from '../../domain/health/engine';
 import { livePlans } from '../../domain/health/library';
-import type { HealthData, StoredPlan } from '../../domain/health/storeCore';
+import type { StoredPlan } from '../../domain/health/storeCore';
 import type { BodyMetric, MachineSetup, Plan, Session } from '../../domain/health/types';
-import { HEALTH_KEY_PREFIX, UI_KEYS, browserStorage, type StorageLike } from '../../db/healthKeys';
-import { ensureHealthMigrated, healthMarkerState, migrationLostData, withHealthLock } from '../../db/healthLegacy';
+import { browserStorage, type StorageLike } from '../../db/healthKeys';
+import { ensureHealthMigrated, healthMarkerState, migrationLostData } from '../../db/healthLegacy';
 import { type OrbitDB, db } from '../../db/schema';
 import { type DexieHealthStore, createDexieHealthStore } from './dexieStore';
-import { HealthMovedError, HealthWriteError, copy, isQuota, type HealthSnapshot, type HealthStorageError, type HealthStore } from './storeApi';
+import { HealthMovedError, HealthWriteError, copy, type HealthSnapshot, type HealthStorageError, type HealthStore } from './storeApi';
 
 export type { HealthData, HealthExport, PrefsPatch, StoredPlan } from '../../domain/health/storeCore';
 export type { HealthSnapshot, HealthStorageError, HealthStore } from './storeApi';
@@ -33,335 +31,14 @@ export { HEALTH_KEY_PREFIX, UI_KEYS } from '../../db/healthKeys';
 export { HealthMovedError, HealthWriteError } from './storeApi';
 export { HealthDataError } from '../../domain/health/storeCore';
 
-const KEYS = {
-  plans: 'orbit.health.plans',
-  sessions: 'orbit.health.sessions',
-  current: 'orbit.health.current',
-  metrics: 'orbit.health.metrics',
-  setups: 'orbit.health.setups',
-} as const satisfies Record<keyof HealthData, string>;
-type Part = keyof typeof KEYS;
-const PARTS = Object.keys(KEYS) as Part[];
-/**
- * Bản gốc của một khóa đọc không được: `orbit.health.<phần>.hong.<ms>`, giữ trước khi khóa bị ghi đè (để còn cứu bằng tay
- * và để exportAll mang theo). Mỗi phần giữ nhiều nhất BROKEN_MAX bản, bỏ bản cũ nhất; cùng một chữ hỏng thì không giữ lần hai.
- * Bản v0.17.0 giữ một bản ở `orbit.health.<phần>.hong` (không có giờ): vẫn tính là một bản, cũ nhất.
- */
-const BROKEN_SUFFIX = '.hong';
-const BROKEN_MAX = 3;
-
-const READERS: { [P in Part]: (x: unknown) => core.Read<HealthData[P]> } = {
-  plans: core.readPlans,
-  sessions: core.readSessions,
-  current: core.readCurrent,
-  metrics: core.readMetrics,
-  setups: core.readSetups,
-};
-
-/**
- * Kho trên một Storage (localStorage thật, hoặc Storage giả trong test). `storage` null: trình duyệt chặn lưu trữ, kho rỗng,
- * mọi lệnh ghi bị từ chối. `listen`: nghe sự kiện `storage` để cửa sổ khác ghi thì cửa sổ này đọc lại. `guard`: chạy trước mỗi
- * lệnh ghi, trong khóa chép của trang (withHealthLock, src/db/healthLegacy.ts): việc chép không đọc localStorage giữa chừng một
- * lệnh ghi; `guard` ném thì lệnh không ghi gì (kho dự phòng: dấu chép đã có thì ném HealthMovedError).
- */
-export function createLocalHealthStore(
-  storage: StorageLike | null,
-  opts: { now?: () => number; newId?: () => string; listen?: boolean; guard?: () => Promise<void> } = {},
-): HealthStore {
-  const now = opts.now ?? Date.now;
-  const makeId = opts.newId ?? newId;
-  const listeners = new Set<() => void>();
-  const notify = () => listeners.forEach((l) => l());
-
-  /** Các khóa bản gốc hỏng của một phần (hoặc của mọi phần), cũ nhất trước. */
-  function brokenKeys(part?: Part): string[] {
-    if (!storage) return [];
-    const heads = (part ? [part] : PARTS).map((p) => KEYS[p] + BROKEN_SUFFIX);
-    const found: { key: string; at: number }[] = [];
-    for (let i = 0; i < storage.length; i += 1) {
-      const key = storage.key(i);
-      const head = key === null ? undefined : heads.find((h) => key === h || key.startsWith(`${h}.`));
-      if (key === null || head === undefined) continue;
-      const at = key === head ? 0 : Number(key.slice(head.length + 1));
-      if (Number.isFinite(at)) found.push({ key, at });
-    }
-    return found.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key)).map((x) => x.key);
-  }
-
-  /** Giữ bản gốc của một khóa hỏng (nhiều nhất BROKEN_MAX bản mỗi phần). Không giữ được thì thôi; phần đọc được vẫn dùng. */
-  /** Trả `true` khi đã có một bản giữ đúng chuỗi này (vừa ghi hay có từ trước): chỉ khi đó mới được ghi đè khóa gốc. */
-  function keepBroken(part: Part, raw: string): boolean {
-    if (!storage) return false;
-    try {
-      const keys = brokenKeys(part);
-      if (keys.some((k) => storage.getItem(k) === raw)) return true;
-      let at = now();
-      while (keys.includes(`${KEYS[part]}${BROKEN_SUFFIX}.${at}`)) at += 1;
-      storage.setItem(`${KEYS[part]}${BROKEN_SUFFIX}.${at}`, raw);
-      for (const old of keys.slice(0, Math.max(0, keys.length + 1 - BROKEN_MAX))) storage.removeItem(old);
-      return true;
-    } catch {
-      /* bộ nhớ đầy hay bị chặn: không giữ được bản gốc thì không tự ghi đè phần này */
-      return false;
-    }
-  }
-
-  /** Phần đọc lúc mở kho có chỗ hỏng: lần ghi thành công sau đó ghi lại phần này bằng dữ liệu sạch rồi mới hết cờ `corrupt`. */
-  let dirty = new Set<Part>();
-  /**
-   * Phần hỏng mà chưa giữ được bản gốc (bộ nhớ đầy), cùng chuỗi gốc của nó: không tự ghi đè. Lệnh ghi cần ghi phần đó thì thử
-   * giữ bản gốc lần nữa; vẫn không được thì từ chối cả lệnh (rt1 F5: xong buổi từng đè mất các buổi đọc không được).
-   */
-  let stuck = new Map<Part, string>();
-
-  function load(): HealthSnapshot {
-    dirty = new Set();
-    stuck = new Map();
-    if (!storage) return { ready: true, data: core.EMPTY_HEALTH, storageError: 'unavailable' };
-    const data = { ...core.EMPTY_HEALTH } as Record<Part, unknown>;
-    for (const part of PARTS) {
-      let raw: string | null;
-      try {
-        raw = storage.getItem(KEYS[part]);
-      } catch {
-        return { ready: true, data: core.EMPTY_HEALTH, storageError: 'unavailable' };
-      }
-      const env = core.openEnvelope(raw);
-      const read = READERS[part](env.data);
-      data[part] = read.value;
-      if (env.corrupt || read.dropped > 0) {
-        if (raw === null || keepBroken(part, raw)) dirty.add(part);
-        else stuck.set(part, raw);
-      }
-    }
-    const corrupt = dirty.size > 0 || stuck.size > 0;
-    return { ready: true, data: data as unknown as HealthData, storageError: corrupt ? 'corrupt' : null };
-  }
-
-  let snap = load();
-
-  /**
-   * Hàng đợi ghi: mỗi lệnh ghi chạy khi lệnh trước đã xong (thành hay hỏng), và đọc dữ liệu lúc tới lượt. Bản localStorage
-   * ghi đồng bộ nên hàng đợi chỉ thêm một nhịp microtask; bản Dexie cần nó để hai lệnh ghi liền nhau không đè nhau.
-   */
-  let queue: Promise<unknown> = Promise.resolve();
-  const guard = opts.guard;
-  function enqueue<T>(task: () => T): Promise<T> {
-    const run = queue.then(
-      guard
-        ? () =>
-            withHealthLock(async () => {
-              await guard();
-              return task();
-            })
-        : task,
-    );
-    queue = run.catch(() => undefined);
-    return run;
-  }
-
-  /** Ghi các phần đã đổi rồi mới cho giao diện thấy: thứ đang hiện luôn là thứ đã lưu. Hỏng giữa chừng thì ghi lại bản cũ. */
-  function commit(next: HealthData, parts: readonly Part[], resetFlags = false): void {
-    // Lệnh ghi trong hàng đợi có thể chạy sau khi kho bị xóa hay cửa sổ khác ghi: `next` luôn dựng từ `snap` lúc tới lượt.
-    if (!storage) {
-      throw new HealthWriteError('unavailable');
-    }
-    // Phần đã hỏng lúc mở kho thì ghi lại luôn bằng dữ liệu sạch, để lần mở sau không còn hỏng.
-    const toWrite = PARTS.filter((p) => (parts.includes(p) || dirty.has(p)) && (next[p] !== snap.data[p] || resetFlags || dirty.has(p)));
-    for (const p of toWrite) {
-      const raw = stuck.get(p);
-      if (raw === undefined) continue;
-      // Chưa giữ được bản gốc của phần này: thử lại trước khi ghi đè; không được thì không ghi gì cả.
-      if (!keepBroken(p, raw)) {
-        snap = { ...snap, storageError: 'full' };
-        notify();
-        throw new HealthWriteError('full');
-      }
-      stuck.delete(p);
-    }
-    const written: Part[] = [];
-    try {
-      for (const p of toWrite) {
-        storage.setItem(KEYS[p], core.sealEnvelope(next[p]));
-        written.push(p);
-      }
-    } catch (e) {
-      for (const p of written) {
-        try {
-          storage.setItem(KEYS[p], core.sealEnvelope(snap.data[p]));
-        } catch {
-          /* bản cũ cũng không ghi được: lần mở sau đọc phần nào được thì dùng phần đó */
-        }
-      }
-      const reason = isQuota(e) ? 'full' : 'unavailable';
-      snap = { ...snap, storageError: reason };
-      notify();
-      throw new HealthWriteError(reason, e);
-    }
-    dirty = new Set();
-    snap = { ready: true, data: next, storageError: stuck.size > 0 ? 'corrupt' : null };
-    notify();
-  }
-
-  if (opts.listen && typeof window !== 'undefined') {
-    window.addEventListener('storage', (e) => {
-      if (e.key !== null && !e.key.startsWith(HEALTH_KEY_PREFIX)) return;
-      snap = load();
-      notify();
-    });
-  }
-
-  const d = () => snap.data;
-
-  return {
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    snapshot: () => snap,
-
-    activePlan: () => core.activePlanOf(d()),
-    plans: () => d().plans,
-    savePlan(plan, o) {
-      const input = copy(plan);
-      return enqueue(() => {
-        const r = core.savePlan(d(), input, o, makeId(), now());
-        commit(r.data, ['plans', 'current', 'setups']);
-        return r.stored;
-      });
-    },
-    // Đổi lịch đang dùng có thể bỏ giờ nghỉ đã nhớ (luật lịch thắng), nên ghi cả số chỉnh máy.
-    activatePlan: (id) => enqueue(() => commit(core.activatePlan(d(), id), ['plans', 'current', 'setups'])),
-    deletePlan: (id) => enqueue(() => commit(core.deletePlan(d(), id), ['plans', 'sessions', 'current', 'setups'])),
-
-    sessions: (planId) => core.sessionsOf(d(), planId),
-    currentSession: () => d().current,
-    startSession(planId, next, readiness, today) {
-      const input = copy({ planId, next, readiness, today });
-      return enqueue(() => {
-        const r = core.startSession(d(), input, makeId(), now());
-        commit(r.data, ['current']);
-        return r.session;
-      });
-    },
-    updateSession(session) {
-      const input = copy(session);
-      return enqueue(() => commit(core.updateSession(d(), input), ['current']));
-    },
-    updateCurrent(sessionId, fn) {
-      return enqueue(() => {
-        const cur = d().current;
-        if (!cur || cur.id !== sessionId) return null;
-        const next = core.updateSession(d(), copy(fn(cur)));
-        commit(next, ['current']);
-        return next.current;
-      });
-    },
-    finishSession(id, note) {
-      return enqueue(() => {
-        const r = core.finishSession(d(), id, note, now());
-        // Buổi xong ghi trước, rồi mới xóa buổi đang tập: hỏng giữa chừng thì buổi vẫn còn ở một trong hai chỗ.
-        commit(r.data, ['sessions', 'current']);
-        return r.session;
-      });
-    },
-    discardSession: (id) => enqueue(() => commit(core.discardSession(d(), id), ['current'])),
-    deleteSession: (id) => enqueue(() => commit(core.deleteSession(d(), id), ['sessions'])),
-    restoreSession(session) {
-      const input = copy(session);
-      return enqueue(() => {
-        const r = core.restoreSession(d(), input);
-        if (r.data !== d()) commit(r.data, ['sessions']);
-        return r.ok;
-      });
-    },
-    editSession(session) {
-      const input = copy(session);
-      return enqueue(() => {
-        const r = core.editSession(d(), input, now());
-        if (r.data !== d()) commit(r.data, ['sessions']);
-        return { before: r.before, after: r.after };
-      });
-    },
-    revertEdit(before, editedAt) {
-      const input = copy(before);
-      return enqueue(() => {
-        const r = core.revertEdit(d(), input, editedAt);
-        if (r.data !== d()) commit(r.data, ['sessions']);
-        return r.ok;
-      });
-    },
-
-    metrics: () => core.sortedMetrics(d()),
-    addMetric(input) {
-      const value = copy(input);
-      return enqueue(() => {
-        const r = core.addMetric(d(), value, makeId());
-        commit(r.data, ['metrics']);
-        return r.metric;
-      });
-    },
-    deleteMetric: (id) => enqueue(() => commit(core.deleteMetric(d(), id), ['metrics'])),
-    setups: () => d().setups,
-    saveSetup(exercise, values) {
-      const input = copy(values);
-      return enqueue(() => commit(core.saveSetup(d(), exercise, input), ['setups']));
-    },
-    savePrefs(exercise, patch) {
-      const input = copy(patch);
-      return enqueue(() => {
-        const next = core.updatePrefs(d(), exercise, input);
-        if (next !== d()) commit(next, ['setups']);
-      });
-    },
-
-    exportAll() {
-      const raw: core.RawBroken[] = [];
-      try {
-        for (const key of brokenKeys()) {
-          const value = storage?.getItem(key);
-          if (value != null) raw.push({ key, raw: value });
-        }
-      } catch {
-        /* bị chặn đọc: xuất phần còn lại */
-      }
-      return core.exportAll(d(), raw);
-    },
-    importAll(json) {
-      // Đọc và kiểm cả file trước khi xếp hàng: file hỏng bị từ chối ngay, kho không đổi.
-      let data: HealthData;
-      try {
-        data = core.importAll(json);
-      } catch (e) {
-        return Promise.reject(e);
-      }
-      return enqueue(() => commit(data, PARTS, true));
-    },
-    clearAll() {
-      return enqueue(() => {
-        if (storage) {
-          try {
-            for (const k of [...brokenKeys(), ...PARTS.map((p) => KEYS[p]), ...Object.values(UI_KEYS)]) storage.removeItem(k);
-          } catch (e) {
-            throw new HealthWriteError('unavailable', e);
-          }
-        }
-        dirty = new Set();
-        snap = { ready: true, data: core.EMPTY_HEALTH, storageError: storage ? null : 'unavailable' };
-        notify();
-      });
-    },
-  };
-}
 
 /**
  * Mặt tiền `healthStore`: chuyển mọi lệnh tới kho thật khi đã mở xong. Trước đó bản chụp `ready: false`, đọc đồng bộ ra rỗng,
  * lệnh ghi chờ kho mở. `notice`: lời báo thêm vào bản chụp khi kho không lỗi gì (chép dữ liệu hỏng, đang dùng kho cũ).
- * Kho báo HealthMovedError (kho localStorage dự phòng mà dấu chép đã có: chép lại được hay vừa xóa sạch; kho IndexedDB mà dấu
- * chưa có) thì mở lại kho (`open` chép lại nếu cần) một lần cho mọi lệnh đang chờ, dùng kho mới, chạy lại lệnh trên đó theo
- * đúng thứ tự. Lệnh ghi không bao giờ rơi vào kho sai chỗ, cũng không bị bỏ mà không báo. Kho mở ra có `watchMoved` (kho
- * localStorage dự phòng) thì mặt tiền nghe nó: dấu chép xuất hiện (chép lại được lúc rảnh, khôi phục, xóa sạch ở cửa sổ khác)
- * là mở lại ngay, không đợi tới lệnh ghi sau, để màn hình không hiện mãi bản cũ (review rv3 N1).
+ * Kho báo HealthMovedError (kho IndexedDB mà dấu chép chưa có) thì mở lại kho (`open` chép lại nếu cần) một lần cho mọi lệnh
+ * đang chờ, dùng kho mới, chạy lại lệnh trên đó theo đúng thứ tự. Lệnh ghi không bao giờ rơi vào kho sai chỗ, cũng không bị bỏ
+ * mà không báo. Kho mở ra có `watchMoved` (mở lúc chép hỏng) thì mặt tiền nghe nó: dấu chép xuất hiện (chép lại được lúc rảnh,
+ * xóa sạch ở cửa sổ khác) là mở lại ngay, không đợi tới lệnh ghi sau, để lời báo `migration` không treo mãi (review rv3 N1).
  * Mọi lệnh ghi đi qua MỘT hàng đợi của mặt tiền: lệnh sau chỉ bắt đầu khi lệnh trước đã xong, kể cả phần chạy lại trên kho mới;
  * lệnh gọi ra ngay lúc đổi kho (người nghe được báo trong adopt) vẫn đứng sau các lệnh đã xếp trước nó (review rv3 N4).
  */
@@ -393,7 +70,7 @@ export function createHealthFacade(open: () => Promise<OpenedHealthStore>): Heal
       .catch((e: unknown) => {
         // Không tới đây (mở kho không ném); nếu tới thì kho rỗng báo `unavailable`, lệnh ghi bị từ chối: không ghi vào đâu cả.
         console.error('Orbit: không mở được kho Sức khỏe', e);
-        return { store: createLocalHealthStore(null), notice: null };
+        return { store: unavailableHealthStore(), notice: null };
       })
       .then(async (r) => {
         await r.store.whenReady?.();
@@ -444,7 +121,9 @@ export function createHealthFacade(open: () => Promise<OpenedHealthStore>): Heal
       return NOT_READY;
     }
     const s = impl.snapshot();
-    if (!notice || s.storageError) return s;
+    // Chép hỏng: kho IndexedDB chưa có dấu nên báo `unavailable`; lời báo `migration` nói đúng hơn (dữ liệu còn ở chỗ cũ). Kho
+    // đọc được rồi (dấu đã có, kể cả khi chưa mở lại) thì thôi báo.
+    if (!notice || (notice === 'migration' ? s.storageError !== 'unavailable' : s.storageError)) return s;
     if (s !== inner) {
       inner = s;
       outer = { ...s, storageError: notice };
@@ -545,13 +224,50 @@ export function createHealthFacade(open: () => Promise<OpenedHealthStore>): Heal
 }
 
 /**
+ * Kho rỗng báo `unavailable`, mọi lệnh ghi bị từ chối (HealthWriteError): dùng khi mở kho ném lỗi (không xảy ra), để không ghi
+ * vào đâu cả mà màn hình vẫn vẽ được.
+ */
+export function unavailableHealthStore(): HealthStore {
+  const snap: HealthSnapshot = { ready: true, data: core.EMPTY_HEALTH, storageError: 'unavailable' };
+  const no = (): Promise<never> => Promise.reject(new HealthWriteError('unavailable'));
+  return {
+    subscribe: () => () => undefined,
+    snapshot: () => snap,
+    activePlan: () => null,
+    plans: () => [],
+    savePlan: no,
+    activatePlan: no,
+    deletePlan: no,
+    sessions: () => [],
+    currentSession: () => null,
+    startSession: no,
+    updateSession: no,
+    updateCurrent: no,
+    finishSession: no,
+    discardSession: no,
+    deleteSession: no,
+    restoreSession: no,
+    editSession: no,
+    revertEdit: no,
+    metrics: () => [],
+    addMetric: no,
+    deleteMetric: no,
+    setups: () => [],
+    saveSetup: no,
+    savePrefs: no,
+    exportAll: () => core.exportAll(core.EMPTY_HEALTH),
+    importAll: no,
+    clearAll: no,
+  };
+}
+
+/**
  * Mở kho: chép dữ liệu cũ (`migrate`, một lần, src/db/healthLegacy.ts) rồi dùng kho IndexedDB. Chép hỏng (IndexedDB lỗi, đầy bộ
- * nhớ) thì không có gì bị ghi (giao dịch quay lui), dữ liệu vẫn nằm nguyên ở localStorage: dùng tiếp kho cũ trên đó, báo cho
- * người dùng, lần mở sau thử lại. Chỉ dùng kho cũ khi đọc được dấu chép và biết chắc chưa có (review F1): có dấu, hay đọc dấu
- * không được, thì dùng kho IndexedDB (báo `unavailable` tới khi đọc được, đọc lại trước mỗi lệnh ghi), vì dữ liệu ghi vào
- * localStorage sau khi đã có dấu không bao giờ được chép nữa. Kho cũ cũng kiểm dấu trước mỗi lệnh ghi (dấu có thể xuất hiện
- * giữa chừng: chép lại được lúc rảnh, Xóa toàn bộ dữ liệu ghi dấu `none`): có dấu thì ném HealthMovedError, mặt tiền chuyển
- * sang kho IndexedDB. Không đọc được localStorage và chưa có dấu: kho IndexedDB chưa có dấu báo `unavailable`, không ghi.
+ * nhớ) thì không có gì bị ghi (giao dịch quay lui) và dữ liệu vẫn nằm nguyên ở localStorage. Khi đó vẫn mở kho IndexedDB: chưa
+ * có dấu nên nó không đọc không ghi (báo `unavailable`, lệnh ghi ném HealthMovedError và mặt tiền mở lại, tức là thử chép lại),
+ * kèm lời báo `migration` và `watchMoved` để dấu xuất hiện (chép lại được lúc rảnh) là mở lại ngay. Từ v0.18.0 không còn kho
+ * localStorage dự phòng (D-134): dữ liệu tập không bao giờ được ghi vào chỗ sẽ bị xóa. Đọc dấu không được: kho IndexedDB, như
+ * trên nhưng không lời báo riêng.
  * `lost()`: lần chép vừa rồi phải bỏ hay sửa một phần dữ liệu cũ (chuỗi gốc ở healthBroken): báo `corrupt` tới khi đóng app.
  */
 export async function openHealthStore(
@@ -560,33 +276,34 @@ export async function openHealthStore(
   migrate: () => Promise<unknown>,
   opts: { watch?: boolean; lost?: () => boolean } = {},
 ): Promise<OpenedHealthStore> {
+  let failed = false;
   try {
     await migrate();
   } catch (e) {
-    if ((await healthMarkerState(database)) === 'absent') {
-      console.error('Orbit: chưa chuyển được dữ liệu Sức khỏe sang IndexedDB, dùng tiếp localStorage', e);
-      const guard = async () => {
-        if ((await healthMarkerState(database)) !== 'absent') throw new HealthMovedError();
-      };
-      // Nghe dấu chép: có dấu là mặt tiền mở lại sang kho IndexedDB ngay (rv3 N1), không chỉ khi có lệnh ghi.
-      const watchMoved =
-        opts.watch === false
-          ? undefined
-          : (onMoved: () => void) => {
-              const sub = liveQuery(() => database.healthMeta.get('migration')).subscribe({
-                next: (m) => {
-                  if (m) onMoved();
-                },
-                error: (err: unknown) => console.error('Orbit: thôi theo dõi dấu chép dữ liệu Sức khỏe', err),
-              });
-              return () => sub.unsubscribe();
-            };
-      return { store: createLocalHealthStore(storage, { listen: opts.watch !== false, guard }), notice: 'migration', watchMoved };
-    }
-    console.error('Orbit: chưa đọc được dấu chép dữ liệu Sức khỏe, không dùng localStorage', e);
+    failed = (await healthMarkerState(database)) === 'absent';
+    console.error(
+      failed ? 'Orbit: chưa chuyển được dữ liệu Sức khỏe sang IndexedDB, dữ liệu cũ vẫn ở localStorage' : 'Orbit: chưa đọc được dấu chép dữ liệu Sức khỏe',
+      e,
+    );
   }
   const store = createDexieHealthStore(database, { storage, watch: opts.watch });
   await store.load();
+  if (failed) {
+    // Nghe dấu chép: có dấu là mặt tiền mở lại ngay (rv3 N1), không chỉ khi có lệnh ghi.
+    const watchMoved =
+      opts.watch === false
+        ? undefined
+        : (onMoved: () => void) => {
+            const sub = liveQuery(() => database.healthMeta.get('migration')).subscribe({
+              next: (m) => {
+                if (m) onMoved();
+              },
+              error: (err: unknown) => console.error('Orbit: thôi theo dõi dấu chép dữ liệu Sức khỏe', err),
+            });
+            return () => sub.unsubscribe();
+          };
+    return { store, notice: 'migration', watchMoved };
+  }
   return opts.lost?.() ? { store, notice: 'corrupt' } : { store };
 }
 

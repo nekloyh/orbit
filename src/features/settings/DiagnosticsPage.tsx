@@ -41,7 +41,13 @@ function migrationText(m: Migration | null | undefined): string {
   const counts = Object.entries(m.counts ?? {})
     .map(([k, v]) => `${k} ${v}`)
     .join(', ');
-  return `Dữ liệu Sức khỏe: đã chuyển từ localStorage sang IndexedDB lúc ${when}${m.appVersion ? ` (bản ${m.appVersion})` : ''}${counts ? ` · ${counts}` : ''}${m.broken ? ` · giữ ${m.broken} phần hỏng` : ''}.`;
+  // D-134: khóa cũ chỉ bị xóa sau một lần sao lưu từ máy này sau lúc chép.
+  const old = m.cleanedAt
+    ? ` · đã xóa dữ liệu cũ ở localStorage lúc ${new Date(m.cleanedAt).toLocaleString('vi-VN')}`
+    : m.backedUpAt
+      ? ' · đã sao lưu, dữ liệu cũ ở localStorage sẽ được xóa'
+      : ' · dữ liệu cũ còn ở localStorage tới lần sao lưu sau';
+  return `Dữ liệu Sức khỏe: đã chuyển từ localStorage sang IndexedDB lúc ${when}${m.appVersion ? ` (bản ${m.appVersion})` : ''}${counts ? ` · ${counts}` : ''}${m.broken ? ` · giữ ${m.broken} phần hỏng` : ''}${old}.`;
 }
 
 function readInsets() {

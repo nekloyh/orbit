@@ -9,7 +9,8 @@ import type { OrbitDB } from '../../db/schema';
 import { demoData, seedDemo } from './devSeed';
 import { createDexieHealthStore, type DexieHealthStore } from './dexieStore';
 import { canExportHealth } from './storeApi';
-import { HEALTH_KEY_PREFIX, HealthWriteError, createHealthFacade, createLocalHealthStore, type HealthStore, type StorageLike } from './store';
+import { createLocalHealthStore } from './fixtures/legacyStore';
+import { HEALTH_KEY_PREFIX, HealthWriteError, createHealthFacade, openHealthStore, type HealthStore, type StorageLike } from './store';
 
 /** Storage giả: đếm số lần ghi từng khóa, có thể bắt đầy bộ nhớ hay chặn hẳn. */
 class FakeStorage implements StorageLike {
@@ -140,7 +141,7 @@ async function begin(store: HealthStore): Promise<Session> {
 }
 
 describe.each([
-  ['localStorage', localKit],
+  ['localStorage, bản của v0.17.4 chỉ còn trong test', localKit],
   ['IndexedDB', dexieKit],
 ] as const)('hợp đồng của kho (%s)', (_name, makeKit) => {
   it('mở lại ra đúng dữ liệu, không cờ lỗi', async () => {
@@ -418,7 +419,7 @@ describe.each([
   });
 });
 
-describe('kho localStorage (đường lui khi chưa chép được sang IndexedDB)', () => {
+describe('kho localStorage của v0.17.4 (chỉ còn trong test: viết ra đúng dữ liệu cũ cho bước chép)', () => {
   it('ghi theo phong bì có phiên bản; tích một hiệp chỉ ghi lại khóa của buổi đang tập', async () => {
     const { storage, store } = setup();
     await seedDemo(TODAY, store);
@@ -850,15 +851,32 @@ describe('mặt tiền healthStore', () => {
     expect(notified).toBeGreaterThan(0);
   });
 
-  it('đang dùng kho cũ vì chưa chép được: cờ migration khi kho không lỗi gì; lỗi của kho (đầy) được báo trước', async () => {
-    const { storage, store } = setup();
-    const facade = createHealthFacade(async () => ({ store, notice: 'migration' }));
+  it('D-134: chép hỏng thì không dùng localStorage: cờ migration (không phải unavailable), không ghi vào đâu, khóa cũ nguyên vẹn; lệnh ghi sau thử chép lại, chép được thì lưu vào IndexedDB', async () => {
+    const { storage, store: old } = setup();
+    await seedDemo(TODAY, old);
+    const before = new Map(storage.map);
+    const { database } = testDb();
+    let broken = true;
+    let tries = 0;
+    const migrate = async () => {
+      tries += 1;
+      if (broken) throw new Error('IndexedDB hỏng');
+      await database.healthMeta.put({ key: 'migration', state: 'done', at: 1 });
+    };
+    const facade = createHealthFacade(() => openHealthStore(database, storage, migrate, { watch: false }));
     await facade.whenReady!();
-    expect(facade.snapshot().storageError).toBe('migration');
+    expect(facade.snapshot()).toMatchObject({ ready: true, storageError: 'migration' });
     expect(facade.snapshot()).toBe(facade.snapshot());
-    storage.full = true;
+    expect(facade.plans()).toEqual([]);
     await expect(facade.addMetric({ date: TODAY, kg: 70 })).rejects.toBeInstanceOf(HealthWriteError);
-    expect(facade.snapshot().storageError).toBe('full');
+    expect(tries).toBe(2);
+    expect(storage.map).toEqual(before);
+    expect(await database.bodyMetrics.count()).toBe(0);
+    broken = false;
+    await facade.addMetric({ date: TODAY, kg: 70 });
+    expect(facade.snapshot().storageError).toBeNull();
+    expect(await database.bodyMetrics.count()).toBe(1);
+    expect(storage.map).toEqual(before);
   });
 
   it('savePrefs, editSession, revertEdit đi qua hàng đợi của mặt tiền và chép đầu vào trước khi chờ', async () => {

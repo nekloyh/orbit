@@ -1,6 +1,6 @@
 # Orbit
 
-App ghi thu chi cá nhân tiếng Việt: React, TypeScript, Vite, Dexie (IndexedDB), PWA. Không có máy chủ.
+App ghi thu chi cá nhân tiếng Việt: React, TypeScript, Vite, Dexie (IndexedDB), PWA. App không cần máy chủ; riêng Sức khỏe có một máy chủ thử nghiệm của chủ dự án, tắt mặc định (D-135).
 
 ## Tài liệu
 
@@ -45,13 +45,13 @@ GitHub là nguồn duy nhất. Hai máy chỉ trao đổi qua `git push` và `gi
 
 | | Máy chính (Legion, hostname `nekcomp`) | Máy phụ |
 |---|---|---|
-| Việc | Model, backend, schema, sao lưu, CI, phát hành | Giao diện, sửa lỗi nhỏ |
-| Thư mục thường đụng | `src/domain`, `src/ai`, `src/db`, `.github` | `src/features`, `src/ui`, `e2e` |
+| Việc | Model, backend, máy chủ riêng (D-135), schema, sao lưu, CI, phát hành | Giao diện, sửa lỗi nhỏ |
+| Thư mục thường đụng | `src/domain`, `src/ai`, `src/db`, `.github`, `server`, `infra` | `src/features`, `src/ui`, `e2e` |
 | `.env` và bí mật | Có | Không bao giờ |
 | Đổi thư viện phụ thuộc, lockfile | Có | Không |
 | Gắn tag phát hành | Có | Không |
 
-Trên máy phụ: không tạo `.env`, không sửa `src/db/schema.ts` hay `src/db/backup.ts`, không gắn tag. Việc cần những thứ đó thì ghi lại và để máy chính làm.
+Trên máy phụ: không tạo `.env`, không sửa `src/db/schema.ts` hay `src/db/backup.ts`, không sửa `server/` hay `infra/`, không gắn tag. Việc cần những thứ đó thì ghi lại và để máy chính làm.
 
 Quy tắc đồng bộ:
 
@@ -79,6 +79,6 @@ Quy tắc đồng bộ:
 - Tài liệu, chú thích mã và thông điệp commit viết bằng tiếng Việt.
 - Quyết định mới ghi thành một dòng `D-xx` ở cuối `docs/DECISIONS.md`, có lý do.
 - Logic thuần nằm trong `src/domain`, không đụng React, Dexie hay DOM, và có unit test.
-- AI có hai tầng (D-85): trên máy là mặc định, API bằng key riêng của người dùng là lựa chọn. Không thêm máy chủ của dự án.
+- AI có hai tầng (D-85): trên máy là mặc định, API bằng key riêng của người dùng là lựa chọn. Không thêm máy chủ của dự án, trừ máy chủ thử nghiệm cho Sức khỏe (D-135, [SPEC-v0.14](docs/SPEC-v0.14.md) mục 7.1): chỉ chủ dự án dùng, tắt mặc định, bí mật của nó chỉ nằm trên VPS và máy chính.
 - Model: chỉ dùng giấy phép Apache, MIT hoặc BSD; ghi vào [docs/MODELS.md](docs/MODELS.md) khi thêm hoặc loại.
 - Không đặt tiền tố `VITE_` cho key bí mật; không commit `.env`.

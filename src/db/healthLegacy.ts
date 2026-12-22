@@ -3,13 +3,14 @@
  * chính): kho Sức khỏe gọi khi mở, file sao lưu gọi trước khi xuất hay khôi phục, App gọi lúc rảnh sau khi mở kho.
  *
  * Luật an toàn (dữ liệu tập thật của chủ dự án nằm ở localStorage của app đã cài trên iPhone):
- * - Không bao giờ ghi hay xóa localStorage. Khóa cũ ở nguyên; một bản sau mới xóa, khi đã chép xong VÀ đã có bản sao lưu sau
- *   lúc chép (`settings.lastBackupAt > migration.at`).
+ * - Việc chép không bao giờ ghi hay xóa localStorage. Khóa cũ chỉ bị xóa ở cleanupLegacyHealth (từ v0.18.0, D-134), khi dấu là
+ *   `done` VÀ chính máy này đã xuất một file sao lưu có dữ liệu đã chép (`backedUpAt`, noteHealthBackup). Không dùng
+ *   `settings.lastBackupAt`: khôi phục file cũng nâng nó lên, kể cả file của máy khác.
  * - Một giao dịch duy nhất cho bảy bảng: kiểm lại dấu (hai cửa sổ cùng chép thì cửa sổ sau thấy dấu và thôi), bảng đã có dữ
  *   liệu thì không chép (dấu `skipped`), chép, đọc lại ngay trong giao dịch và so số dòng cùng JSON từng dòng với bản đọc từ
  *   localStorage; lệch một chỗ là ném lỗi, giao dịch quay lui, không có gì được ghi, kể cả dấu. Dấu ghi sau cùng.
- * - Hỏng (IndexedDB lỗi, đầy bộ nhớ) thì Promise bị từ chối. Kho Sức khỏe chỉ dùng tiếp localStorage khi biết chắc chưa có
- *   dấu, và thôi ngay khi dấu xuất hiện (chép lại được, hay xóa sạch); lần gọi sau thử chép lại.
+ * - Hỏng (IndexedDB lỗi, đầy bộ nhớ) thì Promise bị từ chối. Kho Sức khỏe khi đó không đọc không ghi gì (báo `migration`);
+ *   lần gọi sau thử chép lại.
  * - Phần nào không vào bảng nguyên vẹn (hỏng, trùng mã, bị bộ đọc sửa, bản `.hong`) thì chuỗi gốc vào healthBroken.
  * Phần đọc thuần (không ném, không đụng gì) là `readLegacy` của src/domain/health/storeCore.ts.
  */
@@ -154,8 +155,8 @@ export async function migrateHealth(
 }
 
 /**
- * Khóa trong một trang giữa việc chép và các lệnh ghi của kho localStorage dự phòng (src/features/health/store.ts): lệnh ghi
- * vào localStorage không chen được vào giữa lúc chép đọc localStorage và lúc ghi dấu (lệnh đó sẽ không được chép).
+ * Khóa trong một trang: hai lần chép không chạy chồng nhau, và việc dọn khóa cũ không chen vào giữa lúc chép đọc localStorage
+ * và lúc ghi dấu. (Đến v0.17.x khóa này còn giữ các lệnh ghi của kho localStorage dự phòng; bản của kho đó trong test vẫn dùng nó.)
  */
 let lock: Promise<unknown> = Promise.resolve();
 export function withHealthLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -165,8 +166,8 @@ export function withHealthLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Trạng thái dấu chép: `absent` (chắc chắn chưa có: chỉ khi đó mới được dùng kho localStorage), `present`, hay `unknown` (đọc
- * không được: coi như có thể đã có, không dùng localStorage).
+ * Trạng thái dấu chép: `absent` (chắc chắn chưa có: chép hỏng thật, kho báo `migration`), `present`, hay `unknown` (đọc không
+ * được).
  */
 export async function healthMarkerState(database: OrbitDB): Promise<'absent' | 'present' | 'unknown'> {
   try {
@@ -211,3 +212,70 @@ export function rememberMigration(run: () => Promise<MigrationMarker | null>): (
 export const ensureHealthMigrated = rememberMigration(() =>
   migrateHealth(db, browserStorage(), { onCopied: (lost) => (lostThisOpen = lost > 0) }),
 );
+
+/**
+ * Ghi nhận một file sao lưu vừa xuất xong (trang Sao lưu, sau khi gửi hay tải file). `exportedAt` là giờ của bản chụp trong
+ * file. Chỉ ghi `backedUpAt` khi dấu là `done` và đã có trước bản chụp (`at <= exportedAt`): file đó chắc chắn mang dữ liệu đã
+ * chép. Chép xong ngay trong lúc chuẩn bị file thì dấu mới hơn bản chụp: không ghi, lần sao lưu sau sẽ ghi. Ghi rồi thì giữ lần
+ * đầu. Trả dấu sau khi ghi (null: chưa có dấu).
+ */
+export async function noteHealthBackup(database: OrbitDB, exportedAt: number): Promise<MigrationMarker | null> {
+  return withReopen(database, () =>
+    database.transaction('rw', database.healthMeta, async () => {
+      const m = await database.healthMeta.get('migration');
+      if (m?.key !== 'migration') return null;
+      if (m.state !== 'done' || m.at > exportedAt || m.backedUpAt !== undefined) return m;
+      const next: MigrationMarker = { ...m, backedUpAt: exportedAt };
+      await database.healthMeta.put(next);
+      return next;
+    }),
+  );
+}
+
+/**
+ * Xóa các khóa `orbit.health.*` cũ (dữ liệu v0.17.0 – v0.17.4, bản `.hong`, khóa lạ) khi đủ hai điều kiện (M-32, D-134): dấu
+ * chép là `done` (mọi thứ đã vào IndexedDB, chuỗi hỏng vào healthBroken) và máy này đã xuất một file sao lưu sau lúc chép
+ * (`backedUpAt`). Dấu `skipped` (IndexedDB đã có dữ liệu từ file khôi phục, dữ liệu cũ KHÔNG được chép) và `none` thì không
+ * xóa gì. Năm cờ giao diện (UI_KEYS) không nằm dưới tiền tố nên giữ nguyên. Không ném: localStorage bị chặn thì thôi, lần sau
+ * thử lại. Trả số khóa đã xóa.
+ */
+export async function cleanupLegacyHealth(
+  database: OrbitDB,
+  storage: StorageLike | null,
+  now: () => number = Date.now,
+): Promise<number> {
+  if (!storage) return 0;
+  return withHealthLock(async () => {
+    try {
+      const m = await withReopen(database, () => database.healthMeta.get('migration'));
+      if (m?.key !== 'migration' || m.state !== 'done' || m.backedUpAt === undefined) return 0;
+      const keys: string[] = [];
+      for (let i = 0; i < storage.length; i += 1) {
+        const k = storage.key(i);
+        if (k !== null && k.startsWith(HEALTH_KEY_PREFIX)) keys.push(k);
+      }
+      for (const k of keys) storage.removeItem(k);
+      if (m.cleanedAt === undefined) {
+        await database.transaction('rw', database.healthMeta, async () => {
+          const cur = await database.healthMeta.get('migration');
+          if (cur?.key === 'migration' && cur.state === 'done' && cur.cleanedAt === undefined) {
+            await database.healthMeta.put({ ...cur, cleanedAt: now() });
+          }
+        });
+      }
+      return keys.length;
+    } catch (e) {
+      console.warn('Orbit: chưa xóa được dữ liệu Sức khỏe cũ ở localStorage', e);
+      return 0;
+    }
+  });
+}
+
+/** Dọn khóa cũ trên máy thật (localStorage của trình duyệt); app gọi lúc rảnh, sau khi chép. */
+export const cleanupHealthKeys = (): Promise<number> => cleanupLegacyHealth(db, browserStorage());
+
+/** Trang Sao lưu gọi sau khi gửi hay tải xong file có bản chụp lúc `exportedAt`: ghi nhận rồi dọn khóa cũ nếu đủ điều kiện. */
+export async function afterBackupExported(exportedAt: number): Promise<void> {
+  await noteHealthBackup(db, exportedAt);
+  await cleanupHealthKeys();
+}

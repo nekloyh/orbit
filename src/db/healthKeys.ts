@@ -3,8 +3,8 @@
  * vì "Xóa toàn bộ dữ liệu" (repo.ts, gói chính) cũng cần nó.
  *
  * v0.17.0 – v0.17.4 lưu Sức khỏe ở localStorage, mỗi phần một khóa `orbit.health.<phần>` (bản gốc phần hỏng ở `.hong`); từ
- * v0.17.5 dữ liệu ở IndexedDB, chép sang một lần (src/db/healthLegacy.ts). Bản này không xóa khóa cũ (để còn đường lui); chỉ
- * "Xóa toàn bộ dữ liệu" mới xóa, như trước.
+ * v0.17.5 dữ liệu ở IndexedDB, chép sang một lần (src/db/healthLegacy.ts). Từ v0.18.0 (D-134) khóa cũ bị xóa khi đã chép
+ * xong và máy này đã sao lưu sau lúc chép (cleanupLegacyHealth); "Xóa toàn bộ dữ liệu" vẫn xóa ngay, như trước.
  */
 import type { HealthMeta } from '../domain/health/types';
 import type { OrbitDB } from './schema';
@@ -69,9 +69,9 @@ export function removeHealthKeys(storage: StorageLike | null): void {
 /**
  * Phần healthMeta của "xóa sạch": giữ dấu `migration`, thay mọi dòng khác bằng một `rev` MỚI (`by: 'wipe'`, `at` không trùng):
  * kho Sức khỏe đang mở ở cửa sổ khác thấy `rev` đổi mà đọc lại, và lệnh ghi đang chờ của nó thấy dữ liệu đã đổi nên không ghi
- * đè (xóa hẳn `rev` thì kho chưa từng thấy `rev` nào không phân biệt được). Chưa có dấu (chưa chép xong, hay đang dùng bản
- * localStorage dự phòng) thì ghi dấu `none`: sau khi xóa, dữ liệu cũ ở localStorage không bao giờ được chép lại, kể cả khi xóa
- * khóa cũ hỏng, và kho dự phòng thôi ghi vào localStorage. Gọi bên trong giao dịch rw có healthMeta; trả `rev` vừa ghi.
+ * đè (xóa hẳn `rev` thì kho chưa từng thấy `rev` nào không phân biệt được). Chưa có dấu (chép chưa được) thì ghi dấu `none`:
+ * sau khi xóa, dữ liệu cũ ở localStorage không bao giờ được chép lại, kể cả khi xóa khóa cũ hỏng. Gọi bên trong giao dịch rw
+ * có healthMeta; trả `rev` vừa ghi.
  */
 let lastWipeAt = 0;
 export async function keepMigrationMarker(database: OrbitDB, now: number): Promise<HealthRev> {

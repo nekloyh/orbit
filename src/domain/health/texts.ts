@@ -708,32 +708,24 @@ const ANSWER_LABELS: [keyof LogAnswers, string][] = [
   ['dislikes', 'Bài không thích'],
 ];
 
+/** Dữ liệu vào của nhật ký chu kỳ: lịch, các buổi của lịch đó, cân nặng, lựa chọn riêng của từng bài. */
+export interface LogInput {
+  plan: Plan;
+  sessions: Session[];
+  metrics: BodyMetric[];
+  setups: MachineSetup[];
+}
+
 /**
- * Nhật ký cả chu kỳ ở dạng chữ thường, kèm lịch hiện tại, để Claude viết chu kỳ kế tiếp: lời nhờ, luật viết lịch (như
- * `buildPrompt`, kho kê gọn), số liệu, lịch hiện tại. `ctx.today` (YYYY-MM-DD) để Claude đặt startDate là thứ Hai tới.
+ * Riêng phần số liệu của nhật ký chu kỳ, không kèm lời nhờ, luật viết lịch hay lịch hiện tại: tên chu kỳ, số buổi, cân nặng,
+ * vòng eo, từng bài, sức khỏe các buổi, ghi chú. `exportLog` dùng cho chu kỳ kế tiếp; máy chủ riêng (D-135) dùng nguyên phần
+ * này để Claude đọc giữa chu kỳ, khi chưa ai nhờ viết lịch mới.
  */
-export function exportLog(
-  input: {
-    plan: Plan;
-    sessions: Session[];
-    metrics: BodyMetric[];
-    setups: MachineSetup[];
-    answers?: LogAnswers;
-  },
-  ctx?: RewriteContext,
-): string {
+export function logFacts(input: LogInput): string[] {
   const { plan } = input;
   const done = doneOf(input.sessions);
   const total = plan.weeks * plan.schedule.daysPerWeek;
-  const out: string[] = [];
-
-  out.push(
-    'Hãy viết chu kỳ tập kế tiếp cho tôi, cùng định dạng orbit.workout như lịch hiện tại, dựa trên các số liệu thật dưới đây. Giữ những bài đã tiến bộ, cân nhắc lại những bài đứng yên hoặc làm tôi đau.',
-    ...rewriteRules('Khi viết:', ['- weeks: 4 đến 6 tuần.'], startLine(ctx?.today, 'thứ Hai'), ctx?.catalog ?? CATALOG),
-    '',
-    'Số liệu cả chu kỳ:',
-    `Chu kỳ: ${plan.title}`,
-  );
+  const out: string[] = [`Chu kỳ: ${plan.title}`];
   if (done.length === 0) {
     out.push(`Số buổi đã tập: 0 / ${total}`, 'Chưa có buổi nào tập xong.');
   } else {
@@ -757,6 +749,24 @@ export function exportLog(
   if (waists.length > 0) out.push(`Vòng eo: ${waists.length === 1 ? waists[0] : `${waists[0]} → ${waists[waists.length - 1]}`}`);
 
   if (done.length > 0) out.push(...logBody(plan, done, input.setups));
+  return out;
+}
+
+/**
+ * Nhật ký cả chu kỳ ở dạng chữ thường, kèm lịch hiện tại, để Claude viết chu kỳ kế tiếp: lời nhờ, luật viết lịch (như
+ * `buildPrompt`, kho kê gọn), số liệu (`logFacts`), lịch hiện tại. `ctx.today` (YYYY-MM-DD) để Claude đặt startDate là thứ Hai tới.
+ */
+export function exportLog(input: LogInput & { answers?: LogAnswers }, ctx?: RewriteContext): string {
+  const { plan } = input;
+  const out: string[] = [];
+
+  out.push(
+    'Hãy viết chu kỳ tập kế tiếp cho tôi, cùng định dạng orbit.workout như lịch hiện tại, dựa trên các số liệu thật dưới đây. Giữ những bài đã tiến bộ, cân nhắc lại những bài đứng yên hoặc làm tôi đau.',
+    ...rewriteRules('Khi viết:', ['- weeks: 4 đến 6 tuần.'], startLine(ctx?.today, 'thứ Hai'), ctx?.catalog ?? CATALOG),
+    '',
+    'Số liệu cả chu kỳ:',
+    ...logFacts(input),
+  );
 
   const answers = ANSWER_LABELS.map(([k, label]) => [label, trimNote(input.answers?.[k] ?? '', ANSWER_CAP)] as const).filter(([, v]) => v !== '');
   if (answers.length > 0) {

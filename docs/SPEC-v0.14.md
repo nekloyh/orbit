@@ -11,7 +11,7 @@ Kết quả thô, script và bộ thử nằm ngoài repo, ở `~/Projects/orbit
 - Dự án miễn phí, không gọi vốn. Phần AI, ML và backend nhắm vào công việc mới; mobile và frontend làm đẹp cho freelance và startup.
 - Đích: Google Play trước, App Store sau.
 - Sàn thiết bị: tầm trung trở lên. Máy thử: Galaxy S9+ và iPhone 12 mini.
-- Không có máy chủ của dự án, không có dịch vụ trả phí.
+- Không có máy chủ của dự án, không có dịch vụ trả phí. Ngoại lệ duy nhất: máy chủ thử nghiệm của chủ dự án cho Sức khỏe (D-135, mục 7.1), tắt mặc định.
 
 ## 2. Hiệu năng (D-84)
 
@@ -54,8 +54,8 @@ Cổng: khởi động nguội dưới 2,5 giây và cuộn mượt. Đạt thì
 | Gợi ý danh mục | Lịch sử, model 179 KB, từ khóa | Như hiện nay |
 | Hỏi đáp trên dữ liệu | Luật | Như hiện nay |
 | Nhận xét, mẹo thói quen | Mẫu câu theo ba giọng | Như hiện nay |
-| Giọng nói | Chưa có; chờ cổng v0.20 | Như hiện nay |
-| Ảnh chuyển khoản | Chưa có; chờ cổng v0.20 | Như hiện nay |
+| Giọng nói | Chưa có; chờ cổng v0.21 | Như hiện nay |
+| Ảnh chuyển khoản | Chưa có; chờ cổng v0.21 | Như hiện nay |
 | Hóa đơn giấy | Không làm | Như hiện nay |
 
 Thứ tự đánh đổi khi chọn model: độ chính xác, độ phủ thiết bị, tốc độ. App tự chọn theo máy; chọn tay nằm trong cài đặt nâng cao.
@@ -103,9 +103,9 @@ Việc với model:
 | v0.15 | Khởi động ở 20.000 khoản yên trong dưới 0,6 s | Số dư ví lưu sẵn và cập nhật cùng lần ghi; kỷ lục tính một lần mỗi ngày; nhận xét và danh sách nạp theo khoảng ngày; ba phép đo CI của mục 2 | Số dòng đọc lúc mở và lúc lưu không còn tăng theo lịch sử |
 | v0.16 | Mọi tính năng chữ chạy khi không có key | Mẫu câu cho nhận xét và mẹo, hỏi đáp bằng luật, chỉ mục ghi chú | Mỗi phím dưới 2 ms ở 50.000 khoản |
 | v0.17 | Tracker Sức khỏe: nhập được lịch tập do Claude soạn và tập trọn một buổi 5 bài × 3 hiệp trong không quá 22 chạm | Mục 6.2: định dạng `orbit.workout`, bộ đọc và kiểm, kho hình 30 bài, năm luật tự chỉnh, bốn tab, cân nặng; schema v6 và sao lưu làm trên máy chính | 30 file mẫu bắt đủ 20 kiểu lỗi; bộ SVG độc bị loại hết; 6 lần soạn thử nhập được từ 5; chủ dự án tập thật 2 tuần |
-| v0.18 | Có mặt trên Google Play | Phép thử mục 3, đóng gói, chuyển dữ liệu qua file sao lưu, chính sách quyền riêng tư, khai mục tính năng tài chính | Cổng mục 3 |
-| v0.19 | Gợi ý danh mục cho ghi chú mới | Đưa model 179 KB vào app, ngưỡng tự tin cao; đường ống model (mục 7) | Khi có dữ liệu thật: bỏ nếu ghi chú mới dưới 10% số lần nhập hoặc model đúng dưới 90% khi trả lời |
-| v0.20 | Giọng nói và ảnh chuyển khoản trên máy | Tinh chỉnh model giọng nói; đọc chữ bằng ML Kit rồi tách bằng luật | Giọng nói: 100 câu thật từ ít nhất 10 người, trên 85% khoản đúng và trên 95% đúng số tiền. Ảnh: 40 ảnh thật, đúng số tiền từ 90% |
+| v0.19 | Có mặt trên Google Play | Phép thử mục 3, đóng gói, chuyển dữ liệu qua file sao lưu, chính sách quyền riêng tư, khai mục tính năng tài chính | Cổng mục 3 |
+| v0.20 | Gợi ý danh mục cho ghi chú mới | Đưa model 179 KB vào app, ngưỡng tự tin cao; đường ống model (mục 7) | Khi có dữ liệu thật: bỏ nếu ghi chú mới dưới 10% số lần nhập hoặc model đúng dưới 90% khi trả lời |
+| v0.21 | Giọng nói và ảnh chuyển khoản trên máy | Tinh chỉnh model giọng nói; đọc chữ bằng ML Kit rồi tách bằng luật | Giọng nói: 100 câu thật từ ít nhất 10 người, trên 85% khoản đúng và trên 95% đúng số tiền. Ảnh: 40 ảnh thật, đúng số tiền từ 90% |
 
 v0.14 đã xong (D-97 – D-100): tách câu đúng 98% trên các bộ đã dùng để chỉnh luật; trên 100 câu niêm phong chưa từng dùng để chỉnh là 91% câu đúng, 2,5% khoản sai ngầm (luật cũ: 76% và 9,7%). Lưu ở 20.000 khoản còn 34 ms.
 
@@ -169,7 +169,9 @@ Vòng làm việc: Claude web soạn lịch cho một chu kỳ 4–6 tuần, Orb
 - **Giao diện**: bốn tab Hôm nay, Lịch, Tiến bộ, Kế hoạch; màn Đang tập mỗi bài một màn; nút + mở Ghi nhanh (cân nặng, buổi ngoài lịch). Màu riêng Cực quang (xanh ngọc), không dùng Trăng và Nắng. Giao diện đọc ghi qua lớp `HealthStore`.
 - **Không làm trong bản này**: bước chân, giấc ngủ, nhịp tim (chờ bọc app), thông báo hết giờ nghỉ khi tắt màn hình, app tự soạn lịch bằng API, ăn uống, hiệp khởi động, bài ghép đôi.
 
-Việc của máy chính (máy phụ không sửa `src/db/schema.ts` và `src/db/backup.ts`): schema v6 với ba bảng `healthPlans`, `workouts`, `bodyMetrics` và bảng `machineSetups`; định dạng sao lưu lên một bậc, có ba bảng mới; bản Dexie của `HealthStore`; test nâng cấp từ v5 và khôi phục file sao lưu cũ; bật `health` trong `TrackerId` và danh sách Chọn tracker. Khi lên Google Play (v0.18), mục Health apps declaration chọn "Activity and fitness".
+Việc của máy chính (máy phụ không sửa `src/db/schema.ts` và `src/db/backup.ts`): schema v6 với ba bảng `healthPlans`, `workouts`, `bodyMetrics` và bảng `machineSetups`; định dạng sao lưu lên một bậc, có ba bảng mới; bản Dexie của `HealthStore`; test nâng cấp từ v5 và khôi phục file sao lưu cũ; bật `health` trong `TrackerId` và danh sách Chọn tracker. Khi lên Google Play (v0.19), mục Health apps declaration chọn "Activity and fitness".
+
+v0.18.0 (D-134) đóng M-32: bỏ kho localStorage dự phòng, xóa khóa `orbit.health.*` cũ sau khi chép xong và máy đã sao lưu sau lúc chép. Bản này dùng số MINOR mà lộ trình dành cho Google Play, nên từ đây mọi số phiên bản phía sau lùi thêm một bậc: lên Google Play là v0.19, model danh mục v0.20, giọng nói và ảnh v0.21 (bảng trên đã đổi theo).
 
 v0.17.8 (D-130) là chặng 2 "Tượng" của kế hoạch nâng cấp giao diện toàn app (chặng 1 "Khung" ở D-129; chủ dự án duyệt trang phác ngày 16/12, trừ dáng tượng): khối đầu của Tiến bộ là tượng cơ thể tô theo % hồi phục của mười nhóm cơ, bộ đọc số của một nhóm và bảng "cách tính"; Hôm nay có một dòng khi nhóm chính của buổi sắp tập dưới 60%. Tính từ nhật ký sẵn có, không đổi schema hay file sao lưu, không đổi mức tạ. Tượng hiện tại là bản tạm: chủ dự án sẽ thay bằng lưới đẹp hơn hay bằng SVG theo PRODUCT.md mục 8 "Thay tượng cơ thể"; bảng nhóm phụ (`src/domain/health/muscleSecondary.ts`) chờ chủ dự án soát.
 
@@ -177,9 +179,29 @@ Chặng 3 "Vòng" (D-131: vòng ngày của Thói quen, vòng chu kỳ của S�
 
 ## 7. Backend cho hồ sơ (D-90)
 
-1. **Làm cùng v0.19:** đường ống model. Dữ liệu, huấn luyện, chấm benchmark, đóng gói, phát hành có phiên bản và mã kiểm tra; app tải model theo một tệp kê khai trên hosting tĩnh, có quay lui.
+1. **Làm cùng v0.20:** đường ống model. Dữ liệu, huấn luyện, chấm benchmark, đóng gói, phát hành có phiên bản và mã kiểm tra; app tải model theo một tệp kê khai trên hosting tĩnh, có quay lui.
 2. **Sau khi có model riêng:** máy chủ suy luận tự dựng, tương thích API của OpenAI; app cho nhập địa chỉ máy chủ.
 3. **Chỉ thiết kế:** máy chủ đồng bộ mã hóa đầu cuối.
+
+### 7.1 Máy chủ riêng cho Sức khỏe (D-135, thử nghiệm)
+
+Chỉ chủ dự án dùng, tắt mặc định. Mục đích: Claude tự đọc nhật ký tập và gửi đề xuất chỉnh lịch, thay cho việc chép nhật ký sang Claude rồi dán lịch về; đồng thời là chỗ tập dựng hạ tầng.
+
+Điện thoại giữ bản gốc. App đẩy file `orbit.health` lên VPS sau khi lưu buổi tập và khi mở app. Claude đọc bản sao qua máy chủ MCP và ghi đề xuất; app kéo đề xuất về, hiện phần so sánh, người dùng bấm Áp dụng. Máy chủ đọc được dữ liệu dạng rõ.
+
+- **Thư mục**: `server/` (gói độc lập, lockfile riêng, nhập `src/domain/health`), `infra/` (Docker Compose, Caddy, tên biến môi trường), `src/features/sync/` (phần của app, tải sau, ngoài gói khởi đầu). Không đổi `src/db/schema.ts` và `src/db/backup.ts`.
+- **Hai cửa vào**: app dùng mã thiết bị; Claude dùng OAuth qua GitHub, chỉ một tài khoản.
+- **Lệch phiên bản**: máy chủ lưu nguyên bản sao kèm số phiên bản, gặp bản lạ vẫn nhận và báo "máy chủ cần cập nhật"; đường `/v1` chỉ thêm, không đổi; cập nhật máy chủ trước, app sau.
+
+| Chặng | Việc | Xong khi |
+|---|---|---|
+| 0 | Kiểm connector riêng trong app Claude trên iPhone với gói của chủ dự án | Thêm được một connector thử và gọi được từ điện thoại |
+| A | Khung `server/` và `infra/`, tách CI | CI của app chạy như cũ; máy chủ chạy được trên máy mình bằng Docker |
+| B | VPS, HTTPS, app đẩy bản sao, MCP chỉ đọc | Tập xong trên iPhone thì hỏi Claude "tuần này tôi tập thế nào" có câu trả lời đúng số liệu; dùng thử một tuần |
+| C | Claude ghi đề xuất, app so sánh và Áp dụng | Đổi một bài qua Claude rồi Áp dụng trong app; màn so sánh nói rõ phần bị đặt lại; đang tập dở thì app hỏi lại |
+| D | Gia cố vận hành: sao lưu, giám sát | Chỉ làm khi có người dùng thứ hai |
+
+Trước chặng C phải tách phần số liệu của `exportLog` khỏi lời yêu cầu "viết chu kỳ kế tiếp", và tách `PlanCompare` khỏi màn Nhập lịch. Khi lên Google Play, mô tả app ("dữ liệu chỉ nằm trên máy") và chính sách quyền riêng tư (M-15) phải khớp với việc này.
 
 ## 8. Loại khỏi kế hoạch
 
@@ -188,7 +210,7 @@ Chặng 3 "Vòng" (D-131: vòng ngày của Thói quen, vòng chu kỳ của S�
 - Bộ gắn nhãn tách khoản, LLM nhỏ và model nhìn-hiểu trên máy.
 - Hóa đơn giấy trên máy; dự báo chi tiêu bằng model.
 - Đọc thông báo ngân hàng trên Android, cho tới khi rõ chính sách của Google Play.
-- Máy chủ của dự án và dịch vụ trả phí.
+- Máy chủ của dự án và dịch vụ trả phí, trừ máy chủ thử nghiệm ở mục 7.1.
 
 ## 9. Còn mở
 
@@ -205,13 +227,13 @@ Chặng 3 "Vòng" (D-131: vòng ngày của Thói quen, vòng chu kỳ của S�
 
 | # | Việc | Chi tiết | Hướng xử lý |
 |---|---|---|---|
-| M-07 | Dữ liệu thật | Cần khoảng 100 câu ghi âm, 40 ảnh chuyển khoản đã che thông tin, ghi chú thật của 3–5 người | Chủ dự án tìm sau; trong lúc đó các cổng v0.18 và v0.19 đóng băng |
+| M-07 | Dữ liệu thật | Cần khoảng 100 câu ghi âm, 40 ảnh chuyển khoản đã che thông tin, ghi chú thật của 3–5 người | Chủ dự án tìm sau; trong lúc đó các cổng v0.19 và v0.20 đóng băng |
 | M-08 | Nguồn gốc Zipformer 70k giờ | Giấy phép ghi Apache-2.0, trang mô tả trống | Trợ lý soạn câu hỏi, chủ dự án gửi tác giả |
 | M-09 | Nhận dạng giọng nói có sẵn của iOS và Android cho tiếng Việt | Không tìm được nguồn xác nhận | Thử bằng plugin trong phép thử mục 3 |
 | M-10 | Đọc chữ tiếng Việt: Apple Vision, và độ chính xác của ML Kit trên ảnh chuyển khoản | Phần ảnh chưa có thí nghiệm nào | ML Kit: thử khi có ảnh. Apple Vision: để tới khi làm App Store |
 | M-11 | Model giọng nói lớn hơn và tinh chỉnh | Mới thử cỡ tiny và base, chưa tinh chỉnh | Luồng nghiên cứu, bắt đầu khi có ghi âm thật |
 | M-12 | Ngân sách dung lượng model | Đã chốt ba mức (D-93, mục 5.1). Các con số là nhận định, chưa đo trên điện thoại | Đo RAM và thời gian tải thật trong phép thử mục 3; lệch nhiều thì sửa mức |
-| M-20 | Model phục vụ người dùng: chạy trên máy, qua API, hay cả hai, cho từng tính năng | Chủ dự án tự nghiên cứu lại (05/12/2026). Trong lúc chờ, mục 4, mục 5.1 và các bản v0.19, v0.20 là đề xuất, chưa phải kế hoạch chốt. Đề xuất đang treo của trợ lý: giọng nói ở bản phát hành chỉ chạy qua API bằng key riêng, giọng nói trên máy thành luồng nghiên cứu, và hướng dẫn dùng nút micro của bàn phím cho người không có key | Chờ kết quả của chủ dự án. v0.14 đến v0.17 không phụ thuộc việc này |
+| M-20 | Model phục vụ người dùng: chạy trên máy, qua API, hay cả hai, cho từng tính năng | Chủ dự án tự nghiên cứu lại (05/12/2026). Trong lúc chờ, mục 4, mục 5.1 và các bản v0.20, v0.21 là đề xuất, chưa phải kế hoạch chốt. Đề xuất đang treo của trợ lý: giọng nói ở bản phát hành chỉ chạy qua API bằng key riêng, giọng nói trên máy thành luồng nghiên cứu, và hướng dẫn dùng nút micro của bàn phím cho người không có key | Chờ kết quả của chủ dự án. v0.14 đến v0.17 không phụ thuộc việc này |
 
 ### Phát hành
 
@@ -221,7 +243,7 @@ Chưa chặn việc nào; chủ dự án để sau (05/12/2026).
 |---|---|---|---|
 | M-13 | Tài khoản Google Play | Đã tra trang trợ giúp của Google (06/12/2026): phí một lần 25 USD, xác minh danh tính và một thiết bị Android. Tài khoản cá nhân tạo sau 13/11/2023 phải chạy thử kín với ít nhất 12 người tham gia liên tục 14 ngày rồi mới xin được quyền phát hành; Google xét khoảng 7 ngày và có thể đòi thử thêm. App mới phải nhắm API 36 trở lên (bộ thử đang nhắm 37) và hỗ trợ trang nhớ 16 KB (thư viện native duy nhất trong APK thử là của ML Kit, đã canh 16 KB). Mục tính năng tài chính: chọn "không cung cấp tính năng tài chính"; sổ nợ chỉ là ghi chép, không mô tả là cho vay | Chủ dự án tạo tài khoản; tìm từ 15 người thử thật (người quen, cộng đồng), không dùng nhóm đổi lượt thử; nhờ họ mở app nhiều ngày |
 | M-14 | Tên gói và khóa ký | Không đổi được sau lần tải lên đầu tiên; giữ nguyên thì đổi nền tảng về sau vẫn là bản cập nhật thường. Bộ thử dùng tên gói thử `app.orbit.thu`, không phải tên phát hành. Play App Signing: khóa ký do Google giữ, khóa tải lên mất thì xin đặt lại được | Chốt tên gói trước lần tải lên đầu; dùng khóa ký do Google quản |
-| M-15 | Chính sách quyền riêng tư và địa chỉ web | Google Play bắt buộc có trang chính sách công khai (HTML, HTTPS, không đăng nhập) trên trang store và cả trong app, kể cả khi app không thu thập gì. Bản nháp `public/privacy.html` và trang trong app nằm ở nhánh bộ thử v0.18 (tên nhánh vẫn là `feat/v0.17-phep-thu`), từng câu đã đối chiếu với mã. Biểu mẫu An toàn dữ liệu: dữ liệu chỉ xử lý trên máy thì không phải khai; nội dung gửi tới OpenAI bằng key của người dùng là dữ liệu rời máy, nên khai (mục đích: chức năng app) hoặc dựa vào ngoại lệ "người dùng chủ động"; nếu đóng kèm ML Kit thì phải khai phần chẩn đoán Google thu | Chủ dự án đọc trang chính sách trước khi công bố và quyết có mua tên miền riêng không; đề xuất: khai phần OpenAI cho rõ |
+| M-15 | Chính sách quyền riêng tư và địa chỉ web | Google Play bắt buộc có trang chính sách công khai (HTML, HTTPS, không đăng nhập) trên trang store và cả trong app, kể cả khi app không thu thập gì. Bản nháp `public/privacy.html` và trang trong app nằm ở nhánh bộ thử v0.19 (tên nhánh vẫn là `feat/v0.17-phep-thu`), từng câu đã đối chiếu với mã. Biểu mẫu An toàn dữ liệu: dữ liệu chỉ xử lý trên máy thì không phải khai; nội dung gửi tới OpenAI bằng key của người dùng là dữ liệu rời máy, nên khai (mục đích: chức năng app) hoặc dựa vào ngoại lệ "người dùng chủ động"; nếu đóng kèm ML Kit thì phải khai phần chẩn đoán Google thu | Chủ dự án đọc trang chính sách trước khi công bố và quyết có mua tên miền riêng không; đề xuất: khai phần OpenAI cho rõ |
 | M-16 | App Store | Đường build không cần máy Mac đã có (D-136, `pnpm ios:ipa`). Còn thiếu: phí hằng năm, tên gói phát hành (M-14), ký và tải lên TestFlight | Chủ dự án xử lý sau |
 
 ### Chưa nghiên cứu
@@ -236,10 +258,11 @@ Chưa chặn việc nào; chủ dự án để sau (05/12/2026).
 | M-26 | Tiêu điểm và trình đọc màn hình cho lớp chồng | Mở bảng hay trang không chuyển tiêu điểm, phần nền vẫn bị trình đọc màn hình đọc | Bản sửa nằm ở nhánh `feat/a11y-tieu-diem`, chờ thử trên iPhone (bàn phím khi mở bảng lúc đang gõ ghi chú) và TalkBack trước khi gộp |
 | M-27 | Bốn lỗ hổng mức trung bình trong lúc build | `pnpm audit`: glob 11.1.0 và minimatch 10.2.6 qua `vite-plugin-pwa > workbox-build`, chỉ dùng lúc build. CI chặn từ mức cao nên vẫn xanh. Lệnh thêm `pnpm.overrides` trên máy phụ bị hệ thống quyền chặn (06/12/2026) | Máy chính: overrides `glob@<14.0.6: ^14.0.7`, `minimatch@>=7.0.0 <11.0.8: ^11.0.10` (pnpm 12 có thể cần đặt trong `pnpm-workspace.yaml`), build lại và kiểm `dist/sw.js` |
 | M-28 | Test tự động cho cập nhật app | D-112(7): chỉ cửa sổ bấm Cập nhật tự tải lại, cửa sổ khác hiện lời nhắc. Playwright không chặn được lượt tải `sw.js` khi kiểm bản mới, nên chưa có e2e | Dựng hai bản build khác version trong e2e, hoặc thử tay trên máy thật theo M-30 |
-| M-29 | Đợt 7: bù tính năng còn thiếu | Rà soát 06/12/2026: còn thiếu lọc Giao dịch theo ví và theo khoảng ngày, báo cáo cả năm, nhập CSV từ app khác (Money Lover, MISA); khóa app và thông báo nhắc ghi cần vỏ app | Chủ dự án chọn. Đề xuất: ba việc đầu làm trước v0.18; khóa app và thông báo làm cùng v0.18 |
+| M-29 | Đợt 7: bù tính năng còn thiếu | Rà soát 06/12/2026: còn thiếu lọc Giao dịch theo ví và theo khoảng ngày, báo cáo cả năm, nhập CSV từ app khác (Money Lover, MISA); khóa app và thông báo nhắc ghi cần vỏ app | Chủ dự án chọn. Đề xuất: ba việc đầu làm trước v0.19; khóa app và thông báo làm cùng v0.19 |
 | M-30 | Thử trên hai máy thật theo danh sách | Điều kiện "xong" thứ tư của chặng làm vững: mỗi luồng chính chạy hết trên iPhone 12 mini và Galaxy S9+, gồm mất mạng, đầy bộ nhớ, app vào nền giữa lúc lưu. Chưa làm: mọi kiểm thử của v0.16.3 chạy trên máy giả lập | Chủ dự án thử theo danh sách trước khi gắn tag 0.16.3 |
 | M-31 | e2e xếp theo tính năng | Đợt 6 của chặng làm vững có việc này nhưng chưa làm. 17 trong 35 file e2e đặt tên theo phiên bản (`v051`, `v0130`, `v0163-…`), muốn biết tính năng nào có test thì phải đọc từng file. Brief đã viết sẵn ở `.claude/lam-vung/brief-E2E.md` (thư mục git bỏ qua, chỉ có trên máy phụ) | Chuyển nguyên văn từng ca sang khoảng 15–20 file theo tính năng; số ca theo từng project trước và sau phải bằng nhau. Ca mới từ nay vào file của tính năng |
-| M-32 | Sức khỏe: đưa dữ liệu vào Dexie và sao lưu | Đã xong ở v0.17.5 (D-126): schema 6, chép một lần từ localStorage có đối chiếu, file sao lưu bản 4. Còn lại: xóa các khóa `orbit.health.*` cũ, và bỏ lớp kho localStorage dự phòng | Làm ở một bản MINOR sau, chỉ khi dấu chuyển là `done` và đã có một lần sao lưu sau lúc chuyển |
+| M-32 | Sức khỏe: đưa dữ liệu vào Dexie và sao lưu | Đã xong ở v0.17.5 (D-126): schema 6, chép một lần từ localStorage có đối chiếu, file sao lưu bản 4. Phần còn lại xong ở v0.18.0 (D-134): bỏ kho localStorage dự phòng; xóa khóa `orbit.health.*` cũ khi dấu là `done` và chính máy đó đã xuất một file sao lưu sau lúc chép | Đã xong. Trên iPhone của chủ dự án: sao lưu một lần sau khi lên v0.18.0, rồi xem Cài đặt → Kiểm tra thiết bị |
 | M-33 | Sức khỏe: thử trên hai máy thật | Mọi kiểm thử chạy trên máy giả lập. Chưa kiểm trên iPhone: nút Dán và lời xin quyền bộ nhớ tạm, bảng chữ chọn sẵn khi không chép được, thanh "Dùng lịch này" sát thanh Home, tiếng báo hết giờ nghỉ và giữ màn hình sáng, vuốt mép trái đóng màn Đang tập, bấm Lưu hai lần liền chỉ ra một buổi, ô nhập không phóng to. Số 6/6 lượt nhập được là do model đóng vai Claude web | Chủ dự án soạn một lịch thật trên Claude web, tập ít nhất 6 buổi trong 2 tuần, ghi lại chỗ vướng; sửa rồi mới gắn tag v0.17.0 |
-| M-34 | Sức khỏe: việc để sau bản đầu | Đã xong ở v0.17.3 (D-124) và v0.17.4 (D-125): đồng hồ nghỉ giữ qua tải lại trang, hoàn tác khi xóa buổi, tên buổi dài, năm hình vẽ lại, lớp trơ cho bảng trượt và cho trang chồng trang. Còn một chi tiết dùng chung: nút chữ cạnh tên mục (`SectionTitle` với `TextAction`, ví dụ "Ghi cân nặng" ở Tiến bộ) cao hơn chữ tên mục khoảng 5 px; sửa ở `src/ui/controls.tsx` thì đổi cả màn Tài chính | Làm khi có dịp sửa giao diện chung, kèm cập nhật ảnh mẫu |
+| M-34 | Sức khỏe: việc để sau bản đầu | Đã xong ở v0.17.3 (D-124) và v0.17.4 (D-125): đồng hồ nghỉ giữ qua tải lại trang, hoàn tác khi xóa buổi, tên buổi dài, năm hình vẽ lại, lớp trơ cho bảng trượt và cho trang chồng trang. Chi tiết dùng chung cuối cùng (nút chữ cạnh tên mục cao hơn chữ tên mục 5 px) đã sửa ở `SectionTitle` (`src/ui/controls.tsx`): nút canh giữa trong hộp cao bằng dòng tên mục | Đã xong |
 | M-35 | Sức khỏe: chặng 2 và 3 của "ghi buổi tập" (D-127) | Chặng 1 xong ở v0.17.6. Chặng 2, phần "xem" xong ở v0.17.7 (D-128): số hiệp theo nhóm cơ mỗi tuần (từ v0.17.8 nằm trong bộ đọc số của tượng, D-130), lịch sử bài qua mọi chu kỳ, vòng eo. Còn phần "ghi": thêm bài giữa buổi, buổi tự do không theo lịch, loại hiệp (thường, khởi động, giảm tạ; hiện bằng chữ). Chặng 3: siêu hiệp (chỉ khi lịch của Claude yêu cầu). Trường dữ liệu đã dành sẵn ở D-126 | Chủ dự án duyệt ngày 16/12. Chia chặng 2 làm hai bản, không bản nào đổi schema hay file sao lưu. v0.17.7 "xem" đã xong. v0.17.8 là tượng cơ thể (D-130), nên "ghi" sang bản sau: loại hiệp, thêm bài giữa buổi, buổi tự do; làm sau khi chủ dự án tập ít nhất hai buổi bằng v0.17.6 để sửa luôn chỗ vướng của chặng 1. Chặng 3 chỉ làm khi lịch của Claude có siêu hiệp. Chủ dự án sẽ chọn các tính năng tiếp theo sau v0.17.7, nên thứ tự này có thể đổi |
+| M-36 | Máy chủ riêng cho Sức khỏe (D-135) | Mới có quyết định và các chặng ở mục 7.1; chưa có VPS, tên miền và dòng mã nào. Chưa kiểm: connector riêng trong app Claude trên iPhone với gói của chủ dự án; Claude API có cho gọi thẳng từ trình duyệt không (phương án không cần máy chủ) | Chủ dự án làm chặng 0, thuê VPS và mua tên miền. Chặng A và phần máy chủ làm trên máy chính; phần giao diện trong app làm ở máy nào cũng được |
